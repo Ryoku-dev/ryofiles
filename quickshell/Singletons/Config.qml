@@ -45,11 +45,15 @@ QtObject {
         gap: LithicTokens.space.s2,
         label: LithicTokens.type.row.size,
         caption: LithicTokens.type.caption.size,
+        detail: LithicTokens.type.detail.size,
+        menuIcon: LithicTokens.size.menuIcon,
+        detailGap: LithicTokens.space.s3,
         labelLine: LithicTokens.type.row.line,
         captionLine: LithicTokens.type.caption.line
     })
 
     readonly property var viewMetrics: ViewSize.metrics(viewSize, viewBase)
+    readonly property var detailMetrics: ViewSize.detailsMetrics(viewSize, viewBase)
 
     function gridMetrics(width) {
         return ViewSize.gridMetrics(width, viewSize, viewBase);

@@ -71,6 +71,7 @@ Item {
                 anchors.rightMargin: LithicTokens.space.s2
                 verticalAlignment: Text.AlignVCenter
                 typeRole: "label"
+                font.pixelSize: headings.table.metrics.detailSize
                 text: headings.table.titles[heading.modelData]
                 maximumLineCount: 1
             }

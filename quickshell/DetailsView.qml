@@ -24,8 +24,11 @@ Item {
     readonly property bool sorting: metadata.sorting
     readonly property bool columnsOpen: chooser.visible
     readonly property int inset: Tone.treeInset + LithicTokens.space.s2
-    readonly property int iconSize: Math.round(Config.viewMetrics.imageSize / 4) + LithicTokens.size.menuIcon
-    readonly property int rowHeight: iconSize + LithicTokens.space.s3
+    // One size ladder drives all three views. Details reads its own rung so
+    // the preview, row and type grow with the same step as List and Grid.
+    readonly property var metrics: Config.detailMetrics
+    readonly property int iconSize: metrics.iconSize
+    readonly property int rowHeight: metrics.rowHeight
     readonly property int firstRow: Math.max(0, Math.floor((list.contentY - list.originY) / rowHeight))
     readonly property var titles: ({
         name: I18n.tr("Name"), type: I18n.tr("Type"), size: I18n.tr("Size"),

@@ -6,7 +6,8 @@ const ViewSize = require("./viewsize.js");
 
 const base = {
     padding: 10, gap: 8, label: 15, caption: 12,
-    labelLine: 20, captionLine: 16
+    labelLine: 20, captionLine: 16,
+    detail: 13, menuIcon: 20, detailGap: 13
 };
 
 {
@@ -124,5 +125,38 @@ const base = {
     assert.equal(ViewSize.listMetrics(400, "normal", base, 3).columns, 1,
         "a narrow pane still falls back to one column");
 }
+
+{
+    // Details takes one step per view size on the same ladder. The preview
+    // stays small because it is a table, but it never stands still or jumps
+    // two steps, and its type grows with the rest of the app.
+    const compact = ViewSize.detailsMetrics("compact", base);
+    const normal = ViewSize.detailsMetrics("normal", base);
+    const maximum = ViewSize.detailsMetrics("maximum", base);
+    assert.deepEqual(compact,
+        { iconSize: 28, rowHeight: 41, labelSize: 15, detailSize: 13 });
+    assert.equal(normal.iconSize, 39);
+    assert.equal(normal.rowHeight, 52);
+    assert.equal(maximum.iconSize, 92);
+    assert.equal(maximum.rowHeight, 105);
+    assert.equal(maximum.labelSize, 21);
+    assert.equal(maximum.detailSize, 16);
+
+    let previousIcon = 0;
+    let previousDetail = 0;
+    for (const mode of ViewSize.modes) {
+        const details = ViewSize.detailsMetrics(mode, base);
+        assert.ok(details.iconSize > previousIcon, "each size step grows the details preview");
+        // 36 is the toolbar field height; a row never sits below the header.
+        assert.ok(details.rowHeight >= 36);
+        assert.equal(details.rowHeight, details.iconSize + base.detailGap);
+        assert.equal(details.labelSize, ViewSize.metrics(mode, base).labelSize,
+            "Details type follows the shared label ladder");
+        assert.ok(details.detailSize >= previousDetail);
+        previousIcon = details.iconSize;
+        previousDetail = details.detailSize;
+    }
+}
+
 
 console.log("ok viewsize");

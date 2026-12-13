@@ -1,6 +1,7 @@
 # Changelog: ryoku/apps/
 
 ## Unreleased
+- **Details follows the same seven view sizes as List and Grid.** The preview, the row height and the text grow one step at a time, so the size button changes every view in the same order. Columns you already sized keep their width.
 - **The toolbar layout button now includes Details.** Click to cycle through List, Grid and Details. Returning to List restores your preferred column count.
 - **Choose several Details columns in one go.** The chooser stays open as you toggle or reset columns. Press Escape or click outside to close it.
 - **Details keeps all columns in view when you resize the window.** The pointer changes to a horizontal arrow over each divider. Dragging adjusts the two neighboring columns. The last column has no trailing divider.

@@ -61,6 +61,8 @@ Item {
                     text: row.value(parent.modelData)
                     textFormat: Text.PlainText
                     typeRole: parent.isName ? "row" : "detail"
+                    font.pixelSize: parent.isName
+                        ? row.table.metrics.labelSize : row.table.metrics.detailSize
                     inkRole: parent.isName ? "fg" : "fg2"
                     verticalAlignment: Text.AlignVCenter
                     maximumLineCount: 1

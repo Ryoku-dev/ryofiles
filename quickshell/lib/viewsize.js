@@ -61,6 +61,21 @@ function listColumnCount(value) {
     return value === 1 || value === 3 ? value : 2;
 }
 
+// Details is a table: its preview stays a quarter of the shared ladder above a
+// menu-icon base, and its row keeps one small fixed gap around that preview.
+// It still takes exactly one step per mode and its type climbs the same label
+// ladder, so the size button changes every view in the same order.
+function detailsMetrics(mode, base) {
+    var index = indexOf(mode);
+    var iconSize = Math.round(icons[index] / 4) + base.menuIcon;
+    return {
+        iconSize: iconSize,
+        rowHeight: iconSize + base.detailGap,
+        labelSize: base.label + index,
+        detailSize: base.detail + Math.floor(index / 2)
+    };
+}
+
 function listMetrics(width, mode, base, preferred) {
     var m = metrics(mode, base);
     var usable = Math.max(1, width - base.gap);
@@ -83,6 +98,7 @@ function listMetrics(width, mode, base, preferred) {
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         modes: modes, next: next, metrics: metrics, gridMetrics: gridMetrics,
-        listMetrics: listMetrics, listColumnCount: listColumnCount
+        listMetrics: listMetrics, listColumnCount: listColumnCount,
+        detailsMetrics: detailsMetrics
     };
 }
