@@ -34,6 +34,12 @@ T.AbstractButton {
 
     signal stepped(int direction)
     signal folded(bool open)
+    signal contextRequested(real x, real y)
+
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: (point, button) => root.contextRequested(point.position.x, point.position.y)
+    }
 
     implicitHeight: root.folder ? 34 : 30
     hoverEnabled: true

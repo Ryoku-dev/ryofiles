@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const Places = require("./places.js");
+
+{
+    assert.deepEqual(Places.parse("[]"), []);
+    assert.deepEqual(Places.parse("not json"), []);
+    assert.deepEqual(Places.parse("{}"), []);
+    assert.deepEqual(Places.parse('["/a","/a","relative","/b"]'), ["/a", "/b"]);
+    assert.deepEqual(Places.parse('["/a","/b\\u0000c"]'), ["/a"]);
+    assert.deepEqual(Places.parse('["/a",3,null]'), ["/a"]);
+}
+
+{
+    const list = ["/home"];
+    assert.deepEqual(Places.add(list, "/work"), ["/home", "/work"]);
+    assert.deepEqual(Places.add(list, "/home"), ["/home"]);
+    assert.deepEqual(Places.add(list, "relative"), ["/home"]);
+    assert.deepEqual(Places.add(list, ""), ["/home"]);
+    assert.deepEqual(Places.add(list, "~/Pictures"), ["/home"]);
+    assert.deepEqual(list, ["/home"], "add never mutates its input");
+}
+
+{
+    assert.deepEqual(Places.remove(["/a", "/b", "/a"], "/a"), ["/b"]);
+    assert.deepEqual(Places.remove(["/a"], "/b"), ["/a"]);
+}
+
+{
+    assert.equal(Places.label("/home/clem/Pictures"), "Pictures");
+    assert.equal(Places.label("/home/clem/Pictures/"), "Pictures");
+    assert.equal(Places.label("/"), "/");
+    assert.equal(Places.label(""), "/");
+}
+
+{
+    const list = ["/a", "/b"];
+    assert.deepEqual(Places.parse(Places.serialize(list)), list);
+}
+
+console.log("ok places");

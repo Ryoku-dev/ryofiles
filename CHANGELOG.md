@@ -1,6 +1,7 @@
 # Changelog: ryoku/apps/
 
 ## Unreleased
+- **Pin any folder to Places.** Right-click blank space to add the open folder, or right-click a folder to add that folder. Right-click a pinned row to remove it. Pins live in your Ryofiles settings, a folder cannot be pinned twice, and removing one never touches the folder.
 - **Ryofiles builds into a package tree without a toolchain on the target.** `./package.sh` stages the launcher, the QML, the backend, the desktop entry and the icon, and a packaged install updates through the package manager.
 - **The size button opens a slider instead of stepping through sizes.** Drag it or use the minus and plus buttons, and the three-dot menu now has a View size row that opens the same panel. Both show the current step and stay in sync.
 - **Grid filenames sit closer to their icons.** Wide thumbnails align along the bottom so the name stays close to the picture.

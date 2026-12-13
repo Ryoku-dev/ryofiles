@@ -13,6 +13,12 @@ FocusScope {
     property bool canPaste: false
     property int selectionCount: 0
     property bool atTrash: false
+    // The target is a real folder that can be pinned, and whether the tree
+    // already shows it.
+    property bool isFolder: false
+    property bool alreadyPlaced: false
+    // Blank space can pin the open folder unless it is Trash or already pinned.
+    property bool canPinCurrent: false
 
     signal action(string name, string path)
 
@@ -21,6 +27,12 @@ FocusScope {
         if (!fileMenu.filePath) {
             if (fileMenu.canPaste)
                 list.push({ label: I18n.tr("Paste"), action: "paste" });
+            if (fileMenu.canPinCurrent) {
+                if (list.length) list.push({ divider: true });
+                list.push({
+                    label: I18n.tr("Add Current Folder to Places"), action: "pinCurrent"
+                });
+            }
             if (fileMenu.atTrash) {
                 if (list.length) list.push({ divider: true });
                 // OB-024: blank space in Trash offers Empty Trash, not a second trash action.
@@ -57,6 +69,11 @@ FocusScope {
         );
         if (fileMenu.canPaste)
             list.push({ label: I18n.tr("Paste"), action: "paste" });
+        if (fileMenu.isFolder)
+            list.push({
+                label: I18n.tr("Add to Places"), action: "pin",
+                disabled: fileMenu.alreadyPlaced
+            });
         list.push(
             { divider: true },
             { label: I18n.tr("Properties"), action: "properties" },
@@ -84,7 +101,7 @@ FocusScope {
         let next = focusedIndex;
         for (let attempt = 0; attempt < items.length; ++attempt) {
             next = (next + step + items.length) % items.length;
-            if (!items[next].divider) {
+            if (!items[next].divider && !items[next].disabled) {
                 focusedIndex = next;
                 const row = menuRows.itemAt(next);
                 if (row) {
@@ -97,13 +114,14 @@ FocusScope {
     }
 
     function activateFocused() {
-        if (items[focusedIndex] && !items[focusedIndex].divider)
+        if (items[focusedIndex] && !items[focusedIndex].divider
+                && !items[focusedIndex].disabled)
             trigger(focusedIndex);
     }
 
     function trigger(index) {
         const entry = items[index];
-        if (entry && entry.action)
+        if (entry && entry.action && !entry.disabled)
             fileMenu.action(entry.action, fileMenu.filePath);
         fileMenu.visible = false;
     }
@@ -168,6 +186,7 @@ FocusScope {
 
                 readonly property bool divider: !!modelData.divider
                 readonly property bool danger: !!modelData.danger
+                readonly property bool disabled: !!modelData.disabled
                 property bool hovered: false
                 property bool pressed: false
                 property bool keyboardFocus: false
@@ -191,7 +210,7 @@ FocusScope {
                 width: parent.width
                 height: divider ? LithicTokens.size.hairline : LithicTokens.size.menuItem
                 focus: fileMenu.focusedIndex === index && !divider
-                activeFocusOnTab: !divider
+                activeFocusOnTab: !divider && !disabled
                 Accessible.name: divider ? "" : (modelData.label || "")
 
                 onHoveredChanged: applyFill()
@@ -236,7 +255,8 @@ FocusScope {
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.modelData.label || ""
                         typeRole: "label"
-                        ink: row.danger ? Lithic.jasper : Lithic.fg
+                        ink: row.disabled ? Lithic.fg3
+                            : row.danger ? Lithic.jasper : Lithic.fg
                         elide: Text.ElideRight
                     }
                 }
@@ -249,8 +269,8 @@ FocusScope {
 
                 MouseArea {
                     anchors.fill: parent
-                    enabled: !row.divider
-                    hoverEnabled: !row.divider
+                    enabled: !row.divider && !row.disabled
+                    hoverEnabled: !row.divider && !row.disabled
                     onContainsMouseChanged: row.hovered = containsMouse
                     onPressedChanged: {
                         row.pressed = pressed;

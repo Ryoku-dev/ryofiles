@@ -2,6 +2,7 @@
 // places and devices. It has a head, a search, a tree with one travelling
 // selection wash, a scroll rail and a quiet foot.
 import QtQuick
+import QtQuick.Templates as T
 import Quickshell
 import Lithic
 import Ryoku.Ui as Ui
@@ -9,6 +10,7 @@ import Ryoku.Ui.Singletons
 import "Singletons"
 import "nav"
 import "lib/files.js" as Files
+import "lib/places.js" as Places
 import "lib/protocol.js" as Protocol
 
 Rectangle {
@@ -33,6 +35,8 @@ Rectangle {
 
     readonly property string homePath: Quickshell.env("HOME") || ""
     property var expandedFolders: ({ "01": true, "02": true, "03": true, "04": true })
+    property Item menuAnchor: null
+    property string menuPath: ""
 
     Component.onCompleted: syncMark()
 
@@ -66,8 +70,53 @@ Rectangle {
     }
 
     function childrenOf(place) {
-        return (place.num === "04" && sidebar.devices.length > 0)
-            ? sidebar.devices : (place.children || []);
+        if (place.num === "04" && sidebar.devices.length > 0)
+            return sidebar.devices;
+        if (place.num !== "01")
+            return place.children || [];
+        // Pinned folders sit beside the built-ins, with Trash last.
+        var builtins = place.children || [];
+        var rows = [];
+        var trash = null;
+        for (var i = 0; i < builtins.length; i++) {
+            if (builtins[i].path === Protocol.trashLocation) trash = builtins[i];
+            else rows.push(builtins[i]);
+        }
+        var pinned = Config.pinnedPlaces;
+        for (var j = 0; j < pinned.length; j++) {
+            rows.push({ label: Places.label(pinned[j]), icon: "folder",
+                        path: pinned[j], custom: true });
+        }
+        if (trash) rows.push(trash);
+        return rows;
+    }
+
+    // A folder already reachable from the tree, built-in or pinned, is not
+    // added again, so the same folder never shows twice.
+    function hasPlace(path) {
+        if (!path) return false;
+        for (var i = 0; i < sidebar.places.length; i++) {
+            var rows = sidebar.childrenOf(sidebar.places[i]);
+            for (var j = 0; j < rows.length; j++) {
+                if (rows[j].path && sidebar.resolved(rows[j].path) === path)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    // The pane context menu hands a folder here. Only absolute paths are
+    // real folders, and a folder already in Places is not added twice.
+    function pin(path) {
+        if (!path || path.charAt(0) !== "/" || sidebar.hasPlace(path)) return;
+        Config.pinPlace(path);
+        var next = Object.assign({}, sidebar.expandedFolders);
+        next["01"] = true;
+        sidebar.expandedFolders = next;
+    }
+
+    function removePlace(path) {
+        Config.unpinPlace(path);
     }
 
     function toggleFolder(num) {
@@ -239,6 +288,7 @@ Rectangle {
                         model: sidebar.childrenOf(place.modelData)
 
                         TreeRow {
+                            id: placeRow
                             required property var modelData
                             width: place.width
                             depth: 1
@@ -254,6 +304,12 @@ Rectangle {
                             onClicked: {
                                 if (modelData.path)
                                     sidebar.navigate(modelData.path);
+                            }
+                            onContextRequested: (x, y) => {
+                                if (!modelData.custom) return;
+                                sidebar.menuAnchor = placeRow;
+                                sidebar.menuPath = modelData.path;
+                                placeMenu.open();
                             }
                             onStepped: dir => sidebar.stepRow(this, dir)
                             onFolded: open => {
@@ -325,6 +381,24 @@ Rectangle {
             text: sidebar.places.length + " · " + sidebar.devices.length
             typeRole: "caption"
             inkRole: "fg3"
+        }
+    }
+
+    Popover {
+        id: placeMenu
+        anchorItem: sidebar.menuAnchor
+        closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
+
+        Menu {
+            id: placeMenuList
+            items: [{
+                label: I18n.tr("Remove from Places"),
+                glyph: "remove"
+            }]
+            onTriggered: index => {
+                sidebar.removePlace(sidebar.menuPath);
+                placeMenu.close();
+            }
         }
     }
 }

@@ -31,7 +31,7 @@ it ships as its own optional add-on, like Ryotunes.
 | v0.13.0 | view sizing | pre-alpha | done |
 | v0.14.0 | backend correctness | pre-alpha | done |
 | v0.15.0 | standalone package prep | pre-alpha | in progress |
-| v0.16.0 | custom Places | pre-alpha | planned |
+| v0.16.0 | custom Places | pre-alpha | in progress |
 | v0.17.0 | symlink awareness | pre-alpha | planned |
 | v1.0.0 | first alpha | alpha | planned |
 | v1.1.0 | beta | beta | planned |
@@ -80,15 +80,23 @@ wrap names across up to three lines and keep the highlight on their content.
 The size button opens a slider, and the three-dot menu has a View size row
 that opens the same panel.
 
+Custom Places are ready for hand-testing. Right-click blank space in the file
+pane to pin the open folder, or right-click a folder to pin that folder; a
+folder already in Places shows the entry disabled. Right-click a pinned row to
+remove it. Pins live in the private config, open through the same navigation
+as the built-ins, and sit before Trash. Dragging a folder onto the heading and
+reordering pins stay backlog.
+
 Deferred, deliberately, with a reason:
 
 - **Backend correctness**: v0.14.0 is complete. The seed audit set is clear
   and the fixes are recorded in `FIXES.md` and `SECURITY.md`.
 - **Standalone packaging and a human security review**: v0.15.0, before alpha.
 - **Custom Places and a collapsible Devices section**: v0.16.0, before alpha.
-  Users can add their own folders to Places, including by dropping a folder on
-  the Places heading. Custom Place rows can be reordered by dragging them, and
-  removing a Place never removes its folder. A long device list can be folded
+  Users can pin the open folder or any folder from the file pane's right-click
+  menu and remove a pinned row again. Pins live in the private config, and
+  removing one never removes its folder. Dropping a folder on the heading and
+  dragging rows to reorder them stay backlog. A long device list can be folded
   without leaving the tree.
 - **Symlink display and link target**: v0.17.0. The backend already handles
   links defensively, but the UI still shows them as plain files.
@@ -457,7 +465,8 @@ and needs no build tools on the target machine.
 Goal: let the user pin their own folders in Places while keeping the tree
 usable when Places or Devices grow.
 
-- add and remove custom folder entries in Places
+- add and remove custom folder entries in Places from the file pane's
+  right-click menu
 - custom entries live in the user's Ryofiles config, not in the app source
 - paths are shown as folders and open through the same navigation code as built
   in Places
@@ -466,6 +475,7 @@ usable when Places or Devices grow.
 - the tree stays scrollable, with a minimum visible height that the work panel
   cannot take
 - no external machine or network device is added without the user asking
+- dragging a folder onto the heading and reordering pins stay backlog
 
 Done means: a user can pin a folder, see it beside the built-in Places, remove
 it again, and still reach Places and Devices by scrolling even with many pins

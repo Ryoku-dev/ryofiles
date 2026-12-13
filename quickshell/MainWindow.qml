@@ -427,6 +427,13 @@ DesignScope {
     }
 
     function startOperation(kind, path) {
+        // Pinning is a view action, not a file operation, so it never reaches
+        // the confirmation flow. The rail owns the settings write.
+        if (kind === "pin" || kind === "pinCurrent") {
+            const target = kind === "pin" ? path : window.currentPath;
+            (window.isCompact ? drawerSidebar : placesSidebar).pin(target);
+            return;
+        }
         window.operationKind = kind;
         window.operationPath = path;
 
@@ -530,10 +537,17 @@ DesignScope {
             window.selectionAnchor = path;
         }
         const point = source.mapToItem(fileListPane, x, y);
+        const entry = path ? window.files.find(file => file.path === path) : null;
+        const rail = window.isCompact ? drawerSidebar : placesSidebar;
         fileMenu.filePath = path;
         fileMenu.selectionCount = window.selectedPaths.length;
         fileMenu.canPaste = window.hasClipboard() && !window.atTrash;
         fileMenu.atTrash = window.atTrash;
+        // Only a real directory can be pinned; Trash item paths are virtual.
+        fileMenu.isFolder = !!entry && entry.kind === "dir" && path.charAt(0) === "/";
+        fileMenu.alreadyPlaced = fileMenu.isFolder && rail.hasPlace(path);
+        fileMenu.canPinCurrent = window.currentPath.charAt(0) === "/"
+            && !rail.hasPlace(window.currentPath);
         fileMenu.x = Math.max(0, Math.min(point.x, fileListPane.width - fileMenu.implicitWidth));
         fileMenu.y = Math.max(0, Math.min(point.y, fileListPane.height - fileMenu.implicitHeight));
         fileMenu.visible = true;

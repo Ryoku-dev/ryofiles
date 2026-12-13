@@ -53,10 +53,10 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 - tabs, with several folders open at once
 - split view
 - add a folder to Places by dropping it on the Places heading
-- reorder custom Places entries by dragging them; removing a Place does not
-  remove the folder it points to
-- breadcrumb editing and a bookmarks view beyond the Places list (custom Places
-  entries are v0.16.0)
+- reorder custom Places entries by dragging them (adding and removing from the
+  file pane menu is v0.16.0)
+- breadcrumb editing and a bookmarks view beyond the Places list (basic custom
+  Places entries are v0.16.0)
 - type-to-search and standard location shortcuts
 - recent files and frequently used folders
 - a Trash place beside Places

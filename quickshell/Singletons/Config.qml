@@ -3,6 +3,7 @@ import QtQuick
 import QtCore
 import Lithic
 import "../lib/viewsize.js" as ViewSize
+import "../lib/places.js" as Places
 
 QtObject {
     readonly property string version: "0.13.0"
@@ -22,7 +23,9 @@ QtObject {
         property bool detailsView: false
         property string detailColumns: "name,type,size,modified"
         property string detailWidths: "{}"
+        property string customPlaces: "[]"
     }
+    readonly property var pinnedPlaces: Places.parse(layout.customPlaces)
     readonly property int listColumns: ViewSize.listColumnCount(layout.listColumns)
     readonly property int detailsLayout: -1
     readonly property int currentLayout: layout.detailsView ? detailsLayout
@@ -38,6 +41,16 @@ QtObject {
         if (value > 0) layout.listColumns = value;
         layout.gridView = value === 0;
         layout.detailsView = value === detailsLayout;
+    }
+
+    function pinPlace(path) {
+        const next = Places.add(pinnedPlaces, path);
+        if (next.length !== pinnedPlaces.length)
+            layout.customPlaces = Places.serialize(next);
+    }
+
+    function unpinPlace(path) {
+        layout.customPlaces = Places.serialize(Places.remove(pinnedPlaces, path));
     }
 
     // One owner for the token-derived base. The size module owns the ladder
