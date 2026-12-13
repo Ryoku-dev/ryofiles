@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import QtCore
 import Lithic
 import "../lib/viewsize.js" as ViewSize
 
@@ -8,10 +9,32 @@ QtObject {
 
     property string viewSize: "normal"
 
+    // Store only the requested layout. The visible count can change as the
+    // pane resizes or the icon grows. Grid keeps the last List choice.
+    readonly property Settings layout: Settings {
+        location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation)
+            + "/ryofiles/view.ini"
+        property int listColumns: 2
+        property bool gridView: false
+    }
+    readonly property int listColumns: ViewSize.listColumnCount(layout.listColumns)
+    readonly property int currentLayout: layout.gridView ? 0 : listColumns
+    readonly property int nextLayout: currentLayout === 0 ? listColumns : 0
+
+    function layoutGlyph(value) {
+        return value === 0 ? "grid_view" : "view_list";
+    }
+
+    function chooseLayout(value) {
+        if (value > 0) layout.listColumns = value;
+        layout.gridView = value === 0;
+    }
+
     // One owner for the token-derived base. The size module owns the ladder
     // and derives every dimension from these values.
     readonly property var viewBase: ({
         padding: 10,
+        treeInset: Tone.treeInset,
         gap: LithicTokens.space.s2,
         label: LithicTokens.type.row.size,
         caption: LithicTokens.type.caption.size,
@@ -26,7 +49,7 @@ QtObject {
     }
 
     function listMetrics(width) {
-        return ViewSize.listMetrics(width, viewSize, viewBase);
+        return ViewSize.listMetrics(width, viewSize, viewBase, listColumns);
     }
 
     function cycleViewSize() {

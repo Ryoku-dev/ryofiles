@@ -35,8 +35,9 @@ DesignScope {
     readonly property real fieldGap: FrameMetrics.fieldGap
     readonly property real toolbarGroupGap: FrameMetrics.toolbarGroupGap
     readonly property int fieldHeight: FrameMetrics.fieldHeight
-    property bool gridView: false        // false = list, true = grid
-    property bool sortAscending: true    // A–Z, flipped by the sort button
+    readonly property bool gridView: Config.currentLayout === 0
+    readonly property Item activeListing: gridView ? fileGrid : fileList
+    property bool sortAscending: true
     // Leaving Compact closes the drawer that belongs to it.
     onIsCompactChanged: if (!window.isCompact) nav.drawerOpen = false
 
@@ -169,7 +170,12 @@ DesignScope {
             return I18n.tr("Calculating...");
         if (window.selectedPaths.length > 1)
             return I18n.tr("%1 selected").arg(window.selectedPaths.length);
-        if (window.selectedPaths.length !== 1) return "";
+        if (window.selectedPaths.length !== 1) {
+            if (window.activeListing === fileList && fileList.sizing.columns < Config.listColumns)
+                return I18n.tr("Showing %1 of %2 columns")
+                    .arg(fileList.sizing.columns).arg(Config.listColumns);
+            return "";
+        }
         const stat = window.selectedStats;
         if (!window.selectedPath || !stat || stat.error) return "";
         const name = Files.basename(stat.path);
@@ -188,6 +194,26 @@ DesignScope {
         // everything else is one real directory.
         if (target === Protocol.trashLocation) Backend.listTrash();
         else Backend.listDir(target);
+    }
+
+    function chooseLayout(columns) {
+        fileListPane.forceActiveFocus();
+        if (columns === Config.currentLayout) return;
+        const source = window.activeListing;
+        const first = Math.max(0, Math.floor((source.contentY - source.originY) / source.cellHeight))
+            * source.sizing.columns;
+        const entry = window.shownFiles[first];
+        const files = window.shownFiles;
+        Config.chooseLayout(columns);
+        const target = window.activeListing;
+
+        // A resize can move the first visible file to another row.
+        Qt.callLater(() => {
+            if (!entry || !target.visible || files !== window.shownFiles) return;
+            const index = window.shownFiles.indexOf(entry);
+            if (index < 0) return;
+            target.positionViewAtIndex(index, GridView.Beginning);
+        });
     }
 
     function setNotice(text, isError) {
@@ -711,7 +737,9 @@ DesignScope {
                 && mouse.y >= origin.y && mouse.y <= origin.y + fileMenu.height;
             if (!insideMenu) {
                 fileMenu.visible = false;
-                window.clearSelection();
+                // Layout controls operate on the current selection.
+                const inToolbar = actionGroup.mapFromItem(outsideClickArea, mouse.x, mouse.y);
+                if (!actionGroup.contains(inToolbar)) window.clearSelection();
                 // OB-030: a press outside a text field ends its edit. The
                 // pane takes focus so a blank click does not leave a caret
                 // behind in the toolbar or the sidebar.
@@ -733,14 +761,14 @@ DesignScope {
         }
     }
 
-    Column {
+    // The Compact drawer overlays both rows and needs a free-standing frame.
+    Item {
         anchors.fill: parent
         anchors.topMargin: window.windowPadding
         anchors.rightMargin: window.windowPadding
         anchors.bottomMargin: window.windowPadding
         // With no sidebar the pane needs the same edge inset as the right side.
         anchors.leftMargin: nav.hidden ? window.windowPadding : 0
-        spacing: window.toolbarGap
 
         // ── TOOLBAR ─────────────────────────────────────────────────────
         Item {
@@ -847,10 +875,10 @@ DesignScope {
                     Plaque {
                         width: window.fieldHeight; height: window.fieldHeight
                         kind: "quiet"
-                        glyph: window.gridView ? "view_list" : "grid_view"
-                        accessibleName: window.gridView ? I18n.tr("List view") : I18n.tr("Grid view")
+                        glyph: Config.layoutGlyph(Config.nextLayout)
+                        accessibleName: Config.nextLayout === 0 ? I18n.tr("Grid view") : I18n.tr("List view")
                         focusPolicy: Qt.NoFocus
-                        onClicked: window.gridView = !window.gridView
+                        onClicked: window.chooseLayout(Config.nextLayout)
                     }
                     Plaque {
                         width: window.fieldHeight; height: window.fieldHeight
@@ -876,9 +904,13 @@ DesignScope {
                         kind: "quiet"
                         glyph: "more_vert"
                         accessibleName: I18n.tr("Menu")
-                        focusPolicy: Qt.NoFocus
-                        // No Ryofiles settings surface yet, so this stays inert.
-                        enabled: false
+                        focusPolicy: Qt.TabFocus
+                        onClicked: viewMenu.visible ? viewMenu.close() : viewMenu.open()
+                        ViewMenu {
+                            id: viewMenu
+                            parent: menuButton
+                            onChosen: columns => window.chooseLayout(columns)
+                        }
                     }
                 }
             }
@@ -886,10 +918,9 @@ DesignScope {
 
         // ── PANES: Places rail | file list ─────────────────────────────
         Row {
+            y: window.fieldHeight + window.toolbarGap
             width: parent.width
-            // Fill the Column's content height, not the full window, so the
-            // bottom margin is kept and the pane does not run off the edge.
-            height: Math.max(0, parent.height - window.fieldHeight - window.toolbarGap)
+            height: Math.max(0, parent.height - y)
             spacing: window.sidebarGap
 
             // One place for the rail bindings, so the inline and drawer
@@ -1013,10 +1044,6 @@ DesignScope {
                             inkRole: window.noticeIsError ? "jasper" : "fg3"
                         }
 
-                        // The list: rows laid out two across, each sized to
-                        // the size ladder's icon plus a fixed inset, so wide
-                        // panes no longer leave a tall half-empty row.
-                        //
                         // Both views share their frame and model here, so a
                         // metric change cannot leave one behind. cacheBuffer
                         // keeps one screen of tiles alive above and below the
@@ -1048,12 +1075,7 @@ DesignScope {
                             property string prefetchSize: Config.viewSize
                             property bool prefetchActive: window.usingBackend
 
-                            readonly property int prefetchColumns: {
-                                const cell = Number(cellWidth);
-                                if (!(cell > 0)) return 1;
-                                return Math.max(1,
-                                    Math.floor((width - leftMargin - rightMargin) / cell));
-                            }
+                            readonly property int prefetchColumns: sizing.columns
 
                             function schedulePrefetch(immediate) {
                                 if (immediate) {
@@ -1147,6 +1169,7 @@ DesignScope {
                             onHeightChanged: schedulePrefetchSoon()
                             onPrefetchFolderChanged: resetPrefetch()
                             onPrefetchSizeChanged: resetPrefetch()
+                            onPrefetchColumnsChanged: schedulePrefetchSoon()
                             onPrefetchActiveChanged: {
                                 if (prefetchActive) schedulePrefetchSoon();
                             }
@@ -1158,7 +1181,7 @@ DesignScope {
 
                         FileListing {
                             id: fileList
-                            visible: !window.gridView
+                            visible: window.activeListing === fileList
                             sizing: Config.listMetrics(width)
                             delegate: FileListItem {
                                 width: fileList.cellWidth
@@ -1334,6 +1357,7 @@ DesignScope {
     Shortcut {
         sequence: "Escape"
         context: Qt.WindowShortcut
+        enabled: !viewMenu.visible
         onActivated: {
             fileMenu.visible = false;
             nav.drawerOpen = false;

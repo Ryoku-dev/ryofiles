@@ -109,4 +109,20 @@ const base = {
         "a narrow pane gives up a column instead of clipping the preview");
 }
 
+{
+    // The saved List count is what the reader chose. An unknown value falls
+    // back to the original two across, and a wide pane honours one or three.
+    for (const count of [1, 2, 3])
+        assert.equal(ViewSize.listColumnCount(count), count);
+    for (const saved of [0, 4, undefined, -1])
+        assert.equal(ViewSize.listColumnCount(saved), 2);
+    assert.equal(ViewSize.listMetrics(927, "normal", base, 1).columns, 1);
+    assert.equal(ViewSize.listMetrics(927, "normal", base, 3).columns, 3);
+    const three = ViewSize.listMetrics(927, "normal", base, 3);
+    assert.equal(three.cellWidth, Math.floor(2 * (927 - base.gap) / 3) / 2,
+        "thirds round down so the last item cannot wrap");
+    assert.equal(ViewSize.listMetrics(400, "normal", base, 3).columns, 1,
+        "a narrow pane still falls back to one column");
+}
+
 console.log("ok viewsize");

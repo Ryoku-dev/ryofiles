@@ -1,7 +1,5 @@
 // Pure view sizing. QML owns the token-derived base; this module owns one
-// shared icon ladder for both views, the grid column ladder and the two-across
-// list. Everything else is derived here so a new size never needs duplicated
-// numbers in QML.
+// shared icon ladder for every view and the column counts that fit each pane.
 var modes = ["compact", "normal", "large", "xlarge", "huge", "jumbo", "maximum"];
 var icons = [32, 75, 117, 160, 203, 245, 288];
 var columns = [9, 8, 7, 6, 5, 4, 3];
@@ -58,22 +56,25 @@ function gridMetrics(width, mode, base) {
     };
 }
 
-// The list lays its rows out two across when each cell still fits the shared
-// icon, a readable name and the type column; a narrow pane falls back to one.
-// Rows use that same icon as the grid, so a row is only as tall as its content
-// plus the fixed inset.
-var listColumns = 2;
-var listMinCell = 240;
+// Older installs and unknown preferences use the original two-across layout.
+function listColumnCount(value) {
+    return value === 1 || value === 3 ? value : 2;
+}
 
-function listMetrics(width, mode, base) {
+function listMetrics(width, mode, base, preferred) {
     var m = metrics(mode, base);
     var usable = Math.max(1, width - base.gap);
-    var minimumCell = m.imageSize + m.padding * 2;
-    var columns = usable >= listColumns * listMinCell ? listColumns : 1;
-    columns = Math.min(columns, fittedColumns(width, columns, minimumCell, base.gap));
+    // Reserve five em for the name even at
+    // large preview sizes. Fitting the pane never changes the saved choice.
+    var nameRoom = 5 * m.labelSize;
+    var minimumCell = Math.max(200, m.imageSize + 2 * (m.inset + (base.treeInset || 0))
+        + m.gap + nameRoom);
+    var columns = fittedColumns(width, listColumnCount(preferred), minimumCell, base.gap);
     return {
         columns: columns,
-        cellWidth: usable / columns,
+        // Keep half pixels for pairs. Round thirds down so the last item
+        // cannot wrap to a new row because of a fractional pixel.
+        cellWidth: Math.floor(2 * usable / columns) / 2,
         cellHeight: m.rowHeight,
         imageSize: m.imageSize
     };
@@ -82,6 +83,6 @@ function listMetrics(width, mode, base) {
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         modes: modes, next: next, metrics: metrics, gridMetrics: gridMetrics,
-        listMetrics: listMetrics
+        listMetrics: listMetrics, listColumnCount: listColumnCount
     };
 }
