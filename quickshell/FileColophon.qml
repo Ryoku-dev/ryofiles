@@ -10,9 +10,12 @@ Item {
 
     property string folderId: "ryofiles"
 
+    implicitWidth: barcode.implicitWidth + (UiPreferences.showJapaneseGloss
+        ? gloss.implicitWidth + gloss.anchors.rightMargin : 0)
     implicitHeight: 26
 
     Label {
+        id: gloss
         visible: UiPreferences.showJapaneseGloss
         anchors.right: barcode.left
         anchors.rightMargin: 16

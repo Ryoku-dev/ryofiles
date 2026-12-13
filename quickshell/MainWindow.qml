@@ -1254,7 +1254,8 @@ DesignScope {
                             anchors.left: statusLabel.right
                             anchors.leftMargin: LithicTokens.space.s4
                             anchors.right: parent.right
-                            anchors.rightMargin: 200
+                            anchors.rightMargin: LithicTokens.space.s4
+                                + (colophon.visible ? colophon.width + colophon.anchors.rightMargin : 0)
                             anchors.verticalCenter: parent.verticalCenter
                             text: window.selectionStatus
                             typeRole: "caption"
@@ -1263,9 +1264,12 @@ DesignScope {
                             visible: text !== ""
                         }
                         FileColophon {
+                            id: colophon
                             anchors.right: parent.right
                             anchors.rightMargin: 20
                             anchors.verticalCenter: parent.verticalCenter
+                            // Leave room for the selection or an error in a narrow pane.
+                            visible: width + anchors.rightMargin < parent.width / 2
                             folderId: window.folderId
                         }
                     }
