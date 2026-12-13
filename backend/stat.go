@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"os/user"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -23,9 +24,11 @@ func checkBatch(paths []string) *APIError {
 	return nil
 }
 
-// resolveBatchPath expands and stats one path in a batch. It returns the path
-// and error message a result entry records; info is nil when rowErr is set. A
-// bad entry is reported on its own row and never fails the batch.
+// resolveBatchPath expands and lstats one path in a batch. Lstat keeps a
+// symlink's own metadata instead of the target's, so a link is reported as a
+// link. It returns the path and error message a result entry records; info is
+// nil when rowErr is set. A bad entry is reported on its own row and never
+// fails the batch.
 func resolveBatchPath(path string) (string, os.FileInfo, string) {
 	if strings.Contains(path, "\x00") {
 		return path, nil, msgBadPath
@@ -34,7 +37,7 @@ func resolveBatchPath(path string) (string, os.FileInfo, string) {
 	if err != nil {
 		return path, nil, err.Message
 	}
-	info, statErr := os.Stat(clean)
+	info, statErr := os.Lstat(clean)
 	if statErr != nil {
 		return clean, nil, msgCouldNotRead
 	}
@@ -57,10 +60,12 @@ func statPaths(paths []string) (StatResult, *APIError) {
 		}
 
 		kind := "file"
-		if info.IsDir() {
-			kind = "dir"
-		} else if info.Mode()&os.ModeSymlink != 0 {
+		target, targetKind := "", ""
+		if info.Mode()&os.ModeSymlink != 0 {
 			kind = "link"
+			target, targetKind = linkTarget(clean)
+		} else if info.IsDir() {
+			kind = "dir"
 		}
 
 		owner, group := ownerAndGroup(info)
@@ -92,9 +97,40 @@ func statPaths(paths []string) (StatResult, *APIError) {
 			Permissions: info.Mode().String(),
 			Files:       files,
 			Folders:     folders,
+			Target:      target,
+			TargetKind:  targetKind,
 		})
 	}
 	return result, nil
+}
+
+// targetKindOf follows a link with one metadata call to learn what its target
+// is. The caller decides whether that is worth doing; nothing is opened.
+func targetKindOf(path string) Kind {
+	followed, err := os.Stat(path)
+	if err != nil {
+		return ""
+	}
+	if followed.IsDir() {
+		return KindDir
+	}
+	return KindFile
+}
+
+// linkTarget describes a symlink without changing what stat reports about the
+// link itself. The stored target becomes absolute, lexically, so a relative
+// link reads as a real path, and a broken link still reports where it points.
+// TargetKind follows the chain for one metadata call; stat already followed
+// links before they were reported as links.
+func linkTarget(path string) (string, string) {
+	stored, err := os.Readlink(path)
+	if err != nil {
+		return "", ""
+	}
+	if !filepath.IsAbs(stored) {
+		stored = filepath.Join(filepath.Dir(path), stored)
+	}
+	return stored, string(targetKindOf(path))
 }
 
 // ownerAndGroup keeps a numeric id when there is no name to resolve, so a

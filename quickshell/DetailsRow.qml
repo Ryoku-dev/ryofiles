@@ -100,7 +100,7 @@ Item {
                 row.table.picked(row.modelData.path, mouse.modifiers);
         }
         onDoubleClicked: mouse => {
-            if (mouse.button === Qt.LeftButton && row.modelData.kind === "dir")
+            if (mouse.button === Qt.LeftButton && Files.activates(row.modelData.kind))
                 row.table.opened(row.modelData.path);
         }
     }

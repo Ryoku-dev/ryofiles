@@ -39,10 +39,16 @@ check("parses a string result from copy or move", () => {
 check("validates entries", () => {
     const list = validateListResult({
         path: "/home/clem",
-        entries: [{ name: "Notes", path: "/home/clem/Notes", kind: "dir" }]
+        entries: [
+            { name: "Notes", path: "/home/clem/Notes", kind: "dir" },
+            { name: "shortcut", path: "/home/clem/shortcut", kind: "link", linkKind: "dir" }
+        ]
     });
-    assert.equal(list.entries.length, 1);
+    assert.equal(list.entries.length, 2);
     assert.equal(list.entries[0].name, "Notes");
+    assert.equal(list.entries[0].linkKind, "");
+    assert.equal(list.entries[1].kind, "link");
+    assert.equal(list.entries[1].linkKind, "dir");
 });
 
 check("rejects malformed entries", () => {
@@ -74,8 +80,20 @@ check("validates stat properties", () => {
     assert.deepEqual(stats.stats[0], {
         path: "/home/clem/notes", kind: "dir", size: 4096, modified: 1700000000,
         owner: "clem", group: "clem", permissions: "drwxr-xr-x",
-        files: 3, folders: 2, error: ""
+        files: 3, folders: 2, target: "", targetKind: "", error: ""
     });
+});
+
+check("validates link targets", () => {
+    const stats = validateStatResult({
+        stats: [{
+            path: "/home/clem/shortcut", kind: "link", size: 9,
+            modified: 1700000000, target: "/home/clem/notes", targetKind: "file"
+        }]
+    });
+    assert.equal(stats.stats[0].kind, "link");
+    assert.equal(stats.stats[0].target, "/home/clem/notes");
+    assert.equal(stats.stats[0].targetKind, "file");
 });
 
 check("validates recursive folder sizes", () => {

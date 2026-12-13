@@ -65,17 +65,21 @@ function summarize(paths, stats) {
     if (list.length === 1) {
         const stat = good[0] || {};
         const folder = stat.kind === "dir";
+        const identity = [
+            row("Location", dirname(list[0]), "mono"),
+            row("Type", stat.kind || "", "kind")
+        ];
+        // A link shows where it points without resolving the target's contents.
+        if (stat.kind === "link")
+            identity.push(row("Target", stat.target || "", "mono"));
+        identity.push(row("Modified", stat.modified || 0, "date"));
         return {
             kind: folder ? "folder" : "item",
             title: basename(list[0]),
             count: 1,
             hero: { value: stat.size || 0, note: folder ? "recursive" : "on disk" },
             sections: [
-                section("Identity", "同", [
-                    row("Location", dirname(list[0]), "mono"),
-                    row("Type", stat.kind || "", "kind"),
-                    row("Modified", stat.modified || 0, "date")
-                ]),
+                section("Identity", "同", identity),
                 section("Ownership", "権", [
                     row("Owner", stat.owner || ""),
                     row("Group", stat.group || ""),
@@ -101,7 +105,7 @@ function summarize(paths, stats) {
             row("Type", "mixed", "kind")
         ]),
         section("Selection", "選", [
-            row("Selected files", good.filter(stat => stat.kind === "file").length, "mono"),
+            row("Selected files", good.filter(stat => stat.kind !== "dir").length, "mono"),
             row("Selected folders", folders.length, "mono")
         ]),
         section("Ownership", "権", [

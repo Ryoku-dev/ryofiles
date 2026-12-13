@@ -62,6 +62,32 @@ function labels(sections) {
 }
 
 {
+    const paths = ["/home/clem/shortcut"];
+    const stats = [{
+        path: "/home/clem/shortcut", kind: "link", size: 9, modified: 300,
+        owner: "clem", group: "clem", permissions: "lrwxrwxrwx",
+        target: "/home/clem/notes.txt", targetKind: "file"
+    }];
+    const result = Properties.summarize(paths, stats);
+    assert.equal(result.kind, "item");
+    assert.equal(result.hero.note, "on disk");
+    const rows = result.sections[0].rows;
+    assert.deepEqual(rows.map(r => r.label), ["Location", "Type", "Target", "Modified"]);
+    assert.equal(rows[2].value, "/home/clem/notes.txt");
+    assert.equal(rows[2].kind, "mono");
+}
+
+{
+    const stats = [
+        { path: "/home/clem/a.txt", kind: "file", size: 10 },
+        { path: "/home/clem/shortcut", kind: "link", size: 4, target: "/home/clem/a.txt" }
+    ];
+    const result = Properties.summarize(["/home/clem/a.txt", "/home/clem/shortcut"], stats);
+    assert.equal(result.sections[1].rows[0].value, 2);
+    assert.equal(result.sections[1].rows[1].value, 0);
+}
+
+{
     const stats = [
         { path: "/home/clem/Documents", kind: "dir", size: 276, files: 3, folders: 5 },
         { path: "/home/clem/a.txt", kind: "file", size: 10 }

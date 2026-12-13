@@ -32,19 +32,19 @@ it ships as its own optional add-on, like Ryotunes.
 | v0.14.0 | backend correctness | pre-alpha | done |
 | v0.15.0 | standalone package prep | pre-alpha | in progress |
 | v0.16.0 | custom Places | pre-alpha | done |
-| v0.17.0 | symlink awareness | pre-alpha | in progress |
+| v0.17.0 | symlink awareness | pre-alpha | done |
 | v1.0.0 | first alpha | alpha | planned |
 | v1.1.0 | beta | beta | planned |
 | v2.0.0 | stable daily driver | release | planned |
 
 ## Current state
 
-Ryofiles is pre-alpha. v0.14.0 and v0.16.0 are complete, and v0.17.0 is in
-progress. v0.15.0's package work is done and hand-tested; it stays open until
-its human security review is closed. The version string still reports 0.13.0
-until the maintainer bumps it. It is private, unreviewed and untested by
-anyone outside the maintainer. `BACKLOG.md` holds every desired feature that
-is not yet scheduled into a version.
+Ryofiles is pre-alpha. v0.14.0, v0.16.0 and v0.17.0 are complete. v0.15.0's
+package work is done and hand-tested; it stays open until its human security
+review is closed. The version string still reports 0.13.0 until the maintainer
+bumps it. It is private, unreviewed and untested by anyone outside the
+maintainer. `BACKLOG.md` holds every desired feature that is not yet
+scheduled into a version.
 
 The maintainer hand-tested v0.13.0 and confirmed it is good. The app reports
 version 0.13.0.
@@ -88,6 +88,13 @@ to remove it. Pins live in the private config, open through the same
 navigation as the built-ins, and sit before Trash. Dragging a folder onto the
 heading and reordering pins stay backlog.
 
+Symlink awareness is hand-tested and committed. A link row is still a link,
+but its tile draws the target's folder or file icon with a small badge in the
+corner, and Details says Link. `stat` uses `Lstat`, so Properties shows the
+link's own size and mode plus its target. Double-clicking a link opens the
+target in place when it is a folder, and through the guarded open path
+otherwise.
+
 Deferred, deliberately, with a reason:
 
 - **Backend correctness**: v0.14.0 is complete. The seed audit set is clear
@@ -99,8 +106,9 @@ Deferred, deliberately, with a reason:
   removing one never removes its folder. Dropping a folder on the heading and
   dragging rows to reorder them stay backlog. A long device list can be folded
   without leaving the tree.
-- **Symlink display and link target**: v0.17.0. The backend already handles
-  links defensively, but the UI still shows them as plain files.
+- **Symlink display and link target**: v0.17.0 is complete. Links draw the
+  target's icon under a badge, Properties shows the target, and opening one
+  resolves the chain without weakening the path checks.
 - **Filesystem change events (inotify) and a persistent decoder worker**:
   backlog. Refresh on navigation is adequate; the persistent decoder worker is
   the large-image fix, where a sandbox process per file still costs about
@@ -487,8 +495,10 @@ or connected devices.
 Goal: show a symlink for what it is, instead of hiding it behind a normal file
 icon.
 
-- `listDir` reports a link kind from the directory entry without following the link
-- list and grid rows use a link icon and a Link detail
+- `listDir` reports a link kind from the directory entry, plus a display-only
+  target kind so the tile can draw the target's icon under the badge
+- list and grid rows draw the target's folder or file icon with a link badge
+  and a Link detail
 - `stat` uses `Lstat` so Properties shows Link and the target path
 - opening a symlink follows its target through the same validated path
 - the backend still validates every target; no shell text and no network access

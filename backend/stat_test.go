@@ -67,6 +67,68 @@ func TestStatPathsIncludesProperties(t *testing.T) {
 	}
 }
 
+func TestStatPathsKeepsLinkIdentity(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(file, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fileLink := filepath.Join(dir, "notes-link")
+	if err := os.Symlink("notes.txt", fileLink); err != nil {
+		t.Fatal(err)
+	}
+	dirLink := filepath.Join(dir, "sub-link")
+	if err := os.Symlink(sub, dirLink); err != nil {
+		t.Fatal(err)
+	}
+	broken := filepath.Join(dir, "broken-link")
+	if err := os.Symlink("missing", broken); err != nil {
+		t.Fatal(err)
+	}
+
+	result, apiErr := statPaths([]string{fileLink, dirLink, broken})
+	if apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	if len(result.Stats) != 3 {
+		t.Fatalf("stats = %d", len(result.Stats))
+	}
+
+	toFile := result.Stats[0]
+	if toFile.Kind != "link" || toFile.Error != "" {
+		t.Fatalf("file link = %+v", toFile)
+	}
+	if toFile.Target != file || toFile.TargetKind != "file" {
+		t.Fatalf("file link target = %+v", toFile)
+	}
+	if toFile.Files != 0 || toFile.Folders != 0 {
+		t.Fatalf("link counted contents: %+v", toFile)
+	}
+	if toFile.Permissions == "" || toFile.Owner == "" {
+		t.Fatalf("link identity missing: %+v", toFile)
+	}
+
+	toDir := result.Stats[1]
+	if toDir.Kind != "link" || toDir.Target != sub || toDir.TargetKind != "dir" {
+		t.Fatalf("dir link = %+v", toDir)
+	}
+	if toDir.Files != 0 || toDir.Folders != 0 {
+		t.Fatalf("dir link counted contents: %+v", toDir)
+	}
+
+	dead := result.Stats[2]
+	if dead.Kind != "link" || dead.Error != "" {
+		t.Fatalf("broken link = %+v", dead)
+	}
+	if dead.Target != filepath.Join(dir, "missing") || dead.TargetKind != "" {
+		t.Fatalf("broken link target = %+v", dead)
+	}
+}
+
 func TestStatPathsRequiresAtLeastOnePath(t *testing.T) {
 	if _, err := statPaths(nil); err == nil {
 		t.Fatal("expected bad_request")

@@ -3,6 +3,7 @@
 
 var iconByKind = {
     dir: "folder",
+    link: "emblem-symbolic-link",
     computer: "computer",
     text: "text-x-generic",
     image: "image-x-generic",
@@ -19,6 +20,7 @@ var iconByKind = {
 
 var detailByKind = {
     dir: "Folder",
+    link: "Link",
     text: "Text file",
     image: "Image",
     audio: "Audio",
@@ -66,16 +68,26 @@ function decorate(entries) {
     var rows = [];
     for (var i = 0; i < entries.length; i++) {
         var entry = entries[i];
+        // A link keeps its own kind but draws the target's base icon, so the
+        // badge sits on a folder or a file rather than replacing it.
+        var baseKind = entry.kind === "link" ? (entry.linkKind || "file") : entry.kind;
         rows.push({
             name: entry.name,
             path: entry.path,
             kind: entry.kind,
-            icon: iconFor(entry.kind),
+            linkKind: entry.linkKind || "",
+            icon: iconFor(baseKind),
             detail: detailFor(entry.kind),
             hidden: String(entry.name || "").indexOf(".") === 0
         });
     }
     return rows;
+}
+
+// A double-click opens folders in place. A link follows its target, and the
+// window decides whether that target is a folder or a file.
+function activates(kind) {
+    return kind === "dir" || kind === "link";
 }
 
 // Hidden rows are visibly quieter while still selectable and hoverable.
@@ -124,6 +136,7 @@ if (typeof module !== "undefined" && module.exports) {
         fileType: fileType,
         iconName: iconName,
         decorate: decorate,
+        activates: activates,
         contentOpacity: contentOpacity,
         basename: basename,
         dirname: dirname,

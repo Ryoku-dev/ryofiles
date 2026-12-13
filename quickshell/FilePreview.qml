@@ -145,4 +145,21 @@ Item {
         verticalAlignment: preview.verticalAlignment
         visible: !generated.visible
     }
+
+    // A link keeps the target's folder or file icon and carries the emblem in
+    // the corner, the way a desktop shortcut does.
+    Image {
+        id: linkBadge
+        readonly property int edge: Math.min(36,
+            Math.max(12, Math.round(preview.imageSize * 0.34)))
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        width: edge
+        height: edge
+        source: Icons.path("emblem-symbolic-link", "")
+        sourceSize.width: edge * 2
+        sourceSize.height: edge * 2
+        fillMode: Image.PreserveAspectFit
+        visible: preview.modelData && preview.modelData.kind === "link"
+    }
 }

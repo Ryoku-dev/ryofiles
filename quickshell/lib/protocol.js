@@ -40,7 +40,10 @@ function validateListResult(result) {
         var entry = result.entries[i];
         if (!entry || typeof entry.name !== "string" || typeof entry.path !== "string"
             || typeof entry.kind !== "string") return null;
-        entries.push({ name: entry.name, path: entry.path, kind: entry.kind });
+        entries.push({
+            name: entry.name, path: entry.path, kind: entry.kind,
+            linkKind: typeof entry.linkKind === "string" ? entry.linkKind : ""
+        });
     }
     return { path: typeof result.path === "string" ? result.path : "", entries: entries };
 }
@@ -64,6 +67,8 @@ function validateStatResult(result) {
             permissions: typeof stat.permissions === "string" ? stat.permissions : "",
             files: typeof stat.files === "number" ? stat.files : 0,
             folders: typeof stat.folders === "number" ? stat.folders : 0,
+            target: typeof stat.target === "string" ? stat.target : "",
+            targetKind: typeof stat.targetKind === "string" ? stat.targetKind : "",
             error: typeof stat.error === "string" ? stat.error : ""
         });
     }

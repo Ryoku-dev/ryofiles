@@ -558,6 +558,29 @@ DesignScope {
     property var history: ["~/Documents"]
     property int historyIndex: 0
 
+    // A double-click opens a folder in place. A link follows its target: a
+    // folder target navigates, anything else goes through the guarded open.
+    function activateEntry(path) {
+        const entry = window.files.find(file => file.path === path);
+        if (!entry || !Files.activates(entry.kind)) return;
+        if (entry.kind === "dir") {
+            window.navigate(path);
+            return;
+        }
+        const listing = window.files;
+        Backend.stat([path], function (stats) {
+            // The click is stale if the listing changed while the stat ran.
+            if (window.files !== listing) return;
+            const stat = stats[0] || null;
+            if (stat && !stat.error && stat.targetKind === "dir") {
+                window.navigate(path);
+                return;
+            }
+            if (window.selectedPaths.indexOf(path) < 0) return;
+            window.startOperation("open", path);
+        });
+    }
+
     function navigate(path) {
         if (!path || path === window.currentPath) return;
         window.searchText = "";
@@ -1214,7 +1237,7 @@ DesignScope {
                                 imageSize: fileList.sizing.imageSize
                                 isSelected: window.isSelectedPath(modelData.path)
                                 onPicked: (path, modifiers) => window.pickFile(path, modifiers)
-                                onOpened: path => window.navigate(path)
+                                onOpened: path => window.activateEntry(path)
                                 onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
                             }
                         }
@@ -1230,7 +1253,7 @@ DesignScope {
                                 nameLines: fileGrid.sizing.nameLines
                                 isSelected: window.isSelectedPath(modelData.path)
                                 onPicked: (path, modifiers) => window.pickFile(path, modifiers)
-                                onOpened: path => window.navigate(path)
+                                onOpened: path => window.activateEntry(path)
                                 onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
                             }
                         }
@@ -1244,7 +1267,7 @@ DesignScope {
                             ascending: window.sortAscending
                             onReverseOrder: window.sortAscending = !window.sortAscending
                             onPicked: (path, modifiers) => window.pickFile(path, modifiers)
-                            onOpened: path => window.navigate(path)
+                            onOpened: path => window.activateEntry(path)
                             onClearSelection: window.clearSelection()
                             onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
                             onUnavailable: message => window.setNotice(message, true)

@@ -133,7 +133,7 @@ Item {
                 tile.picked(tile.modelData.path, mouse.modifiers);
         }
         onDoubleClicked: {
-            if (tile.modelData.kind === "dir")
+            if (Files.activates(tile.modelData.kind))
                 tile.opened(tile.modelData.path);
         }
     }

@@ -1103,6 +1103,25 @@ resolved on `PATH` from the desktop entry, and the package installs it beside
 `qs`. Signed packages and a package-manager update lane remain backlog, so a
 packaged build carries no provenance beyond the tree that was staged.
 
+### 2026-12-13, symlink metadata without following
+
+`listDir` reports a symlink as `link` from the directory entry, and `stat`
+now uses `Lstat`, so Properties shows the link's own size, mode and owner
+instead of the target's. A stat of a link also returns `target` (the stored
+target made absolute lexically) and `targetKind` (`dir` or `file`, empty for
+a broken link). The listing adds a display-only `linkKind` from one `os.Stat`
+per link, so the tile can draw the target's folder or file icon under the
+link badge; the row's own kind stays `link`, and the hint never affects an
+operation. Opening still goes through `unsafeToOpen`, which resolves the
+chain and keeps the desktop-entry, regular-file and content-type guards; QML
+never resolves a path itself.
+
+Verified: `go test -count=1 ./...`; a scratch-HOME probe listed a directory
+link, a file link and a broken link as `link` with absolute targets, and a
+double-click on the directory link navigated into its target's listing. An
+offscreen render showed the folder, file and broken links with the badge in
+Grid and List, and the plain entries without it.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify change events, so a cache entry is invalidated as soon as a file is

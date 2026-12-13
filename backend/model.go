@@ -13,6 +13,7 @@ type Kind string
 const (
 	KindDir      Kind = "dir"
 	KindFile     Kind = "file"
+	KindLink     Kind = "link"
 	KindText     Kind = "text"
 	KindImage    Kind = "image"
 	KindAudio    Kind = "audio"
@@ -21,11 +22,14 @@ const (
 	KindDocument Kind = "document"
 )
 
-// Entry is one row in a directory listing.
+// Entry is one row in a directory listing. LinkKind is a display hint for a
+// link's target: the row itself is still KindLink, and LinkKind only picks the
+// base icon drawn under the link badge.
 type Entry struct {
-	Name string `json:"name"`
-	Path string `json:"path"`
-	Kind Kind   `json:"kind"`
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	Kind     Kind   `json:"kind"`
+	LinkKind Kind   `json:"linkKind,omitempty"`
 }
 
 // ListResult is the reply to listDir.
@@ -35,7 +39,8 @@ type ListResult struct {
 }
 
 // FileStat is metadata for one path. Times are Unix seconds so the frontend
-// can format them in the user's locale.
+// can format them in the user's locale. A link keeps its own metadata, and
+// Target/TargetKind describe what it points at without opening anything.
 type FileStat struct {
 	Path        string `json:"path"`
 	Kind        string `json:"kind"`
@@ -46,6 +51,8 @@ type FileStat struct {
 	Permissions string `json:"permissions"`
 	Files       int    `json:"files"`
 	Folders     int    `json:"folders"`
+	Target      string `json:"target,omitempty"`
+	TargetKind  string `json:"targetKind,omitempty"`
 	Error       string `json:"error,omitempty"`
 }
 
@@ -108,8 +115,13 @@ var kindByExtension = map[string]Kind{
 	".pdf": KindDocument,
 }
 
-// kindOf is pure: no filesystem calls, no MIME database, no stat.
+// kindOf is pure: no filesystem calls, no MIME database, no stat. A link is
+// reported as a link even when it points at a directory, and it is never
+// followed here.
 func kindOf(entry fs.DirEntry) Kind {
+	if entry.Type()&fs.ModeSymlink != 0 {
+		return KindLink
+	}
 	if entry.IsDir() {
 		return KindDir
 	}

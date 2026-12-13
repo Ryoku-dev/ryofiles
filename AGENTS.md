@@ -99,6 +99,13 @@ did not follow all of them.
 
 ## Current state, 2026-12-13
 
+Symlink awareness, 2026-12-13, hand-tested and committed. `listDir` reports a
+link as `link` and adds a display-only `linkKind` from one stat per link, so
+the tile draws the target's folder or file icon under a badge in the corner.
+`stat` uses `Lstat` and returns the absolute `target` plus `targetKind`.
+Double-clicking a link navigates when the target is a folder and goes through
+the guarded open otherwise, and `properties.js` adds a Target row.
+
 Custom Places, 2026-12-13, hand-tested and committed. Right-click blank space
 in the file pane to pin the open folder, or right-click a folder to pin that
 folder; a folder already in Places shows the entry disabled, and right-clicking

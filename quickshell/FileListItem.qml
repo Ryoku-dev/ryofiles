@@ -90,7 +90,7 @@ Item {
                 fileRow.picked(fileRow.modelData.path, mouse.modifiers);
         }
         onDoubleClicked: {
-            if (fileRow.modelData.kind === "dir")
+            if (Files.activates(fileRow.modelData.kind))
                 fileRow.opened(fileRow.modelData.path);
         }
     }

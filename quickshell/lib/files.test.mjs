@@ -2,13 +2,18 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { iconFor, detailFor, fileName, fileType, iconName, decorate, basename, dirname, formatSize, formatDate, contentOpacity } = require("./files.js");
+const { iconFor, detailFor, fileName, fileType, iconName, decorate, activates, basename, dirname, formatSize, formatDate, contentOpacity } = require("./files.js");
 
 assert.equal(iconFor("dir"), "folder");
+assert.equal(iconFor("link"), "emblem-symbolic-link");
 assert.equal(iconFor("image"), "image-x-generic");
 assert.equal(iconFor("unknown"), "text-x-generic");
 assert.equal(detailFor("dir"), "Folder");
+assert.equal(detailFor("link"), "Link");
 assert.equal(detailFor("video"), "Video");
+assert.equal(activates("dir"), true);
+assert.equal(activates("link"), true);
+assert.equal(activates("file"), false);
 assert.equal(fileName({ name: "Notes" }), "Notes");
 assert.equal(fileName({}), "");
 assert.equal(fileType({ detail: "Video" }), "Video");
@@ -43,6 +48,17 @@ const marked = decorate([
 ]);
 assert.equal(marked[0].hidden, true);
 assert.equal(marked[1].hidden, false);
+const links = decorate([
+    { name: "folder-link", path: "/home/clem/folder-link", kind: "link", linkKind: "dir" },
+    { name: "file-link", path: "/home/clem/file-link", kind: "link", linkKind: "file" },
+    { name: "broken-link", path: "/home/clem/broken-link", kind: "link" }
+]);
+assert.equal(links[0].kind, "link");
+assert.equal(links[0].detail, "Link");
+assert.equal(links[0].icon, "folder");
+assert.equal(links[1].icon, "text-x-generic");
+assert.equal(links[2].icon, "text-x-generic");
+assert.equal(links[2].linkKind, "");
 assert.equal(contentOpacity(true), 0.55);
 assert.equal(contentOpacity(false), 1);
 console.log("ok files");

@@ -41,6 +41,53 @@ func TestListDir(t *testing.T) {
 	}
 }
 
+func TestListDirReportsLinksWithTargetHint(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	if err := os.Mkdir(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, to := range map[string]string{
+		"shortcut":  target,
+		"file-link": file,
+		"broken":    filepath.Join(dir, "missing"),
+	} {
+		if err := os.Symlink(to, filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	result, apiErr := listDir(dir)
+	if apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	if len(result.Entries) != 5 {
+		t.Fatalf("entries = %+v", result.Entries)
+	}
+	// os.ReadDir returns names in sorted order.
+	want := []struct {
+		name     string
+		kind     Kind
+		linkKind Kind
+	}{
+		{"broken", KindLink, ""},
+		{"file", KindFile, ""},
+		{"file-link", KindLink, KindFile},
+		{"shortcut", KindLink, KindDir},
+		{"target", KindDir, ""},
+	}
+	for i, expect := range want {
+		got := result.Entries[i]
+		if got.Name != expect.name || got.Kind != expect.kind || got.LinkKind != expect.linkKind {
+			t.Fatalf("entry %d = %+v, want %+v", i, got, expect)
+		}
+	}
+}
+
 func TestListDirMissingPath(t *testing.T) {
 	if _, err := listDir(filepath.Join(t.TempDir(), "missing")); err == nil {
 		t.Fatal("expected an error for a missing directory")
