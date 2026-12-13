@@ -1,9 +1,7 @@
-// One cell in the two-across file list: icon + name + type
-// ("Documents  Folder", etc).
+// One List cell shows a preview and a single line for the name.
 
 import QtQuick
 import Lithic
-import Ryoku.Ui.Singletons
 import "Singletons"
 import "lib/files.js" as Files
 import "lib/viewport.js" as Viewport
@@ -19,7 +17,6 @@ Item {
     signal picked(string path, int modifiers)
     signal contextRequested(string path, var source, real x, real y)
     readonly property string fileName: Files.fileName(modelData)
-    readonly property string fileType: Files.fileType(modelData)
     readonly property string iconName: Files.iconName(modelData)
     readonly property real contentOpacity: Files.contentOpacity(modelData.hidden)
 
@@ -38,6 +35,7 @@ Item {
     // The state wash spans the row edge to edge, the way Dolphin's details
     // view highlights a whole row.
     StateWash {
+        id: highlight
         anchors.left: fileRow.left
         anchors.right: fileRow.right
         anchors.leftMargin: Tone.treeInset
@@ -50,8 +48,8 @@ Item {
 
     FilePreview {
         id: filePreview
-        anchors.left: parent.left
-        anchors.leftMargin: Tone.treeInset + Config.viewMetrics.inset
+        anchors.left: highlight.left
+        anchors.leftMargin: Config.viewMetrics.inset
         anchors.verticalCenter: parent.verticalCenter
         modelData: fileRow.modelData
         iconName: fileRow.iconName
@@ -61,27 +59,21 @@ Item {
         opacity: fileRow.contentOpacity
     }
 
-    Label {  // file name
+    Label {
         anchors.left: filePreview.right
-        anchors.leftMargin: LithicTokens.space.s2
-        anchors.right: typeLabel.left
-        anchors.rightMargin: LithicTokens.space.s2
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.leftMargin: Config.viewMetrics.gap
+        anchors.right: highlight.right
+        anchors.rightMargin: Config.viewMetrics.inset
+        anchors.top: highlight.top
+        anchors.bottom: highlight.bottom
+        verticalAlignment: Text.AlignVCenter
         text: fileRow.fileName
+        textFormat: Text.PlainText
         typeRole: "row"
         font.pixelSize: Config.viewMetrics.labelSize
+        maximumLineCount: 1
         elide: Text.ElideRight
-        opacity: fileRow.contentOpacity
-    }
-
-    Label {  // file type, right aligned
-        id: typeLabel
-        anchors.right: parent.right
-        anchors.rightMargin: Tone.treeInset + Config.viewMetrics.inset
-        anchors.verticalCenter: parent.verticalCenter
-        text: I18n.tr(fileRow.fileType)
-        typeRole: "detail"
-        font.pixelSize: Config.viewMetrics.captionSize
+        clip: true
         opacity: fileRow.contentOpacity
     }
 
