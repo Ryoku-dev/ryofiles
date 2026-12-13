@@ -97,7 +97,56 @@ did not follow all of them.
   changelog entry, and verify it on a running system before proposing it.
 - Do not push until the maintainer says to.
 
-## Current state, 2026-11-29
+## Current state, 2026-12-13
+
+The toolbar layout button cycles through List, Grid and Details, returning
+to the preferred List count. Its icon and accessible name describe the next
+view. Use the Layout submenu to choose a specific List column count.
+
+Details sizing, 2026-12-13, awaiting hand-test. All three views share one
+seven-step ladder: `viewsize.js` has a `detailsMetrics` rung beside the list
+and grid ones, and the Details preview, row height and text each take exactly
+one step per mode, so the size button changes every view in the same order.
+Details stays a table at every step, so its preview is a quarter of the shared
+icon plus a menu-icon base rather than a full tile. The header keeps its 36 px
+strip; only its label text follows the step.
+
+Details resizing, 2026-12-13, awaiting hand-test. The header has a resize
+target between each pair of columns. A drag redistributes their shared width.
+`details.js` fits the saved widths to the pane without changing preferences
+on window resize. Keep the outside-click overlay's cursor unset so the
+horizontal resize cursor can appear above the dividers.
+
+Details, 2026-12-13, awaiting hand-test. Choose Layout → Details for one
+row per file. Name stays first. The other columns can be moved or hidden.
+Drag a divider to resize. Right-click the header or use Choose columns for
+Owner, Permissions and Reset columns. The chooser stays open across toggles
+and resets. Press Escape, click outside or click the header button to close
+it. Private view settings save the visible columns, order and widths.
+`DetailsModel.qml` requests metadata in
+batches, prioritises visible rows and ignores replies for old listings.
+Size shows immediate item counts for folders. Recursive byte totals remain
+in Properties and the selection footer. The launcher test now checks both
+the backend and updater builds.
+
+List rows, 2026-12-13, awaiting hand-test. All three List layouts show only
+the icon or preview and the name inside the highlight. Details has a Type
+column. Grid retains its captions.
+
+List layouts, 2026-12-13, awaiting hand-test. The three-dot menu shows the
+preference on a single Layout row. Click it to open the submenu to the left
+(right in RTL) with Grid, List and Details choices. List defaults to two files across
+and also offers one or three. Config saves
+the view and preferred List count in `ryofiles/view.ini` under the config home.
+`viewsize.js` fits the pane without updating that preference. The rest of
+the three-dot menu is still open.
+
+Feature planning, 2026-12-07: `ROADMAP.md` and `BACKLOG.md` now spell out the
+planned one-, two- and three-column List layouts, a separate resizable Details
+table, Places and file drag-and-drop behavior, desktop file clipboard support,
+context-menu creation, Undo/Redo surfaces, mounting unmounted devices, and
+basic permission editing. This records planned behavior only; no app features
+were implemented in this documentation update.
 
 The standalone history starts with snapshot commit `9e12b91`; older commit
 IDs in `FIXES.md` belong to the private Ryoku worktree. Check `git log` and

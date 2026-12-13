@@ -11,11 +11,9 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 - recursive file and subfolder counts for a selected folder, as an opt-in
   property so a huge folder does not block the UI
 - preview pane with metadata such as EXIF, dimensions and duration
-- zoom levels beyond the three view sizes in v0.13.0
+- zoom levels beyond the seven view-size steps in v0.13.0
 - archive browsing as virtual folders for zip and tar
 - system icon theme support through `image://icon`
-- column chooser for the list view, with size, date, type, owner and
-  permissions as optional columns
 - natural numeric sort so item2 comes before item10, stored with the other
   private view choices
 - checksum tool: SHA-256 for selected files using Go's standard library,
@@ -25,8 +23,8 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 - copy path and copy as URI: context menu actions that put the absolute path
   or the file URI on the system clipboard
 - hidden files toggle on Ctrl+H, with the dot-prefix rule stated in the UI
-- remember view mode, size step, sort direction and the hidden-files choice in
-  a private 0700 config file so they survive a restart
+- remember the size step, sort direction and hidden-files choice alongside
+  the saved layout, List column count and Details column preferences
 - tags, ratings and colour labels stored in sidecar metadata
 
 ## Archives and media
@@ -54,12 +52,16 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 
 - tabs, with several folders open at once
 - split view
+- add a folder to Places by dropping it on the Places heading
+- reorder custom Places entries by dragging them; removing a Place does not
+  remove the folder it points to
 - breadcrumb editing and a bookmarks view beyond the Places list (custom Places
   entries are v0.16.0)
 - type-to-search and standard location shortcuts
 - recent files and frequently used folders
 - a Trash place beside Places
 - devices that follow mount and unmount events live
+- mount an available unmounted device from the Devices section
 - safe eject for a removable device from the sidebar, after confirming that no
   work is using it
 
@@ -74,12 +76,23 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
   item came from and enable a restore action
 - the merged Trash view sees mounted filesystems only; a trash on unmounted
   media appears once the media is mounted again
-- bulk rename, create file or folder, duplicate and open-with chooser
-- undo and redo for file operations
+- bulk rename, create file or folder, duplicate and open-with chooser. New File
+  and New Folder belong in the empty-space right-click menu; when a folder is
+  right-clicked, creation can target that folder
+- undo and redo for file operations. Offer them from the three-dot menu and
+  both empty-space and item context menus, disabled when unavailable. Keep the
+  current-session history in memory. Never claim permanent delete or Empty
+  Trash can be undone; Trash undo depends on original-path restore support
 - operation history for the current session only, with timestamps and repeat
   or retry actions; kept in memory so no paths are persisted to disk
-- clipboard that survives across folders and tabs
-- drag to move or copy, middle-click to open, rubber-band selection
+- clipboard that survives across folders and tabs, plus file Copy and Cut
+  interoperability with other desktop apps
+- drag to move or copy selected files onto folders in the file pane, Places,
+  tabs or split panes; accept drops from the desktop and other apps, and allow
+  dragging files out of Ryofiles. Show the drop target and copy or move action;
+  never overwrite silently. Dropping a folder on the Places heading pins it,
+  while dragging a custom Place reorders it
+- middle-click to open, rubber-band selection
 
 ## Search and organisation
 
@@ -117,9 +130,12 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 
 ## Settings
 
-- one app settings window opened from the three-dot button in the top right,
-  owned by Ryofiles rather than a page in the desktop Settings app
-- view mode, size step, sort direction and hidden-files toggle in that window
+- add New Tab, Split View, Sort, Show Hidden Files, Refresh, Undo, Redo,
+  Settings, Keyboard Shortcuts and About to the three-dot menu
+- one app settings window opened from Settings in that menu, owned by Ryofiles
+  rather than a page in the desktop Settings app
+- view mode, List column count, Details columns and widths, size step, sort
+  direction and hidden-files toggle in that window
 - thumbnail controls in that window: refresh one preview and clear the cache,
   both with confirmation
 - updates section in that window: a button that checks for and applies an
@@ -132,6 +148,8 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 
 ## Correctness and safety
 
+- editable basic file and folder permissions in Properties; do not elevate the
+  whole app or change ownership as part of this feature
 - filesystem change events through inotify, with cache invalidation on edit
 - a persistent sandboxed decoder worker for speed
 - chunked reads and lazy models for very large folders

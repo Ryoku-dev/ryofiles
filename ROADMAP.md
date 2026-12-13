@@ -55,10 +55,25 @@ a sidebar and mounted devices, copy/cut/paste, multi-select, trash and Empty
 Trash, and a sidebar work panel with a scrolling six-row expanded list, bulk
 Clear completed, and a footer that reads as clickable. The properties dialog
 shows one item, a folder or a group with recursive folder sizes and counts.
-Seven view sizes run from compact to about 300 px tiles, with previews that
-grow in both list and grid.
+Seven view sizes run from compact to about 300 px tiles, with previews and
+type that grow in list, grid and Details.
 Backend replies have a stable contract, and leaving a folder cancels queued
 thumbnail decoders. Every version lands with tests and leaves the app runnable.
+
+In progress, 2026-12-13. The three-dot menu shows the preferred layout in one
+row. Click Layout to open a submenu to the left, mirrored for right-to-left
+interfaces. Choose Details, Grid or List with one, two or three files across. Each
+List item shows only its icon or preview and name. Type belongs in Details.
+Ryofiles remembers the choice across restarts. Narrow panes temporarily show
+fewer columns. Awaiting the maintainer's hand-test.
+
+Details is also ready for hand-testing. Each file has one row with Name,
+Type, Size and Modified. Folder sizes show immediate item counts. Headers
+sort, resize and reorder columns, with Name first. Right-click the header
+or open Layout → Choose columns to change the visible columns, add Owner
+and Permissions or reset the defaults. The visible columns, order and
+widths persist between launches. The Details preview, row height and type
+take the same seven view sizes as List and Grid.
 
 Deferred, deliberately, with a reason:
 
@@ -66,7 +81,9 @@ Deferred, deliberately, with a reason:
   and the fixes are recorded in `FIXES.md` and `SECURITY.md`.
 - **Standalone packaging and a human security review**: v0.15.0, before alpha.
 - **Custom Places and a collapsible Devices section**: v0.16.0, before alpha.
-  Users can add their own folders to Places. A long device list can be folded
+  Users can add their own folders to Places, including by dropping a folder on
+  the Places heading. Custom Place rows can be reordered by dragging them, and
+  removing a Place never removes its folder. A long device list can be folded
   without leaving the tree.
 - **Symlink display and link target**: v0.17.0. The backend already handles
   links defensively, but the UI still shows them as plain files.
@@ -83,8 +100,31 @@ Deferred, deliberately, with a reason:
   to 4 to 8 MP would cover more photos, but it needs a memory budget and a
   security review of the decoder path. Deferred because it changes security
   behaviour.
-- **Tabs, split view, drag and drop, recursive search, trash restore, icon
-  theme and daily-driver features**: backlog, promoted only after beta.
+- **Tabs, split view, recursive search, trash restore, icon theme and other
+  daily-driver features**: backlog, promoted only after beta.
+- **File drag and drop**: backlog, unscheduled. Drag selected files onto a
+  folder in the file pane, a folder in Places, another tab or the other split
+  pane to copy or move them. Also accept drops from the desktop and other apps,
+  and let users drag files out to those destinations. Show the target and the
+  resulting copy or move action; never overwrite silently. Dropping a folder
+  onto the Places heading pins it, while dragging a custom Place reorders it.
+- **Context menus, undo and redo**: backlog, unscheduled. The empty-space
+  context menu offers New Folder, New File, Paste, Undo and Redo. A folder's
+  context menu can create a file or folder inside it. Undo and Redo also appear
+  in the three-dot menu and item context menu, disabled when unavailable.
+  History stays in memory for the current session. Never present permanent
+  delete or Empty Trash as undoable; Trash undo depends on the planned restore
+  support.
+- **Desktop file clipboard**: backlog, unscheduled. File Copy and Cut work
+  between Ryofiles and other desktop apps, in addition to the in-app clipboard
+  used for navigation between folders and tabs.
+- **Mounting removable devices**: backlog, unscheduled. Let the user mount an
+  available unmounted device from Devices. Safe eject and live mount-state
+  updates are separate backlog items and keep their existing confirmation and
+  busy-work checks.
+- **Editable file permissions**: backlog, unscheduled. Properties currently
+  reports permissions without changing them. Add editing for basic access
+  permissions without elevating the whole app or changing file ownership.
 - **LocalSend integration**: backlog, after v1.0.0. Share selected files with
   nearby devices and accept incoming files into the current folder through
   LocalSend itself. The Go backend stays network-free, so this needs a separate
@@ -118,10 +158,8 @@ Deferred, deliberately, with a reason:
   never overwrite it. Show progress in the work panel and honour cancel.
   Video upscaling stays separate because it is frame by frame and long-running.
   The exact command behaviour needs a primary-source check before coding.
-- **Column chooser and natural sort**: backlog, unscheduled. Let the reader pick
-  which columns the list shows, such as size, date, type, owner and permissions.
-  Names sort naturally so item2 comes before item10. Frontend only, with the
-  choice stored in the private config.
+- **Natural sort** remains unscheduled. Sort names so item2 comes before
+  item10 and remember the choice in the private config.
 - **Checksum tool**: backlog, unscheduled. Compute SHA-256 for selected files
   with Go's standard library, with bounded reads and cancellation. Copy the
   value to the clipboard and verify a pasted hash. No shell and no network.
@@ -129,23 +167,22 @@ Deferred, deliberately, with a reason:
   folder with names, sizes and dates, with hashes opt-in. The reader chooses
   the output path and the app never overwrites an existing file.
 - **Operation history**: backlog, unscheduled. Session only, kept in memory
-  with timestamps and repeat or retry actions. Nothing is persisted, so no
-  paths are written to disk by the history feature.
+  with timestamps, Undo and Redo actions, and repeat or retry actions. Nothing
+  is persisted, so no paths are written to disk by the history feature.
 - **Duplicate finder**: backlog, unscheduled. Filter by size first, hash in
   bounded batches, honour cancel and group the matches. Never delete
   automatically.
-- **App settings window**: backlog, unscheduled. The three-dot button opens a
-  settings window owned by Ryofiles, not a page in the desktop Settings app.
-  It holds view mode, size step, sort direction, the hidden-files toggle,
-  thumbnail refresh and cache clear, an updates section with a check-now
-  button and the auto-update switch, and the shortcut sheet. Settings live
-  only here, so the old Ryoku Settings page idea is removed. Until this
-  window exists, auto-update runs with no in-app control and the only
-  opt-out is `RYOFILES_AUTOUPDATE=0` (maintainer decision, 2026-12-04).
-- **Hidden files and remembered view state**: backlog, unscheduled. Ctrl+H
-  toggles dot-prefixed files. The view mode, size step, sort direction and
-  hidden-files choice are saved in a private 0700 config file so they survive
-  a restart.
+- **Three-dot menu and app settings** remain partly open. Extend the menu
+  with New Tab, Split View, Sort, Show Hidden Files, Refresh, Undo, Redo,
+  Settings, Keyboard Shortcuts and About. Settings opens a separate
+  Ryofiles-owned window. It holds view and layout defaults, sort
+  direction, hidden-files choice, thumbnail refresh and cache clear, updates
+  controls, and the shortcut sheet. Creation actions stay in the right-click
+  context menu. Until settings exist, auto-update runs with no in-app control
+  and the only opt-out is `RYOFILES_AUTOUPDATE=0` (maintainer decision,
+  2026-12-04).
+- **Remembered view state**. Extend the saved layout to include the size step,
+  sort direction and Ctrl+H hidden-files choice in private settings.
 - **Copy path and copy as URI**: backlog, unscheduled. Context menu actions
   that put the absolute path or the file URI on the system clipboard.
 - **Thumbnail controls**: backlog, unscheduled. Refresh one file's preview or
