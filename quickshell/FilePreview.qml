@@ -12,6 +12,8 @@ Item {
     required property var modelData
     property string iconName: "folder"
     property int imageSize: 0
+    // Grid seats wide previews against the name. Row layouts center them.
+    property int verticalAlignment: Image.AlignVCenter
     // The owning view clears this while the tile is far outside the viewport,
     // so offscreen delegates do not queue decoder work.
     property bool nearViewport: true
@@ -121,6 +123,7 @@ Item {
         anchors.fill: parent
         source: preview.needsGenerated ? Urls.fileUrl(preview.previewFile) : ""
         fillMode: Image.PreserveAspectFit
+        verticalAlignment: preview.verticalAlignment
         visible: status === Image.Ready
         cache: true
 
@@ -139,6 +142,7 @@ Item {
         sourceSize.width: width * 2
         sourceSize.height: height * 2
         fillMode: Image.PreserveAspectFit
+        verticalAlignment: preview.verticalAlignment
         visible: !generated.visible
     }
 }

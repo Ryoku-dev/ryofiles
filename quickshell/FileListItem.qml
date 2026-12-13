@@ -41,7 +41,7 @@ Item {
         anchors.leftMargin: Tone.treeInset
         anchors.rightMargin: Tone.treeInset
         anchors.verticalCenter: fileRow.verticalCenter
-        height: fileRow.height - LithicTokens.space.s1
+        height: fileRow.height - Config.viewBase.rowGap
         selected: fileRow.isSelected
         hovered: rowHover.containsMouse
     }

@@ -50,7 +50,7 @@ yet, so treat it as a project to try and to pick apart, not a daily driver.
 <table>
   <tr>
     <td width="50%"><img src="docs/media/list.png" alt="The two-column list view" width="100%" /><br /><sub><b>List view.</b> Choose one, two or three files across. The default shown here is two.</sub></td>
-    <td width="50%"><img src="docs/media/grid.png" alt="The grid view" width="100%" /><br /><sub><b>Grid view.</b> Columns fill the pane and previews grow with the size setting. Switching views keeps the same icon size.</sub></td>
+    <td width="50%"><img src="docs/media/grid.png" alt="The grid view" width="100%" /><br /><sub><b>Grid view.</b> Tiles keep even gaps as previews grow. Switching between List and Grid keeps the same icon size.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/hidden-files.png" alt="Hidden files revealed and dimmed" width="100%" /><br /><sub><b>Hidden files.</b> Ctrl+H reveals dot-prefixed entries. They stay dimmed so they do not look like ordinary files.</sub></td>
@@ -169,7 +169,10 @@ to List restores your preferred column count.
 - **List** shows **1, 2 or 3 files across**, each with an icon or preview
   and its name. Narrow panes temporarily show fewer files across. Widen the
   pane or reduce the icon size to bring the remaining columns back.
-- **Grid** shows preview tiles.
+- **Grid** shows preview tiles. A single row stays compact. With multiple
+  rows, the gaps between tiles match the space along both sides of the pane.
+  Names wrap across up to three lines. If a name still needs more space,
+  the middle of the last line becomes an ellipsis so you can see the ending.
 - **Details** shows one file per row with **Name, Type, Size and Modified**.
   Size shows file sizes and counts the immediate contents of folders.
   Open Properties for a folder's total size.

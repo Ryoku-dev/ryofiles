@@ -14,6 +14,7 @@ Item {
     required property var modelData
     required property var stat
     readonly property var view: ListView.view
+    readonly property int previewInset: Tone.treeInset + table.metrics.inset
     height: table.rowHeight
     width: view ? view.width : 0
 
@@ -36,7 +37,7 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: Tone.treeInset
         anchors.rightMargin: Tone.treeInset
-        anchors.topMargin: LithicTokens.space.s1 / 2
+        anchors.topMargin: Config.viewBase.rowGap / 2
         anchors.bottomMargin: anchors.topMargin
         selected: row.table.selectedPaths.indexOf(row.modelData.path) >= 0
         hovered: pointer.containsMouse
@@ -55,8 +56,9 @@ Item {
                 height: row.height
                 Label {
                     anchors.fill: parent
-                    anchors.leftMargin: row.table.inset + (parent.isName
-                        ? row.table.iconSize + LithicTokens.space.s2 : 0)
+                    anchors.leftMargin: parent.isName
+                        ? row.previewInset + row.table.iconSize + LithicTokens.space.s2
+                        : row.table.inset
                     anchors.rightMargin: LithicTokens.space.s2
                     text: row.value(parent.modelData)
                     textFormat: Text.PlainText
@@ -75,7 +77,7 @@ Item {
 
     FilePreview {
         anchors.left: parent.left
-        anchors.leftMargin: row.table.inset
+        anchors.leftMargin: row.previewInset
         anchors.verticalCenter: parent.verticalCenter
         modelData: row.modelData
         iconName: Files.iconName(row.modelData)

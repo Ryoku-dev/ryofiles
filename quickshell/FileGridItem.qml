@@ -4,12 +4,15 @@ import Lithic
 import Ryoku.Ui.Singletons
 import "Singletons"
 import "lib/files.js" as Files
+import "lib/gridname.js" as GridName
 import "lib/viewport.js" as Viewport
 
 Item {
     id: tile
 
     required property var modelData
+    required property int tileWidth
+    required property int nameLines
     property bool isSelected: false
     signal opened(string path)
     signal picked(string path, int modifiers)
@@ -32,59 +35,84 @@ Item {
     readonly property bool onScreen: Viewport.onScreen(
         tile.attachedView, tile.y, tile.height)
 
-    readonly property int iconTop: Config.viewMetrics.inset
-    readonly property int iconSize: Config.viewMetrics.imageSize
-    readonly property int labelTop: iconTop + iconSize + Config.viewMetrics.gap
-    readonly property int captionTop: labelTop + Config.viewMetrics.labelLine
+    readonly property int inset: Config.viewMetrics.inset
 
-    // The state wash spans the tile but ends below the type line. A small size
-    // leaves a tall cell around a short preview, and the empty band below the
-    // text should not be washed.
-    readonly property int washHeight: Math.min(
-        tile.height - Config.viewMetrics.padding * 2,
-        tile.iconSize + Config.viewMetrics.gap + Config.viewMetrics.labelLine
-            + Config.viewMetrics.captionLine + Config.viewMetrics.padding)
-
+    // Leave the flexible gap before the tile. Mirroring moves it to the
+    // other side, and blank space stays available for the pane menu.
     StateWash {
-        anchors.left: tile.left
-        anchors.right: tile.right
-        anchors.leftMargin: Config.viewMetrics.padding
-        anchors.rightMargin: Config.viewMetrics.padding
-        anchors.top: tile.top
-        anchors.topMargin: Config.viewMetrics.padding
-        height: tile.washHeight
+        id: highlight
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.topMargin: Config.viewBase.rowGap / 2
+        width: tile.tileWidth
+        height: caption.y + caption.height + tile.inset - y
         selected: tile.isSelected
         hovered: hover.containsMouse
     }
 
     FilePreview {
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: iconTop
+        id: preview
+        anchors.horizontalCenter: highlight.horizontalCenter
+        anchors.top: highlight.top
+        anchors.topMargin: tile.inset
         modelData: tile.modelData
         iconName: tile.iconName
-        imageSize: iconSize
+        imageSize: Config.viewMetrics.imageSize
+        verticalAlignment: Image.AlignBottom
         nearViewport: tile.nearViewport
         priority: tile.onScreen ? 0 : 1
         opacity: tile.contentOpacity
     }
 
+    FontMetrics {
+        id: nameMetrics
+        font: nameLabel.font
+
+        // Let Qt choose a grapheme boundary. Allow room for its ellipsis
+        // outside the line, then keep only the original filename prefix.
+        function prefixLength(value, width) {
+            const marked = value + "…";
+            const fit = elidedText(marked, Qt.ElideRight, width + advanceWidth("…"));
+            if (fit === marked) return value.length;
+            let end = fit.lastIndexOf("…");
+            while (end > 0 && fit[end - 1] !== value[end - 1]) --end;
+            return end;
+        }
+
+        function lastLine(value, width) {
+            return elidedText(value, Qt.ElideMiddle, width);
+        }
+    }
+
     Label {
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: labelTop
-        width: parent.width - Config.viewMetrics.padding * 2
+        id: nameLabel
+        anchors.horizontalCenter: highlight.horizontalCenter
+        anchors.top: preview.bottom
+        anchors.topMargin: Config.viewMetrics.gridNameGap
+        width: Math.max(0, highlight.width - 2 * tile.inset)
+        lineHeight: Config.viewMetrics.labelLine
+        height: lineCount * lineHeight
         horizontalAlignment: Text.AlignHCenter
-        text: tile.fileName
+        verticalAlignment: Text.AlignVCenter
+        maximumLineCount: tile.nameLines
+        textFormat: Text.PlainText
+        text: GridName.layout(tile.fileName, width, tile.nameLines, nameMetrics)
         typeRole: "row"
         font.pixelSize: Config.viewMetrics.labelSize
-        elide: Text.ElideRight
+        elide: Text.ElideNone
+        clip: true
         opacity: tile.contentOpacity
     }
 
     Label {
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: captionTop
-        width: parent.width - Config.viewMetrics.padding * 2
+        id: caption
+        anchors.horizontalCenter: highlight.horizontalCenter
+        anchors.top: nameLabel.bottom
+        width: nameLabel.width
+        height: Config.viewMetrics.captionLine
         horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        maximumLineCount: 1
         text: I18n.tr(tile.fileType)
         typeRole: "caption"
         font.pixelSize: Config.viewMetrics.captionSize
@@ -94,13 +122,13 @@ Item {
 
     MouseArea {
         id: hover
-        anchors.fill: parent
+        anchors.fill: highlight
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
         onClicked: mouse => {
             if (mouse.button === Qt.RightButton)
-                tile.contextRequested(tile.modelData.path, tile, mouse.x, mouse.y);
+                tile.contextRequested(tile.modelData.path, hover, mouse.x, mouse.y);
             else
                 tile.picked(tile.modelData.path, mouse.modifiers);
         }

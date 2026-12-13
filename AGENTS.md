@@ -99,6 +99,30 @@ did not follow all of them.
 
 ## Current state, 2026-12-13
 
+Grid preview spacing, 2026-12-13, awaiting hand-test. The filename begins
+2 px below the preview box at every size. Grid bottom-aligns wide thumbnails
+so extra space sits above them. List and Details keep centered previews.
+
+Grid names, 2026-12-13, awaiting hand-test. `gridname.js` lays out plain
+text using the tile's Qt font metrics. Names get at least seven em of
+width and up to three lines. Only the final line can lose its middle.
+GridView reserves three lines for stable row and prefetch calculations.
+The type and highlight follow the actual line count. File operations
+still receive the original path. List and Details remain single-line.
+
+Grid spacing, 2026-12-13, awaiting hand-test. `gridMetrics` follows
+[Dolphin's Icons layout](https://github.com/KDE/dolphin/blob/v26.12.0/src/kitemviews/private/kitemlistviewlayouter.cpp#L412-L425).
+A single row stays compact. For multiple rows, N columns share N + 1 equal
+horizontal gaps including both edges. Each cell includes the gap before
+its tile. At step five in a 644 px pane, two 223 px tiles leave three
+66 px gaps. Blank space opens the pane menu on right-click.
+
+Item highlights, 2026-12-13, awaiting hand-test. `viewsize.js` sets the
+inner padding from the preview size in all three layouts. The clickable
+Grid highlight wraps the preview and both text lines,
+and the row height follows the content as the column count changes.
+List and Details still highlight the full row.
+
 The toolbar layout button cycles through List, Grid and Details, returning
 to the preferred List count. Its icon and accessible name describe the next
 view. Use the Layout submenu to choose a specific List column count.

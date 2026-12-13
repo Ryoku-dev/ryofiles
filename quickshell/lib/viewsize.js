@@ -2,57 +2,72 @@
 // shared icon ladder for every view and the column counts that fit each pane.
 var modes = ["compact", "normal", "large", "xlarge", "huge", "jumbo", "maximum"];
 var icons = [32, 75, 117, 160, 203, 245, 288];
-var columns = [9, 8, 7, 6, 5, 4, 3];
-
-function next(mode) {
-    return modes[(indexOf(mode) + 1) % modes.length];
-}
+var gridNameLines = 3;
 
 function indexOf(mode) {
     var at = modes.indexOf(mode);
     return at < 0 ? 1 : at;
 }
 
+function next(mode) {
+    return modes[(indexOf(mode) + 1) % modes.length];
+}
+
+// Keep a little breathing room for small text, then add a pixel per 32 px
+// of preview. Extra space from a wide column stays outside the highlight.
+function itemInset(icon, base) {
+    return base.rowGap + Math.round(icon / 32);
+}
+
 function metrics(mode, base) {
     var index = indexOf(mode);
     // One icon size drives both the list row and the grid preview.
     var icon = icons[index];
-    var labelLine = base.labelLine + index;
+    // Preserve the type token's leading as multiline grid labels grow.
+    var labelSize = base.label + index;
+    var labelLine = Math.ceil(base.labelLine * labelSize / base.label);
     var captionLine = base.captionLine + Math.floor(index / 2);
-    // Keep content a small fixed inset from its border at every size.
-    var inset = base.padding;
-    var rowHeight = icon + inset * 2;
+    var inset = itemInset(icon, base);
+    var rowHeight = icon + inset * 2 + base.rowGap;
     return {
         rowHeight: rowHeight,
-        columns: columns[index],
         imageSize: icon,
-        padding: base.padding,
         gap: base.gap,
+        gridNameGap: base.rowGap / 2,
         inset: inset,
-        labelSize: base.label + index,
+        labelSize: labelSize,
         captionSize: base.caption + Math.floor(index / 2),
         labelLine: labelLine,
         captionLine: captionLine
     };
 }
 
-// A cell must hold the shared icon plus its inset on both sides. Give up a
-// column rather than let a preview spill into its neighbour; the icon ladder
-// stays intact either way.
-function fittedColumns(width, wanted, minimumCell, gap) {
+// Count whole cells between the two pane margins. Keep one column while
+// the view is starting up and has no width yet.
+function fittedColumns(width, minimumCell, gap) {
     var usable = Math.max(1, width - gap);
-    return Math.max(1, Math.min(wanted, Math.floor(usable / minimumCell)));
+    return Math.max(1, Math.floor(usable / minimumCell));
 }
 
-function gridMetrics(width, mode, base) {
+function gridMetrics(width, mode, base, itemCount) {
     var m = metrics(mode, base);
-    var minimumCell = m.imageSize + base.padding * 2;
-    var columns = fittedColumns(width, m.columns, minimumCell, base.gap);
-    var cellWidth = Math.max(1, (width - base.gap) / columns);
+    // Small previews still need a readable measure for filenames.
+    var tileWidth = Math.max(m.imageSize, 7 * m.labelSize) + 2 * m.inset;
+    var minimumGap = base.rowGap;
+    var columns = fittedColumns(width, tileWidth + minimumGap, minimumGap);
+    // Dolphin's Icons layout keeps a single row compact. With more rows,
+    // N tiles share N + 1 gaps, including the two edges. Each GridView
+    // cell owns its leading gap and the last gap remains after the row.
+    var gap = itemCount > columns
+        ? Math.max(minimumGap, (width - columns * tileWidth) / (columns + 1))
+        : minimumGap;
     return {
         columns: columns,
-        cellWidth: cellWidth,
-        cellHeight: cellWidth + base.gap + m.labelLine + m.captionLine
+        tileWidth: tileWidth,
+        cellWidth: tileWidth + gap,
+        nameLines: gridNameLines,
+        cellHeight: m.rowHeight + m.gridNameGap + gridNameLines * m.labelLine + m.captionLine,
+        imageSize: m.imageSize
     };
 }
 
@@ -61,16 +76,15 @@ function listColumnCount(value) {
     return value === 1 || value === 3 ? value : 2;
 }
 
-// Details is a table: its preview stays a quarter of the shared ladder above a
-// menu-icon base, and its row keeps one small fixed gap around that preview.
-// It still takes exactly one step per mode and its type climbs the same label
-// ladder, so the size button changes every view in the same order.
+// Details uses the smaller table preview when computing the same inset.
 function detailsMetrics(mode, base) {
     var index = indexOf(mode);
     var iconSize = Math.round(icons[index] / 4) + base.menuIcon;
+    var inset = itemInset(iconSize, base);
     return {
         iconSize: iconSize,
-        rowHeight: iconSize + base.detailGap,
+        inset: inset,
+        rowHeight: iconSize + inset * 2 + base.rowGap,
         labelSize: base.label + index,
         detailSize: base.detail + Math.floor(index / 2)
     };
@@ -84,7 +98,7 @@ function listMetrics(width, mode, base, preferred) {
     var nameRoom = 5 * m.labelSize;
     var minimumCell = Math.max(200, m.imageSize + 2 * (m.inset + (base.treeInset || 0))
         + m.gap + nameRoom);
-    var columns = fittedColumns(width, listColumnCount(preferred), minimumCell, base.gap);
+    var columns = Math.min(listColumnCount(preferred), fittedColumns(width, minimumCell, base.gap));
     return {
         columns: columns,
         // Keep half pixels for pairs. Round thirds down so the last item

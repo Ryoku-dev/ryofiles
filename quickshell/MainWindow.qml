@@ -1060,9 +1060,6 @@ DesignScope {
                             required property var sizing
                             anchors.fill: parent
                             clip: true
-                            leftMargin: Config.viewMetrics.gap
-                            rightMargin: 0
-                            topMargin: 4
                             cacheBuffer: Math.max(0, height * 2)
                             cellWidth: sizing.cellWidth
                             cellHeight: sizing.cellHeight
@@ -1188,7 +1185,8 @@ DesignScope {
                         FileListing {
                             id: fileList
                             visible: window.activeListing === fileList
-                            sizing: Config.listMetrics(width)
+                            anchors.margins: Config.viewMetrics.gap / 2
+                            sizing: Config.listMetrics(parent.width)
                             delegate: FileListItem {
                                 width: fileList.cellWidth
                                 rowHeight: fileList.cellHeight
@@ -1203,11 +1201,12 @@ DesignScope {
                         FileListing {
                             id: fileGrid
                             visible: window.gridView
-                            sizing: Config.gridMetrics(width)
-                            // Dolphin's grid rule: pick a column count, then
-                            // spread the leftover width over the columns so
-                            // no size leaves a half-empty last column.
+                            anchors.topMargin: Config.viewBase.rowGap / 2
+                            anchors.bottomMargin: anchors.topMargin
+                            sizing: Config.gridMetrics(width, count)
                             delegate: FileGridItem {
+                                tileWidth: fileGrid.sizing.tileWidth
+                                nameLines: fileGrid.sizing.nameLines
                                 isSelected: window.isSelectedPath(modelData.path)
                                 onPicked: (path, modifiers) => window.pickFile(path, modifiers)
                                 onOpened: path => window.navigate(path)

@@ -1,6 +1,10 @@
 # Changelog: ryoku/apps/
 
 ## Unreleased
+- **Grid filenames sit closer to their icons.** Wide thumbnails align along the bottom so the name stays close to the picture.
+- **Grid filenames wrap across up to three lines at every size.** Small icons get more room for names. Longer names keep both ends of the last line, with the file type underneath.
+- **Grid shares extra space evenly across the pane.** When files span multiple rows, the gaps between tiles match both side margins as the window resizes. A single row stays compact. Right-click a gap to open the folder menu.
+- **Grid highlights fit the preview, name and type.** Hovering or selecting a file keeps the same padding when the window changes width. List and Details keep their full-row highlights with padding that grows with the icon.
 - **Details follows the same seven view sizes as List and Grid.** The preview, the row height and the text grow one step at a time, so the size button changes every view in the same order. Columns you already sized keep their width.
 - **The toolbar layout button now includes Details.** Click to cycle through List, Grid and Details. Returning to List restores your preferred column count.
 - **Choose several Details columns in one go.** The chooser stays open as you toggle or reset columns. Press Escape or click outside to close it.
