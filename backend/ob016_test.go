@@ -9,8 +9,8 @@ import (
 )
 
 const fakeGo = `#!/bin/sh
-printf '%s\n' "$PWD" > "$RYOKU_FAKE_GO_PWD"
-printf '%s\n' "$@" > "$RYOKU_FAKE_GO_ARGS"
+printf '%s\n' "$PWD" >> "$RYOKU_FAKE_GO_PWD"
+printf '%s\n' "$@" >> "$RYOKU_FAKE_GO_ARGS"
 `
 
 const fakeQs = `#!/bin/sh
@@ -70,15 +70,17 @@ func TestRunScriptResolvesSymlinkAndBuildsBackend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(string(gotPwd)) != filepath.Join(app, "backend") {
-		t.Fatalf("go cwd = %q, want %q", strings.TrimSpace(string(gotPwd)), filepath.Join(app, "backend"))
+	// run.sh builds the backend and updater in their own modules, in order.
+	wantPwd := filepath.Join(app, "backend") + "\n" + filepath.Join(app, "updater")
+	if strings.TrimSpace(string(gotPwd)) != wantPwd {
+		t.Fatalf("go working directories = %q, want %q", strings.TrimSpace(string(gotPwd)), wantPwd)
 	}
 
 	gotArgs, err := os.ReadFile(goArgs)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(string(gotArgs)) != "build\n-o\nryofiles-backend\n." {
+	if strings.TrimSpace(string(gotArgs)) != "build\n-o\nryofiles-backend\n.\nbuild\n-o\nryofiles-updater\n." {
 		t.Fatalf("go args = %q", gotArgs)
 	}
 }
