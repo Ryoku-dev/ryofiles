@@ -49,7 +49,7 @@ yet, so treat it as a project to try and to pick apart, not a daily driver.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/list.png" alt="The list view" width="100%" /><br /><sub><b>List view.</b> Two files across, each row only as tall as its icon. Compact keeps the smallest shared icon size.</sub></td>
+    <td width="50%"><img src="docs/media/list.png" alt="The two-column list view" width="100%" /><br /><sub><b>List view.</b> Choose one, two or three files across. The default shown here is two.</sub></td>
     <td width="50%"><img src="docs/media/grid.png" alt="The grid view" width="100%" /><br /><sub><b>Grid view.</b> Columns fill the pane and previews grow with the size setting. Switching views keeps the same icon size.</sub></td>
   </tr>
   <tr>
@@ -159,6 +159,28 @@ when changing code instead of launching from the app menu.
 
 Right-click a file for Open, Rename, Copy, Cut, Properties and Trash. Properties
 also works on a group of selected files and reports the combined size.
+
+Open the **three-dot menu** and click **Layout**. The submenu opens to the
+left, or to the right in right-to-left interfaces. Ryofiles remembers your
+layout between launches. The toolbar's layout button cycles through
+**List → Grid → Details → List**. Its icon shows the next view, and returning
+to List restores your preferred column count.
+
+- **List** shows **1, 2 or 3 files across**, each with an icon or preview
+  and its name. Narrow panes temporarily show fewer files across. Widen the
+  pane or reduce the icon size to bring the remaining columns back.
+- **Grid** shows preview tiles.
+- **Details** shows one file per row with **Name, Type, Size and Modified**.
+  Size shows file sizes and counts the immediate contents of folders.
+  Open Properties for a folder's total size.
+
+In **Details**, click a heading to sort and click it again to reverse the
+order. Drag a divider to adjust the widths of the two columns it separates.
+All columns stay in view as the window narrows. Widen the window to restore
+your preferred widths. Drag a heading to move it. Name stays first.
+Right-click the header or use **Layout → Choose columns** to
+show or hide columns, including Owner and Permissions. Ryofiles saves the
+visible columns, order and widths. **Reset columns** restores the defaults.
 
 ## Auto-update
 

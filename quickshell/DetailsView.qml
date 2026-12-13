@@ -1,0 +1,140 @@
+// The fixed header and the list share the width left by the column chooser.
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Templates as T
+import Lithic
+import Ryoku.Ui.Singletons
+import "Singletons"
+import "lib/details.js" as Details
+
+Item {
+    id: details
+    required property var entries
+    required property var selectedPaths
+    required property bool ascending
+    signal reverseOrder()
+    signal picked(string path, int modifiers)
+    signal opened(string path)
+    signal contextRequested(string path, var source, real x, real y)
+    signal clearSelection()
+    signal unavailable(string message)
+
+    readonly property var ordered: metadata.ordered
+    readonly property string sortKey: metadata.sortKey
+    readonly property bool sorting: metadata.sorting
+    readonly property bool columnsOpen: chooser.visible
+    readonly property int inset: Tone.treeInset + LithicTokens.space.s2
+    readonly property int iconSize: Math.round(Config.viewMetrics.imageSize / 4) + LithicTokens.size.menuIcon
+    readonly property int rowHeight: iconSize + LithicTokens.space.s3
+    readonly property int firstRow: Math.max(0, Math.floor((list.contentY - list.originY) / rowHeight))
+    readonly property var titles: ({
+        name: I18n.tr("Name"), type: I18n.tr("Type"), size: I18n.tr("Size"),
+        modified: I18n.tr("Modified"), owner: I18n.tr("Owner"), permissions: I18n.tr("Permissions")
+    })
+    readonly property var columnKeys: Details.columns(Config.layout.detailColumns)
+    readonly property int availableWidth: Math.max(0, Math.floor(width - chooseButton.width))
+    property var draftWidths: null
+    readonly property var sizes: Details.layout(columnKeys,
+        draftWidths || Details.readWidths(Config.layout.detailWidths), availableWidth, iconSize)
+
+    function reveal(index) {
+        list.positionViewAtIndex(index, ListView.Beginning);
+    }
+
+    function sortBy(key) {
+        if (metadata.sortKey === key || !ascending) reverseOrder();
+        metadata.sortKey = key;
+    }
+
+    function chooseColumns() {
+        chooser.open();
+    }
+
+    function toggleColumn(key) {
+        if (!key) {
+            Config.layout.detailWidths = "{}";
+            Config.layout.detailColumns = Details.defaults.join(",");
+        } else {
+            const keys = columnKeys.includes(key) ? columnKeys.filter(k => k !== key)
+                                                 : columnKeys.concat(key);
+            Config.layout.detailColumns = keys.join(",");
+        }
+        if (!columnKeys.includes(metadata.sortKey)) metadata.sortKey = "name";
+    }
+
+    DetailsModel {
+        id: metadata
+        entries: details.entries
+        firstRow: details.firstRow
+        visibleRows: Math.max(0, Math.ceil(list.height / details.rowHeight))
+        ascending: details.ascending
+        showMetadata: details.columnKeys.some(key => Details.needsStat(key))
+        onUnavailable: message => details.unavailable(message)
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: mouse => {
+            if (mouse.y < columnHeader.height) {
+                if (mouse.button === Qt.RightButton) details.chooseColumns();
+                return;
+            }
+            details.clearSelection();
+            if (mouse.button === Qt.RightButton)
+                details.contextRequested("", this, mouse.x, mouse.y);
+        }
+    }
+
+    DetailsHeader {
+        id: columnHeader
+        table: details
+        anchors.left: parent.left
+        width: details.availableWidth
+        height: chooseButton.height
+    }
+    ListView {
+        id: list
+        anchors.top: columnHeader.bottom
+        anchors.bottom: parent.bottom
+        width: parent.width
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        model: metadata.ordered
+        delegate: DetailsRow {
+            table: details
+            stat: metadata.lookup(modelData.path)
+        }
+    }
+
+    Plaque {
+        id: chooseButton
+        anchors.right: parent.right
+        width: FrameMetrics.fieldHeight
+        height: width
+        kind: "quiet"
+        glyph: "view_column"
+        accessibleName: I18n.tr("Choose columns")
+        focusPolicy: Qt.TabFocus
+        onClicked: chooser.visible ? chooser.close() : chooser.open()
+        Popover {
+            id: chooser
+            parent: chooseButton
+            anchorItem: chooseButton
+            keysOpened: chooseButton.visualFocus
+            closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
+            Menu {
+                items: Details.optional.map(key => ({
+                    key: key, label: details.titles[key], checked: details.columnKeys.includes(key)
+                })).concat([{ divider: true }, { label: I18n.tr("Reset columns"), glyph: "restart_alt" }])
+                onTriggered: index => details.toggleColumn(items[index].key)
+            }
+        }
+    }
+    Rectangle {
+        width: parent.width
+        y: chooseButton.height - height
+        height: LithicTokens.size.hairline
+        color: Tone.guide
+    }
+}

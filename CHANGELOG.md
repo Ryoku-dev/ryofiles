@@ -1,6 +1,10 @@
 # Changelog: ryoku/apps/
 
 ## Unreleased
+- **The toolbar layout button now includes Details.** Click to cycle through List, Grid and Details. Returning to List restores your preferred column count.
+- **Choose several Details columns in one go.** The chooser stays open as you toggle or reset columns. Press Escape or click outside to close it.
+- **Details keeps all columns in view when you resize the window.** The pointer changes to a horizontal arrow over each divider. Dragging adjusts the two neighboring columns. The last column has no trailing divider.
+- **Details view shows one file per row.** Choose Layout → Details in the three-dot menu. Click a heading to sort, drag a divider to resize, or drag a heading to move it. Right-click the header to add Owner and Permissions. Ryofiles remembers your columns and their widths.
 - **List view shows just the icon and name.** Long names use the space previously occupied by the file type and shorten at the edge of the highlight.
 - **Choose how many files sit side by side in List view.** Open the three-dot menu, click Layout and pick one, two or three columns. Ryofiles remembers your choice when you switch to Grid or reopen the app. Narrow panes temporarily show fewer columns to keep names readable.
 - `ryofiles/`: **The app asks before it updates itself.** While it runs, it watches the repository it was installed from about once a minute. When a new commit is pushed, a prompt offers Update now or Later: updating rebuilds the app off to the side, swaps it in and reloads the window, and Later simply asks again on the next launch, so an update can never be lost. A running copy or move finishes first, and if anything fails nothing changes and the notice says why. Turn it off with `RYOFILES_AUTOUPDATE=0`; NixOS installs keep updating through the flake.

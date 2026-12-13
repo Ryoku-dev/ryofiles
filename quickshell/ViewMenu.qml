@@ -10,8 +10,10 @@ Popover {
     // Zero selects Grid. The List entries carry the requested count even
     // when fewer columns currently fit.
     signal chosen(int columns)
+    signal chooseColumns()
     readonly property int currentLayout: Config.currentLayout
-    readonly property string layoutSummary: currentLayout === 0 ? I18n.tr("Grid")
+    readonly property string layoutSummary: currentLayout === Config.detailsLayout ? I18n.tr("Details")
+        : currentLayout === 0 ? I18n.tr("Grid")
         : currentLayout === 1 ? I18n.tr("1 column") : I18n.tr("%1 columns").arg(currentLayout)
 
     anchorItem: parent
@@ -51,8 +53,11 @@ Popover {
                         option(0, I18n.tr("Grid view")),
                         option(1, I18n.tr("List (1 column)")),
                         option(2, I18n.tr("List (2 columns)")),
-                        option(3, I18n.tr("List (3 columns)"))
+                        option(3, I18n.tr("List (3 columns)")),
+                        option(Config.detailsLayout, I18n.tr("Details"))
                     ];
+                    if (popup.currentLayout === Config.detailsLayout)
+                        rows.push({ divider: true }, { label: I18n.tr("Choose columns"), glyph: "view_column" });
                     return rows;
                 }
 
@@ -71,7 +76,8 @@ Popover {
                 onTriggered: index => {
                     const columns = items[index].columns;
                     popup.close();
-                    popup.chosen(columns);
+                    if (columns === undefined) popup.chooseColumns();
+                    else popup.chosen(columns);
                 }
             }
         }

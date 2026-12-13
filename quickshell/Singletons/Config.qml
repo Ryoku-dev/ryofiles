@@ -10,24 +10,31 @@ QtObject {
     property string viewSize: "normal"
 
     // Store only the requested layout. The visible count can change as the
-    // pane resizes or the icon grows. Grid keeps the last List choice.
+    // pane resizes or the icon grows. Grid and Details keep the last List choice.
     readonly property Settings layout: Settings {
         location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation)
             + "/ryofiles/view.ini"
         property int listColumns: 2
         property bool gridView: false
+        property bool detailsView: false
+        property string detailColumns: "name,type,size,modified"
+        property string detailWidths: "{}"
     }
     readonly property int listColumns: ViewSize.listColumnCount(layout.listColumns)
-    readonly property int currentLayout: layout.gridView ? 0 : listColumns
-    readonly property int nextLayout: currentLayout === 0 ? listColumns : 0
+    readonly property int detailsLayout: -1
+    readonly property int currentLayout: layout.detailsView ? detailsLayout
+        : layout.gridView ? 0 : listColumns
+    readonly property int nextLayout: currentLayout === detailsLayout ? listColumns
+        : currentLayout === 0 ? detailsLayout : 0
 
     function layoutGlyph(value) {
-        return value === 0 ? "grid_view" : "view_list";
+        return value === detailsLayout ? "table_rows" : value === 0 ? "grid_view" : "view_list";
     }
 
     function chooseLayout(value) {
         if (value > 0) layout.listColumns = value;
         layout.gridView = value === 0;
+        layout.detailsView = value === detailsLayout;
     }
 
     // One owner for the token-derived base. The size module owns the ladder

@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const Details = createRequire(import.meta.url)("./details.js");
+const defaults = Details.defaults;
+
+assert.deepEqual(Details.columns("type,name"), defaults);
+assert.deepEqual(Details.columns("name,type,type,other,owner"), ["name", "type", "owner"]);
+assert.deepEqual(Details.move(defaults, 3, 1), ["name", "modified", "type", "size"]);
+assert.deepEqual(Details.move(defaults, 1, 0), defaults);
+assert.deepEqual(Details.move(defaults, 0, 2), defaults);
+assert.deepEqual(Details.readWidths("{broken"), {});
+const widths = Details.readWidths('{"name":230,"size":-1,"type":"wide","custom":1}');
+assert.deepEqual(widths, { name: 230 });
+
+// Automatic widths fill the pane. An old saved width is a preference, even
+// when it would put the last column outside a narrower window.
+function checkFit(keys, sizes, width) {
+    assert.equal(keys.reduce((total, key) => total + sizes[key], 0), width);
+    for (const key of keys) assert.ok(Number.isInteger(sizes[key]) && sizes[key] > 0);
+}
+const all = [...defaults, "owner", "permissions"];
+const oversized = { name: 4096, type: 90, permissions: 310 };
+for (let width = 428; width <= 930; ++width) {
+    const sizes = Details.layout(defaults, {}, width, 39);
+    checkFit(defaults, sizes, width);
+    assert.ok(sizes.name >= 139);
+    checkFit(defaults, Details.layout(defaults, widths, width, 39), width);
+    checkFit(all, Details.layout(all, oversized, width, 92), width);
+}
+assert.ok(Details.layout(defaults, widths, 428, 39).name < 230);
+assert.equal(Details.layout(defaults, widths, 700, 39).name, 230);
+assert.deepEqual(Details.layout(["name"], oversized, 428, 39), { name: 428 });
+
+// A divider moves only its two neighbors. Even a drag beyond either edge
+// leaves room for the preview, every field, and the column chooser.
+const initial = Details.layout(defaults, {}, 608, 39);
+const moved = Details.resize(defaults, initial, 1, 20, 608, 39);
+assert.deepEqual(moved, { ...initial, type: initial.type + 20, size: initial.size - 20 });
+for (const keys of [defaults, all]) {
+    const start = Details.layout(keys, {}, 428, 92);
+    for (let i = 0; i < keys.length - 1; ++i) {
+        for (const delta of [-5000, 5000]) {
+            const result = Details.resize(keys, start, i, delta, 428, 92);
+            checkFit(keys, result, 428);
+            assert.ok(result.name >= 140);
+            assert.ok(keys.slice(1).every(key => result[key] >= 48));
+            assert.deepEqual(Details.layout(keys, result, 428, 92), result);
+        }
+    }
+    assert.deepEqual(Details.resize(keys, start, keys.length - 1, 100, 428, 92), start);
+}
+
+const rows = ["d", "b", "c", "a", "e"].map(name => ({
+    name, path: "/" + name, detail: name < "c" ? "File" : "Folder"
+}));
+const stats = {
+    "/a": { kind: "file", size: 11, modified: 0, owner: "bob" },
+    "/b": { kind: "file", size: 2, modified: 11, owner: "ann" },
+    "/c": { kind: "dir", files: 1, folders: 4, modified: 2, owner: "bob" },
+    "/d": { kind: "dir", files: 2, folders: 0, modified: 1, owner: "ann" },
+    "/e": { error: "Could not read file" }
+};
+const names = items => items.map(item => item.name).join("");
+const order = (key, ascending = true) => names(Details.sort(rows, key, ascending, stats));
+assert.equal(order("name"), "abcde");
+assert.equal(order("type", false), "edcba");
+assert.equal(order("size"), "dcbae");
+assert.equal(order("size", false), "cdabe");
+assert.equal(order("modified"), "adcbe");
+assert.equal(order("owner"), "bdace");
+assert.equal(names(rows), "dbcae");
+assert.equal(Details.needsStat("type"), false);
+assert.equal(Details.needsStat("size"), true);

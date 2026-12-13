@@ -9,7 +9,8 @@ import Ryoku.Ui.Singletons
 import "Singletons"
 import "nav"
 import "lib/files.js" as Files
-import "lib/search.js" as Search
+import "lib/details.js" as Details
+import "lib/search.js" as FileSearch
 import "lib/clipboard.js" as Clipboard
 import "lib/selection.js" as Selection
 import "lib/operations.js" as Operations
@@ -36,7 +37,8 @@ DesignScope {
     readonly property real toolbarGroupGap: FrameMetrics.toolbarGroupGap
     readonly property int fieldHeight: FrameMetrics.fieldHeight
     readonly property bool gridView: Config.currentLayout === 0
-    readonly property Item activeListing: gridView ? fileGrid : fileList
+    readonly property bool detailsView: Config.currentLayout === Config.detailsLayout
+    readonly property Item activeListing: detailsView ? fileDetails : gridView ? fileGrid : fileList
     property bool sortAscending: true
     // Leaving Compact closes the drawer that belongs to it.
     onIsCompactChanged: if (!window.isCompact) nav.drawerOpen = false
@@ -200,19 +202,21 @@ DesignScope {
         fileListPane.forceActiveFocus();
         if (columns === Config.currentLayout) return;
         const source = window.activeListing;
-        const first = Math.max(0, Math.floor((source.contentY - source.originY) / source.cellHeight))
-            * source.sizing.columns;
+        const first = source === fileDetails ? fileDetails.firstRow
+            : Math.max(0, Math.floor((source.contentY - source.originY) / source.cellHeight))
+                * source.sizing.columns;
         const entry = window.shownFiles[first];
-        const files = window.shownFiles;
+        const files = window.filteredFiles;
         Config.chooseLayout(columns);
         const target = window.activeListing;
 
-        // A resize can move the first visible file to another row.
+        // A different sort key can move the first visible file to another row.
         Qt.callLater(() => {
-            if (!entry || !target.visible || files !== window.shownFiles) return;
+            if (!entry || !target.visible || files !== window.filteredFiles) return;
             const index = window.shownFiles.indexOf(entry);
             if (index < 0) return;
-            target.positionViewAtIndex(index, GridView.Beginning);
+            if (target === fileDetails) fileDetails.reveal(index);
+            else target.positionViewAtIndex(index, GridView.Beginning);
         });
     }
 
@@ -698,22 +702,17 @@ DesignScope {
     property int lastListingId: 0
     // Drop selected rows the new filter hides, so the selection count and the
     // confirmation dialogs always describe only what is visible.
-    onShownFilesChanged: {
-        const kept = Selection.visibleOnly(window.selectedPaths, window.visiblePaths());
+    readonly property var filteredFiles: FileSearch.matches(window.files, window.searchText, window.showHidden)
+    onFilteredFilesChanged: {
+        const kept = Selection.visibleOnly(window.selectedPaths, window.filteredFiles.map(entry => entry.path));
         if (kept.length !== window.selectedPaths.length) {
             window.selectedPaths = kept;
             if (kept.indexOf(window.selectionAnchor) < 0) window.selectionAnchor = "";
         }
     }
 
-    readonly property var shownFiles: {
-        const ordered = Search.matches(window.files, window.searchText, window.showHidden);
-        ordered.sort((a, b) => {
-            const byName = String(a.name).localeCompare(String(b.name));
-            return window.sortAscending ? byName : -byName;
-        });
-        return ordered;
-    }
+    readonly property var shownFiles: window.detailsView ? fileDetails.ordered
+        : Details.sort(window.filteredFiles, "name", window.sortAscending, null)
 
     implicitWidth: 820
     implicitHeight: 560
@@ -727,6 +726,8 @@ DesignScope {
         id: outsideClickArea
         anchors.fill: parent
         z: 1000
+        // This overlay only observes presses. Let the control below own the cursor.
+        cursorShape: undefined
         propagateComposedEvents: true
         onPressed: mouse => {
             // A press on the menu must reach its items, so only dismiss when
@@ -737,9 +738,11 @@ DesignScope {
                 && mouse.y >= origin.y && mouse.y <= origin.y + fileMenu.height;
             if (!insideMenu) {
                 fileMenu.visible = false;
-                // Layout controls operate on the current selection.
+                // Layout and sizing controls operate on the current selection.
                 const inToolbar = actionGroup.mapFromItem(outsideClickArea, mouse.x, mouse.y);
-                if (!actionGroup.contains(inToolbar)) window.clearSelection();
+                const inDetails = fileDetails.visible
+                    && fileDetails.contains(fileDetails.mapFromItem(outsideClickArea, mouse.x, mouse.y));
+                if (!actionGroup.contains(inToolbar) && !inDetails) window.clearSelection();
                 // OB-030: a press outside a text field ends its edit. The
                 // pane takes focus so a blank click does not leave a caret
                 // behind in the toolbar or the sidebar.
@@ -868,7 +871,8 @@ DesignScope {
                         width: window.fieldHeight; height: window.fieldHeight
                         kind: "quiet"
                         glyph: "sort"
-                        accessibleName: window.sortAscending ? I18n.tr("Sort Z to A") : I18n.tr("Sort A to Z")
+                        accessibleName: window.detailsView ? I18n.tr("Reverse sort order")
+                            : window.sortAscending ? I18n.tr("Sort Z to A") : I18n.tr("Sort A to Z")
                         focusPolicy: Qt.NoFocus
                         onClicked: window.sortAscending = !window.sortAscending
                     }
@@ -876,7 +880,8 @@ DesignScope {
                         width: window.fieldHeight; height: window.fieldHeight
                         kind: "quiet"
                         glyph: Config.layoutGlyph(Config.nextLayout)
-                        accessibleName: Config.nextLayout === 0 ? I18n.tr("Grid view") : I18n.tr("List view")
+                        accessibleName: Config.nextLayout === Config.detailsLayout ? I18n.tr("Details view")
+                            : Config.nextLayout === 0 ? I18n.tr("Grid view") : I18n.tr("List view")
                         focusPolicy: Qt.NoFocus
                         onClicked: window.chooseLayout(Config.nextLayout)
                     }
@@ -910,6 +915,7 @@ DesignScope {
                             id: viewMenu
                             parent: menuButton
                             onChosen: columns => window.chooseLayout(columns)
+                            onChooseColumns: fileDetails.chooseColumns()
                         }
                     }
                 }
@@ -1060,7 +1066,7 @@ DesignScope {
                             cacheBuffer: Math.max(0, height * 2)
                             cellWidth: sizing.cellWidth
                             cellHeight: sizing.cellHeight
-                            model: window.shownFiles
+                            model: window.detailsView ? [] : window.shownFiles
 
                             // View-driven prefetch. The delegate asks only for
                             // what it renders; this warms the rows a fast
@@ -1207,6 +1213,21 @@ DesignScope {
                                 onOpened: path => window.navigate(path)
                                 onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
                             }
+                        }
+
+                        DetailsView {
+                            id: fileDetails
+                            anchors.fill: parent
+                            visible: window.detailsView
+                            entries: window.detailsView ? window.filteredFiles : []
+                            selectedPaths: window.selectedPaths
+                            ascending: window.sortAscending
+                            onReverseOrder: window.sortAscending = !window.sortAscending
+                            onPicked: (path, modifiers) => window.pickFile(path, modifiers)
+                            onOpened: path => window.navigate(path)
+                            onClearSelection: window.clearSelection()
+                            onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
+                            onUnavailable: message => window.setNotice(message, true)
                         }
                     }
 
@@ -1357,7 +1378,7 @@ DesignScope {
     Shortcut {
         sequence: "Escape"
         context: Qt.WindowShortcut
-        enabled: !viewMenu.visible
+        enabled: !viewMenu.visible && !fileDetails.columnsOpen
         onActivated: {
             fileMenu.visible = false;
             nav.drawerOpen = false;

@@ -1,0 +1,103 @@
+// One file per row. The shared column widths also bound the text and wash.
+pragma ComponentBehavior: Bound
+import QtQuick
+import Lithic
+import Ryoku.Ui.Singletons
+import "Singletons"
+import "lib/files.js" as Files
+import "lib/viewport.js" as Viewport
+
+Item {
+    id: row
+
+    required property var table
+    required property var modelData
+    required property var stat
+    readonly property var view: ListView.view
+    height: table.rowHeight
+    width: view ? view.width : 0
+
+    function value(key) {
+        if (key === "name") return Files.fileName(modelData);
+        if (key === "type") return I18n.tr(Files.fileType(modelData));
+        if (!stat) return "…";
+        if (stat.error) return I18n.tr("Unavailable");
+        if (key === "modified")
+            return Qt.formatDateTime(new Date(stat.modified * 1000), "yyyy-MM-dd HH:mm");
+        if (key === "size") {
+            if (stat.kind !== "dir") return Files.formatSize(stat.size);
+            const count = stat.files + stat.folders;
+            return count === 1 ? I18n.tr("1 item") : I18n.tr("%1 items").arg(count);
+        }
+        return stat[key] || I18n.tr("Unavailable");
+    }
+
+    StateWash {
+        anchors.fill: parent
+        anchors.leftMargin: Tone.treeInset
+        anchors.rightMargin: Tone.treeInset
+        anchors.topMargin: LithicTokens.space.s1 / 2
+        anchors.bottomMargin: anchors.topMargin
+        selected: row.table.selectedPaths.indexOf(row.modelData.path) >= 0
+        hovered: pointer.containsMouse
+    }
+
+    Row {
+        anchors.left: parent.left
+        height: parent.height
+        opacity: Files.contentOpacity(row.modelData.hidden)
+        Repeater {
+            model: row.table.columnKeys
+            Item {
+                required property string modelData
+                readonly property bool isName: modelData === "name"
+                width: row.table.sizes[modelData]
+                height: row.height
+                Label {
+                    anchors.fill: parent
+                    anchors.leftMargin: row.table.inset + (parent.isName
+                        ? row.table.iconSize + LithicTokens.space.s2 : 0)
+                    anchors.rightMargin: LithicTokens.space.s2
+                    text: row.value(parent.modelData)
+                    textFormat: Text.PlainText
+                    typeRole: parent.isName ? "row" : "detail"
+                    inkRole: parent.isName ? "fg" : "fg2"
+                    verticalAlignment: Text.AlignVCenter
+                    maximumLineCount: 1
+                    elide: Text.ElideRight
+                    clip: true
+                }
+            }
+        }
+    }
+
+    FilePreview {
+        anchors.left: parent.left
+        anchors.leftMargin: row.table.inset
+        anchors.verticalCenter: parent.verticalCenter
+        modelData: row.modelData
+        iconName: Files.iconName(row.modelData)
+        imageSize: row.table.iconSize
+        nearViewport: Viewport.nearViewport(row.view, row.y, row.height)
+        priority: Viewport.onScreen(row.view, row.y, row.height) ? 0 : 1
+        opacity: Files.contentOpacity(row.modelData.hidden)
+    }
+
+    MouseArea {
+        id: pointer
+        anchors.fill: parent
+        hoverEnabled: true
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        cursorShape: Qt.PointingHandCursor
+        onClicked: mouse => {
+            if (mouse.button === Qt.RightButton)
+                row.table.contextRequested(row.modelData.path, row, mouse.x, mouse.y);
+            else
+                row.table.picked(row.modelData.path, mouse.modifiers);
+        }
+        onDoubleClicked: mouse => {
+            if (mouse.button === Qt.LeftButton && row.modelData.kind === "dir")
+                row.table.opened(row.modelData.path);
+        }
+    }
+}

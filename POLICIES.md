@@ -50,8 +50,12 @@ lies the user has no way to detect.
   keys and session maps either include the source's state (its mtime) or
   are invalidated whenever the source can change (precedent: the thumbnail
   refresh fix, issue #9).
+- Details discards metadata when the listing changes. A reply belongs to
+  its original listing and path. Unreadable entries keep their names and
+  show unavailable metadata. Folder item counts and file byte sizes sort
+  separately.
 
-Enforcement: `obf1_test.go`, the thumbnail key tests, review.
+Enforcement: `obf1_test.go`, the thumbnail key tests, `details.test.mjs`, review.
 
 ## P3 The frontend survives an older backend
 

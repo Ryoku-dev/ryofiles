@@ -77,6 +77,7 @@ Singleton {
             backend._pending = ({});
             for (const key in stranded) {
                 const pending = stranded[key];
+                if (pending.onFailure) pending.onFailure("Backend exited");
                 if (pending.kind === Protocol.kinds.operation && pending.callback)
                     pending.callback(false, "backend_exit", "Backend exited");
                 backend.failed("backend_exit", "Backend exited", pending.kind);
@@ -95,7 +96,9 @@ Singleton {
     function _submit(id, kind, request) {
         const line = JSON.stringify(request);
         if (!Protocol.requestFits(line)) {
+            const pending = backend._pending[id];
             delete backend._pending[id];
+            if (pending.onFailure) pending.onFailure("Request too large");
             backend.failed("request_too_large", "Request too large", kind);
             return false;
         }
@@ -129,9 +132,9 @@ Singleton {
         backend._send(Protocol.kinds.devices, {}, { callback: callback });
     }
 
-    // One request for many paths, so a folder of 5000 files costs one batch.
-    function stat(paths, callback) {
-        backend._send(Protocol.kinds.stat, { paths: paths }, { callback: callback });
+    function stat(paths, callback, onFailure) {
+        backend._send(Protocol.kinds.stat, { paths: paths },
+            { callback: callback, onFailure: onFailure });
     }
 
     // The merged Trash view. The backend enumerates every trash location,
@@ -299,6 +302,7 @@ Singleton {
         delete backend._pending[reply.id];
 
         if (!reply.ok) {
+            if (pending && pending.onFailure) pending.onFailure(reply.error);
             if (pendingKind === Protocol.kinds.cancel) return;
             if (pendingKind === Protocol.kinds.thumbnail)
                 backend._clearThumbId(pending, reply.id);
@@ -331,6 +335,7 @@ Singleton {
         }
         const result = validator(reply.result);
         if (!result) {
+            if (pending.onFailure) pending.onFailure("Invalid metadata from backend");
             backend.failed("bad_result", "Invalid " + pendingKind + " from backend", pendingKind);
             return;
         }
