@@ -209,6 +209,8 @@ decision and a full decode and re-encode in Go.
 
 ## Packaging
 
+- signed releases and an update lane matching Ryotunes and Ryoport; the
+  package layout and `VERSION` source are v0.15.0, but a packaged install
+  still updates through the package manager
 - network shares such as SMB and NFS
-- signed releases and an update lane matching Ryotunes and Ryoport
 - an optional branding or identity pass after stable release

@@ -92,6 +92,23 @@ Open a terminal and run these one at a time:
 
 That is the whole install. The desktop entry points at the folder you cloned.
 
+### Package build
+
+`./package.sh` builds a relocatable tree under
+`dist/ryofiles-$(cat VERSION)/usr` without writing outside the checkout. It
+holds the launcher, the lock helper, the QML, the backend, the desktop entry
+and the icon, so the target machine needs no Go or Node toolchain. A distro
+package passes its staging root:
+
+```sh
+./package.sh --destdir "$pkgdir" --prefix /usr
+```
+
+A packaged install updates through the package manager, so the checkout
+updater stays off. `VERSION` is the single version source, and
+`quickshell/lib/version.test.mjs` fails when `Config.qml` drifts from it.
+The release hand-test list is in `docs/hand-test-v0.15.0.md`.
+
 > [!WARNING]
 > Ryofiles is pre-alpha and has not had a human security review. Try it on a
 > machine you can afford to reinstall, and keep backups of anything important.

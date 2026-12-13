@@ -99,7 +99,17 @@ did not follow all of them.
 
 ## Current state, 2026-12-13
 
-View size controls, 2026-12-13, awaiting hand-test. `ViewSizePopup.qml` is a
+Standalone package prep, 2026-12-13, hand-tested. `VERSION` is the single
+version source; `Config.qml` and `nix/package.nix` reflect it and
+`version.test.mjs` guards the pair. `package.sh` stages a DESTDIR tree with
+the launcher, lock helper, QML, backend, desktop entry and icon. The launcher
+keeps the singleton lock and sets `RYOFILES_AUTOUPDATE=0`, so packaged
+installs update through the package manager. The maintainer installed the
+staged tree under `/usr` and launched it from there. The hand-test list is
+`docs/hand-test-v0.15.0.md`; the review packet is
+`docs/security-review-v0.15.0.md`, and the human review is still open.
+
+View size controls, 2026-12-13, hand-tested and committed. `ViewSizePopup.qml` is a
 popup with the current step, a slider and minus/plus buttons. The toolbar
 size button opens it underneath, and the three-dot menu's View size row
 opens the same panel beside the menu. Both read and write
@@ -107,25 +117,25 @@ opens the same panel beside the menu. Both read and write
 modes in `viewsize.js`. Escape or an outside click closes the panel; the
 toolbar popup leaves the file selection alone.
 
-Grid preview spacing, 2026-12-13, awaiting hand-test. The filename begins
+Grid preview spacing, 2026-12-13, hand-tested and committed. The filename begins
 2 px below the preview box at every size. Grid bottom-aligns wide thumbnails
 so extra space sits above them. List and Details keep centered previews.
 
-Grid names, 2026-12-13, awaiting hand-test. `gridname.js` lays out plain
+Grid names, 2026-12-13, hand-tested and committed. `gridname.js` lays out plain
 text using the tile's Qt font metrics. Names get at least seven em of
 width and up to three lines. Only the final line can lose its middle.
 GridView reserves three lines for stable row and prefetch calculations.
 The type and highlight follow the actual line count. File operations
 still receive the original path. List and Details remain single-line.
 
-Grid spacing, 2026-12-13, awaiting hand-test. `gridMetrics` follows
+Grid spacing, 2026-12-13, hand-tested and committed. `gridMetrics` follows
 [Dolphin's Icons layout](https://github.com/KDE/dolphin/blob/v26.12.0/src/kitemviews/private/kitemlistviewlayouter.cpp#L412-L425).
 A single row stays compact. For multiple rows, N columns share N + 1 equal
 horizontal gaps including both edges. Each cell includes the gap before
 its tile. At step five in a 644 px pane, two 223 px tiles leave three
 66 px gaps. Blank space opens the pane menu on right-click.
 
-Item highlights, 2026-12-13, awaiting hand-test. `viewsize.js` sets the
+Item highlights, 2026-12-13, hand-tested and committed. `viewsize.js` sets the
 inner padding from the preview size in all three layouts. The clickable
 Grid highlight wraps the preview and both text lines,
 and the row height follows the content as the column count changes.
@@ -135,7 +145,7 @@ The toolbar layout button cycles through List, Grid and Details, returning
 to the preferred List count. Its icon and accessible name describe the next
 view. Use the Layout submenu to choose a specific List column count.
 
-Details sizing, 2026-12-13, awaiting hand-test. All three views share one
+Details sizing, 2026-12-13, hand-tested and committed. All three views share one
 seven-step ladder: `viewsize.js` has a `detailsMetrics` rung beside the list
 and grid ones, and the Details preview, row height and text each take exactly
 one step per mode, so the size button changes every view in the same order.
@@ -143,13 +153,13 @@ Details stays a table at every step, so its preview is a quarter of the shared
 icon plus a menu-icon base rather than a full tile. The header keeps its 36 px
 strip; only its label text follows the step.
 
-Details resizing, 2026-12-13, awaiting hand-test. The header has a resize
+Details resizing, 2026-12-13, hand-tested and committed. The header has a resize
 target between each pair of columns. A drag redistributes their shared width.
 `details.js` fits the saved widths to the pane without changing preferences
 on window resize. Keep the outside-click overlay's cursor unset so the
 horizontal resize cursor can appear above the dividers.
 
-Details, 2026-12-13, awaiting hand-test. Choose Layout → Details for one
+Details, 2026-12-13, hand-tested and committed. Choose Layout → Details for one
 row per file. Name stays first. The other columns can be moved or hidden.
 Drag a divider to resize. Right-click the header or use Choose columns for
 Owner, Permissions and Reset columns. The chooser stays open across toggles
@@ -161,11 +171,11 @@ Size shows immediate item counts for folders. Recursive byte totals remain
 in Properties and the selection footer. The launcher test now checks both
 the backend and updater builds.
 
-List rows, 2026-12-13, awaiting hand-test. All three List layouts show only
+List rows, 2026-12-13, hand-tested and committed. All three List layouts show only
 the icon or preview and the name inside the highlight. Details has a Type
 column. Grid retains its captions.
 
-List layouts, 2026-12-13, awaiting hand-test. The three-dot menu shows the
+List layouts, 2026-12-13, hand-tested and committed. The three-dot menu shows the
 preference on a single Layout row. Click it to open the submenu to the left
 (right in RTL) with Grid, List and Details choices. List defaults to two files across
 and also offers one or three. Config saves

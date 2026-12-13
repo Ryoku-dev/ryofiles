@@ -30,7 +30,7 @@ it ships as its own optional add-on, like Ryotunes.
 | v0.12.0 | information and properties | pre-alpha | done |
 | v0.13.0 | view sizing | pre-alpha | done |
 | v0.14.0 | backend correctness | pre-alpha | done |
-| v0.15.0 | standalone package prep | pre-alpha | next |
+| v0.15.0 | standalone package prep | pre-alpha | in progress |
 | v0.16.0 | custom Places | pre-alpha | planned |
 | v0.17.0 | symlink awareness | pre-alpha | planned |
 | v1.0.0 | first alpha | alpha | planned |
@@ -39,9 +39,11 @@ it ships as its own optional add-on, like Ryotunes.
 
 ## Current state
 
-Ryofiles is pre-alpha, with v0.14.0 complete in the private branch and v0.15.0 next. The version string still reports 0.13.0 until the maintainer bumps it. It is private,
-unreviewed and untested by anyone outside the maintainer. `BACKLOG.md` holds
-every desired feature that is not yet scheduled into a version.
+Ryofiles is pre-alpha, with v0.14.0 complete and v0.15.0 in progress. The
+version string still reports 0.13.0 until the maintainer bumps it. It is
+private, unreviewed and untested by anyone outside the maintainer.
+`BACKLOG.md` holds every desired feature that is not yet scheduled into a
+version.
 
 The maintainer hand-tested v0.13.0 and confirmed it is good. The app reports
 version 0.13.0.
@@ -60,20 +62,23 @@ type that grow in list, grid and Details.
 Backend replies have a stable contract, and leaving a folder cancels queued
 thumbnail decoders. Every version lands with tests and leaves the app runnable.
 
-In progress, 2026-12-13. The three-dot menu shows the preferred layout in one
-row. Click Layout to open a submenu to the left, mirrored for right-to-left
-interfaces. Choose Details, Grid or List with one, two or three files across. Each
-List item shows only its icon or preview and name. Type belongs in Details.
-Ryofiles remembers the choice across restarts. Narrow panes temporarily show
-fewer columns. Awaiting the maintainer's hand-test.
+Hand-tested and committed, 2026-12-13. The three-dot menu shows the preferred
+layout in one row. Click Layout to open a submenu to the left, mirrored for
+right-to-left interfaces. Choose Details, Grid or List with one, two or three
+files across. Each List item shows only its icon or preview and name. Type
+belongs in Details. Ryofiles remembers the choice across restarts. Narrow
+panes temporarily show fewer columns.
 
-Details is also ready for hand-testing. Each file has one row with Name,
+Details is hand-tested and committed too. Each file has one row with Name,
 Type, Size and Modified. Folder sizes show immediate item counts. Headers
 sort, resize and reorder columns, with Name first. Right-click the header
 or open Layout → Choose columns to change the visible columns, add Owner
 and Permissions or reset the defaults. The visible columns, order and
 widths persist between launches. The Details preview, row height and type
-take the same seven view sizes as List and Grid.
+take the same seven view sizes as List and Grid. Grid tiles share even gaps,
+wrap names across up to three lines and keep the highlight on their content.
+The size button opens a slider, and the three-dot menu has a View size row
+that opens the same panel.
 
 Deferred, deliberately, with a reason:
 
@@ -433,11 +438,15 @@ probe passes on the binary the app actually launches.
 
 Goal: make Ryofiles installable as its own optional add-on.
 
-- one version source, reflected in `Config.qml`, the changelog and the docs
-- package layout like Ryotunes: desktop file, icon and backend built by the
-  package, not expected from a developer toolchain
+- `VERSION` is the single version source; `Config.qml` and `nix/package.nix`
+  reflect it, and a Node guard fails when they drift
+- `./package.sh` stages a DESTDIR tree with the launcher, lock helper, QML,
+  backend, desktop entry and icon; the target needs no build tools
+- the packaged launcher keeps the singleton lock and leaves the checkout
+  updater off, because updates come from the package manager
+- a dated hand-test guide covers install, copy, move, trash, properties and
+  sizing
 - README, SECURITY, ROADMAP and BACKLOG are current
-- a dated hand-test guide covers copy, move, trash, properties and sizing
 - a human security review is done and its findings are closed
 
 Done means: it installs from the optional package, launches from the app menu,

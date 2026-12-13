@@ -103,6 +103,7 @@ buildGoModule {
     root = ../.;
     fileset = lib.fileset.unions [
       ../VERSION
+      ../assets/ryofiles.png
       ../backend
       ../quickshell
       ../ryoku-ryofiles-lock
@@ -166,11 +167,14 @@ buildGoModule {
     substituteInPlace $out/libexec/ryoku-ryofiles-lock \
       --replace-fail '"''${RYOKU_FLOCK:-/usr/bin/flock}"' '"${flock}"'
 
+    install -Dm644 ../assets/ryofiles.png \
+      $out/share/icons/hicolor/256x256/apps/ryofiles.png
+
     makeWrapper $out/libexec/ryoku-ryofiles-lock $out/bin/ryofiles \
       --add-flags "${qs} -p $share/quickshell"
 
     substitute ../ryofiles.desktop $out/share/applications/ryofiles.desktop \
-      --replace-fail 'ryoku-summon "Ryofiles" ryoku-ryofiles-lock /usr/bin/qs -c ryofiles' "$out/bin/ryofiles"
+      --replace-fail 'Exec=ryofiles' "Exec=$out/bin/ryofiles"
   '';
 
   passthru = {
