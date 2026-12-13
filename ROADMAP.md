@@ -31,19 +31,20 @@ it ships as its own optional add-on, like Ryotunes.
 | v0.13.0 | view sizing | pre-alpha | done |
 | v0.14.0 | backend correctness | pre-alpha | done |
 | v0.15.0 | standalone package prep | pre-alpha | in progress |
-| v0.16.0 | custom Places | pre-alpha | in progress |
-| v0.17.0 | symlink awareness | pre-alpha | planned |
+| v0.16.0 | custom Places | pre-alpha | done |
+| v0.17.0 | symlink awareness | pre-alpha | in progress |
 | v1.0.0 | first alpha | alpha | planned |
 | v1.1.0 | beta | beta | planned |
 | v2.0.0 | stable daily driver | release | planned |
 
 ## Current state
 
-Ryofiles is pre-alpha, with v0.14.0 complete and v0.15.0 in progress. The
-version string still reports 0.13.0 until the maintainer bumps it. It is
-private, unreviewed and untested by anyone outside the maintainer.
-`BACKLOG.md` holds every desired feature that is not yet scheduled into a
-version.
+Ryofiles is pre-alpha. v0.14.0 and v0.16.0 are complete, and v0.17.0 is in
+progress. v0.15.0's package work is done and hand-tested; it stays open until
+its human security review is closed. The version string still reports 0.13.0
+until the maintainer bumps it. It is private, unreviewed and untested by
+anyone outside the maintainer. `BACKLOG.md` holds every desired feature that
+is not yet scheduled into a version.
 
 The maintainer hand-tested v0.13.0 and confirmed it is good. The app reports
 version 0.13.0.
@@ -80,12 +81,12 @@ wrap names across up to three lines and keep the highlight on their content.
 The size button opens a slider, and the three-dot menu has a View size row
 that opens the same panel.
 
-Custom Places are ready for hand-testing. Right-click blank space in the file
-pane to pin the open folder, or right-click a folder to pin that folder; a
-folder already in Places shows the entry disabled. Right-click a pinned row to
-remove it. Pins live in the private config, open through the same navigation
-as the built-ins, and sit before Trash. Dragging a folder onto the heading and
-reordering pins stay backlog.
+Custom Places are hand-tested and committed. Right-click blank space in the
+file pane to pin the open folder, or right-click a folder to pin that folder;
+a folder already in Places shows the entry disabled. Right-click a pinned row
+to remove it. Pins live in the private config, open through the same
+navigation as the built-ins, and sit before Trash. Dragging a folder onto the
+heading and reordering pins stay backlog.
 
 Deferred, deliberately, with a reason:
 

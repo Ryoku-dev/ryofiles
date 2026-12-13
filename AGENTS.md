@@ -99,10 +99,10 @@ did not follow all of them.
 
 ## Current state, 2026-12-13
 
-Custom Places, 2026-12-13, awaiting hand-test. Right-click blank space in the
-file pane to pin the open folder, or right-click a folder to pin that folder;
-a folder already in Places shows the entry disabled, and right-clicking a
-pinned row removes it. Pins live in `ryofiles/view.ini` as an absolute-path
+Custom Places, 2026-12-13, hand-tested and committed. Right-click blank space
+in the file pane to pin the open folder, or right-click a folder to pin that
+folder; a folder already in Places shows the entry disabled, and right-clicking
+a pinned row removes it. Pins live in `ryofiles/view.ini` as an absolute-path
 list, and `places.js` parses and dedupes them. Pinned rows open through the
 same navigate call as the built-ins, so the backend validates every path, and
 they sit before Trash. Dragging a folder onto the heading and reordering pins
