@@ -3,7 +3,7 @@ Type=Application
 Name=Ryofiles
 GenericName=File Manager
 Comment=Browse files and places in the Ryoku style
-Exec=ryofiles
+Exec=/usr/bin/env RYOFILES_AUTOUPDATE=0 ryoku-ryofiles-lock /usr/bin/qs -p /usr/share/ryofiles/quickshell
 Terminal=false
 Icon=ryofiles
 Categories=Utility;FileManager;System;

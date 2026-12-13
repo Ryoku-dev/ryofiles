@@ -55,23 +55,25 @@ echo "Building the backend..."
 (cd "$here/backend" && go build "${build_args[@]}" -o "$build/ryofiles-backend" .)
 
 echo "Staging Ryofiles $version..."
-install -d "$out/bin" "$out/libexec" \
+install -d "$out/bin" \
     "$out/share/ryofiles/backend" \
     "$out/share/applications" \
     "$out/share/icons/hicolor/256x256/apps"
 
-install -m755 "$here/ryoku-ryofiles-lock" "$out/libexec/ryoku-ryofiles-lock"
+install -m755 "$here/ryoku-ryofiles-lock" "$out/bin/ryoku-ryofiles-lock"
 install -m755 "$build/ryofiles-backend" "$out/share/ryofiles/backend/ryofiles-backend"
 rm -rf "$out/share/ryofiles/quickshell"
 cp -a "$here/quickshell" "$out/share/ryofiles/quickshell"
-install -m644 "$here/ryofiles.desktop" "$out/share/applications/ryofiles.desktop"
+sed "s|/usr/share/ryofiles|$prefix/share/ryofiles|g" \
+    "$here/ryofiles.desktop" > "$out/share/applications/ryofiles.desktop"
+chmod 644 "$out/share/applications/ryofiles.desktop"
 install -m644 "$here/assets/ryofiles.png" \
     "$out/share/icons/hicolor/256x256/apps/ryofiles.png"
 
 cat > "$out/bin/ryofiles" <<'LAUNCHER'
 #!/usr/bin/env bash
-# Ryofiles launcher for a packaged install. Updates come from the package
-# manager, so the checkout updater stays off.
+# Ryofiles launcher for a terminal in a packaged install. Updates come from
+# the package manager, so the checkout updater stays off.
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f -- "$0")")/.." && pwd)"
 qs_bin="${RYOKU_QS:-/usr/bin/qs}"
@@ -80,7 +82,7 @@ if [ ! -x "$qs_bin" ]; then
     exit 1
 fi
 export RYOFILES_AUTOUPDATE=0
-exec "$here/libexec/ryoku-ryofiles-lock" "$qs_bin" -p "$here/share/ryofiles/quickshell"
+exec "$here/bin/ryoku-ryofiles-lock" "$qs_bin" -p "$here/share/ryofiles/quickshell"
 LAUNCHER
 chmod 755 "$out/bin/ryofiles"
 

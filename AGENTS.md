@@ -102,9 +102,10 @@ did not follow all of them.
 Standalone package prep, 2026-12-13, hand-tested. `VERSION` is the single
 version source; `Config.qml` and `nix/package.nix` reflect it and
 `version.test.mjs` guards the pair. `package.sh` stages a DESTDIR tree with
-the launcher, lock helper, QML, backend, desktop entry and icon. The launcher
-keeps the singleton lock and sets `RYOFILES_AUTOUPDATE=0`, so packaged
-installs update through the package manager. The maintainer installed the
+the launcher, lock helper, QML, backend, desktop entry and icon. The desktop
+entry and launcher keep the singleton lock, pin qs and set
+`RYOFILES_AUTOUPDATE=0`, so packaged installs update through the package
+manager. The maintainer installed the
 staged tree under `/usr` and launched it from there. The hand-test list is
 `docs/hand-test-v0.15.0.md`; the review packet is
 `docs/security-review-v0.15.0.md`, and the human review is still open.

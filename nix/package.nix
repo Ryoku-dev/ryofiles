@@ -174,7 +174,8 @@ buildGoModule {
       --add-flags "${qs} -p $share/quickshell"
 
     substitute ../ryofiles.desktop $out/share/applications/ryofiles.desktop \
-      --replace-fail 'Exec=ryofiles' "Exec=$out/bin/ryofiles"
+      --replace-fail 'Exec=/usr/bin/env RYOFILES_AUTOUPDATE=0 ryoku-ryofiles-lock /usr/bin/qs -p /usr/share/ryofiles/quickshell' \
+      "Exec=$out/bin/ryofiles"
   '';
 
   passthru = {

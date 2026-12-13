@@ -1082,11 +1082,11 @@ pinning, and the signature gate has no GPG fixture test.
 
 `package.sh` stages a DESTDIR tree with the launcher, the singleton lock
 helper, the QML, the built backend, a desktop entry and a hicolor icon, so a
-target machine needs no Go or Node. The launcher pins Quickshell to
-`/usr/bin/qs` (overridable with `RYOKU_QS`), keeps the per-user lock check
-from OB-014, and exports `RYOFILES_AUTOUPDATE=0`: a packaged install updates
-through the package manager, so the git-based updater, the only network
-component, never runs. The Nix package installs the same icon and takes its
+target machine needs no Go or Node. The desktop entry and the terminal
+launcher run through the lock helper with a pinned `/usr/bin/qs`, keep the
+per-user lock check from OB-014, and set `RYOFILES_AUTOUPDATE=0`: a packaged
+install updates through the package manager, so the git-based updater, the
+only network component, never runs. The Nix package installs the same icon and takes its
 version from the new root `VERSION` file; `quickshell/lib/version.test.mjs`
 fails when `Config.qml` reports a different version.
 
@@ -1096,11 +1096,12 @@ XDG_RUNTIME_DIR. The log showed "Configuration Loaded", the auto-update
 opt-out, and the backend process starting from
 `share/ryofiles/backend/ryofiles-backend`.
 
-Residuals: the launcher trusts `/usr/bin/qs` and the lock helper's
-`/usr/bin/flock` by absolute path; a system that installs Quickshell
-elsewhere must set `RYOKU_QS`. Signed packages and a package-manager update
-lane remain backlog, so a packaged build carries no provenance beyond the
-tree that was staged.
+Residuals: the desktop entry pins `/usr/bin/qs` and the lock helper pins
+`/usr/bin/flock`; a system that installs Quickshell elsewhere must use the
+terminal launcher with `RYOKU_QS` or edit the entry. The lock helper is
+resolved on `PATH` from the desktop entry, and the package installs it beside
+`qs`. Signed packages and a package-manager update lane remain backlog, so a
+packaged build carries no provenance beyond the tree that was staged.
 
 ## Still open after the 2026-11-29 pass
 
