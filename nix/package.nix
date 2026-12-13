@@ -97,11 +97,12 @@ let
 in
 buildGoModule {
   pname = "ryofiles";
-  version = "0.9.0-unstable";
+  version = lib.strings.trim (builtins.readFile ../VERSION);
 
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [
+      ../VERSION
       ../backend
       ../quickshell
       ../ryoku-ryofiles-lock
