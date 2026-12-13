@@ -1,6 +1,7 @@
 # Changelog: ryoku/apps/
 
 ## Unreleased
+- **The size button opens a slider instead of stepping through sizes.** Drag it or use the minus and plus buttons, and the three-dot menu now has a View size row that opens the same panel. Both show the current step and stay in sync.
 - **Grid filenames sit closer to their icons.** Wide thumbnails align along the bottom so the name stays close to the picture.
 - **Grid filenames wrap across up to three lines at every size.** Small icons get more room for names. Longer names keep both ends of the last line, with the file type underneath.
 - **Grid shares extra space evenly across the pane.** When files span multiple rows, the gaps between tiles match both side margins as the window resizes. A single row stays compact. Right-click a gap to open the folder menu.

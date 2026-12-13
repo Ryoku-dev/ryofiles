@@ -9,8 +9,9 @@ function indexOf(mode) {
     return at < 0 ? 1 : at;
 }
 
-function next(mode) {
-    return modes[(indexOf(mode) + 1) % modes.length];
+// The slider and the menu both show one-based steps. Stop at either end.
+function modeForStep(step) {
+    return modes[Math.max(1, Math.min(modes.length, Math.round(step))) - 1];
 }
 
 // Keep a little breathing room for small text, then add a pixel per 32 px
@@ -111,7 +112,8 @@ function listMetrics(width, mode, base, preferred) {
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-        modes: modes, next: next, metrics: metrics, gridMetrics: gridMetrics,
+        modes: modes, indexOf: indexOf, modeForStep: modeForStep,
+        metrics: metrics, gridMetrics: gridMetrics,
         listMetrics: listMetrics, listColumnCount: listColumnCount,
         detailsMetrics: detailsMetrics
     };

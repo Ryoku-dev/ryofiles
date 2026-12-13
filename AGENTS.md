@@ -99,6 +99,14 @@ did not follow all of them.
 
 ## Current state, 2026-12-13
 
+View size controls, 2026-12-13, awaiting hand-test. `ViewSizePopup.qml` is a
+popup with the current step, a slider and minus/plus buttons. The toolbar
+size button opens it underneath, and the three-dot menu's View size row
+opens the same panel beside the menu. Both read and write
+`Config.setSizeStep`, which clamps one-based steps onto the seven view
+modes in `viewsize.js`. Escape or an outside click closes the panel; the
+toolbar popup leaves the file selection alone.
+
 Grid preview spacing, 2026-12-13, awaiting hand-test. The filename begins
 2 px below the preview box at every size. Grid bottom-aligns wide thumbnails
 so extra space sits above them. List and Details keep centered previews.

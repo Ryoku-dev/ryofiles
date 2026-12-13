@@ -13,12 +13,14 @@ const base = {
 {
     assert.equal(ViewSize.modes.length, 7);
     assert.equal(ViewSize.modes[6], "maximum");
-    assert.equal(ViewSize.next("compact"), "normal");
-    assert.equal(ViewSize.next("large"), "xlarge");
-    assert.equal(ViewSize.next("xlarge"), "huge");
-    assert.equal(ViewSize.next("huge"), "jumbo");
-    assert.equal(ViewSize.next("jumbo"), "maximum");
-    assert.equal(ViewSize.next("maximum"), "compact");
+    for (const [index, mode] of ViewSize.modes.entries()) {
+        assert.equal(ViewSize.modeForStep(index + 1), mode);
+        assert.equal(ViewSize.indexOf(mode) + 1, index + 1);
+    }
+    assert.equal(ViewSize.modeForStep(0), "compact");
+    assert.equal(ViewSize.modeForStep(2.6), "large");
+    assert.equal(ViewSize.modeForStep(8), "maximum");
+    assert.equal(ViewSize.indexOf("unknown"), 1);
 }
 
 {

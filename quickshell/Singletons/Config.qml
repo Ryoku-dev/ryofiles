@@ -8,6 +8,9 @@ QtObject {
     readonly property string version: "0.13.0"
 
     property string viewSize: "normal"
+    readonly property int sizeStep: ViewSize.indexOf(viewSize) + 1
+    readonly property int sizeCount: ViewSize.modes.length
+    readonly property string sizeSummary: sizeStep + " / " + sizeCount
 
     // Store only the requested layout. The visible count can change as the
     // pane resizes or the icon grows. Grid and Details keep the last List choice.
@@ -63,7 +66,7 @@ QtObject {
         return ViewSize.listMetrics(width, viewSize, viewBase, listColumns);
     }
 
-    function cycleViewSize() {
-        viewSize = ViewSize.next(viewSize);
+    function setSizeStep(step) {
+        viewSize = ViewSize.modeForStep(step);
     }
 }

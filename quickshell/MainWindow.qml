@@ -886,12 +886,19 @@ DesignScope {
                         onClicked: window.chooseLayout(Config.nextLayout)
                     }
                     Plaque {
+                        id: sizeButton
                         width: window.fieldHeight; height: window.fieldHeight
                         kind: "quiet"
                         glyph: "text_fields"
-                        accessibleName: I18n.tr("View size: %1").arg(I18n.tr(Config.viewSize))
-                        focusPolicy: Qt.NoFocus
-                        onClicked: Config.cycleViewSize()
+                        accessibleName: I18n.tr("View size: %1").arg(Config.sizeSummary)
+                        focusPolicy: Qt.TabFocus
+                        onClicked: sizePopup.toggle()
+                        ViewSizePopup {
+                            id: sizePopup
+                            parent: sizeButton
+                            anchorItem: sizeButton
+                            opener: sizeButton
+                        }
                     }
                     Plaque {
                         id: emptyTrashButton
@@ -1381,7 +1388,7 @@ DesignScope {
     Shortcut {
         sequence: "Escape"
         context: Qt.WindowShortcut
-        enabled: !viewMenu.visible && !fileDetails.columnsOpen
+        enabled: !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
         onActivated: {
             fileMenu.visible = false;
             nav.drawerOpen = false;

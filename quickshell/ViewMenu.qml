@@ -19,30 +19,56 @@ Popover {
     anchorItem: parent
     keysOpened: anchorItem && anchorItem.visualFocus
     closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
-    onAboutToHide: layouts.close()
+    onAboutToHide: {
+        layouts.close();
+        sizes.close();
+    }
 
     Menu {
         id: mainMenu
+        readonly property string arrow: I18n.rtl ? "chevron_right" : "chevron_left"
         items: [{
             label: I18n.tr("Layout"),
-            glyph: I18n.rtl ? "chevron_right" : "chevron_left",
+            glyph: arrow,
             shortcut: popup.layoutSummary
+        }, {
+            label: I18n.tr("View size"),
+            glyph: arrow,
+            shortcut: Config.sizeSummary
         }]
-        onTriggered: layouts.visible ? layouts.close() : layouts.open()
+        function sideX(panelWidth) {
+            return I18n.rtl ? width + LithicTokens.size.popoverAnchorGap
+                            : -panelWidth - LithicTokens.size.popoverAnchorGap;
+        }
+        function showChoices(index, toggle) {
+            const target = index === 1 ? sizes : layouts;
+            const other = index === 1 ? layouts : sizes;
+            other.close();
+            if (toggle) target.toggle();
+            else target.open();
+        }
+        onTriggered: index => showChoices(index, true)
         Keys.onPressed: event => {
             if (event.key === (I18n.rtl ? Qt.Key_Right : Qt.Key_Left)) {
-                layouts.open();
+                showChoices(focusedIndex, false);
                 event.accepted = true;
             }
         }
 
-        // Keep the parent row fixed while the choices open beside it. The
-        // toolbar sits at the opposite edge in right-to-left layouts.
+        // Both panels open beside their row and leave the main menu in place.
+        ViewSizePopup {
+            id: sizes
+            parent: mainMenu
+            x: mainMenu.sideX(width)
+            y: LithicTokens.size.menuItem
+            closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
+                | T.Popup.CloseMultiple
+        }
+
         Popover {
             id: layouts
             parent: mainMenu
-            x: I18n.rtl ? mainMenu.width + LithicTokens.size.popoverAnchorGap
-                        : -width - LithicTokens.size.popoverAnchorGap
+            x: mainMenu.sideX(width)
             y: 0
             closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
                 | T.Popup.CloseMultiple
