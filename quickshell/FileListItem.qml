@@ -9,6 +9,8 @@ import "lib/viewport.js" as Viewport
 Item {
     id: fileRow
 
+    readonly property alias hitArea: rowHover
+    required property FileDrag transfer
     required property var modelData
     property bool isSelected: false
     property int rowHeight: Config.viewMetrics.rowHeight
@@ -36,12 +38,9 @@ Item {
     // view highlights a whole row.
     StateWash {
         id: highlight
-        anchors.left: fileRow.left
-        anchors.right: fileRow.right
-        anchors.leftMargin: Tone.treeInset
-        anchors.rightMargin: Tone.treeInset
-        anchors.verticalCenter: fileRow.verticalCenter
-        height: fileRow.height - Config.viewBase.rowGap
+        visible: Viewport.onScreen(fileRow.attachedView, fileRow.y + y, height)
+        anchors.fill: parent
+        anchors.margins: Config.viewMetrics.itemGap / 2
         selected: fileRow.isSelected
         hovered: rowHover.containsMouse
     }
@@ -77,21 +76,14 @@ Item {
         opacity: fileRow.contentOpacity
     }
 
-    MouseArea {
+    FilePointer {
         id: rowHover
-        anchors.fill: parent
-        hoverEnabled: true
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        cursorShape: Qt.PointingHandCursor
-        onClicked: mouse => {
-            if (mouse.button === Qt.RightButton)
-                fileRow.contextRequested(fileRow.modelData.path, fileRow, mouse.x, mouse.y);
-            else
-                fileRow.picked(fileRow.modelData.path, mouse.modifiers);
-        }
-        onDoubleClicked: {
-            if (Files.activates(fileRow.modelData.kind))
-                fileRow.opened(fileRow.modelData.path);
-        }
+        anchors.fill: highlight
+        artwork: filePreview
+        entry: fileRow.modelData
+        transfer: fileRow.transfer
+        onPicked: modifiers => fileRow.picked(entry.path, modifiers)
+        onOpened: fileRow.opened(entry.path)
+        onContextRequested: (x, y) => fileRow.contextRequested(entry.path, rowHover, x, y)
     }
 }

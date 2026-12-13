@@ -98,6 +98,12 @@ Singleton {
         if (!Protocol.requestFits(line)) {
             const pending = backend._pending[id];
             delete backend._pending[id];
+            // A heavily escaped file path can overflow even a single copy
+            // request. Retire its batch slot like a normal asynchronous reply.
+            if (kind === Protocol.kinds.operation && pending.callback) {
+                Qt.callLater(() => pending.callback(false, "request_too_large", "Request too large"));
+                return false;
+            }
             if (pending.onFailure) pending.onFailure("Request too large");
             backend.failed("request_too_large", "Request too large", kind);
             return false;
@@ -123,7 +129,7 @@ Singleton {
 
     function listDir(path) {
         const clean = path || "";
-        backend._send(Protocol.kinds.listDir, { path: clean }, { path: clean });
+        return backend._send(Protocol.kinds.listDir, { path: clean }, { path: clean });
     }
 
     // Whole disks and partitions are the only rows the sidebar can act on;

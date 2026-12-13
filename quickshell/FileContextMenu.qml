@@ -83,7 +83,7 @@ FocusScope {
         return list;
     }
 
-    readonly property var items: buildItems()
+    property var items: buildItems()
 
     implicitWidth: Math.max(LithicTokens.size.menuWidthMin,
                             Math.min(LithicTokens.size.menuWidthMax, 200))
@@ -251,7 +251,18 @@ FocusScope {
                     anchors.rightMargin: LithicTokens.size.menuInset
                     visible: !row.divider
 
+                    Glyph {
+                        id: icon
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: row.modelData.glyph || ""
+                        visible: name !== ""
+                        size: LithicTokens.size.menuIcon
+                        ink: Lithic.fg2
+                    }
                     Label {
+                        anchors.left: parent.left
+                        anchors.leftMargin: icon.visible ? icon.width + LithicTokens.space.s2 : 0
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.modelData.label || ""
                         typeRole: "label"

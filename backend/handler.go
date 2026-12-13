@@ -30,6 +30,8 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return renameEntry(req.Path, req.Name)
 	case "copy":
 		return copyEntry(ctx, req.Path, req.Target)
+	case "link":
+		return linkEntry(req.Path, req.Target)
 	case "move":
 		return moveEntry(ctx, req.Path, req.Target)
 	case "trash":

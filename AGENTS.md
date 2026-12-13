@@ -99,6 +99,20 @@ did not follow all of them.
 
 ## Current state, 2026-12-13
 
+File drag and selection, 2026-12-13, approved for delivery to `main`.
+`FilePointer.qml` handles clicks and drags in all layouts. `SelectionBox.qml`
+handles presses in blank space and gaps. `viewsize.js` keeps at least 10 px
+between hit areas in every layout without changing the icon-to-name spacing.
+Drag to select, hold Ctrl to toggle or Shift to add, and press Escape to
+cancel. The box measures the visible hit areas as it scrolls and updates
+the selection once on release. `FileDrag.qml` passes the tile's preview to
+the desktop drag. Dropping on folders or Places opens `FileDropMenu.qml` for Copy Here,
+Move Here, Link Here or Cancel. Ctrl at drop copies directly. The backend
+`link` command creates an absolute symlink without replacing an existing
+entry. Dropping one folder on the Places heading pins it. Desktop transfers
+are copy-only and incoming copies use `TransferDialog.qml`. Run
+`tests/file-gestures.sh` with QtTest and Quickshell installed.
+
 Symlink awareness, 2026-12-13, hand-tested and committed. `listDir` reports a
 link as `link` and adds a display-only `linkKind` from one stat per link, so
 the tile draws the target's folder or file icon under a badge in the corner.
@@ -112,8 +126,7 @@ folder; a folder already in Places shows the entry disabled, and right-clicking
 a pinned row removes it. Pins live in `ryofiles/view.ini` as an absolute-path
 list, and `places.js` parses and dedupes them. Pinned rows open through the
 same navigate call as the built-ins, so the backend validates every path, and
-they sit before Trash. Dragging a folder onto the heading and reordering pins
-stay backlog.
+they sit before Trash. Reordering pins stays backlog.
 
 Standalone package prep, 2026-12-13, hand-tested. `VERSION` is the single
 version source; `Config.qml` and `nix/package.nix` reflect it and

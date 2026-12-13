@@ -1,6 +1,9 @@
 # Changelog: ryoku/apps/
 
 ## Unreleased
+- **Drag to select files.** Grid, List and Details leave at least 10 px between items so you can start a selection box in the gap. The box scrolls at the edges. Start with Ctrl to toggle files or Shift to add them. Escape cancels.
+- **Drag files to a folder or Place.** The icon or thumbnail follows the pointer outside the window, too. Choose Copy Here, Move Here, Link Here or Cancel when you drop inside Ryofiles. Hold Ctrl to copy directly. Drop one folder on the Places heading to pin it. Transfers between apps are copy-only.
+- **Ctrl+click works in every layout.** Add or remove individual items in Grid, List and Details. Shift+click selects a range. Drag any selected item to take the group with you.
 - **Symlinks look like symlinks.** A shortcut shows its folder or file icon with a small link badge in the corner, and a Link type in Details. Properties shows what it points to, and double-clicking one opens the target: folders open in Ryofiles, files open with your default app.
 - **Pin any folder to Places.** Right-click blank space to add the open folder, or right-click a folder to add that folder. Right-click a pinned row to remove it. Pins live in your Ryofiles settings, a folder cannot be pinned twice, and removing one never touches the folder.
 - **Ryofiles builds into a package tree without a toolchain on the target.** `./package.sh` stages the launcher, the QML, the backend, the desktop entry and the icon, and a packaged install updates through the package manager.

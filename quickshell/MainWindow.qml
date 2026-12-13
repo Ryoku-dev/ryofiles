@@ -127,6 +127,7 @@ DesignScope {
     property string operationKind: ""
     property string operationPath: ""
     property var selectedPaths: []
+    readonly property var highlighted: selectionBox.dragging ? selectionBox.preview : new Set(window.selectedPaths)
     readonly property string selectedPath: window.selectedPaths.length
         ? window.selectedPaths[window.selectedPaths.length - 1] : ""
     property string selectionAnchor: ""
@@ -140,12 +141,11 @@ DesignScope {
     readonly property real statusBarHeight: LithicTokens.size.headerTop
 
     onSelectedPathsChanged: {
+        if (fileDrag.active) fileDrag.cancel();
         window.selectedFolderSize = null;
+        window.selectedStats = null;
         const paths = window.selectedPaths;
-        if (paths.length !== 1) {
-            window.selectedStats = null;
-            return;
-        }
+        if (paths.length !== 1) return;
         const expected = paths[0];
         Backend.stat([expected], function (stats) {
             if (window.selectedPaths.length !== 1 || window.selectedPaths[0] !== expected) return;
@@ -166,6 +166,8 @@ DesignScope {
     }
 
     readonly property string selectionStatus: {
+        if (selectionBox.dragging)
+            return I18n.tr("%1 selected").arg(selectionBox.preview.size);
         if (window.notice.length > 0)
             return window.notice;
         if (window.propertiesPending)
@@ -250,6 +252,7 @@ DesignScope {
     function operationLabel(command) {
         if (command === "copy") return I18n.tr("Copying");
         if (command === "move") return I18n.tr("Moving");
+        if (command === "link") return I18n.tr("Creating links");
         if (command === "trash") return I18n.tr("Moving to Trash");
         return I18n.tr("Working");
     }
@@ -272,20 +275,32 @@ DesignScope {
     function runOperations(command, fieldsList, success, onSuccess) {
         const tracked = Progress.tracked(command);
         const taskId = tracked ? window.startTask(command, window.operationLabel(command), fieldsList.length) : 0;
+        const moved = [];
+        let completed = 0;
         // RF-004: one request per file overflowed the 256-slot backend queue.
         Operations.runBatched(fieldsList, 4,
             (fields, callback) => Backend.operation(command, fields, (ok, code, message) => {
+                if (ok) {
+                    completed++;
+                    if (command === "move") moved.push(fields.path);
+                }
                 if (tracked) window.advanceTask(taskId, 1);
+                if (command === "link" && code === "unknown_command")
+                    message = I18n.tr("Update the Ryofiles backend to create links");
                 callback(ok, code, message);
             }),
-            text => {
-                if (tracked) window.finishTask(taskId, false);
-                window.setNotice(text, true);
-            },
+            // A name clash can arrive while other files are still in flight.
+            // Keep the task active until the final callback.
+            text => window.setNotice(text, true),
             (ok, failed) => {
                 if (tracked) window.finishTask(taskId, ok);
                 window.finishOperation(ok, failed, success);
+                // A sibling can succeed even when one name clashes. Refresh
+                // both the listing and the selection without losing the cause.
+                if (!ok && completed && ["move", "copy", "link"].includes(command) && !window.atTrash)
+                    window.partialRefresh = Backend.listDir(window.currentPath);
                 if (ok && onSuccess) onSuccess();
+                if (moved.length) window.clipboard = Clipboard.prune(window.clipboard, moved);
             });
     }
 
@@ -302,6 +317,12 @@ DesignScope {
         if (window.clipboard)
             window.setNotice(I18n.tr(mode === "copy" ? "Copied %1 items" : "Cut %1 items")
                 .arg(window.clipboard.paths.length), false);
+    }
+
+    function dragPaths(path) {
+        if (window.atTrash || window.visiblePaths().indexOf(path) < 0) return [];
+        if (!window.isSelectedPath(path)) window.pickFile(path, Qt.NoModifier);
+        return window.operationPaths(path);
     }
 
     function paste() {
@@ -330,12 +351,19 @@ DesignScope {
                 return;
             }
         }
-        const fieldsList = window.pathFields(paths, { target: target });
-        const success = I18n.tr(command === "copy" ? "Copied %1 items" : "Moved %1 items")
-            .arg(fieldsList.length);
-        window.runOperations(command, fieldsList, success, () => {
+        window.transferFiles(command, paths, target, () => {
             if (wasCut && window.clipboard === item) window.clipboard = null;
         });
+    }
+
+    function transferFiles(command, paths, target, onSuccess) {
+        const fieldsList = window.pathFields(paths, { target: target });
+        const success = command === "link"
+            ? (paths.length === 1 ? I18n.tr("Created 1 link") : I18n.tr("Created %1 links").arg(paths.length))
+            : paths.length === 1
+                ? I18n.tr(command === "copy" ? "Copied 1 item" : "Moved 1 item")
+                : I18n.tr(command === "copy" ? "Copied %1 items" : "Moved %1 items").arg(paths.length);
+        window.runOperations(command, fieldsList, success, onSuccess);
     }
 
     // Every action reads its paths here. Only selected rows that are on
@@ -622,7 +650,7 @@ DesignScope {
             window.usingBackend = true;
             // A good listing retires any stale error so a notice from an
             // earlier failure cannot stick at the bottom of the pane.
-            window.setNotice("", false);
+            if (id !== window.partialRefresh) window.setNotice("", false);
             if (!samePlace) window.clearSelection();
         }
         function onFailed(code, message, kind) {
@@ -663,7 +691,7 @@ DesignScope {
             // The poll re-announces every minute; ask once and stay out of
             // the way while the prompt, an apply or another dialog is live.
             if (window.updateDismissed || Updater.applying
-                || operationDialog.opened || propertiesDialog.opened)
+                || operationDialog.opened || propertiesDialog.opened || window.transferring)
                 return;
             window.offerUpdate();
         }
@@ -736,11 +764,13 @@ DesignScope {
     Component.onDestruction: Backend.cancelThumbnails()
     property string searchText: ""
     property bool showHidden: false
+    property int partialRefresh: -1
     property int lastListingId: 0
     // Drop selected rows the new filter hides, so the selection count and the
     // confirmation dialogs always describe only what is visible.
     readonly property var filteredFiles: FileSearch.matches(window.files, window.searchText, window.showHidden)
     onFilteredFilesChanged: {
+        if (fileDrag.active) fileDrag.cancel();
         const kept = Selection.visibleOnly(window.selectedPaths, window.filteredFiles.map(entry => entry.path));
         if (kept.length !== window.selectedPaths.length) {
             window.selectedPaths = kept;
@@ -766,6 +796,7 @@ DesignScope {
         // This overlay only observes presses. Let the control below own the cursor.
         cursorShape: undefined
         propagateComposedEvents: true
+
         onPressed: mouse => {
             // A press on the menu must reach its items, so only dismiss when
             // the press is outside the menu's bounds.
@@ -777,9 +808,11 @@ DesignScope {
                 fileMenu.visible = false;
                 // Layout and sizing controls operate on the current selection.
                 const inToolbar = actionGroup.mapFromItem(outsideClickArea, mouse.x, mouse.y);
-                const inDetails = fileDetails.visible
-                    && fileDetails.contains(fileDetails.mapFromItem(outsideClickArea, mouse.x, mouse.y));
-                if (!actionGroup.contains(inToolbar) && !inDetails) window.clearSelection();
+                // Inside the pane, SelectionBox and the item under the press
+                // decide whether to replace or extend the selection.
+                const inPane = listingPane.mapFromItem(outsideClickArea, mouse.x, mouse.y);
+                if (!actionGroup.contains(inToolbar) && !listingPane.contains(inPane))
+                    window.clearSelection();
                 // OB-030: a press outside a text field ends its edit. The
                 // pane takes focus so a blank click does not leave a caret
                 // behind in the toolbar or the sidebar.
@@ -976,6 +1009,7 @@ DesignScope {
             // One place for the rail bindings, so the inline and drawer
             // copies cannot drift apart.
             component PlacesRail: Sidebar {
+                transfer: fileDrag
                 property bool closeOnNavigate: false
                 currentPath: window.currentPath
                 searchText: window.searchText
@@ -1019,7 +1053,15 @@ DesignScope {
 
                 // Shortcuts live on the file pane, so typing in the path or
                 // search field keeps its own Ctrl+C for text.
+                Keys.onReleased: event => {
+                    if (fileDrag.active && event.key === Qt.Key_Control) fileDrag.copy = false;
+                }
                 Keys.onPressed: event => {
+                    if (selectionBox.tracking) return;
+                    if (fileDrag.active) {
+                        if (event.key === Qt.Key_Control) fileDrag.copy = true;
+                        return;
+                    }
                     if (!(event.modifiers & Qt.ControlModifier)) return;
                     if (event.key === Qt.Key_C && window.selectedPaths.length) {
                         window.setClipboard("copy", window.operationPaths(""));
@@ -1064,6 +1106,7 @@ DesignScope {
                     }
 
                     Item {
+                        id: listingPane
                         width: parent.width
                         height: parent.height - window.fileHeaderHeight - window.statusBarHeight - LithicTokens.space.s2
                         clip: true
@@ -1075,6 +1118,14 @@ DesignScope {
                             z: -1
                             acceptedButtons: Qt.RightButton
                             onClicked: mouse => window.showContextMenu("", this, mouse.x, mouse.y)
+                        }
+
+                        // External files can also land in the open directory.
+                        // The item targets above this surface get first choice.
+                        FileDropArea {
+                            anchors.fill: parent
+                            transfer: fileDrag
+                            folder: window.usingBackend ? window.currentPath : ""
                         }
 
                         // An empty pane says why. A failed read shows the
@@ -1229,13 +1280,14 @@ DesignScope {
                         FileListing {
                             id: fileList
                             visible: window.activeListing === fileList
-                            anchors.margins: Config.viewMetrics.gap / 2
+                            anchors.margins: Config.viewMetrics.itemGap / 2
                             sizing: Config.listMetrics(parent.width)
                             delegate: FileListItem {
+                                transfer: fileDrag
                                 width: fileList.cellWidth
                                 rowHeight: fileList.cellHeight
                                 imageSize: fileList.sizing.imageSize
-                                isSelected: window.isSelectedPath(modelData.path)
+                                isSelected: window.highlighted.has(modelData.path)
                                 onPicked: (path, modifiers) => window.pickFile(path, modifiers)
                                 onOpened: path => window.activateEntry(path)
                                 onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
@@ -1245,13 +1297,14 @@ DesignScope {
                         FileListing {
                             id: fileGrid
                             visible: window.gridView
-                            anchors.topMargin: Config.viewBase.rowGap / 2
+                            anchors.topMargin: Config.viewMetrics.itemGap / 2
                             anchors.bottomMargin: anchors.topMargin
                             sizing: Config.gridMetrics(width, count)
                             delegate: FileGridItem {
+                                transfer: fileDrag
                                 tileWidth: fileGrid.sizing.tileWidth
                                 nameLines: fileGrid.sizing.nameLines
-                                isSelected: window.isSelectedPath(modelData.path)
+                                isSelected: window.highlighted.has(modelData.path)
                                 onPicked: (path, modifiers) => window.pickFile(path, modifiers)
                                 onOpened: path => window.activateEntry(path)
                                 onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
@@ -1259,11 +1312,12 @@ DesignScope {
                         }
 
                         DetailsView {
+                            transfer: fileDrag
                             id: fileDetails
                             anchors.fill: parent
                             visible: window.detailsView
                             entries: window.detailsView ? window.filteredFiles : []
-                            selectedPaths: window.selectedPaths
+                            highlighted: window.highlighted
                             ascending: window.sortAscending
                             onReverseOrder: window.sortAscending = !window.sortAscending
                             onPicked: (path, modifiers) => window.pickFile(path, modifiers)
@@ -1271,6 +1325,20 @@ DesignScope {
                             onClearSelection: window.clearSelection()
                             onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
                             onUnavailable: message => window.setNotice(message, true)
+                        }
+
+                        SelectionBox {
+                            id: selectionBox
+                            objectName: "selectionBox"
+                            anchors.fill: parent
+                            anchors.topMargin: window.detailsView ? fileDetails.rows.y : 0
+                            view: window.detailsView ? fileDetails.rows : window.activeListing
+                            entries: window.shownFiles
+                            selectedPaths: window.selectedPaths
+                            onFinished: paths => {
+                                window.selectedPaths = paths;
+                                window.selectionAnchor = paths.length ? paths[0] : "";
+                            }
                         }
                     }
 
@@ -1371,8 +1439,10 @@ DesignScope {
 
     }
 
+    readonly property bool transferring: selectionBox.tracking || fileDrag.active || dropMenu.visible || transferDialog.visible
     Shortcut {
         sequence: "Ctrl+L"
+        enabled: !window.transferring
         context: Qt.WindowShortcut
         onActivated: {
             pathField.forceActiveFocus();
@@ -1381,6 +1451,7 @@ DesignScope {
     }
     Shortcut {
         sequence: "Ctrl+F"
+        enabled: !window.transferring
         context: Qt.WindowShortcut
         onActivated: {
             // Search now lives in the sidebar head. Open the drawer in Compact
@@ -1395,42 +1466,83 @@ DesignScope {
     Shortcut {
         sequence: "Alt+Left"
         context: Qt.WindowShortcut
-        enabled: window.historyIndex > 0
+        enabled: !window.transferring && window.historyIndex > 0
         onActivated: window.goBack()
     }
     Shortcut {
         sequence: "Alt+Right"
         context: Qt.WindowShortcut
-        enabled: window.historyIndex < window.history.length - 1
+        enabled: !window.transferring && window.historyIndex < window.history.length - 1
         onActivated: window.goForward()
     }
     Shortcut {
         sequence: "F2"
         context: Qt.WindowShortcut
-        enabled: window.selectedPaths.length === 1
+        enabled: !window.transferring && window.selectedPaths.length === 1
         onActivated: window.startOperation("rename", window.selectedPath)
     }
     Shortcut {
         sequence: "Alt+Return"
         context: Qt.WindowShortcut
-        enabled: window.selectedPaths.length > 0
+        enabled: !window.transferring && window.selectedPaths.length > 0
         onActivated: window.startOperation("properties", window.selectedPath)
     }
     Shortcut {
         sequence: "Delete"
         context: Qt.WindowShortcut
-        enabled: window.selectedPaths.length > 0
+        enabled: !window.transferring && window.selectedPaths.length > 0
         onActivated: window.startOperation("trash", window.selectedPath)
     }
     Shortcut {
         sequence: "Escape"
         context: Qt.WindowShortcut
-        enabled: !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
+        enabled: !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen && !dropMenu.visible && !transferDialog.visible
         onActivated: {
+            if (selectionBox.tracking) {
+                selectionBox.cancel();
+                return;
+            }
+            if (fileDrag.active) {
+                fileDrag.cancel();
+                return;
+            }
             fileMenu.visible = false;
             nav.drawerOpen = false;
             window.clearSelection();
         }
+    }
+
+    FileDrag {
+        id: fileDrag
+        z: 1001
+        enabled: !window.atTrash && !dropMenu.visible && !transferDialog.visible && !operationDialog.visible && !propertiesDialog.visible
+        currentPath: window.currentPath
+        pathsFor: window.dragPaths
+        onRefused: message => window.setNotice(message, true)
+        onImported: (paths, folder) => transferDialog.openFor(paths, folder)
+        onRequested: (paths, folder, copy, position) => {
+            if (copy) window.transferFiles("copy", paths, folder);
+            else dropMenu.openFor(paths, folder, position);
+        }
+    }
+
+    FileDropMenu {
+        id: dropMenu
+        parent: window
+        onChosen: (command, paths, folder) => {
+            const selected = window.operationPaths("");
+            if (window.atTrash || selected.length !== paths.length
+                || paths.some((path, i) => path !== selected[i])) {
+                window.setNotice(I18n.tr("The selection changed. Drag the items again."), true);
+                return;
+            }
+            window.transferFiles(command, paths, folder);
+        }
+    }
+
+    TransferDialog {
+        id: transferDialog
+        onConfirmed: window.transferFiles("copy", sources, destination)
     }
 
     OperationDialog {

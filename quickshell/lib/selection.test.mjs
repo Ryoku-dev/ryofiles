@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { toggle, range, pick, all, visibleOnly } = require("./selection.js");
+const { toggle, range, pick, all, visibleOnly, inBox } = require("./selection.js");
 
 const visible = ["a", "b", "c", "d"];
 
@@ -23,4 +23,22 @@ assert.deepEqual(visibleOnly(null, visible), []);
 assert.deepEqual(visibleOnly(["a"], null), []);
 // Inherited object keys are not paths on screen.
 assert.deepEqual(visibleOnly(["constructor", "__proto__"], visible), []);
+
+// A short name leaves a larger gap below its tile than a wrapped name.
+const areas = new Map([
+    ["a", { x: 4, y: 10, width: 40, height: 35 }],
+    ["b", { x: 54, y: 10, width: 40, height: 55 }],
+    ["c", { x: 4, y: 80, width: 40, height: 35 }]
+]);
+const start = { x: 1, y: 70 };
+const end = { x: 60, y: 25 };
+const original = ["b", "c"];
+assert.deepEqual([...inBox(areas, start, end, original)], ["a", "b"]);
+assert.deepEqual([...inBox(areas, end, start, original)], ["a", "b"]);
+assert.deepEqual([...inBox(areas, start, { x: 65, y: 50 }, original)], ["b"]);
+assert.deepEqual([...inBox(areas, start, { x: 42, y: 45 }, original)], []);
+assert.deepEqual([...inBox(areas, start, end, original, true)], ["c", "a"]);
+assert.deepEqual([...inBox(areas, start, end, original, false, true)], ["b", "c", "a"]);
+assert.deepEqual([...inBox(areas, start, { x: 3, y: 20 }, original, true)], original);
+assert.deepEqual(original, ["b", "c"]);
 console.log("ok selection");

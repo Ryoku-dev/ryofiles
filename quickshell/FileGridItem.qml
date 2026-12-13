@@ -10,6 +10,8 @@ import "lib/viewport.js" as Viewport
 Item {
     id: tile
 
+    readonly property alias hitArea: hover
+    required property FileDrag transfer
     required property var modelData
     required property int tileWidth
     required property int nameLines
@@ -41,9 +43,10 @@ Item {
     // other side, and blank space stays available for the pane menu.
     StateWash {
         id: highlight
+        visible: Viewport.onScreen(tile.attachedView, tile.y + y, height)
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.topMargin: Config.viewBase.rowGap / 2
+        anchors.topMargin: Config.viewMetrics.itemGap / 2
         width: tile.tileWidth
         height: caption.y + caption.height + tile.inset - y
         selected: tile.isSelected
@@ -120,21 +123,14 @@ Item {
         opacity: tile.contentOpacity
     }
 
-    MouseArea {
+    FilePointer {
         id: hover
         anchors.fill: highlight
-        hoverEnabled: true
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        cursorShape: Qt.PointingHandCursor
-        onClicked: mouse => {
-            if (mouse.button === Qt.RightButton)
-                tile.contextRequested(tile.modelData.path, hover, mouse.x, mouse.y);
-            else
-                tile.picked(tile.modelData.path, mouse.modifiers);
-        }
-        onDoubleClicked: {
-            if (Files.activates(tile.modelData.kind))
-                tile.opened(tile.modelData.path);
-        }
+        artwork: preview
+        entry: tile.modelData
+        transfer: tile.transfer
+        onPicked: modifiers => tile.picked(entry.path, modifiers)
+        onOpened: tile.opened(entry.path)
+        onContextRequested: (x, y) => tile.contextRequested(entry.path, hover, x, y)
     }
 }

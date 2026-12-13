@@ -9,8 +9,9 @@ import "lib/details.js" as Details
 
 Item {
     id: details
+    required property FileDrag transfer
     required property var entries
-    required property var selectedPaths
+    required property var highlighted
     required property bool ascending
     signal reverseOrder()
     signal picked(string path, int modifiers)
@@ -19,6 +20,7 @@ Item {
     signal clearSelection()
     signal unavailable(string message)
 
+    readonly property alias rows: list
     readonly property var ordered: metadata.ordered
     readonly property string sortKey: metadata.sortKey
     readonly property bool sorting: metadata.sorting
@@ -77,15 +79,14 @@ Item {
 
     MouseArea {
         anchors.fill: parent
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        acceptedButtons: Qt.RightButton
         onClicked: mouse => {
             if (mouse.y < columnHeader.height) {
-                if (mouse.button === Qt.RightButton) details.chooseColumns();
+                details.chooseColumns();
                 return;
             }
             details.clearSelection();
-            if (mouse.button === Qt.RightButton)
-                details.contextRequested("", this, mouse.x, mouse.y);
+            details.contextRequested("", this, mouse.x, mouse.y);
         }
     }
 

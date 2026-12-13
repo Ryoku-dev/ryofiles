@@ -85,8 +85,8 @@ Custom Places are hand-tested and committed. Right-click blank space in the
 file pane to pin the open folder, or right-click a folder to pin that folder;
 a folder already in Places shows the entry disabled. Right-click a pinned row
 to remove it. Pins live in the private config, open through the same
-navigation as the built-ins, and sit before Trash. Dragging a folder onto the
-heading and reordering pins stay backlog.
+navigation as the built-ins, and sit before Trash. Drag one folder onto
+the Places heading to pin it. Reordering pins stays backlog.
 
 Symlink awareness is hand-tested and committed. A link row is still a link,
 but its tile draws the target's folder or file icon with a small badge in the
@@ -103,8 +103,8 @@ Deferred, deliberately, with a reason:
 - **Custom Places and a collapsible Devices section**: v0.16.0, before alpha.
   Users can pin the open folder or any folder from the file pane's right-click
   menu and remove a pinned row again. Pins live in the private config, and
-  removing one never removes its folder. Dropping a folder on the heading and
-  dragging rows to reorder them stay backlog. A long device list can be folded
+  removing one never removes its folder. Reordering pins by dragging rows
+  stays backlog. A long device list can be folded
   without leaving the tree.
 - **Symlink display and link target**: v0.17.0 is complete. Links draw the
   target's icon under a badge, Properties shows the target, and opening one
@@ -124,12 +124,15 @@ Deferred, deliberately, with a reason:
   behaviour.
 - **Tabs, split view, recursive search, trash restore, icon theme and other
   daily-driver features**: backlog, promoted only after beta.
-- **File drag and drop**: backlog, unscheduled. Drag selected files onto a
-  folder in the file pane, a folder in Places, another tab or the other split
-  pane to copy or move them. Also accept drops from the desktop and other apps,
-  and let users drag files out to those destinations. Show the target and the
-  resulting copy or move action; never overwrite silently. Dropping a folder
-  onto the Places heading pins it, while dragging a custom Place reorders it.
+- **File drag and drop** works in Grid, List and Details. Ctrl+click toggles
+  selection. Each layout leaves at least 10 px between items to start a
+  selection box. The box scrolls at the edges. Dragging an item carries
+  its icon or thumbnail.
+  Drop on a folder or Place to choose Copy Here, Move Here, Link Here or
+  Cancel. Hold Ctrl at drop to copy without the menu. Drop one folder on the
+  Places heading to pin it.
+  Desktop transfers are local and copy-only. Tabs, split panes and reordering
+  custom Places remain in the backlog.
 - **Context menus, undo and redo**: backlog, unscheduled. The empty-space
   context menu offers New Folder, New File, Paste, Undo and Redo. A folder's
   context menu can create a file or folder inside it. Undo and Redo also appear
@@ -484,7 +487,7 @@ usable when Places or Devices grow.
 - the tree stays scrollable, with a minimum visible height that the work panel
   cannot take
 - no external machine or network device is added without the user asking
-- dragging a folder onto the heading and reordering pins stay backlog
+- reordering pins stays backlog
 
 Done means: a user can pin a folder, see it beside the built-in Places, remove
 it again, and still reach Places and Devices by scrolling even with many pins

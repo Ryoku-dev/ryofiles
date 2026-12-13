@@ -17,6 +17,7 @@ Rectangle {
     id: sidebar
     objectName: "ryofilesSidebar"
 
+    required property FileDrag transfer
     property string currentPath: ""
     property string searchText: ""
     property var devices: []
@@ -273,6 +274,12 @@ Rectangle {
                         expanded: !!sidebar.expandedFolders[place.modelData.num]
                         selected: false
                         wash: false
+                        FileDropArea {
+                            anchors.fill: parent
+                            transfer: sidebar.transfer
+                            pin: place.modelData.num === "01"
+                            onPinRequested: path => sidebar.pin(path)
+                        }
                         Component.onCompleted: sidebar.registerRow(groupRow, "", 0)
                         Component.onDestruction: sidebar.unregisterRow(groupRow)
                         onClicked: sidebar.toggleFolder(place.modelData.num)
@@ -299,6 +306,12 @@ Rectangle {
                             selected: sidebar.resolved(modelData.path) === sidebar.currentPath
                             visible: !!sidebar.expandedFolders[place.modelData.num] || selected
                             wash: false
+                            FileDropArea {
+                                anchors.fill: parent
+                                transfer: sidebar.transfer
+                                folder: place.modelData.num === "01" && placeRow.modelData.path !== Protocol.trashLocation
+                                    ? sidebar.resolved(placeRow.modelData.path) : ""
+                            }
                             Component.onCompleted: sidebar.registerRow(this, modelData.path, 1)
                             Component.onDestruction: sidebar.unregisterRow(this)
                             onClicked: {

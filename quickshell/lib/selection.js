@@ -32,6 +32,23 @@ function all(allPaths) {
     return Array.isArray(allPaths) ? allPaths.slice() : [];
 }
 
+// Each pass starts from the selection at press. Shrinking the box therefore
+// undoes a Ctrl toggle as soon as the item is outside it again.
+function inBox(areas, start, end, original, ctrl, shift) {
+    const left = Math.min(start.x, end.x);
+    const top = Math.min(start.y, end.y);
+    const right = Math.max(start.x, end.x);
+    const bottom = Math.max(start.y, end.y);
+    const result = new Set(ctrl || shift ? original : []);
+    areas.forEach((area, path) => {
+        if (area.x > right || area.x + area.width <= left
+            || area.y > bottom || area.y + area.height <= top) return;
+        if (ctrl && result.has(path)) result.delete(path);
+        else result.add(path);
+    });
+    return result;
+}
+
 // visibleOnly keeps the selected paths that are on screen, in selection
 // order. A search filter can hide selected rows; an action must never reach
 // a file the user cannot see, least of all a permanent delete in Trash.
@@ -48,6 +65,7 @@ if (typeof module !== "undefined" && module.exports) {
         range: range,
         pick: pick,
         all: all,
+        inBox: inBox,
         visibleOnly: visibleOnly
     };
 }

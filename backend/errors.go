@@ -77,6 +77,8 @@ const (
 	msgBusy               = "too many requests"
 	msgUnknownCommand     = "unknown command"
 	msgNotInTrash         = "That item is not in the Trash"
+	msgLinkType           = "Only files and folders can be linked"
+	msgLinkUnsupported    = "This destination does not support symbolic links"
 	msgUnsafeLink         = "That shortcut cannot be copied safely"
 	msgCannotCheck        = "Cannot check that destination"
 	msgCacheFailed        = "Cannot use the thumbnail cache"

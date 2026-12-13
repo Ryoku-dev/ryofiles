@@ -5,7 +5,7 @@ const require = createRequire(import.meta.url);
 const ViewSize = require("./viewsize.js");
 
 const base = {
-    treeInset: 4, rowGap: 4, gap: 8, label: 15, caption: 12,
+    rowGap: 4, gap: 8, label: 15, caption: 12,
     labelLine: 20, captionLine: 16,
     detail: 13, menuIcon: 20
 };
@@ -36,10 +36,11 @@ const base = {
     assert.equal(maximum.labelSize, 21);
     assert.equal(maximum.captionSize, 15);
     assert.equal(maximum.inset, 13);
-    assert.equal(maximum.rowHeight, 318);
+    assert.equal(maximum.rowHeight, 324);
 
     for (const mode of ViewSize.modes) {
         const m = ViewSize.metrics(mode, base);
+        assert.equal(m.itemGap, 10);
         assert.ok(m.imageSize > 0);
         assert.ok(m.imageSize <= m.rowHeight);
         assert.ok(m.labelSize >= base.label);
@@ -52,18 +53,18 @@ const base = {
 {
     // Step five at 644 px: two 223 px tiles and three equal 66 px gaps.
     const grid = ViewSize.modes.map(mode => ViewSize.gridMetrics(644, mode, base, 55));
-    assert.deepEqual(grid.map(g => g.columns), [5, 5, 4, 3, 2, 2, 2]);
+    assert.deepEqual(grid.map(g => g.columns), [5, 4, 4, 3, 2, 2, 1]);
     assert.deepEqual(grid.map(g => g.tileWidth), [115, 124, 135, 178, 223, 269, 314]);
     assert.equal(grid[4].cellWidth, 289);
     assert.equal(ViewSize.gridMetrics(647, "huge", base, 3).cellWidth, 290,
         "three more pixels add one to each gap, including both edges");
     for (const count of [0, 1, 2])
-        assert.equal(ViewSize.gridMetrics(644, "huge", base, count).cellWidth, 227,
+        assert.equal(ViewSize.gridMetrics(644, "huge", base, count).cellWidth, 233,
             "a folder or search result with only one row stays compact");
     assert.equal(ViewSize.gridMetrics(644, "huge", base, 3).cellWidth, grid[4].cellWidth,
         "a partial final row follows the same columns");
-    assert.equal(ViewSize.gridMetrics(639, "maximum", base, 4).columns, 1);
-    assert.equal(ViewSize.gridMetrics(640, "maximum", base, 4).columns, 2);
+    assert.equal(ViewSize.gridMetrics(657, "maximum", base, 4).columns, 1);
+    assert.equal(ViewSize.gridMetrics(658, "maximum", base, 4).columns, 2);
     assert.equal(ViewSize.gridMetrics(0, "maximum", base, 4).columns, 1);
 }
 
@@ -73,15 +74,15 @@ const base = {
         const list = ViewSize.listMetrics(pane, mode, base);
         const m = ViewSize.metrics(mode, base);
         assert.equal(list.columns, 2, "a normal pane lists two across");
-        assert.ok(Math.abs(pane - base.gap - list.columns * list.cellWidth) < 0.001);
-        assert.equal(list.cellHeight - base.rowGap, m.imageSize + 2 * m.inset,
+        assert.ok(Math.abs(pane - m.itemGap - list.columns * list.cellWidth) < 0.001);
+        assert.equal(list.cellHeight - m.itemGap, m.imageSize + 2 * m.inset,
             "the List highlight has the same padding above, below and beside the preview");
         assert.equal(list.imageSize, m.imageSize);
     }
 
     const narrow = ViewSize.listMetrics(400, "normal", base);
     assert.equal(narrow.columns, 1, "a narrow pane falls back to one column");
-    assert.equal(narrow.cellWidth, 400 - base.gap);
+    assert.equal(narrow.cellWidth, 400 - 10);
     assert.equal(ViewSize.listMetrics(0, "normal", base).columns, 1);
 }
 
@@ -91,7 +92,7 @@ const base = {
     for (const mode of ViewSize.modes) {
         const m = ViewSize.metrics(mode, base);
         assert.equal(m.gridNameGap, 2, "Grid keeps the filename close at every preview size");
-        assert.equal(m.gap, base.gap, "List keeps its usual horizontal spacing");
+        assert.equal(m.gap, base.gap, "List keeps the existing icon-to-name gap");
         const contentHeight = m.imageSize + m.gridNameGap + 3 * m.labelLine + m.captionLine;
         const contentWidth = Math.max(m.imageSize, 7 * m.labelSize);
         assert.ok(m.labelLine / m.labelSize >= base.labelLine / base.label);
@@ -102,14 +103,14 @@ const base = {
             const trailingGap = pane - grid.columns * grid.cellWidth;
             assert.equal(grid.tileWidth, contentWidth + 2 * m.inset);
             assert.equal(grid.nameLines, 3, "all sizes allow three lines above the caption");
-            assert.ok(gap >= base.rowGap, "tile padding and the minimum gap always fit");
+            assert.ok(gap >= 10, "tile padding and the minimum gap always fit");
             assert.ok(Math.abs(trailingGap - gap) < 1e-9, "both edges match the gaps between tiles");
             assert.equal(Math.floor(pane / grid.cellWidth), grid.columns);
-            assert.ok((grid.columns + 1) * (grid.tileWidth + base.rowGap) + base.rowGap > pane,
+            assert.ok((grid.columns + 1) * (grid.tileWidth + m.itemGap) + m.itemGap > pane,
                 "wrap only when another tile would crowd the row");
-            assert.equal(grid.cellHeight - contentHeight - 2 * m.inset, base.rowGap);
+            assert.equal(grid.cellHeight - contentHeight - 2 * m.inset, 10);
             assert.ok(list.columns >= 1 && list.columns <= 2, "list keeps a sane column count");
-            assert.ok(list.cellWidth >= m.imageSize + 2 * (m.inset + base.treeInset) + m.gap,
+            assert.ok(list.cellWidth >= m.imageSize + 2 * m.inset + m.itemGap + m.gap,
                 "the List preview and its padding fit inside the row");
             assert.equal(grid.imageSize, list.imageSize, "both views keep one icon size");
         }
@@ -128,7 +129,7 @@ const base = {
     assert.equal(ViewSize.listMetrics(927, "normal", base, 1).columns, 1);
     assert.equal(ViewSize.listMetrics(927, "normal", base, 3).columns, 3);
     const three = ViewSize.listMetrics(927, "normal", base, 3);
-    assert.equal(three.cellWidth, Math.floor(2 * (927 - base.gap) / 3) / 2,
+    assert.equal(three.cellWidth, Math.floor(2 * (927 - 10) / 3) / 2,
         "thirds round down so the last item cannot wrap");
     assert.equal(ViewSize.listMetrics(400, "normal", base, 3).columns, 1,
         "a narrow pane still falls back to one column");
@@ -142,11 +143,11 @@ const base = {
     const normal = ViewSize.detailsMetrics("normal", base);
     const maximum = ViewSize.detailsMetrics("maximum", base);
     assert.deepEqual(compact,
-        { iconSize: 28, inset: 5, rowHeight: 42, labelSize: 15, detailSize: 13 });
+        { iconSize: 28, inset: 5, rowHeight: 48, labelSize: 15, detailSize: 13 });
     assert.equal(normal.iconSize, 39);
-    assert.equal(normal.rowHeight, 53);
+    assert.equal(normal.rowHeight, 59);
     assert.equal(maximum.iconSize, 92);
-    assert.equal(maximum.rowHeight, 110);
+    assert.equal(maximum.rowHeight, 116);
     assert.equal(maximum.labelSize, 21);
     assert.equal(maximum.detailSize, 16);
 
@@ -157,7 +158,7 @@ const base = {
         assert.ok(details.iconSize > previousIcon, "each size step grows the details preview");
         // 36 is the toolbar field height; a row never sits below the header.
         assert.ok(details.rowHeight >= 36);
-        assert.equal(details.rowHeight - base.rowGap, details.iconSize + 2 * details.inset);
+        assert.equal(details.rowHeight - 10, details.iconSize + 2 * details.inset);
         assert.equal(details.labelSize, ViewSize.metrics(mode, base).labelSize,
             "Details type follows the shared label ladder");
         assert.ok(details.detailSize >= previousDetail);

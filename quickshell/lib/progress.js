@@ -87,7 +87,7 @@ function elapsed(task, now) {
 }
 
 function tracked(command) {
-    return command === "copy" || command === "move" || command === "trash";
+    return command === "copy" || command === "move" || command === "link" || command === "trash";
 }
 
 if (typeof module !== "undefined" && module.exports) {

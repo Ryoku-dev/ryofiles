@@ -52,7 +52,6 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 
 - tabs, with several folders open at once
 - split view
-- add a folder to Places by dropping it on the Places heading
 - reorder custom Places entries by dragging them (adding and removing from the
   file pane menu is v0.16.0)
 - breadcrumb editing and a bookmarks view beyond the Places list (basic custom
@@ -87,12 +86,8 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
   or retry actions; kept in memory so no paths are persisted to disk
 - clipboard that survives across folders and tabs, plus file Copy and Cut
   interoperability with other desktop apps
-- drag to move or copy selected files onto folders in the file pane, Places,
-  tabs or split panes; accept drops from the desktop and other apps, and allow
-  dragging files out of Ryofiles. Show the drop target and copy or move action;
-  never overwrite silently. Dropping a folder on the Places heading pins it,
-  while dragging a custom Place reorders it
-- middle-click to open, rubber-band selection
+- extend file drops to tabs and split panes when those views exist
+- middle-click to open
 
 ## Search and organisation
 

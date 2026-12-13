@@ -9,6 +9,7 @@ import "lib/viewport.js" as Viewport
 
 Item {
     id: row
+    readonly property alias hitArea: pointer
 
     required property var table
     required property var modelData
@@ -34,12 +35,15 @@ Item {
     }
 
     StateWash {
+        id: highlight
+        // Keep cached highlights from painting over the header as we scroll.
+        visible: Viewport.onScreen(row.view, row.y + y, height)
         anchors.fill: parent
         anchors.leftMargin: Tone.treeInset
         anchors.rightMargin: Tone.treeInset
-        anchors.topMargin: Config.viewBase.rowGap / 2
+        anchors.topMargin: Config.viewMetrics.itemGap / 2
         anchors.bottomMargin: anchors.topMargin
-        selected: row.table.selectedPaths.indexOf(row.modelData.path) >= 0
+        selected: row.table.highlighted.has(row.modelData.path)
         hovered: pointer.containsMouse
     }
 
@@ -76,6 +80,7 @@ Item {
     }
 
     FilePreview {
+        id: filePreview
         anchors.left: parent.left
         anchors.leftMargin: row.previewInset
         anchors.verticalCenter: parent.verticalCenter
@@ -87,21 +92,14 @@ Item {
         opacity: Files.contentOpacity(row.modelData.hidden)
     }
 
-    MouseArea {
+    FilePointer {
         id: pointer
-        anchors.fill: parent
-        hoverEnabled: true
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        cursorShape: Qt.PointingHandCursor
-        onClicked: mouse => {
-            if (mouse.button === Qt.RightButton)
-                row.table.contextRequested(row.modelData.path, row, mouse.x, mouse.y);
-            else
-                row.table.picked(row.modelData.path, mouse.modifiers);
-        }
-        onDoubleClicked: mouse => {
-            if (mouse.button === Qt.LeftButton && Files.activates(row.modelData.kind))
-                row.table.opened(row.modelData.path);
-        }
+        anchors.fill: highlight
+        artwork: filePreview
+        entry: row.modelData
+        transfer: row.table.transfer
+        onPicked: modifiers => row.table.picked(entry.path, modifiers)
+        onOpened: row.table.opened(entry.path)
+        onContextRequested: (x, y) => row.table.contextRequested(entry.path, pointer, x, y)
     }
 }

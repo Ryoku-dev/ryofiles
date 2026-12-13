@@ -1,0 +1,247 @@
+// The test runner installs this entry point only in its temporary checkout.
+import QtQuick
+import QtTest
+import Quickshell
+import "Singletons"
+
+ShellRoot {
+    FloatingWindow {
+        implicitWidth: 1280
+        implicitHeight: 800
+        MainWindow {
+            id: main
+            anchors.fill: parent
+        }
+
+        TestCase {
+            when: main.files.length === 4
+
+            function item(index) {
+                const view = main.detailsView ? main.activeListing.rows : main.activeListing;
+                return view.itemAtIndex(index).hitArea;
+            }
+
+            function select(index, modifiers = Qt.NoModifier) {
+                const hit = item(index);
+                mouseClick(hit, hit.width / 2, hit.height / 2, Qt.LeftButton, modifiers);
+            }
+
+            function checkBox(a, b) {
+                const box = findChild(main, "selectionBox");
+                const first = item(0), second = item(1);
+                const from = first.mapToItem(box, -2, 1);
+                const one = first.mapToItem(box, first.width / 2, first.height / 2);
+                const two = second.mapToItem(box, second.width / 2, second.height / 2);
+                mousePress(box, from.x, from.y, Qt.LeftButton);
+                mouseMove(box, two.x, two.y, 10, Qt.LeftButton);
+                verify(box.dragging);
+                verify(main.highlighted.has(a) && main.highlighted.has(b));
+                compare(main.highlighted.size, 2);
+                // Shrinking restores the original state of the second item.
+                mouseMove(box, one.x, one.y, 10, Qt.LeftButton);
+                compare(main.highlighted.size, 1);
+                mouseMove(box, two.x, two.y, 10, Qt.LeftButton);
+                mouseRelease(box, two.x, two.y, Qt.LeftButton);
+                compare(main.selectedPaths, [a, b]);
+
+                mousePress(box, from.x, from.y, Qt.LeftButton, Qt.ControlModifier);
+                mouseMove(box, one.x, one.y, 10, Qt.LeftButton);
+                mouseRelease(box, one.x, one.y, Qt.LeftButton, Qt.ControlModifier);
+                compare(main.selectedPaths, [b]);
+                mousePress(box, from.x, from.y, Qt.LeftButton);
+                mouseMove(box, one.x, one.y, 10, Qt.LeftButton);
+                verify(main.highlighted.has(a) && !main.highlighted.has(b));
+                keyClick(Qt.Key_Escape);
+                mouseRelease(box, one.x, one.y, Qt.LeftButton);
+                verify(!box.tracking);
+                compare(main.selectedPaths, [b]);
+
+                mousePress(box, from.x, from.y, Qt.LeftButton, Qt.ShiftModifier);
+                mouseMove(box, one.x, one.y, 10, Qt.LeftButton);
+                mouseRelease(box, one.x, one.y, Qt.LeftButton, Qt.ShiftModifier);
+                compare(main.selectedPaths, [a, b]);
+            }
+
+            function checkBlank(box, point, label) {
+                mousePress(box, point.x, point.y, Qt.LeftButton);
+                verify(box.tracking, label + " gap captured by item");
+                mouseRelease(box, point.x, point.y, Qt.LeftButton);
+            }
+
+            function checkGaps(box) {
+                const originalStep = Config.sizeStep;
+                for (const layout of [1, 2, 3, 0, Config.detailsLayout]) {
+                    main.chooseLayout(layout);
+                    const view = box.view;
+                    for (let step = 1; step <= Config.sizeCount; ++step) {
+                        Config.setSizeStep(step);
+                        view.positionViewAtBeginning();
+                        wait(50);
+                        const columns = main.detailsView ? 1 : view.sizing.columns;
+                        const first = item(0);
+                        const below = item(columns).mapToItem(first, 0, 0);
+                        const vertical = below.y - first.height;
+                        const label = "layout " + layout + ", step " + step;
+                        verify(vertical >= 10, label + " vertical gap " + vertical);
+                        if (columns > 1) {
+                            const next = item(1).mapToItem(first, 0, 0);
+                            const horizontal = Math.abs(next.x) - first.width;
+                            verify(horizontal >= 10, label + " horizontal gap " + horizontal);
+                            checkBlank(box, first.mapToItem(box, (first.width + next.x) / 2,
+                                first.height / 2), label + " horizontal");
+                        }
+                        checkBlank(box, first.mapToItem(box, first.width / 2,
+                            first.height + 5), label + " vertical");
+                    }
+                }
+                Config.setSizeStep(originalStep);
+            }
+
+            function checkScrolling() {
+                console.log("Checking item gaps at all sizes");
+                main.navigate("~/many");
+                tryVerify(() => main.shownFiles.length === 60);
+                const box = findChild(main, "selectionBox");
+                checkGaps(box);
+                console.log("Checking selection across screens");
+                for (const layout of [0, 2, Config.detailsLayout]) {
+                    main.chooseLayout(layout);
+                    const view = box.view;
+                    wait(100);
+                    view.positionViewAtBeginning();
+                    tryVerify(() => view.contentHeight > view.height && view.itemAtIndex(0) !== null);
+                    mousePress(box, 1, 1, Qt.LeftButton);
+                    mouseMove(box, box.width - 1, box.height - 1, 10, Qt.LeftButton);
+                    tryVerify(() => view.atYEnd);
+                    mouseRelease(box, box.width - 1, box.height - 1, Qt.LeftButton);
+                    compare(main.selectedPaths, main.visiblePaths());
+                }
+                // A filter change must retire the drag before release.
+                mousePress(box, 1, box.height - 1, Qt.LeftButton);
+                mouseMove(box, box.width / 2, 1, 10, Qt.LeftButton);
+                verify(box.dragging);
+                tryVerify(() => box.view.atYBeginning);
+                compare(main.highlighted.size, 60);
+                main.searchText = "file-01";
+                verify(!box.tracking);
+                mouseRelease(box, box.width / 2, box.height / 2, Qt.LeftButton);
+                compare(main.selectedPaths.length, 1);
+                compare(main.operationPaths(""), main.visiblePaths());
+            }
+
+            function drop(index, target, modifiers = Qt.NoModifier, cancel = false) {
+                const hit = item(index);
+                mousePress(hit, hit.width / 2, hit.height / 2, Qt.LeftButton, modifiers);
+                mouseMove(hit, hit.width / 2 + 24, hit.height / 2, 10, Qt.LeftButton);
+                mouseMove(target, target.width / 2, target.height / 2, 10, Qt.LeftButton);
+                if (cancel) {
+                    tryVerify(() => hit.transfer.snapshot !== null);
+                    compare(hit.transfer.edge, hit.artwork.imageSize);
+                    compare(String(hit.transfer.image), String(hit.transfer.snapshot.url));
+                    keyClick(Qt.Key_Escape);
+                }
+                mouseRelease(target, target.width / 2, target.height / 2, Qt.LeftButton, modifiers);
+            }
+
+            function test_gestures() {
+                const folder = main.currentPath;
+                const a = folder + "/a";
+                const b = folder + "/b";
+                const menu = findChild(main, "fileDropMenu");
+                const sidebar = findChild(main, "ryofilesSidebar");
+                for (const layout of [1, 2, 3, 0, Config.detailsLayout]) {
+                    main.chooseLayout(layout);
+                    console.log("Checking layout", layout);
+                    wait(150);
+                    checkBox(a, b);
+                    select(0);
+                    select(1, Qt.ControlModifier);
+                    compare(main.selectedPaths, [a, b]);
+                    select(0, Qt.ControlModifier);
+                    compare(main.selectedPaths, [b]);
+                    select(1, Qt.ShiftModifier);
+                    compare(main.selectedPaths, [a, b]);
+                    drop(0, item(1));
+                    verify(!menu.visible);
+                    compare(main.selectedPaths, [a, b]);
+                    drop(0, item(2), Qt.NoModifier, true);
+                    verify(!menu.visible);
+                    drop(0, item(2));
+                    tryCompare(menu, "opened", true);
+                    compare(menu.sources, [a, b]);
+                    compare(menu.destination, folder + "/target");
+                    keyClick(Qt.Key_Escape);
+                    tryCompare(menu, "visible", false);
+                    compare(main.tasks.length, 0);
+                    select(0);
+                    compare(main.selectedPaths, [a]);
+                    const pane = main.activeListing;
+                    if (layout === 0) {
+                        mouseClick(pane, 1, pane.cellHeight / 2);
+                        compare(main.selectedPaths, []);
+                        select(0);
+                    }
+                    mouseClick(pane, pane.width / 2, pane.height - 20);
+                    compare(main.selectedPaths, []);
+                }
+
+                const choices = findChild(menu, "dropChoices");
+                const home = sidebar.rows.find(r => r.path === "~").row;
+                drop(2, home);
+                tryCompare(menu, "opened", true);
+                keyClick(Qt.Key_End);
+                compare(choices.items[choices.focusedIndex].action, "cancel");
+                keyClick(Qt.Key_Return);
+                tryCompare(menu, "visible", false);
+                compare(main.tasks.length, 0);
+                drop(2, home);
+                tryCompare(menu, "opened", true);
+                keyClick(Qt.Key_Home);
+                keyClick(Qt.Key_Down);
+                keyClick(Qt.Key_Down);
+                compare(choices.items[choices.focusedIndex].action, "link");
+                // The operation finishes before its listing arrives. A new
+                // drag during that refresh would be cancelled by design.
+                let listing = main.lastListingId;
+                keyClick(Qt.Key_Return);
+                tryVerify(() => main.lastListingId > listing && !main.updateBusy && !menu.visible);
+                verify(!main.noticeIsError);
+                drop(0, home);
+                tryCompare(menu, "opened", true);
+                listing = main.lastListingId;
+                mouseClick(choices, choices.width / 2, choices.height / 8);
+                tryVerify(() => main.lastListingId > listing && !main.updateBusy && !menu.visible);
+                verify(!main.noticeIsError);
+
+                drop(2, sidebar.rows.find(r => r.row.numeral === "01").row);
+                compare(Config.pinnedPlaces, [folder + "/target"]);
+                select(0);
+                select(1, Qt.ControlModifier);
+                listing = main.lastListingId;
+                drop(0, sidebar.rows.find(r => r.path === "~/Downloads").row, Qt.ControlModifier);
+                tryVerify(() => main.lastListingId > listing && !main.updateBusy);
+                tryCompare(main, "selectedPaths", []);
+
+                // One success and one clash. Only the success leaves the
+                // source pane and clipboard. The conflict must stay visible.
+                main.setClipboard("cut", [a, b]);
+                select(0);
+                select(1, Qt.ControlModifier);
+                drop(0, sidebar.rows.find(r => r.path === folder + "/target").row);
+                tryCompare(menu, "opened", true);
+                mouseClick(choices, choices.width / 2, choices.height * 3 / 8);
+                tryVerify(() => main.files.length === 3);
+                compare(main.clipboard.paths, [b]);
+                compare(main.selectedPaths, [b]);
+                verify(main.noticeIsError && main.notice.length > 0);
+                // An escaped source exceeding the wire limit must not leave
+                // a task running indefinitely.
+                main.transferFiles("copy", ["/" + "\u0001".repeat(3000)], folder);
+                tryVerify(() => !main.updateBusy);
+                compare(main.notice, "Request too large");
+                checkScrolling();
+                console.log("Gestures passed");
+            }
+        }
+    }
+}

@@ -53,6 +53,7 @@ func TestHandleContextDispatchesEveryCommand(t *testing.T) {
 		{"devices", Request{Cmd: "devices"}, false, true},
 		{"rename", Request{Cmd: "rename"}, false, false},
 		{"copy", Request{Cmd: "copy"}, false, false},
+		{"link", Request{Cmd: "link"}, false, false},
 		{"move", Request{Cmd: "move"}, false, false},
 		{"trash", Request{Cmd: "trash", Path: "a\x00b"}, false, false},
 		{"open", Request{Cmd: "open", Path: "a\x00b"}, false, false},

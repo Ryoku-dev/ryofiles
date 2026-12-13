@@ -20,6 +20,12 @@ function itemInset(icon, base) {
     return base.rowGap + Math.round(icon / 32);
 }
 
+// Leave a usable strip for starting a selection box at every size.
+// The space inside a highlight and the icon-to-name gap stay independent.
+function itemGap(base) {
+    return Math.max(10, base.rowGap);
+}
+
 function metrics(mode, base) {
     var index = indexOf(mode);
     // One icon size drives both the list row and the grid preview.
@@ -29,9 +35,10 @@ function metrics(mode, base) {
     var labelLine = Math.ceil(base.labelLine * labelSize / base.label);
     var captionLine = base.captionLine + Math.floor(index / 2);
     var inset = itemInset(icon, base);
-    var rowHeight = icon + inset * 2 + base.rowGap;
+    var spacing = itemGap(base);
     return {
-        rowHeight: rowHeight,
+        rowHeight: icon + inset * 2 + spacing,
+        itemGap: spacing,
         imageSize: icon,
         gap: base.gap,
         gridNameGap: base.rowGap / 2,
@@ -54,7 +61,7 @@ function gridMetrics(width, mode, base, itemCount) {
     var m = metrics(mode, base);
     // Small previews still need a readable measure for filenames.
     var tileWidth = Math.max(m.imageSize, 7 * m.labelSize) + 2 * m.inset;
-    var minimumGap = base.rowGap;
+    var minimumGap = m.itemGap;
     var columns = fittedColumns(width, tileWidth + minimumGap, minimumGap);
     // Dolphin's Icons layout keeps a single row compact. With more rows,
     // N tiles share N + 1 gaps, including the two edges. Each GridView
@@ -85,7 +92,7 @@ function detailsMetrics(mode, base) {
     return {
         iconSize: iconSize,
         inset: inset,
-        rowHeight: iconSize + inset * 2 + base.rowGap,
+        rowHeight: iconSize + inset * 2 + itemGap(base),
         labelSize: base.label + index,
         detailSize: base.detail + Math.floor(index / 2)
     };
@@ -93,13 +100,13 @@ function detailsMetrics(mode, base) {
 
 function listMetrics(width, mode, base, preferred) {
     var m = metrics(mode, base);
-    var usable = Math.max(1, width - base.gap);
+    var usable = Math.max(1, width - m.itemGap);
     // Reserve five em for the name even at
     // large preview sizes. Fitting the pane never changes the saved choice.
     var nameRoom = 5 * m.labelSize;
-    var minimumCell = Math.max(200, m.imageSize + 2 * (m.inset + (base.treeInset || 0))
+    var minimumCell = Math.max(200, m.imageSize + 2 * m.inset + m.itemGap
         + m.gap + nameRoom);
-    var columns = Math.min(listColumnCount(preferred), fittedColumns(width, minimumCell, base.gap));
+    var columns = Math.min(listColumnCount(preferred), fittedColumns(width, minimumCell, m.itemGap));
     return {
         columns: columns,
         // Keep half pixels for pairs. Round thirds down so the last item

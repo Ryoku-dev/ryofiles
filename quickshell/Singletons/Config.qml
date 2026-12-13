@@ -57,7 +57,6 @@ QtObject {
     // and derives every dimension from these values.
     readonly property var viewBase: ({
         padding: 10,
-        treeInset: Tone.treeInset,
         gap: LithicTokens.space.s2,
         label: LithicTokens.type.row.size,
         caption: LithicTokens.type.caption.size,

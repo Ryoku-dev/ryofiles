@@ -174,6 +174,27 @@ when changing code instead of launching from the app menu.
 | Escape | Dismiss |
 | Ctrl+H | Show or hide dot-prefixed files |
 
+In any layout, **Ctrl+click** toggles individual items and **Shift+click**
+selects a range. Click blank space to clear the selection.
+
+- **Drag from blank space** or a gap between items to draw a selection box.
+  Every layout keeps at least 10 px between items at all seven sizes.
+  Hold the pointer near the top or bottom edge to scroll. Release to keep
+  the highlighted files, or press **Escape** to restore the original selection.
+  Hold **Ctrl** when starting the box to toggle the items it touches, or
+  **Shift** to add them.
+- Drag any selected item to take the group with you. Its icon or thumbnail
+  follows the pointer, including when you drag out of Ryofiles.
+- Drop on a folder or a row in Places and choose **Copy Here**, **Move Here**,
+  **Link Here** or **Cancel**. A link is a shortcut to the original path.
+  Press **Escape** to cancel the drag or dismiss the menu.
+- Hold **Ctrl** when dropping to copy without the menu. If a name already
+  exists, Ryofiles leaves that item alone. Other items can still succeed.
+- Drop one folder on the **Places** heading to pin it.
+- Drag out of the window to offer local files to another app. Drop local
+  files from another app onto a folder, a Place or the open pane and confirm
+  **Copy**. Transfers between apps are copy-only. Trash takes no drops.
+
 Right-click a file for Open, Rename, Copy, Cut, Properties and Trash. Properties
 also works on a group of selected files and reports the combined size.
 
@@ -227,7 +248,8 @@ a check-now button arrives with the settings window.
 
 - `cd backend && go test ./...` (on NixOS, `nix build` runs the suite with
   the pinned tools, or use the dev shell command above)
-- `cd quickshell/lib && node *.test.mjs`
+- `node --test quickshell/lib/*.test.mjs`
+- `tests/file-gestures.sh` runs the app offscreen with QtTest and a disposable home
 - launch the app and confirm there are no QML errors
 
 ## Security

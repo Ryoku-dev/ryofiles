@@ -30,7 +30,8 @@ message tells them.
 - A recoverable fallback is not an error: fall back silently and log to the
   console (precedent: `startPath` against an older backend). What the user
   sees is reserved for what the user must know or act on.
-- Notices must not stick: a successful listing clears a stale error notice.
+- A successful listing clears a stale error notice. The refresh for a
+  partially successful transfer keeps that transfer's failure visible.
 
 Enforcement: `TestErrorMessageContract`, the per-class message tests in
 `operrors_test.go`, and review against this policy.
@@ -65,6 +66,8 @@ stuck "unknown command" notice was the founding bug of this policy.
 
 - New QML degrades against a backend that does not know the new command:
   it falls back to the previous behavior, never to a dead pane.
+  When an older backend rejects `link`, tell the user to update it and
+  leave the files alone. Copy and move remain available.
 - A protocol command is removed together with its last consumer. No dead
   commands, validators or dispatch branches.
 - Sentinel locations such as `trash:` are protocol tokens, never filesystem
@@ -83,6 +86,8 @@ moment in the app's day, so it gets the strictest rules.
 
 - Removals walk pinned directory descriptors (`unlinkat`, `os.Root`), never
   re-resolved path strings, and never follow symlinks.
+- A drop can move originals only after the user chooses Move Here for the
+  same selection in Ryofiles. Transfers across applications offer copy only.
 - Cancellation reports what actually happened. Stopping during a copy
   leaves the source intact and says cancelled; a copy that fully landed
   always proceeds to its removal, because stopping there would silently
@@ -90,8 +95,8 @@ moment in the app's day, so it gets the strictest rules.
   could not be removed" instead of claiming a clean move.
 - A failed operation removes the partial artifact it created (OB-029).
 
-Enforcement: `movedev_test.go`, `ob029_test.go`, the sandbox isolation
-test, and the race suite.
+Enforcement: `movedev_test.go`, `ob029_test.go`, `tests/file-gestures.sh`,
+the sandbox isolation test and the race suite.
 
 ## P5 Updates are transactional or they do not happen
 

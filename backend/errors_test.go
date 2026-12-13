@@ -50,6 +50,8 @@ func TestErrorMessageContract(t *testing.T) {
 		msgExists:               "Something with that name is already there",
 		msgBadFolder:            "Choose a folder",
 		msgShortcutFolder:       "Choose a real folder, not a shortcut",
+		msgLinkType:             "Only files and folders can be linked",
+		msgLinkUnsupported:      "This destination does not support symbolic links",
 		msgOutsideSource:        "Choose a folder outside the source",
 		msgUnusableFolder:       "Cannot use that folder",
 		msgBadSource:            "cannot read that file",

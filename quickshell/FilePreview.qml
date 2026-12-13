@@ -25,6 +25,8 @@ Item {
     // A local copy of the decoded file. The shared map is not observed, so a
     // callback or the cache seeds this property instead of a live binding.
     property string previewFile: ""
+    // Use the image already on the tile while a drag snapshot is rendering.
+    readonly property url dragImage: generated.visible ? generated.source : fallback.source
     readonly property bool eligible: needsGenerated && nearViewport
 
     // The request this delegate owns, so it can cancel exactly that work when
@@ -137,6 +139,7 @@ Item {
     }
 
     Image {
+        id: fallback
         anchors.fill: parent
         source: Icons.path(preview.iconName, "folder")
         sourceSize.width: width * 2

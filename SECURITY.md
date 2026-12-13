@@ -1122,6 +1122,50 @@ double-click on the directory link navigated into its target's listing. An
 offscreen render showed the folder, file and broken links with the badge in
 Grid and List, and the plain entries without it.
 
+### 2026-12-13, file drag and drop
+
+Box selection previews the paths under the rectangle and commits only
+entries still in the filtered listing on release. A change to the listing
+or selection cancels the gesture. The gesture test changes a filter while
+the box is active and checks which paths a file action would receive.
+
+Only a live in-window drag can offer Move Here or Link Here. The drop checks
+the source object. An explicit menu choice confirms the action and checks the
+paths against the current filtered selection. Ctrl at drop requests a copy.
+All three use Paste's bounded operation queue. On a partial move, successful
+sources leave the clipboard and the directory refresh preserves the error.
+A request rejected locally for size releases its operation slot.
+
+Link Here creates a symbolic link to the selected absolute path, which can
+point outside the destination. The source must resolve to a file or folder.
+The backend validates the name, rejects a folder inside itself and uses
+[`os.Root.Symlink`](https://pkg.go.dev/os#Root.Symlink) in the pinned
+destination. An existing entry wins even if it appears during creation.
+Copy's separate restrictions on links inside source trees still apply.
+
+The drag uses the rendered tile artwork or its existing icon or validated
+thumbnail URL. It never asks Qt to decode the original file. The desktop drag
+keeps the [grab result](https://doc.qt.io/qt-6/qml-qtquick-itemgrabresult.html)
+alive until the drag finishes.
+
+Crossing the window boundary offers the selected file URLs to the desktop as
+a copy. A drag returning to Ryofiles can reopen the menu only if the live
+source object matches. It uses the selection kept in memory. Incoming drops
+from other apps must offer copy and a local file list. The app shows
+the sources and destination as plain text before copying. A rejected entry
+rejects the whole list. The parser caps input at 1,048,576 code units, 1,024
+unique paths and 4,096 code units per path. Qt receives the MIME data before
+these limits apply. No external move or removal is requested. Trash is
+excluded. See [Qt Drag](https://doc.qt.io/qt-6/qml-qtquick-drag.html),
+[Qt DragEvent](https://doc.qt.io/qt-6/qml-qtquick-dragevent.html) and
+[the file URI scheme](https://www.rfc-editor.org/rfc/rfc8089).
+
+Checks include `node --test quickshell/lib/*.test.mjs`, `tests/file-gestures.sh`
+and `cd backend && go test -count=1 ./...`. Local probes showed the drag icon
+over a second Qt app under X11 and nested niri on Wayland. Nested Weston
+received the file URLs but did not display the icon. Other desktop apps and
+compositors still need hand-testing.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify change events, so a cache entry is invalidated as soon as a file is

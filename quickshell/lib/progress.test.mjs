@@ -96,6 +96,7 @@ const Progress = require("./progress.js");
 {
     assert.equal(Progress.tracked("copy"), true);
     assert.equal(Progress.tracked("move"), true);
+    assert.equal(Progress.tracked("link"), true);
     assert.equal(Progress.tracked("trash"), true);
     assert.equal(Progress.tracked("emptyTrash"), false);
     assert.equal(Progress.tracked("thumbnail"), false);
