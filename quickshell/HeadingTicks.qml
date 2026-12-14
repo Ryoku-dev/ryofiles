@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: Ryoku contributors
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The masthead tick ruler, copied from the Hub's sheet/Masthead.qml: a 1 px
 // tick every 8 px (every fifth tall), standing on a full-width 1 px baseline.
 import QtQuick

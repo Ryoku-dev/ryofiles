@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Pure filtering of the current listing. Backend stays out of it: no IO, no
 // per-delegate work, just a name match on entries already in the model.
 function matches(entries, query, showHidden) {

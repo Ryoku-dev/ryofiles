@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A press stays a click until the pointer crosses the desktop drag threshold.
 // In particular, pressing an already selected item must not collapse the group.
 import QtQuick

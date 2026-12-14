@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The test runner installs this entry point only in its temporary checkout.
 import QtQuick
 import QtTest

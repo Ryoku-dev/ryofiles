@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 import QtQuick
 import QtQuick.Templates as T
 import Lithic
@@ -6,11 +9,13 @@ import "Singletons"
 
 Popover {
     id: popup
+    objectName: "viewMenu"
 
     // Zero selects Grid. The List entries carry the requested count even
     // when fewer columns currently fit.
     signal chosen(int columns)
     signal chooseColumns()
+    signal showAbout()
     readonly property int currentLayout: Config.currentLayout
     readonly property string layoutSummary: currentLayout === Config.detailsLayout ? I18n.tr("Details")
         : currentLayout === 0 ? I18n.tr("Grid")
@@ -26,6 +31,7 @@ Popover {
 
     Menu {
         id: mainMenu
+        objectName: "viewMenuItems"
         readonly property string arrow: I18n.rtl ? "chevron_right" : "chevron_left"
         items: [{
             label: I18n.tr("Layout"),
@@ -35,19 +41,31 @@ Popover {
             label: I18n.tr("View size"),
             glyph: arrow,
             shortcut: Config.sizeSummary
+        }, { divider: true }, {
+            label: I18n.tr("About Ryofiles"),
+            glyph: "info",
+            about: true
         }]
         function sideX(panelWidth) {
             return I18n.rtl ? width + LithicTokens.size.popoverAnchorGap
                             : -panelWidth - LithicTokens.size.popoverAnchorGap;
         }
         function showChoices(index, toggle) {
+            if (index !== 0 && index !== 1) return;
             const target = index === 1 ? sizes : layouts;
             const other = index === 1 ? layouts : sizes;
             other.close();
             if (toggle) target.toggle();
             else target.open();
         }
-        onTriggered: index => showChoices(index, true)
+        onTriggered: index => {
+            if (items[index].about) {
+                popup.close();
+                popup.showAbout();
+            } else {
+                showChoices(index, true);
+            }
+        }
         Keys.onPressed: event => {
             if (event.key === (I18n.rtl ? Qt.Key_Right : Qt.Key_Left)) {
                 showChoices(focusedIndex, false);

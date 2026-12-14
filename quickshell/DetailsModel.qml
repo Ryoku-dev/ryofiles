@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // One bounded stat request at a time. Read the viewport first and only
 // fill out the rest when the sort order depends on metadata.
 import QtQuick

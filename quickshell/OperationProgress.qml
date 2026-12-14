@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Sidebar work panel. It draws task state owned by MainWindow and never
 // decides whether a path or operation is safe.
 import QtQuick

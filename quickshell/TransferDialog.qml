@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // An incoming desktop copy requires confirmation. Keep every
 // source inspectable, even when an external app offers a large group.
 import QtQuick

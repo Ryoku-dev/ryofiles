@@ -1,0 +1,21 @@
+Ryofiles
+Copyright 2026 Ryofiles contributors
+
+You may redistribute and modify Ryofiles under version 3 only of the
+GNU General Public License (GPL-3.0-only). Ryofiles comes without warranty.
+See LICENSE for the full terms.
+
+Project and source code
+https://github.com/clem612/ryofiles
+
+Ryoku
+The mark, app icon and tick ruler in quickshell/HeadingTicks.qml come
+from the Ryoku project. Ryofiles adapts the ruler from the Hub's
+sheet/Masthead.qml. Credit goes to the Ryoku contributors (GNU GPL v3).
+https://github.com/Ryoku-dev/ryoku
+
+Go
+Ryofiles binaries include Go runtime and standard library code. The
+backend also uses golang.org/x/image and golang.org/x/sys. The Go Authors'
+BSD 3-Clause notice is in third_party/go/LICENSE in the source tree and
+LICENSE-Go beside this file in installed packages.

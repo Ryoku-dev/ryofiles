@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The rail toggle in the toolbar: a quiet plaque holding the morphing pane glyph.
 // Hover and press use the live design's washes; the glyph fills as the rail opens.
 import QtQuick

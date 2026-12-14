@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Display only. Keep the original name intact for selection and file operations.
 // Prefer filename separators and camelCase boundaries to splitting a word.
 function breakAt(text, fit, camelCase) {

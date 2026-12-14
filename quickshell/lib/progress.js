@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Pure state helpers for the sidebar work panel. QML owns the task list; this
 // module only shapes it, so the rules can be tested with Node.
 function start(tasks, id, kind, label, total, now) {

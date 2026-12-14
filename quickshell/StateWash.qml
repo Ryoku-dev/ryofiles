@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The two faint layers that show selection and hover on a file item. QML only
 // needs to give it geometry and the two states; the colours live here so both
 // views draw the same wash.

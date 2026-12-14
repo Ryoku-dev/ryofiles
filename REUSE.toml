@@ -1,0 +1,29 @@
+version = 1
+
+# Source files carry their own SPDX headers. Keep prose and machine-readable
+# files free of extra markup, including checksums, lock data and VERSION.
+[[annotations]]
+path = [
+    "*.md",
+    "agents/*.md",
+    "docs/*.md",
+    "NOTICE",
+    "VERSION",
+    "backend/go.sum",
+    "flake.lock",
+]
+SPDX-FileCopyrightText = "2026 Ryofiles contributors"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+# Covers the project screenshots. Rights to works visible in them remain
+# with their respective owners.
+[[annotations]]
+path = "docs/media/*.png"
+SPDX-FileCopyrightText = "2026 Ryofiles contributors"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+# The README and the app icon use the Ryoku mark.
+[[annotations]]
+path = ["assets/logo-mark-v2.png", "assets/ryofiles.png"]
+SPDX-FileCopyrightText = "Ryoku contributors"
+SPDX-License-Identifier = "GPL-3.0-only"

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Pure parsing and validation of backend replies. No Qt and no process here,
 // so the same file can be tested with Node.
 

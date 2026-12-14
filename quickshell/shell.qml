@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Quickshell entry point: the Ryofiles window. Opens the app with `qs -c ryofiles`.
 // Everything visible lives in MainWindow.qml below.
 

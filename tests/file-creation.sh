@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
 # Exercise the real app and verify the effects outside the QML model.
 set -euo pipefail
 cd "$(dirname "$0")/.."

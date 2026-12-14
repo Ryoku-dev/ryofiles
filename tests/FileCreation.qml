@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Loaded only in the disposable checkout made by file-creation.sh.
 import QtQuick
 import QtTest

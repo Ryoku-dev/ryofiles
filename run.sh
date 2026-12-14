@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
 # Start the private Ryofiles surface from this checkout.
 # OB-016: resolve symlinks and build the backend the README requires.
 set -euo pipefail

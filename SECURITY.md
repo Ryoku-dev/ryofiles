@@ -1198,6 +1198,23 @@ and openpyxl. Testing in desktop editors remains pending.
 With a backend built from `262b5a2`, a local probe showed the update hint
 and navigation still worked after dismissal.
 
+### 2026-12-14, About and local license text
+
+`LicenseView.qml` reads the fixed `../LICENSE` beside the trusted QML
+directory using [FileView](https://quickshell.org/docs/v0.2.1/types/Quickshell.Io/FileView/).
+Packaged builds provide a relative link to their installed license. The
+reader displays plain text and reports an unreadable file locally. It
+never uses the selected path, renders markup or fetches a replacement.
+
+Only the Source code button asks the desktop to open the fixed Ryofiles
+HTTPS repository via [Qt.openUrlExternally](https://doc.qt.io/qt-6/qml-qtqml-qt.html#openUrlExternally-method).
+No filename, search term or clipboard data enters the URL. A rejected
+request leaves the address visible. The backend remains offline.
+
+`tests/licensing.sh` compares the packaged notices and checks the link
+destination, keyboard navigation, selection and missing-license handling
+in a disposable installation without launching a browser.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify change events, so a cache entry is invalidated as soon as a file is

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Pure selection rules for file rows. No Qt and no filesystem access here, so
 // the same rules can be tested with Node.
 function toggle(paths, path) {

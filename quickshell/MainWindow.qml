@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Ryofiles main window. Top: toolbar (rail toggle, back, forward, path, search, menu).
 // Below: Places rail on the left, file list on the right.
 // Draws in the shell's live design.
@@ -1018,6 +1021,7 @@ DesignScope {
                     }
                     Plaque {
                         id: menuButton
+                        objectName: "menuButton"
                         width: window.fieldHeight; height: window.fieldHeight
                         kind: "quiet"
                         glyph: "more_vert"
@@ -1029,6 +1033,7 @@ DesignScope {
                             parent: menuButton
                             onChosen: columns => window.chooseLayout(columns)
                             onChooseColumns: fileDetails.chooseColumns()
+                            onShowAbout: aboutDialog.open()
                         }
                     }
                 }
@@ -1519,7 +1524,9 @@ DesignScope {
 
     readonly property bool canCreate: window.usingBackend && !window.atTrash
     readonly property bool actionsBlocked: selectionBox.tracking || fileDrag.active || dropMenu.visible
-        || transferDialog.visible || createDialog.visible || operationDialog.visible || propertiesDialog.visible
+        || dialogVisible
+    readonly property bool dialogVisible: transferDialog.visible || createDialog.visible
+        || operationDialog.visible || propertiesDialog.visible || aboutDialog.visible
     Shortcut {
         sequence: "Ctrl+Shift+N"
         context: Qt.WindowShortcut
@@ -1584,7 +1591,7 @@ DesignScope {
         sequence: "Escape"
         context: Qt.WindowShortcut
         enabled: !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
-            && !dropMenu.visible && !transferDialog.visible && !createDialog.visible && !createMenu.visible
+            && !dropMenu.visible && !dialogVisible && !createMenu.visible
         onActivated: {
             if (selectionBox.tracking) {
                 selectionBox.cancel();
@@ -1603,8 +1610,7 @@ DesignScope {
     FileDrag {
         id: fileDrag
         z: 1001
-        enabled: !window.atTrash && !dropMenu.visible && !transferDialog.visible
-            && !operationDialog.visible && !propertiesDialog.visible && !createDialog.visible
+        enabled: !window.atTrash && !dropMenu.visible && !window.dialogVisible
         currentPath: window.currentPath
         pathsFor: window.dragPaths
         onRefused: message => window.setNotice(message, true)
@@ -1627,6 +1633,11 @@ DesignScope {
             }
             window.transferFiles(command, paths, folder);
         }
+    }
+
+    AboutDialog {
+        id: aboutDialog
+        opener: menuButton
     }
 
     TransferDialog {

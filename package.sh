@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
 # Build a relocatable Ryofiles package tree. The default run stages a DESTDIR
 # tree under dist/ so nothing is written outside the checkout:
 #
 #   ./package.sh
 #   ./package.sh --destdir "$pkgdir" --prefix /usr
 #
-# The tree holds the launcher, the lock helper, the QML, the backend, the
-# desktop entry and the icon, so the target machine needs no Go or Node
-# toolchain.
+# The tree holds the launcher, lock helper, QML, backend, desktop entry,
+# icon and license. The target machine needs no Go or Node toolchain.
 set -euo pipefail
 
 script="$(readlink -f -- "$0")"
@@ -69,9 +71,16 @@ sed "s|/usr/share/ryofiles|$prefix/share/ryofiles|g" \
 chmod 644 "$out/share/applications/ryofiles.desktop"
 install -m644 "$here/assets/ryofiles.png" \
     "$out/share/icons/hicolor/256x256/apps/ryofiles.png"
+licenses="$out/share/licenses/ryofiles"
+install -Dm644 -t "$licenses" "$here/LICENSE" "$here/NOTICE"
+install -m644 "$here/third_party/go/LICENSE" "$licenses/LICENSE-Go"
+ln -sfn ../licenses/ryofiles/LICENSE "$out/share/ryofiles/LICENSE"
 
 cat > "$out/bin/ryofiles" <<'LAUNCHER'
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
 # Ryofiles launcher for a terminal in a packaged install. Updates come from
 # the package manager, so the checkout updater stays off.
 set -euo pipefail

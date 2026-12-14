@@ -11,6 +11,7 @@ language. A Quickshell frontend over a small Go backend. Pre-alpha, public so
 it can be security reviewed, and not packaged yet.
 
 [![Status](https://img.shields.io/badge/status-pre--alpha-E2342A?style=for-the-badge)](#install)
+[![License: GPLv3 only](https://img.shields.io/badge/license-GPLv3_only-E2342A?style=for-the-badge)](LICENSE)
 [![Security](https://img.shields.io/badge/security-review_welcome-E2342A?style=for-the-badge)](SECURITY.md)
 [![Go](https://img.shields.io/badge/backend-Go-00ADD8?style=for-the-badge&logo=go&logoColor=white)](backend/)
 [![Quickshell](https://img.shields.io/badge/frontend-Quickshell-E2342A?style=for-the-badge)](quickshell/)
@@ -270,6 +271,8 @@ a check-now button arrives with the settings window.
 - `node --test quickshell/lib/*.test.mjs`
 - `tests/file-gestures.sh` runs the app offscreen with QtTest and a disposable home
 - `tests/file-creation.sh` checks creation, collisions and cancellation in a disposable home
+- `reuse lint` checks the repository's copyright and license metadata with the [REUSE tool](https://reuse.software/)
+- `tests/licensing.sh` checks the packaged notices and the offline About dialog in a disposable home
 - launch the app and confirm there are no QML errors
 
 ## Security
@@ -296,6 +299,22 @@ welcome, but there is no disclosure policy beyond the one written in
 | `flake.nix`, `nix/` | NixOS package, dev shell and checks. |
 | `run.sh`, `install.sh` | Private run and launcher install. |
 | [`agents/`](agents/) | The role contracts used while developing the app. |
+
+## License
+
+Copyright © 2026 Ryofiles contributors.
+
+You can redistribute and modify Ryofiles under the
+[GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`).
+Ryofiles comes without warranty.
+
+Open **⋮ → About Ryofiles → View license** to read the full terms offline.
+**Source code** opens the project's GitHub page in your browser.
+Standalone and Nix packages install the license and [credits](NOTICE)
+under `share/licenses/ryofiles/`.
+
+See the [licensing guide](docs/licensing.md) for source headers, third-party
+notices and the checklist for publishing a binary release.
 
 ## Project and support
 

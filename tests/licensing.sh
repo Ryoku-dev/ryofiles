@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Exercise a relocated package without installing it or opening a browser.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir -p "$scratch"/{config,cache,runtime,home/Documents}
+chmod 700 "$scratch/runtime"
+touch "$scratch/home/Documents/one"
+ln -s missing "$scratch/home/Documents/two"
+./package.sh --destdir "$scratch" --prefix /opt/ryofiles
+prefix="$scratch/opt/ryofiles"
+licenses="$prefix/share/licenses/ryofiles"
+app="$prefix/share/ryofiles"
+cmp LICENSE "$licenses/LICENSE"
+cmp NOTICE "$licenses/NOTICE"
+cmp third_party/go/LICENSE "$licenses/LICENSE-Go"
+cmp LICENSE "$app/LICENSE"
+
+{ grep '^//@ pragma' quickshell/shell.qml; cat tests/About.qml; } > "$app/quickshell/shell.qml"
+for state in present missing; do
+    if [[ "$state" == missing ]]; then
+        mv "$licenses/LICENSE" "$scratch/saved-license"
+    fi
+    env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
+        XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" \
+        QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software RYOKU_QS="${RYOKU_QS:-/usr/bin/qs}" \
+        LITHIC_DESIGN="${LITHIC_DESIGN:-lithic}" LITHIC_MODE="${LITHIC_MODE:-dark}" \
+        LICENSE_STATE="$state" timeout 25 "$prefix/bin/ryofiles" 2>&1 | tee "$scratch/log"
+    grep -q "About passed $state" "$scratch/log"
+done

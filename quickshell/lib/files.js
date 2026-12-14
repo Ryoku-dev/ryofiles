@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Pure mapping from the backend's coarse kind to the icon and detail text the
 // delegates show. No Qt here, so it shares a Node test with the protocol code.
 

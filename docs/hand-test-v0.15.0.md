@@ -7,6 +7,8 @@ you can lose, plus at least one image, one video and one PDF.
 ## Install from the package
 
 - [ ] `./package.sh` stages a tree under `dist/ryofiles-$(cat VERSION)/usr`
+- [ ] `cmp LICENSE "dist/ryofiles-$(cat VERSION)/usr/share/licenses/ryofiles/LICENSE"` finds no differences
+- [ ] In **⋮ → About Ryofiles**, the version matches `VERSION`. **View license** works offline, **Back** returns to About and **Source code** opens the Ryofiles repository
 - [ ] `sudo cp -a dist/ryofiles-$(cat VERSION)/usr/. /usr/` installs it
 - [ ] `update-desktop-database` and `gtk-update-icon-cache` run if present
 - [ ] Ryofiles appears in the app menu with its icon

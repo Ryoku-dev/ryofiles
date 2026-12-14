@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Pure prefetch window math. QML owns the view geometry and sends the
 // requests; this module only turns a scroll position into a clamped range of
 // model indices, so the window can be tested without a running shell.

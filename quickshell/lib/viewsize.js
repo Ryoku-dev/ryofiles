@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Pure view sizing. QML owns the token-derived base; this module owns one
 // shared icon ladder for every view and the column counts that fit each pane.
 var modes = ["compact", "normal", "large", "xlarge", "huge", "jumbo", "maximum"];

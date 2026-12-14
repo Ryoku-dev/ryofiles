@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The Hub barcode lives in its card module, so this one stays here with the
 // glyph and repaint fixes the sheet needs.
 import QtQuick

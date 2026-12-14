@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // One copy/move/trash job in the sidebar work panel. It only draws the state
 // MainWindow already owns and asks the panel to dismiss it.
 import QtQuick

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // One tile in the file grid: preview over name over type, on the live design.
 import QtQuick
 import Lithic

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Turn a local path into a file:// URL with each segment encoded, so spaces
 // and characters like # or ? do not break image loading. Pure, no Qt.
 function fileUrl(path) {

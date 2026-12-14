@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
 # OB-014: keep the singleton lock in a per-user runtime directory and refuse
 # an unsafe lock path before flock(1) can follow it.
 set -uo pipefail

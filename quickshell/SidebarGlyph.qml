@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The new Ryotunes toggle glyph: a pane frame whose left column fills while the
 // rail is open. Drawn as geometry so the fill can morph, like SidebarPlaque.
 import QtQuick

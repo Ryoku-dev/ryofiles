@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // QML lint does not resolve JavaScript imports, so a missing `as Protocol`
 // import can fail only at runtime. This guard catches that class of mistake.
 import assert from "node:assert/strict";

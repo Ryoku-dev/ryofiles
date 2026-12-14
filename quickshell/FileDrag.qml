@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // One pointer-following source for all views. Only this window's selection
 // can supply the paths for a move or link.
 import QtQuick

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Pure parsing and validation of the updater helper's envelopes. No Qt and
 // no process here, so the same rules run under Node. The grammar mirrors the
 // backend's envelope; the window maps the codes to sentences, so nothing

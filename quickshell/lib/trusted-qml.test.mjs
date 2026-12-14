@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // OB-015 guard: the file-read capability in shell.qml is only safe while this
 // process runs trusted QML. Fail loudly if an XHR call site, a web view, runtime
 // QML creation, a Loader or a second capability pragma ever appears here.

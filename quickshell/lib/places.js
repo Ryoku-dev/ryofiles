@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Pure custom Places state. The sidebar and Config share it; the backend
 // still validates every path when the user opens one.
 var maxLength = 4096;

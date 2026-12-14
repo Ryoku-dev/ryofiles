@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 package main
 
 // Programs the sandbox tests run as probes. The defaults match an FHS system.

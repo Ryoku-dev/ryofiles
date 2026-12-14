@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Only a left press in the gaps belongs to the box. Item presses pass
 // through to FilePointer, which can still drag the whole selection.
 import QtQuick

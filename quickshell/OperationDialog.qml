@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // One small prompt for file operations: rename, destination or confirmation.
 // The shape and controls come from Lithic, so the dialog follows the live style.
 import QtQuick

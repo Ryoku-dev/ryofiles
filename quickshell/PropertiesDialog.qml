@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Read-only properties for one item, one folder or a group. The shape comes
 // from the shell's print language: a lead, a title, hairline cards and rows
 // with the value parked on the right. QML only formats what properties.js has

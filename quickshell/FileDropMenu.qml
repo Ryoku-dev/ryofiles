@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The choice itself confirms a move. Nothing runs just because the mouse
 // button was released, and dismissing the popup leaves the selection alone.
 import QtQuick

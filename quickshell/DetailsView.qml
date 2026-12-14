@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The fixed header and the list share the width left by the column chooser.
 pragma ComponentBehavior: Bound
 import QtQuick

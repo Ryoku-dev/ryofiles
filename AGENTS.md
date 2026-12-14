@@ -99,6 +99,13 @@ did not follow all of them.
 
 ## Current state, 2026-12-14
 
+Licensing and About, 2026-12-14, approved for delivery to `main`.
+Ryofiles uses `GPL-3.0-only`. Keep `LICENSE` verbatim, add SPDX headers to
+new source files and follow `docs/licensing.md` for third-party notices.
+The three-dot menu opens `AboutDialog.qml`. Both packages link the local
+license beside the QML directory for `LicenseView.qml`. Run `reuse lint`
+and `tests/licensing.sh` before shipping.
+
 File and folder creation, 2026-12-14, approved for commit on
 `feature/create-file-folder`. Blank space targets the open folder, as does
 Ctrl+Shift+N. A single folder's menu targets that folder. `CreateNewMenu.qml`

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Keep the whole cascade on one side. On small panes the two longer
 // menus share the space left by the short Folder / File panel.
 import QtQuick

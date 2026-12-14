@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A single destination, independent of the file selection. Keep the draft
 // and keyboard focus when the backend rejects a name or finds a collision.
 import QtQuick

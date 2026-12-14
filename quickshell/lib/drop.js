@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // These are intent checks only. The backend resolves aliases and enforces
 // destination confinement, recursion and no-overwrite at the point of use.
 function accepts(paths, folder, current) {

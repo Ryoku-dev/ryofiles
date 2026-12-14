@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
 # Install Ryofiles from this checkout: check tools, build the backend (or, on
 # NixOS, the flake package), add a desktop entry that points at this folder,
 # and refresh the desktop database.
@@ -58,6 +61,9 @@ else
 fi
 
 cat > "$apps/ryofiles.desktop" <<EOF
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
 [Desktop Entry]
 Type=Application
 Name=Ryofiles

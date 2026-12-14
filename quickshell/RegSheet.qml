@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The Hub sheet misses repaints for its grid properties, so this one stays
 // here with those triggers in place.
 import QtQuick

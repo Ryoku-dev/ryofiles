@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Switch lists in place so Show More keeps the same footprint.
 import QtQuick
 import Lithic

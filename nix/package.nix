@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
 # Ryofiles for Nix. The backend's trusted tools are pinned to store paths at
 # link time (backend/tools.go), so nothing is looked up on PATH at run time,
 # and the decoder sandbox binds only the decoders' own store closure.
@@ -102,6 +105,8 @@ buildGoModule {
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [
+      ../LICENSE
+      ../NOTICE
       ../VERSION
       ../assets/ryofiles.png
       ../backend
@@ -109,6 +114,7 @@ buildGoModule {
       ../ryoku-ryofiles-lock
       ../ryofiles.desktop
       ../run.sh
+      ../third_party/go/LICENSE
     ];
   };
   modRoot = "backend";
@@ -169,6 +175,10 @@ buildGoModule {
 
     install -Dm644 ../assets/ryofiles.png \
       $out/share/icons/hicolor/256x256/apps/ryofiles.png
+    licenses=$out/share/licenses/ryofiles
+    install -Dm644 -t "$licenses" ../LICENSE ../NOTICE
+    install -m644 ../third_party/go/LICENSE "$licenses/LICENSE-Go"
+    ln -s ../licenses/ryofiles/LICENSE $share/LICENSE
 
     makeWrapper $out/libexec/ryoku-ryofiles-lock $out/bin/ryofiles \
       --add-flags "${qs} -p $share/quickshell"
@@ -190,6 +200,7 @@ buildGoModule {
   meta = {
     description = "Private-first file manager for the Ryoku desktop";
     homepage = "https://github.com/clem612/ryofiles";
+    license = lib.licenses.gpl3Only;
     platforms = [ "x86_64-linux" ];
     mainProgram = "ryofiles";
   };

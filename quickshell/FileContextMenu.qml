@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The right-click menu over the file list. It follows the documented Lithic
 // menu pattern: per-item hover fills with 160 ms in and 100 ms out, applied
 // correctly in both directions. Only Ryofiles owns this copy.

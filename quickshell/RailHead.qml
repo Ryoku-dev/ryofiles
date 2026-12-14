@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The sidebar's head: the 力 seal and app name when the toolbar hides its
 // brand, a search field, and a collapse-all action at the end.
 import QtQuick

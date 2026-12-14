@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Ryofiles' navigation rail: the Hub's project-tree language with our own
 // places and devices. It has a head, a search, a tree with one travelling
 // selection wash, a scroll rail and a quiet foot.

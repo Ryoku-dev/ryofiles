@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // One hairline card in the properties sheet: a labelled group of read-only
 // rows with the value parked on the right.
 import QtQuick

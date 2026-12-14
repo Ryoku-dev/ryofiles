@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Run many backend operations without flooding the request queue. Send is
 // injected so the limit and completion rules can be tested with Node.
 function runBatched(items, limit, send, onError, done) {

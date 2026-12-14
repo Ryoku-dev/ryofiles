@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Only a live drag from our own window can move files or pin a folder.
 // Desktop drops offer copy only and always go through a separate confirmation.
 import QtQuick

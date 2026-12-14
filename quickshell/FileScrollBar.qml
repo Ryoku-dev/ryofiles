@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Qt keeps the thumb linked to its Flickable, including wheel scrolling
 // and programmatic jumps. The pane supplies a separate right-hand track.
 import QtQuick

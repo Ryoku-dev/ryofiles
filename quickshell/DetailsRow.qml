@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // One file per row. The shared column widths also bound the text and wash.
 pragma ComponentBehavior: Bound
 import QtQuick

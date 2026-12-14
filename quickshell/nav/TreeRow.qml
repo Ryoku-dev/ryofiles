@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // One row in the Places sidebar tree: a group header ("Places") or a place
 // row ("Home"). Called by Sidebar.qml.
 

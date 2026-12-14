@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The Hub colophon binds to its page registry, so this one draws the sheet
 // foot from the current folder id instead.
 import QtQuick

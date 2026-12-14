@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The repo root VERSION file is the single version source. Config.qml is the
 // only copy the app can read, so this guard fails when the two drift apart.
 import assert from "node:assert/strict";

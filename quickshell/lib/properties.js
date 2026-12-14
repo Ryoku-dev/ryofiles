@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Pure summary shape for the properties dialog. QML owns translation and
 // formatting; this module only turns one batched stat reply into sections.
 function basename(path) {

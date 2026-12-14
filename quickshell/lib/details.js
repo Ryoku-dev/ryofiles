@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Column keys are stable across translations. Only keys and widths are saved.
 var defaults = ["name", "type", "size", "modified"];
 var optional = ["type", "size", "modified", "owner", "permissions"];

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The Ryoku brand at the app's top-left corner: the 力 seal and the wordmark.
 // The toolbar owns it in wide frames; the wordmark hides when the sidebar is
 // closed so the mark and the toggle can sit side by side.

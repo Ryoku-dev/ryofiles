@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The Hub masthead binds to its page registry, so this one keeps only the
 // sheet drawing and takes its number and place from the file pane.
 import QtQuick

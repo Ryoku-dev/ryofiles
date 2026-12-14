@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The one thumbnail surface for both list rows and grid tiles. Qt never
 // decodes a file directly; only the backend's validated PNG is loaded here.
 import QtQuick

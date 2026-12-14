@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A side panel shares the host menu's rows and returns focus one level
 // at a time. Clamp each level to the pane, not the preceding panel.
 import QtQuick
