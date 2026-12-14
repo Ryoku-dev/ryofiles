@@ -68,6 +68,18 @@ ShellRoot {
                 mouseRelease(box, point.x, point.y, Qt.LeftButton);
             }
 
+            function checkSides(box, columns, label) {
+                const first = item(0), last = item(columns - 1);
+                const a = first.mapToItem(box, 0, first.height / 2);
+                const b = last.mapToItem(box, 0, last.height / 2);
+                const left = Math.min(a.x, b.x);
+                const right = box.width - Math.max(a.x + first.width, b.x + last.width);
+                verify(left >= 10, label + " left gap " + left);
+                verify(right >= 10, label + " right gap " + right);
+                checkBlank(box, Qt.point(5, a.x <= b.x ? a.y : b.y), label + " left");
+                checkBlank(box, Qt.point(box.width - 5, a.x <= b.x ? b.y : a.y), label + " right");
+            }
+
             function checkGaps(box) {
                 const originalStep = Config.sizeStep;
                 for (const layout of [1, 2, 3, 0, Config.detailsLayout]) {
@@ -82,6 +94,7 @@ ShellRoot {
                         const below = item(columns).mapToItem(first, 0, 0);
                         const vertical = below.y - first.height;
                         const label = "layout " + layout + ", step " + step;
+                        checkSides(box, columns, label);
                         verify(vertical >= 10, label + " vertical gap " + vertical);
                         if (columns > 1) {
                             const next = item(1).mapToItem(first, 0, 0);

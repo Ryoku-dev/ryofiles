@@ -97,7 +97,13 @@ did not follow all of them.
   changelog entry, and verify it on a running system before proposing it.
 - Do not push until the maintainer says to.
 
-## Current state, 2026-12-13
+## Current state, 2026-12-14
+
+File pane spacing, 2026-12-14, approved for delivery to `main`.
+The 20 px trial was reverted. Grid, List and Details leave at least 10 px
+between items and at both sides of the listing. Details uses the same gap
+for its row highlight and hit area. The gesture test checks both edges at
+all seven sizes.
 
 File drag and selection, 2026-12-13, approved for delivery to `main`.
 `FilePointer.qml` handles clicks and drags in all layouts. `SelectionBox.qml`

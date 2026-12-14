@@ -178,7 +178,8 @@ In any layout, **Ctrl+click** toggles individual items and **Shift+click**
 selects a range. Click blank space to clear the selection.
 
 - **Drag from blank space** or a gap between items to draw a selection box.
-  Every layout keeps at least 10 px between items at all seven sizes.
+  At all seven sizes, each layout leaves at least 10 px between items
+  and along the left and right edges of the file pane.
   Hold the pointer near the top or bottom edge to scroll. Release to keep
   the highlighted files, or press **Escape** to restore the original selection.
   Hold **Ctrl** when starting the box to toggle the items it touches, or

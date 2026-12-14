@@ -15,7 +15,8 @@ Item {
     required property var modelData
     required property var stat
     readonly property var view: ListView.view
-    readonly property int previewInset: Tone.treeInset + table.metrics.inset
+    readonly property int sideGap: Config.viewMetrics.itemGap
+    readonly property int previewInset: sideGap + table.metrics.inset
     height: table.rowHeight
     width: view ? view.width : 0
 
@@ -39,8 +40,8 @@ Item {
         // Keep cached highlights from painting over the header as we scroll.
         visible: Viewport.onScreen(row.view, row.y + y, height)
         anchors.fill: parent
-        anchors.leftMargin: Tone.treeInset
-        anchors.rightMargin: Tone.treeInset
+        anchors.leftMargin: row.sideGap
+        anchors.rightMargin: row.sideGap
         anchors.topMargin: Config.viewMetrics.itemGap / 2
         anchors.bottomMargin: anchors.topMargin
         selected: row.table.highlighted.has(row.modelData.path)
