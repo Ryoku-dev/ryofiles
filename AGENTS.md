@@ -99,6 +99,17 @@ did not follow all of them.
 
 ## Current state, 2026-12-14
 
+File and folder creation, 2026-12-14, approved for commit on
+`feature/create-file-folder`. Blank space targets the open folder, as does
+Ctrl+Shift+N. A single folder's menu targets that folder. `CreateNewMenu.qml`
+groups Folder and File. `NewFileMenu.qml` shows Text File, Empty File, Word,
+Excel, Markdown and CSV. Show More switches to a scrollable list of extra
+formats in the same seven rows. Closing resets the menu. `CreateDialog.qml`
+selects just the base name and keeps the draft on failure. `backend/create.go`
+pins the parent for `createFile`, `createFolder` and `createDocument`.
+`backend/document.go` publishes complete blank Word and Excel files from
+unnamed temporary files. Run `tests/file-creation.sh`. Undo and Redo are next.
+
 File pane scrollbar, 2026-12-14, approved for delivery to `main`.
 `FileScrollBar.qml` attaches to each listing and uses a separate track
 on the right below the Details header. The pane checks for overflow at

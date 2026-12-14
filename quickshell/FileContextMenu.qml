@@ -2,6 +2,7 @@
 // menu pattern: per-item hover fills with 160 ms in and 100 ms out, applied
 // correctly in both directions. Only Ryofiles owns this copy.
 import QtQuick
+import QtQuick.Templates as T
 import Lithic
 import Ryoku.Ui.Singletons
 
@@ -11,6 +12,8 @@ FocusScope {
     property string filePath: ""
     property int focusedIndex: -1
     property bool canPaste: false
+    property bool canCreate: false
+    property Item submenu: null
     property int selectionCount: 0
     property bool atTrash: false
     // The target is a real folder that can be pinned, and whether the tree
@@ -24,7 +27,12 @@ FocusScope {
 
     function buildItems() {
         var list = [];
+        const create = { label: I18n.tr("Create New"), action: "createNew", submenu: true };
         if (!fileMenu.filePath) {
+            if (fileMenu.canCreate) {
+                list.push(create);
+                if (fileMenu.canPaste) list.push({ divider: true });
+            }
             if (fileMenu.canPaste)
                 list.push({ label: I18n.tr("Paste"), action: "paste" });
             if (fileMenu.canPinCurrent) {
@@ -62,7 +70,13 @@ FocusScope {
 
         list.push(
             { label: I18n.tr("Open"), action: "open" },
-            { divider: true },
+            { divider: true }
+        );
+        if (fileMenu.canCreate && fileMenu.isFolder) {
+            list.push(create);
+            list.push({ divider: true });
+        }
+        list.push(
             { label: I18n.tr("Rename"), action: "rename" },
             { label: I18n.tr("Copy"), action: "copy" },
             { label: I18n.tr("Cut"), action: "cut" }
@@ -95,6 +109,26 @@ FocusScope {
     activeFocusOnTab: true
     Accessible.role: Accessible.PopupMenu
 
+    function containsPress(source, x, y) {
+        if (!visible) return false;
+        return contains(mapFromItem(source, x, y)) || (!!submenu && submenu.containsPress(source, x, y));
+    }
+
+    function focusRow(index) {
+        focusedIndex = index;
+        const row = menuRows.itemAt(index);
+        if (row) {
+            if (viewport.interactive) {
+                rows.forceLayout();
+                if (row.y < viewport.contentY) viewport.contentY = row.y;
+                else if (row.y + row.height > viewport.contentY + viewport.height)
+                    viewport.contentY = row.y + row.height - viewport.height;
+            }
+            row.keyboardFocus = true;
+            row.forceActiveFocus(Qt.TabFocusReason);
+        }
+    }
+
     function moveFocus(step) {
         if (!items.length)
             return;
@@ -102,12 +136,7 @@ FocusScope {
         for (let attempt = 0; attempt < items.length; ++attempt) {
             next = (next + step + items.length) % items.length;
             if (!items[next].divider && !items[next].disabled) {
-                focusedIndex = next;
-                const row = menuRows.itemAt(next);
-                if (row) {
-                    row.keyboardFocus = true;
-                    row.forceActiveFocus(Qt.TabFocusReason);
-                }
+                focusRow(next);
                 return;
             }
         }
@@ -121,6 +150,14 @@ FocusScope {
 
     function trigger(index) {
         const entry = items[index];
+        if (entry?.toggle) {
+            entry.toggle(index);
+            return;
+        }
+        if (entry?.submenu && submenu) {
+            submenu.openFor(menuRows.itemAt(index), true);
+            return;
+        }
         if (entry && entry.action && !entry.disabled)
             fileMenu.action(entry.action, fileMenu.filePath);
         fileMenu.visible = false;
@@ -140,7 +177,11 @@ FocusScope {
     Keys.onUpPressed: moveFocus(-1)
     Keys.onDownPressed: moveFocus(1)
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Home) {
+        if (submenu && items[focusedIndex]?.submenu
+                && event.key === (submenu.opensLeft ? Qt.Key_Left : Qt.Key_Right)) {
+            trigger(focusedIndex);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Home) {
             focusedIndex = -1;
             moveFocus(1);
             event.accepted = true;
@@ -155,7 +196,14 @@ FocusScope {
     Keys.onSpacePressed: activateFocused()
 
     onVisibleChanged: {
-        if (!visible) return;
+        if (!visible) {
+            if (submenu) submenu.visible = false;
+            viewport.contentY = 0;
+            // A hidden child scope must not take the next menu's keystrokes.
+            focusedIndex = -1;
+            focus = false;
+            return;
+        }
         focusedIndex = -1;
         resetRows();
         fileMenu.forceActiveFocus(Qt.OtherFocusReason);
@@ -170,9 +218,37 @@ FocusScope {
         cut: LithicTokens.cut.menu
     }
 
-    Column {
+    Item {
+        id: track
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.margins: LithicTokens.size.menuPaddingVertical
+        width: visible ? LithicTokens.space.s2 : 0
+        visible: viewport.interactive
+    }
+    Flickable {
+        id: viewport
+        objectName: "menuViewport"
         anchors.fill: parent
         anchors.margins: LithicTokens.size.menuPaddingVertical
+        anchors.rightMargin: LithicTokens.size.menuPaddingVertical + track.width
+        contentHeight: rows.implicitHeight
+        contentWidth: width
+        clip: interactive
+        interactive: contentHeight > height
+        boundsBehavior: Flickable.StopAtBounds
+        T.ScrollBar.vertical: FileScrollBar {
+            parent: track
+            view: viewport
+            padding: 0
+            Accessible.name: I18n.tr("Scroll menu")
+        }
+    }
+    Column {
+        id: rows
+        parent: viewport.contentItem
+        width: viewport.width
         spacing: 0
 
         Repeater {
@@ -187,6 +263,7 @@ FocusScope {
                 readonly property bool divider: !!modelData.divider
                 readonly property bool danger: !!modelData.danger
                 readonly property bool disabled: !!modelData.disabled
+                readonly property bool expanded: !!modelData.submenu && !!fileMenu.submenu?.visible
                 property bool hovered: false
                 property bool pressed: false
                 property bool keyboardFocus: false
@@ -200,7 +277,7 @@ FocusScope {
                         plane.fill = Lithic.pressRow(Lithic.stone4, 1);
                         return;
                     }
-                    if (hovered) {
+                    if (hovered || expanded) {
                         plane.fill = Lithic.hoverPlane(Lithic.stone4, 1);
                         return;
                     }
@@ -211,13 +288,16 @@ FocusScope {
                 height: divider ? LithicTokens.size.hairline : LithicTokens.size.menuItem
                 focus: fileMenu.focusedIndex === index && !divider
                 activeFocusOnTab: !divider && !disabled
-                Accessible.name: divider ? "" : (modelData.label || "")
+                Accessible.name: divider ? "" : modelData.label + (modelData.extension ? " " + modelData.extension : "")
 
+                onExpandedChanged: applyFill()
                 onHoveredChanged: applyFill()
                 onPressedChanged: applyFill()
                 onActiveFocusChanged: {
                     if (activeFocus)
                         fileMenu.focusedIndex = index;
+                    else
+                        keyboardFocus = false;
                 }
                 Component.onCompleted: applyFill()
 
@@ -263,12 +343,33 @@ FocusScope {
                     Label {
                         anchors.left: parent.left
                         anchors.leftMargin: icon.visible ? icon.width + LithicTokens.space.s2 : 0
+                        anchors.right: parent.right
+                        anchors.rightMargin: arrow.visible ? arrow.width + LithicTokens.space.s2
+                            : suffix.visible ? suffix.width + LithicTokens.space.s2 : 0
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.modelData.label || ""
                         typeRole: "label"
                         ink: row.disabled ? Lithic.fg3
                             : row.danger ? Lithic.jasper : Lithic.fg
                         elide: Text.ElideRight
+                    }
+                    Glyph {
+                        id: arrow
+                        visible: !!row.modelData.submenu
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: fileMenu.submenu?.opensLeft ? "chevron_left" : "chevron_right"
+                        size: LithicTokens.size.menuIcon
+                        ink: Lithic.fg2
+                    }
+                    Label {
+                        id: suffix
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: row.modelData.extension || ""
+                        visible: text.length > 0
+                        typeRole: "monoSm"
+                        inkRole: "fg2"
                     }
                 }
 
@@ -283,6 +384,10 @@ FocusScope {
                     enabled: !row.divider && !row.disabled
                     hoverEnabled: !row.divider && !row.disabled
                     onContainsMouseChanged: row.hovered = containsMouse
+                    // Opening a menu under a stationary cursor must not
+                    // dismiss a submenu the keyboard just entered.
+                    onPositionChanged: if (containsMouse && fileMenu.submenu)
+                        fileMenu.submenu.hoverRow(row)
                     onPressedChanged: {
                         row.pressed = pressed;
                         if (pressed)

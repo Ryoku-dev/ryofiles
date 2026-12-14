@@ -20,7 +20,7 @@ func TestDestructiveCommandsRejectMissingPath(t *testing.T) {
 	}
 	t.Cleanup(func() { gioRunner = original })
 
-	commands := []string{"trash", "open", "copy", "move", "rename", "deleteTrashItem"}
+	commands := []string{"trash", "open", "copy", "move", "rename", "deleteTrashItem", "createFile", "createFolder", "createDocument"}
 	for _, cmd := range commands {
 		for _, suffix := range []string{"", `,"path":""`} {
 			line := `{"id":1,"cmd":"` + cmd + `"` + suffix + `}`

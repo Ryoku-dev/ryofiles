@@ -169,6 +169,7 @@ when changing code instead of launching from the app menu.
 | Ctrl+L | Jump to a path |
 | Ctrl+F | Search |
 | Alt+Left / Alt+Right | Back and forward through history |
+| Ctrl+Shift+N | New folder in the open location |
 | F2 | Rename |
 | Delete | Move to Trash |
 | Escape | Dismiss |
@@ -201,6 +202,20 @@ the right or scroll over it with the mouse wheel. This keeps your selection.
 
 Right-click a file for Open, Rename, Copy, Cut, Properties and Trash. Properties
 also works on a group of selected files and reports the combined size.
+
+Right-click blank space and choose **Create New → Folder** or
+**Create New → File**. Right-click a single folder to create inside it
+without opening it. Check the destination, type a name and press Enter.
+If the name is taken, edit it and try again. Creation is unavailable in
+Trash or through shortcuts.
+
+Under **File**, choose **Text File** for a `.txt` name or **Empty File** to
+type the entire name yourself, with or without an extension. **Word**,
+**Excel**, **Markdown** and **CSV** are also available directly.
+**Show More** switches to a scrollable list of code and configuration
+formats. Choose **Show Less** or reopen the menu to return to the first list.
+Only Word and Excel write document contents. Those two choices need a
+filesystem that supports unnamed temporary files.
 
 Open the **three-dot menu** and click **Layout**. The submenu opens to the
 left, or to the right in right-to-left interfaces. Ryofiles remembers your
@@ -254,6 +269,7 @@ a check-now button arrives with the settings window.
   the pinned tools, or use the dev shell command above)
 - `node --test quickshell/lib/*.test.mjs`
 - `tests/file-gestures.sh` runs the app offscreen with QtTest and a disposable home
+- `tests/file-creation.sh` checks creation, collisions and cancellation in a disposable home
 - launch the app and confirm there are no QML errors
 
 ## Security

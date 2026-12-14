@@ -122,7 +122,7 @@ DesignScope {
     // launch asks again, so an update can never be stranded. Temporary shape
     // until the settings window grows a proper updates section.
     property bool updateDismissed: false
-    readonly property bool updateBusy: window.tasks.some(task => !task.finished)
+    readonly property bool updateBusy: createDialog.busy || window.tasks.some(task => !task.finished)
     property int nextTaskId: 1
     property int nowMs: Date.now()
     property string operationKind: ""
@@ -455,7 +455,16 @@ DesignScope {
         });
     }
 
-    function startOperation(kind, path) {
+    function startOperation(kind, path, extension = "") {
+        if (kind === "createFolder" || kind === "createFile") {
+            // A blank-space menu or shortcut always targets this listing,
+            // even with files selected. Never infer a target from selection.
+            if (!window.canCreate || window.actionsBlocked) return;
+            if (path && !window.shownFiles.some(file => file.path === path && file.kind === "dir")) return;
+            fileMenu.visible = false;
+            createDialog.openFor(path || window.currentPath, kind === "createFolder", extension);
+            return;
+        }
         // Pinning is a view action, not a file operation, so it never reaches
         // the confirmation flow. The rail owns the settings write.
         if (kind === "pin" || kind === "pinCurrent") {
@@ -561,11 +570,12 @@ DesignScope {
     }
 
     function showContextMenu(path, source, x, y) {
+        fileMenu.visible = false;
         if (path && window.selectedPaths.indexOf(path) < 0) {
             window.selectedPaths = [path];
             window.selectionAnchor = path;
         }
-        const point = source.mapToItem(fileListPane, x, y);
+        fileMenu.invocation = source.mapToItem(fileListPane, x, y);
         const entry = path ? window.files.find(file => file.path === path) : null;
         const rail = window.isCompact ? drawerSidebar : placesSidebar;
         fileMenu.filePath = path;
@@ -577,8 +587,6 @@ DesignScope {
         fileMenu.alreadyPlaced = fileMenu.isFolder && rail.hasPlace(path);
         fileMenu.canPinCurrent = window.currentPath.charAt(0) === "/"
             && !rail.hasPlace(window.currentPath);
-        fileMenu.x = Math.max(0, Math.min(point.x, fileListPane.width - fileMenu.implicitWidth));
-        fileMenu.y = Math.max(0, Math.min(point.y, fileListPane.height - fileMenu.implicitHeight));
         fileMenu.visible = true;
     }
 
@@ -640,12 +648,38 @@ DesignScope {
         window.refreshListing(window.history[window.historyIndex]);
     }
 
+    // Select only an entry actually returned by the matching refresh. A
+    // search or hidden-file filter can legitimately exclude the new name.
+    property var creationRefresh: null
+    function showCreated(request) {
+        window.clearSelection();
+        if (request.parentPath !== window.currentPath) {
+            window.setNotice(request.folder ? I18n.tr("Folder created") : I18n.tr("File created"), false);
+            return;
+        }
+        const entry = window.shownFiles.find(file => file.name === request.name);
+        if (!entry) {
+            window.setNotice(I18n.tr("Created, but the item is not visible in this view"), false);
+            return;
+        }
+        window.selectedPaths = [entry.path];
+        window.selectionAnchor = entry.path;
+        Qt.callLater(() => {
+            const index = window.shownFiles.indexOf(entry);
+            if (index < 0 || window.selectedPath !== entry.path) return;
+            if (window.detailsView) fileDetails.rows.positionViewAtIndex(index, ListView.Contain);
+            else window.activeListing.positionViewAtIndex(index, GridView.Contain);
+        });
+    }
+
     Connections {
         target: Backend
         function onListing(id, path, entries) {
             if (Protocol.isStaleListing(window.lastListingId, id)) return;
             window.lastListingId = id;
             const samePlace = window.currentPath === path;
+            fileMenu.visible = false;
+            if (!samePlace && createDialog.visible && !createDialog.busy) createDialog.close();
             window.files = Files.decorate(entries);
             window.currentPath = path;
             window.usingBackend = true;
@@ -653,6 +687,11 @@ DesignScope {
             // earlier failure cannot stick at the bottom of the pane.
             if (id !== window.partialRefresh) window.setNotice("", false);
             if (!samePlace) window.clearSelection();
+            if (window.creationRefresh && id >= window.creationRefresh.id) {
+                if (id === window.creationRefresh.id && samePlace)
+                    window.showCreated(window.creationRefresh);
+                window.creationRefresh = null;
+            }
         }
         function onFailed(code, message, kind) {
             // No failure may put fake rows in the pane. A broken thumbnail,
@@ -691,8 +730,7 @@ DesignScope {
         function onUpdateReady(remote) {
             // The poll re-announces every minute; ask once and stay out of
             // the way while the prompt, an apply or another dialog is live.
-            if (window.updateDismissed || Updater.applying
-                || operationDialog.opened || propertiesDialog.opened || window.transferring)
+            if (window.updateDismissed || Updater.applying || window.actionsBlocked)
                 return;
             window.offerUpdate();
         }
@@ -801,10 +839,7 @@ DesignScope {
         onPressed: mouse => {
             // A press on the menu must reach its items, so only dismiss when
             // the press is outside the menu's bounds.
-            const origin = fileMenu.mapToItem(outsideClickArea, 0, 0);
-            const insideMenu = fileMenu.visible
-                && mouse.x >= origin.x && mouse.x <= origin.x + fileMenu.width
-                && mouse.y >= origin.y && mouse.y <= origin.y + fileMenu.height;
+            const insideMenu = fileMenu.containsPress(outsideClickArea, mouse.x, mouse.y);
             if (!insideMenu) {
                 fileMenu.visible = false;
                 // Layout and sizing controls operate on the current selection.
@@ -1418,9 +1453,22 @@ DesignScope {
 
                 FileContextMenu {
                     id: fileMenu
+                    objectName: "fileMenu"
+                    property point invocation
+                    readonly property bool offersCreation: items.some(item => item.submenu)
+                    width: offersCreation ? createMenu.outerWidth : implicitWidth
+                    x: offersCreation ? createMenu.positionHost(invocation.x)
+                        : Math.max(0, Math.min(invocation.x, parent.width - width))
+                    y: Math.max(0, Math.min(invocation.y, parent.height - height))
+                    canCreate: window.canCreate
                     visible: false
                     z: 10
                     onAction: (name, path) => window.startOperation(name, path)
+                    submenu: CreateNewMenu {
+                        id: createMenu
+                        host: fileMenu
+                        onChosen: (command, extension) => window.startOperation(command, fileMenu.filePath, extension)
+                    }
                 }
 
             }
@@ -1469,10 +1517,19 @@ DesignScope {
 
     }
 
-    readonly property bool transferring: selectionBox.tracking || fileDrag.active || dropMenu.visible || transferDialog.visible
+    readonly property bool canCreate: window.usingBackend && !window.atTrash
+    readonly property bool actionsBlocked: selectionBox.tracking || fileDrag.active || dropMenu.visible
+        || transferDialog.visible || createDialog.visible || operationDialog.visible || propertiesDialog.visible
+    Shortcut {
+        sequence: "Ctrl+Shift+N"
+        context: Qt.WindowShortcut
+        enabled: window.canCreate && !window.actionsBlocked && !viewMenu.visible
+            && !sizePopup.visible && !fileDetails.columnsOpen && !nav.drawerOpen
+        onActivated: window.startOperation("createFolder", "")
+    }
     Shortcut {
         sequence: "Ctrl+L"
-        enabled: !window.transferring
+        enabled: !window.actionsBlocked
         context: Qt.WindowShortcut
         onActivated: {
             pathField.forceActiveFocus();
@@ -1481,7 +1538,7 @@ DesignScope {
     }
     Shortcut {
         sequence: "Ctrl+F"
-        enabled: !window.transferring
+        enabled: !window.actionsBlocked
         context: Qt.WindowShortcut
         onActivated: {
             // Search now lives in the sidebar head. Open the drawer in Compact
@@ -1496,37 +1553,38 @@ DesignScope {
     Shortcut {
         sequence: "Alt+Left"
         context: Qt.WindowShortcut
-        enabled: !window.transferring && window.historyIndex > 0
+        enabled: !window.actionsBlocked && window.historyIndex > 0
         onActivated: window.goBack()
     }
     Shortcut {
         sequence: "Alt+Right"
         context: Qt.WindowShortcut
-        enabled: !window.transferring && window.historyIndex < window.history.length - 1
+        enabled: !window.actionsBlocked && window.historyIndex < window.history.length - 1
         onActivated: window.goForward()
     }
     Shortcut {
         sequence: "F2"
         context: Qt.WindowShortcut
-        enabled: !window.transferring && window.selectedPaths.length === 1
+        enabled: !window.actionsBlocked && window.selectedPaths.length === 1
         onActivated: window.startOperation("rename", window.selectedPath)
     }
     Shortcut {
         sequence: "Alt+Return"
         context: Qt.WindowShortcut
-        enabled: !window.transferring && window.selectedPaths.length > 0
+        enabled: !window.actionsBlocked && window.selectedPaths.length > 0
         onActivated: window.startOperation("properties", window.selectedPath)
     }
     Shortcut {
         sequence: "Delete"
         context: Qt.WindowShortcut
-        enabled: !window.transferring && window.selectedPaths.length > 0
+        enabled: !window.actionsBlocked && window.selectedPaths.length > 0
         onActivated: window.startOperation("trash", window.selectedPath)
     }
     Shortcut {
         sequence: "Escape"
         context: Qt.WindowShortcut
-        enabled: !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen && !dropMenu.visible && !transferDialog.visible
+        enabled: !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
+            && !dropMenu.visible && !transferDialog.visible && !createDialog.visible && !createMenu.visible
         onActivated: {
             if (selectionBox.tracking) {
                 selectionBox.cancel();
@@ -1545,7 +1603,8 @@ DesignScope {
     FileDrag {
         id: fileDrag
         z: 1001
-        enabled: !window.atTrash && !dropMenu.visible && !transferDialog.visible && !operationDialog.visible && !propertiesDialog.visible
+        enabled: !window.atTrash && !dropMenu.visible && !transferDialog.visible
+            && !operationDialog.visible && !propertiesDialog.visible && !createDialog.visible
         currentPath: window.currentPath
         pathsFor: window.dragPaths
         onRefused: message => window.setNotice(message, true)
@@ -1573,6 +1632,17 @@ DesignScope {
     TransferDialog {
         id: transferDialog
         onConfirmed: window.transferFiles("copy", sources, destination)
+    }
+
+    CreateDialog {
+        id: createDialog
+        onCreated: (parentPath, name) => {
+            if (window.atTrash) return;
+            window.creationRefresh = {
+                id: Backend.listDir(window.currentPath), name: name,
+                parentPath: parentPath, folder: createDialog.folder
+            };
+        }
     }
 
     OperationDialog {

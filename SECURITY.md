@@ -1166,6 +1166,38 @@ over a second Qt app under X11 and nested niri on Wayland. Nested Weston
 received the file URLs but did not display the icon. Other desktop apps and
 compositors still need hand-testing.
 
+### 2026-12-14, new files and folders
+
+`createFile` and `createFolder` accept an absolute or home-relative parent
+and one name. The backend rejects virtual locations and applies the same
+name checks as Rename. It opens the parent with
+[`openat2` and `RESOLVE_NO_SYMLINKS`](https://man7.org/linux/man-pages/man2/openat2.2.html).
+This also rules out a shortcut in an ancestor. The open directory descriptor
+anchors [`mkdirat`](https://man7.org/linux/man-pages/man2/mkdir.2.html) or
+[`openat`](https://man7.org/linux/man-pages/man2/open.2.html) with
+`O_CREAT | O_EXCL | O_NOFOLLOW` for the file. Requested modes are 0700 for
+folders and 0600 for empty files. An existing name wins, even a dangling link.
+
+`createDocument` uses the same name and parent checks. It writes only
+fixed [Word](https://learn.microsoft.com/en-us/office/open-xml/word/structure-of-a-wordprocessingml-document)
+or [Excel](https://learn.microsoft.com/en-us/office/open-xml/spreadsheet/structure-of-a-spreadsheetml-document)
+parts, with no user-supplied XML, template paths or external relationships.
+The backend creates an unnamed 0600 file in the pinned folder with
+[`O_TMPFILE`](https://man7.org/linux/man-pages/man2/open.2.html), finishes
+and syncs the ZIP, then uses [`linkat`](https://man7.org/linux/man-pages/man2/link.2.html)
+on its own open descriptor through `/proc/self/fd`. A collision or failed
+write leaves no partial name. Unsupported filesystems report a failure.
+An older backend that rejects this command never receives a fallback
+request to create an empty Office file.
+
+`cd backend && go test -count=1 ./...` covers invalid names, concurrent
+claims, permission failures, document parts and links. `tests/file-creation.sh`
+exercises both menus, scrolling, the shortcut, cancellation and retries in
+a disposable home. Local probes opened the blank files with python-docx
+and openpyxl. Testing in desktop editors remains pending.
+With a backend built from `262b5a2`, a local probe showed the update hint
+and navigation still worked after dismissal.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify change events, so a cache entry is invalidated as soon as a file is

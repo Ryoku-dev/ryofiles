@@ -133,10 +133,14 @@ Deferred, deliberately, with a reason:
   Places heading to pin it.
   Desktop transfers are local and copy-only. Tabs, split panes and reordering
   custom Places remain in the backlog.
-- **Context menus, undo and redo**: backlog, unscheduled. The empty-space
-  context menu offers New Folder, New File, Paste, Undo and Redo. A folder's
-  context menu can create a file or folder inside it. Undo and Redo also appear
-  in the three-dot menu and item context menu, disabled when unavailable.
+- **Context menu creation** is implemented. Right-click blank
+  space or a single folder for Create New → Folder or File. File offers
+  Text File, Empty File, Word, Excel, Markdown and CSV. Show More opens
+  code and configuration presets in the same panel.
+  Ctrl+Shift+N targets the open folder.
+  Paste remains available with a clipboard.
+- **Undo and redo**: backlog, unscheduled. Offer Undo and Redo in the
+  empty-space, three-dot and item context menus, disabled when unavailable.
   History stays in memory for the current session. Never present permanent
   delete or Empty Trash as undoable; Trash undo depends on the planned restore
   support.

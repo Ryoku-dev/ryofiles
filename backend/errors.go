@@ -51,9 +51,12 @@ const (
 	// Distinct failure classes for copies and moves, so a notice explains
 	// the cause instead of one vague line for everything. Like every wire
 	// message, these carry no paths (OB-009).
-	msgWriteDenied = "You do not have permission to write there"
-	msgNoSpace     = "Not enough space on the destination"
-	msgSourceGone  = "That item no longer exists"
+	msgWriteDenied         = "You do not have permission to write there"
+	msgDocumentType        = "Choose a .docx or .xlsx filename"
+	msgDocumentUnsupported = "This destination does not support creating blank Office documents"
+	msgReadOnly            = "The destination is read-only"
+	msgNoSpace             = "Not enough space on the destination"
+	msgSourceGone          = "That item no longer exists"
 	// A cross-device move whose copy landed but whose source removal did
 	// not. The duplicate is real, so the message must not claim a move.
 	msgMoveCopyLeftOriginal = "Copied, but the original could not be removed"

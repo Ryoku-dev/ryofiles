@@ -75,9 +75,7 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
   item came from and enable a restore action
 - the merged Trash view sees mounted filesystems only; a trash on unmounted
   media appears once the media is mounted again
-- bulk rename, create file or folder, duplicate and open-with chooser. New File
-  and New Folder belong in the empty-space right-click menu; when a folder is
-  right-clicked, creation can target that folder
+- bulk rename, duplicate and open-with chooser
 - undo and redo for file operations. Offer them from the three-dot menu and
   both empty-space and item context menus, disabled when unavailable. Keep the
   current-session history in memory. Never claim permanent delete or Empty

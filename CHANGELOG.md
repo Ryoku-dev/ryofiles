@@ -1,6 +1,7 @@
 # Changelog: ryoku/apps/
 
 ## Unreleased
+- **Create New** groups Folder and File in one side menu. File offers Text File, Empty File, Word, Excel, Markdown and CSV. Show More switches to code and configuration formats in the same space. Ctrl+Shift+N opens New Folder in the current location. If the name is taken, you can edit it without losing your draft.
 - **Scroll long folders from the right edge.** Drag the scrollbar or use the wheel over it in Grid, List and Details. Your selection stays intact. The bar disappears when everything fits.
 - **Drag to select files.** Grid, List and Details leave at least 10 px between items and along both sides of the file pane so you can start a selection box. The box scrolls at the edges. Start with Ctrl to toggle files or Shift to add them. Escape cancels.
 - **Drag files to a folder or Place.** The icon or thumbnail follows the pointer outside the window, too. Choose Copy Here, Move Here, Link Here or Cancel when you drop inside Ryofiles. Hold Ctrl to copy directly. Drop one folder on the Places heading to pin it. Transfers between apps are copy-only.
