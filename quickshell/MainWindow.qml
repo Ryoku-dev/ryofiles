@@ -3,6 +3,7 @@
 // Draws in the shell's live design.
 
 import QtQuick
+import QtQuick.Templates as T
 import Quickshell
 import Lithic
 import Ryoku.Ui.Singletons
@@ -1110,6 +1111,27 @@ DesignScope {
                         width: parent.width
                         height: parent.height - window.fileHeaderHeight - window.statusBarHeight - LithicTokens.space.s2
                         clip: true
+                        readonly property real filesWidth: Math.max(0, width - scrollRail.width)
+
+                        // Measure with the whole pane first. Reserving the bar can
+                        // itself wrap a row, which must not keep the bar visible.
+                        Item {
+                            id: scrollRail
+                            objectName: "fileScrollRail"
+                            readonly property bool needed: {
+                                const count = window.shownFiles.length;
+                                if (window.detailsView) return count * fileDetails.rowHeight > fileDetails.rows.height;
+                                const full = window.gridView ? Config.gridMetrics(listingPane.width, count)
+                                                             : Config.listMetrics(listingPane.width);
+                                return Math.ceil(count / full.columns) * full.cellHeight > window.activeListing.height;
+                            }
+                            width: needed ? 2 * LithicTokens.space.s2 : 0
+                            visible: needed
+                            x: parent.width - width
+                            y: selectionBox.y
+                            height: selectionBox.height
+                            z: 1
+                        }
 
                         // Right-click on blank space opens the same menu, so
                         // Paste is reachable even when no file is selected.
@@ -1153,7 +1175,14 @@ DesignScope {
                         component FileListing: GridView {
                             id: listing
                             required property var sizing
-                            anchors.fill: parent
+                            readonly property real inset: Config.viewMetrics.itemGap / 2
+                            y: inset
+                            height: Math.max(0, parent.height - 2 * inset)
+                            width: Math.max(0, listingPane.filesWidth - 2 * x)
+                            T.ScrollBar.vertical: FileScrollBar {
+                                parent: scrollRail
+                                view: listing
+                            }
                             clip: true
                             cacheBuffer: Math.max(0, height * 2)
                             cellWidth: sizing.cellWidth
@@ -1280,8 +1309,8 @@ DesignScope {
                         FileListing {
                             id: fileList
                             visible: window.activeListing === fileList
-                            anchors.margins: Config.viewMetrics.itemGap / 2
-                            sizing: Config.listMetrics(parent.width)
+                            x: inset
+                            sizing: Config.listMetrics(listingPane.filesWidth)
                             delegate: FileListItem {
                                 transfer: fileDrag
                                 width: fileList.cellWidth
@@ -1297,8 +1326,6 @@ DesignScope {
                         FileListing {
                             id: fileGrid
                             visible: window.gridView
-                            anchors.topMargin: Config.viewMetrics.itemGap / 2
-                            anchors.bottomMargin: anchors.topMargin
                             sizing: Config.gridMetrics(width, count)
                             delegate: FileGridItem {
                                 transfer: fileDrag
@@ -1313,8 +1340,10 @@ DesignScope {
 
                         DetailsView {
                             transfer: fileDrag
+                            scrollTrack: scrollRail
                             id: fileDetails
-                            anchors.fill: parent
+                            width: listingPane.filesWidth
+                            height: parent.height
                             visible: window.detailsView
                             entries: window.detailsView ? window.filteredFiles : []
                             highlighted: window.highlighted
@@ -1330,8 +1359,9 @@ DesignScope {
                         SelectionBox {
                             id: selectionBox
                             objectName: "selectionBox"
-                            anchors.fill: parent
-                            anchors.topMargin: window.detailsView ? fileDetails.rows.y : 0
+                            width: listingPane.filesWidth
+                            y: window.detailsView ? fileDetails.rows.y : 0
+                            height: parent.height - y
                             view: window.detailsView ? fileDetails.rows : window.activeListing
                             entries: window.shownFiles
                             selectedPaths: window.selectedPaths

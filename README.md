@@ -177,6 +177,9 @@ when changing code instead of launching from the app menu.
 In any layout, **Ctrl+click** toggles individual items and **Shift+click**
 selects a range. Click blank space to clear the selection.
 
+When a folder extends past the bottom of the pane, drag the scrollbar on
+the right or scroll over it with the mouse wheel. This keeps your selection.
+
 - **Drag from blank space** or a gap between items to draw a selection box.
   At all seven sizes, each layout leaves at least 10 px between items
   and along the left and right edges of the file pane.

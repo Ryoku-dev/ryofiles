@@ -99,6 +99,12 @@ did not follow all of them.
 
 ## Current state, 2026-12-14
 
+File pane scrollbar, 2026-12-14, approved for delivery to `main`.
+`FileScrollBar.qml` attaches to each listing and uses a separate track
+on the right below the Details header. The pane checks for overflow at
+full width so the scrollbar disappears when all items fit. The 10 px
+selection gap stays available beside it.
+
 File pane spacing, 2026-12-14, approved for delivery to `main`.
 The 20 px trial was reverted. Grid, List and Details leave at least 10 px
 between items and at both sides of the listing. Details uses the same gap

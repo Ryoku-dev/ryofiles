@@ -110,12 +110,53 @@ ShellRoot {
                 Config.setSizeStep(originalStep);
             }
 
+            function checkBar(box, rail) {
+                const view = box.view;
+                verify(rail.visible && rail.width > 0);
+                compare(rail.x, box.width);
+                compare(rail.y, box.y);
+                compare(rail.x + rail.width, rail.parent.width);
+                const bars = Array.from(rail.children).filter(child => child.visible);
+                compare(bars.length, 1);
+                const bar = bars[0];
+                const thumb = bar.contentItem;
+                verify(thumb.height > 0 && thumb.height < bar.height);
+                select(0);
+                const selected = main.selectedPaths;
+                const x = rail.width / 2;
+                const start = thumb.y + thumb.height / 2;
+                mousePress(rail, x, start, Qt.LeftButton);
+                verify(bar.pressed && !box.tracking);
+                mouseMove(rail, x, rail.height / 2, 10, Qt.LeftButton);
+                verify(!view.atYBeginning && !view.atYEnd);
+                mouseMove(rail, x, rail.height - 1, 10, Qt.LeftButton);
+                mouseRelease(rail, x, rail.height - 1, Qt.LeftButton);
+                tryVerify(() => view.atYEnd);
+                compare(main.selectedPaths, selected);
+                view.positionViewAtBeginning();
+                tryVerify(() => view.atYBeginning && thumb.y < start);
+                mouseWheel(rail, x, start, 0, -120);
+                tryVerify(() => !view.atYBeginning && thumb.y > bar.topPadding);
+                mouseWheel(rail, x, start, 0, 120);
+                tryVerify(() => view.atYBeginning);
+                compare(main.selectedPaths, selected);
+                main.clearSelection();
+            }
+
             function checkScrolling() {
                 console.log("Checking item gaps at all sizes");
                 main.navigate("~/many");
                 tryVerify(() => main.shownFiles.length === 60);
                 const box = findChild(main, "selectionBox");
+                const rail = findChild(main, "fileScrollRail");
                 checkGaps(box);
+                for (const layout of [1, 2, 3, 0, Config.detailsLayout]) {
+                    console.log("Checking scrollbar", layout);
+                    main.chooseLayout(layout);
+                    wait(100);
+                    box.view.positionViewAtBeginning();
+                    checkBar(box, rail);
+                }
                 console.log("Checking selection across screens");
                 for (const layout of [0, 2, Config.detailsLayout]) {
                     main.chooseLayout(layout);
@@ -137,6 +178,8 @@ ShellRoot {
                 compare(main.highlighted.size, 60);
                 main.searchText = "file-01";
                 verify(!box.tracking);
+                tryCompare(rail, "visible", false);
+                compare(box.width, rail.parent.width);
                 mouseRelease(box, box.width / 2, box.height / 2, Qt.LeftButton);
                 compare(main.selectedPaths.length, 1);
                 compare(main.operationPaths(""), main.visiblePaths());
@@ -166,6 +209,7 @@ ShellRoot {
                     main.chooseLayout(layout);
                     console.log("Checking layout", layout);
                     wait(150);
+                    verify(!findChild(main, "fileScrollRail").visible);
                     checkBox(a, b);
                     select(0);
                     select(1, Qt.ControlModifier);

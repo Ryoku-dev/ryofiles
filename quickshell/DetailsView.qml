@@ -10,6 +10,7 @@ import "lib/details.js" as Details
 Item {
     id: details
     required property FileDrag transfer
+    required property Item scrollTrack
     required property var entries
     required property var highlighted
     required property bool ascending
@@ -104,6 +105,10 @@ Item {
         width: parent.width
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        T.ScrollBar.vertical: FileScrollBar {
+            parent: details.scrollTrack
+            view: list
+        }
         model: metadata.ordered
         delegate: DetailsRow {
             table: details
