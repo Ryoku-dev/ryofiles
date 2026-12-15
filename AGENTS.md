@@ -99,6 +99,28 @@ did not follow all of them.
 
 ## Current state, 2026-12-15
 
+Trash restore and Trash undo, 2026-12-15, hand-tested and committed.
+`backend/trash_info.go` reads `.trashinfo` records with bounded `O_NOFOLLOW`
+reads and strict parsing: first line `[Trash Info]`, first `Path=` wins,
+percent escapes decoded, relative paths resolved from the Trash directory's
+parent, and `..`, root, NUL and paths inside Trash storage refused. `listTrash`
+adds `originalPath` to entries; `protocol.js`, `files.js` and Properties carry
+and show it, and older backends leave Restore disabled. `backend/trash_restore.go`
+adds `restoreTrashItem` over pinned source and destination directories with a
+real-directory check on the original folder, a free-name check plus
+`RENAME_NOREPLACE`, the existing cross-device copy fallback, and removal of the
+matching `.trashinfo` record; `trash` now returns the new Trash path found by
+diffing Trash entries, and `deleteTrashItem` removes the matching record too.
+New pinned errors: `errTrashInfo`, `msgTrashInfo` and `msgRestoreFolder`.
+`FileContextMenu.qml` adds Restore for one item or a group in Trash;
+`history.js` and `MainWindow.qml` add Undo/Redo Trash and Undo/Redo Restore
+labels and actions, updating the Trash path after a redo or undo restore, while
+permanent delete and Empty Trash stay not undoable. `progress.js` tracks
+`restoreTrashItem`. Backend tests live in `backend/trash_restore_test.go`;
+`tests/UndoRedo.qml` and `tests/undo-redo.sh` cover Trash undo/redo, Restore,
+Undo/Redo Restore, permanent delete and Empty Trash. See the 2026-12-15 entry
+in `SECURITY.md`.
+
 Editable basic permissions in Properties, 2026-12-15, hand-tested and committed.
 `backend/permissions.go` adds `setPermissions` using `openat2(RESOLVE_NO_SYMLINKS)`
 and `openat(O_PATH | O_NOFOLLOW)` plus `Chmod` on `/proc/self/fd/<fd>` to edit

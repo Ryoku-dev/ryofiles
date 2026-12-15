@@ -50,12 +50,14 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		}
 		return moveResult{path: full, source: source, crossDevice: crossDevice}, nil
 	case "trash":
-		apiErr := trashEntry(ctx, req.Path)
-		return struct{}{}, apiErr
+		path, apiErr := trashEntry(ctx, req.Path)
+		return path, apiErr
 	case "emptyTrash":
 		return struct{}{}, emptyTrash(ctx)
 	case "deleteTrashItem":
 		return struct{}{}, deleteTrashItem(ctx, req.Path)
+	case "restoreTrashItem":
+		return restoreTrashItem(ctx, req.Path)
 	case "open":
 		apiErr := openEntry(ctx, req.Path)
 		return struct{}{}, apiErr

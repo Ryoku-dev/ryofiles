@@ -62,6 +62,11 @@ assert.equal(links[0].icon, "folder");
 assert.equal(links[1].icon, "text-x-generic");
 assert.equal(links[2].icon, "text-x-generic");
 assert.equal(links[2].linkKind, "");
+const trashed = decorate([
+    { name: "a.txt", path: "/home/clem/.local/share/Trash/files/a.txt", kind: "text", originalPath: "/home/clem/Documents/a.txt" }
+]);
+assert.equal(trashed[0].originalPath, "/home/clem/Documents/a.txt");
+assert.equal(rows[0].originalPath, "");
 assert.equal(contentOpacity(true), 0.55);
 assert.equal(contentOpacity(false), 1);
 console.log("ok files");

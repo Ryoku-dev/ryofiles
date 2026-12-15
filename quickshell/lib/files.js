@@ -79,6 +79,7 @@ function decorate(entries) {
             path: entry.path,
             kind: entry.kind,
             linkKind: entry.linkKind || "",
+            originalPath: entry.originalPath || "",
             icon: iconFor(baseKind),
             detail: detailFor(entry.kind),
             hidden: String(entry.name || "").indexOf(".") === 0

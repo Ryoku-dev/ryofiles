@@ -29,10 +29,11 @@ const (
 // link's target: the row itself is still KindLink, and LinkKind only picks the
 // base icon drawn under the link badge.
 type Entry struct {
-	Name     string `json:"name"`
-	Path     string `json:"path"`
-	Kind     Kind   `json:"kind"`
-	LinkKind Kind   `json:"linkKind,omitempty"`
+	Name         string `json:"name"`
+	Path         string `json:"path"`
+	Kind         Kind   `json:"kind"`
+	LinkKind     Kind   `json:"linkKind,omitempty"`
+	OriginalPath string `json:"originalPath,omitempty"`
 }
 
 // ListResult is the reply to listDir.

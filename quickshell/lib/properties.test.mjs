@@ -140,9 +140,12 @@ function labels(sections) {
     const trashed = Properties.summarize(["/home/clem/.local/share/Trash/files/a"], [{
         path: "/home/clem/.local/share/Trash/files/a", kind: "file", size: 4,
         permissions: "-rw-r--r--", mode: 0o644
-    }], { atTrash: true });
+    }], { atTrash: true, originalPath: "/home/clem/Documents/a" });
     assert.equal(trashed.permissions.editable, false);
     assert.equal(trashed.permissions.reason, "trash");
+    assert.deepEqual(trashed.sections[0].rows.map(r => r.label),
+        ["Location", "Type", "Original location", "Modified"]);
+    assert.equal(trashed.sections[0].rows[2].value, "/home/clem/Documents/a");
 
     const mixed = Properties.summarize(["/a", "/b"], [
         { path: "/a", kind: "file", size: 1, permissions: "-rw-r--r--", mode: 0o644 },

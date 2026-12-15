@@ -90,7 +90,8 @@ function elapsed(task, now) {
 }
 
 function tracked(command) {
-    return command === "copy" || command === "move" || command === "link" || command === "trash";
+    return command === "copy" || command === "move" || command === "link"
+        || command === "trash" || command === "restoreTrashItem";
 }
 
 if (typeof module !== "undefined" && module.exports) {

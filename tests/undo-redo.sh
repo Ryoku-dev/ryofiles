@@ -27,4 +27,4 @@ grep -q 'UndoRedo passed' "$scratch/log"
 [[ $(cat "$docs/beta.txt") == "" ]]
 [[ $(cat "$docs/target/beta.txt") == alpha ]]
 [[ $(cat "$docs/target/gamma.txt") == gamma ]]
-[[ ! -e "$docs/alpha.txt" && ! -e "$docs/gamma.txt" && ! -e "$docs/trashme.txt" ]]
+[[ ! -e "$docs/alpha.txt" && ! -e "$docs/gamma.txt" && ! -e "$docs/trashme.txt" && ! -e "$docs/extra.txt" ]]

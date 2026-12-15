@@ -33,39 +33,49 @@ func validNewName(name string) *APIError {
 	return nil
 }
 
-// destinationFor opens the target folder as a confined root. The final
-// component must be a real directory, not a symlink: a symlink here could
-// point into ~/.config/autostart and turn a copy into code execution at next
-// login. os.Root keeps every later write inside that folder even if a
+// openDestinationFolder opens the target folder as a confined root. The
+// final component must be a real directory, not a symlink: a symlink here
+// could point into ~/.config/autostart and turn a copy into code execution at
+// next login. os.Root keeps every later write inside that folder even if a
 // component is swapped while we work.
-func destinationFor(path, target string) (*os.Root, string, string, *APIError) {
+func openDestinationFolder(target string) (*os.Root, string, *APIError) {
 	cleanTarget, pathErr := expandTargetPath(target)
 	if pathErr != nil {
-		return nil, "", "", pathErr
+		return nil, "", pathErr
 	}
 	info, err := os.Lstat(cleanTarget)
 	if err != nil {
-		return nil, "", "", apiError(errBadTarget, msgBadFolder)
+		return nil, "", apiError(errBadTarget, msgBadFolder)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return nil, "", "", apiError(errBadTarget, msgShortcutFolder)
+		return nil, "", apiError(errBadTarget, msgShortcutFolder)
 	}
 	if !info.IsDir() {
-		return nil, "", "", apiError(errBadTarget, msgBadFolder)
+		return nil, "", apiError(errBadTarget, msgBadFolder)
 	}
 	// OB-002: resolve ancestor symlinks before opening, so the folder that is
 	// opened is the folder the check validated.
 	realTarget, err := filepath.EvalSymlinks(cleanTarget)
 	if err != nil {
-		return nil, "", "", apiError(errBadTarget, msgBadFolder)
+		return nil, "", apiError(errBadTarget, msgBadFolder)
 	}
 	info, err = os.Lstat(realTarget)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return nil, "", "", apiError(errBadTarget, msgBadFolder)
+		return nil, "", apiError(errBadTarget, msgBadFolder)
 	}
 	root, err := os.OpenRoot(realTarget)
 	if err != nil {
-		return nil, "", "", apiError(errBadTarget, msgUnusableFolder)
+		return nil, "", apiError(errBadTarget, msgUnusableFolder)
+	}
+	return root, realTarget, nil
+}
+
+// destinationFor checks that the destination folder is a real directory and
+// that the source's name is still free there.
+func destinationFor(path, target string) (*os.Root, string, string, *APIError) {
+	root, realTarget, apiErr := openDestinationFolder(target)
+	if apiErr != nil {
+		return nil, "", "", apiErr
 	}
 	name := filepath.Base(filepath.Clean(path))
 	if name == "." || name == ".." || name == "" {
@@ -528,18 +538,19 @@ func removeTreeAt(parentFd int, name string) error {
 	return unix.Unlinkat(parentFd, name, unix.AT_REMOVEDIR)
 }
 
-func trashEntry(ctx context.Context, path string) *APIError {
+func trashEntry(ctx context.Context, path string) (string, *APIError) {
 	clean, pathErr := expandTargetPath(path)
 	if pathErr != nil {
-		return pathErr
+		return "", pathErr
 	}
+	before := trashEntryPaths(trashRoots())
 	// OB-010: a stuck gio call must release its worker on cancel or timeout.
 	timed, cancel := gioContext(ctx)
 	defer cancel()
 	if err := gioRunner(timed, "trash", "--", clean); err != nil {
-		return gioError(timed, err)
+		return "", gioError(timed, err)
 	}
-	return nil
+	return findNewTrashEntry(clean, before), nil
 }
 
 // unsafeToOpen returns the path GIO should actually open, or the reason the

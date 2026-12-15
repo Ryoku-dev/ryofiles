@@ -120,17 +120,30 @@ func trashRoots() []string {
 // locked mount must not turn the whole Trash view into an error.
 func listTrash() (ListResult, *APIError) {
 	result := ListResult{Path: trashLocation, Entries: make([]Entry, 0)}
-	for _, root := range trashRoots() {
+	roots := trashRoots()
+	for _, root := range roots {
 		entries, err := os.ReadDir(root)
 		if err != nil {
 			continue
 		}
+		infoDir, infoErr := openTrashInfoDir(root)
+		baseDir := trashBaseDir(root)
 		for _, entry := range entries {
-			result.Entries = append(result.Entries, Entry{
+			item := Entry{
 				Name: entry.Name(),
 				Path: filepath.Join(root, entry.Name()),
 				Kind: kindOf(entry),
-			})
+			}
+			if infoErr == nil {
+				if info, ok := readTrashInfoAt(infoDir, entry.Name(), baseDir); ok &&
+					!inTrashStorageAmong(roots, info.OriginalPath) {
+					item.OriginalPath = info.OriginalPath
+				}
+			}
+			result.Entries = append(result.Entries, item)
+		}
+		if infoDir != nil {
+			infoDir.Close()
 		}
 	}
 	return result, nil
@@ -140,7 +153,11 @@ func listTrash() (ListResult, *APIError) {
 // or "" when none does. Containment is by path first; the delete itself is
 // then confined to the matched root through os.Root, as before.
 func matchingTrashRoot(clean string) string {
-	for _, root := range trashRoots() {
+	return matchingTrashRootIn(trashRoots(), clean)
+}
+
+func matchingTrashRootIn(roots []string, clean string) string {
+	for _, root := range roots {
 		relative, err := filepath.Rel(root, clean)
 		if err != nil || relative == "." || relative == ".." ||
 			strings.HasPrefix(relative, ".."+string(os.PathSeparator)) ||
@@ -148,6 +165,57 @@ func matchingTrashRoot(clean string) string {
 			continue
 		}
 		return root
+	}
+	return ""
+}
+
+// trashEntryPaths snapshots every current top-level Trash item path, so a
+// trash command can identify the entry gio just created.
+func trashEntryPaths(roots []string) map[string]bool {
+	seen := make(map[string]bool)
+	for _, root := range roots {
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			seen[filepath.Join(root, entry.Name())] = true
+		}
+	}
+	return seen
+}
+
+// findNewTrashEntry returns the newly created Trash item whose .trashinfo
+// names clean as its original path, or "" when no matching item is found.
+// The caller uses the path to make the trash action undoable; an empty
+// result leaves the action successful but not undoable.
+func findNewTrashEntry(clean string, before map[string]bool) string {
+	roots := trashRoots()
+	for _, root := range roots {
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			continue
+		}
+		infoDir, infoErr := openTrashInfoDir(root)
+		baseDir := trashBaseDir(root)
+		found := ""
+		if infoErr == nil {
+			for _, entry := range entries {
+				path := filepath.Join(root, entry.Name())
+				if before[path] {
+					continue
+				}
+				info, ok := readTrashInfoAt(infoDir, entry.Name(), baseDir)
+				if ok && info.OriginalPath == clean {
+					found = path
+					break
+				}
+			}
+			infoDir.Close()
+		}
+		if found != "" {
+			return found
+		}
 	}
 	return ""
 }

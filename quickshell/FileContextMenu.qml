@@ -24,6 +24,7 @@ FocusScope {
     property Item submenu: null
     property int selectionCount: 0
     property bool atTrash: false
+    property bool canRestore: false
     // The target is a real folder that can be pinned, and whether the tree
     // already shows it.
     property bool isFolder: false
@@ -70,6 +71,13 @@ FocusScope {
             : { label: I18n.tr("Move to Trash"), action: "trash", danger: true };
 
         if (fileMenu.selectionCount > 1) {
+            if (fileMenu.atTrash) {
+                list.push({
+                    label: I18n.tr("Restore"), action: "restore",
+                    disabled: !fileMenu.canRestore
+                });
+                list.push({ divider: true });
+            }
             list.push(
                 { label: I18n.tr("Copy"), action: "copy" },
                 { label: I18n.tr("Cut"), action: "cut" },
@@ -84,6 +92,13 @@ FocusScope {
             return list;
         }
 
+        if (fileMenu.atTrash) {
+            list.push({
+                label: I18n.tr("Restore"), action: "restore",
+                disabled: !fileMenu.canRestore
+            });
+            list.push({ divider: true });
+        }
         list.push(
             { label: I18n.tr("Open"), action: "open" },
             { divider: true }

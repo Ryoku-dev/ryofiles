@@ -114,40 +114,8 @@ ShellRoot {
                 verify(findAction(menu.items, "redo").disabled);
                 keyClick(Qt.Key_Escape);
 
-                // 2. Trash, permanent delete, and Empty Trash are never undoable.
+                // 2. Rename -> Ctrl+Z (with text-field protection) -> Ctrl+Shift+Z -> ViewMenu Undo -> ContextMenu Redo.
                 let listing = main.lastListingId;
-                main.pickFile(here + "/trashme.txt", Qt.NoModifier);
-                keyClick(Qt.Key_Delete);
-                tryCompare(opDialog, "opened", true);
-                opDialog.submit();
-                tryVerify(() => !opDialog.visible && main.lastListingId > listing);
-                verify(!main.canUndo && !main.canRedo);
-
-                main.navigate(Protocol.trashLocation);
-                tryCompare(main, "atTrash", true);
-                tryVerify(() => main.files.some(f => f.name.includes("trashme")));
-                const trashed = main.files.find(f => f.name.includes("trashme"));
-                listing = main.lastListingId;
-                main.pickFile(trashed.path, Qt.NoModifier);
-                triggerContextAction(trashed.name, "deleteTrashItem");
-                tryCompare(opDialog, "opened", true);
-                opDialog.submit();
-                tryVerify(() => !opDialog.visible && main.lastListingId > listing);
-                verify(!main.canUndo && !main.canRedo);
-
-                listing = main.lastListingId;
-                triggerContextAction("", "emptyTrash");
-                tryCompare(opDialog, "opened", true);
-                opDialog.submit();
-                tryVerify(() => !opDialog.visible && (main.lastListingId > listing || main.notice.length > 0));
-                verify(!main.canUndo && !main.canRedo);
-
-                main.navigate(here);
-                tryCompare(main, "atTrash", false);
-                tryVerify(() => main.files.length === 3);
-
-                // 3. Rename -> Ctrl+Z (with text-field protection) -> Ctrl+Shift+Z -> ViewMenu Undo -> ContextMenu Redo.
-                listing = main.lastListingId;
                 main.pickFile(here + "/alpha.txt", Qt.NoModifier);
                 keyClick(Qt.Key_F2);
                 tryCompare(opDialog, "opened", true);
@@ -200,7 +168,7 @@ ShellRoot {
                 verify(main.files.some(f => f.name === "beta.txt"));
                 verify(main.canUndo && !main.canRedo);
 
-                // 4. Same-filesystem multi-item move via Cut + Paste, Undo Move, Redo Move.
+                // 3. Same-filesystem multi-item move via Cut + Paste, Undo Move, Redo Move.
                 main.pickFile(here + "/beta.txt", Qt.NoModifier);
                 main.pickFile(here + "/gamma.txt", Qt.ControlModifier);
                 main.setClipboard("cut", [here + "/beta.txt", here + "/gamma.txt"]);
@@ -227,7 +195,7 @@ ShellRoot {
                 tryVerify(() => main.lastListingId > listing && !main.files.some(f => f.name === "beta.txt") && !main.files.some(f => f.name === "gamma.txt"));
                 verify(main.canUndo && !main.canRedo);
 
-                // 5. Partial conflict on Undo Move: create conflicting beta.txt in Documents.
+                // 4. Partial conflict on Undo Move: create conflicting beta.txt in Documents.
                 let created = false;
                 Backend.operation("createFile", { path: here, name: "beta.txt" }, ok => { created = ok; });
                 tryVerify(() => created);
@@ -248,6 +216,115 @@ ShellRoot {
                 tryVerify(() => main.lastListingId > listing);
                 verify(!main.files.some(f => f.name === "gamma.txt"));
                 verify(main.files.some(f => f.name === "beta.txt"));
+
+                // 5. Trash is undoable; restore is undoable; permanent delete and Empty Trash are never undoable.
+                listing = main.lastListingId;
+                main.pickFile(here + "/trashme.txt", Qt.NoModifier);
+                keyClick(Qt.Key_Delete);
+                tryCompare(opDialog, "opened", true);
+                opDialog.submit();
+                tryVerify(() => !opDialog.visible && main.lastListingId > listing);
+                verify(!main.files.some(f => f.name === "trashme.txt"));
+                verify(main.canUndo);
+                compare(main.undoLabel, "Undo Trash");
+
+                // Ctrl+Z restores the trashed item.
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => main.lastListingId > listing);
+                verify(main.files.some(f => f.name === "trashme.txt"));
+                verify(main.canRedo);
+                compare(main.redoLabel, "Redo Trash");
+
+                // Ctrl+Shift+Z moves it back to Trash.
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier);
+                tryVerify(() => main.lastListingId > listing);
+                verify(!main.files.some(f => f.name === "trashme.txt"));
+                compare(main.undoLabel, "Undo Trash");
+                compare(main.redoLabel, "Redo");
+
+                main.navigate(Protocol.trashLocation);
+                tryCompare(main, "atTrash", true);
+                tryVerify(() => main.files.some(f => f.name.includes("trashme")));
+                let trashed = main.files.find(f => f.name.includes("trashme"));
+                compare(trashed.originalPath, here + "/trashme.txt");
+
+                rightClick(trashed.name);
+                const restoreItem = findAction(menu.items, "restore");
+                verify(!!restoreItem && !restoreItem.disabled, "Restore should be available in Trash");
+                keyClick(Qt.Key_Escape);
+                tryCompare(menu, "visible", false);
+
+                listing = main.lastListingId;
+                triggerContextAction(trashed.name, "restore");
+                tryVerify(() => main.lastListingId > listing);
+                verify(!main.files.some(f => f.name.includes("trashme")));
+                compare(main.undoLabel, "Undo Restore");
+
+                main.navigate(here);
+                tryCompare(main, "currentPath", here);
+                tryVerify(() => main.files.some(f => f.name === "trashme.txt"));
+
+                // Undo Restore moves the item back to Trash; Redo Restore restores it again.
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => main.lastListingId > listing);
+                verify(!main.files.some(f => f.name === "trashme.txt"));
+                compare(main.redoLabel, "Redo Restore");
+
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier);
+                tryVerify(() => main.lastListingId > listing);
+                verify(main.files.some(f => f.name === "trashme.txt"));
+                compare(main.undoLabel, "Undo Restore");
+
+                // Trash again and add a second item for permanent delete and Empty Trash.
+                listing = main.lastListingId;
+                main.pickFile(here + "/trashme.txt", Qt.NoModifier);
+                keyClick(Qt.Key_Delete);
+                tryCompare(opDialog, "opened", true);
+                opDialog.submit();
+                tryVerify(() => !opDialog.visible && main.lastListingId > listing);
+                compare(main.undoLabel, "Undo Trash");
+
+                created = false;
+                Backend.operation("createFile", { path: here, name: "extra.txt" }, ok => { created = ok; });
+                tryVerify(() => created);
+                listing = main.lastListingId;
+                main.refreshListing();
+                tryVerify(() => main.lastListingId > listing && main.files.some(f => f.name === "extra.txt"));
+                listing = main.lastListingId;
+                main.pickFile(here + "/extra.txt", Qt.NoModifier);
+                keyClick(Qt.Key_Delete);
+                tryCompare(opDialog, "opened", true);
+                opDialog.submit();
+                tryVerify(() => !opDialog.visible && main.lastListingId > listing);
+                compare(main.undoLabel, "Undo Trash");
+
+                main.navigate(Protocol.trashLocation);
+                tryCompare(main, "atTrash", true);
+                tryVerify(() => main.files.some(f => f.name.includes("trashme"))
+                    && main.files.some(f => f.name === "extra.txt"));
+                trashed = main.files.find(f => f.name.includes("trashme"));
+                listing = main.lastListingId;
+                main.pickFile(trashed.path, Qt.NoModifier);
+                triggerContextAction(trashed.name, "deleteTrashItem");
+                tryCompare(opDialog, "opened", true);
+                opDialog.submit();
+                tryVerify(() => !opDialog.visible && main.lastListingId > listing);
+                verify(!main.files.some(f => f.name.includes("trashme")));
+                verify(main.files.some(f => f.name === "extra.txt"));
+                compare(main.undoLabel, "Undo Trash");
+                verify(!main.canRedo);
+
+                listing = main.lastListingId;
+                triggerContextAction("", "emptyTrash");
+                tryCompare(opDialog, "opened", true);
+                opDialog.submit();
+                tryVerify(() => !opDialog.visible && (main.lastListingId > listing || main.notice.length > 0));
+                compare(main.undoLabel, "Undo Trash");
+                verify(!main.canRedo);
 
                 console.log("UndoRedo passed");
                 Qt.quit();

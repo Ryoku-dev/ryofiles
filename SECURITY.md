@@ -1356,6 +1356,70 @@ Verified: `cd backend && go test -count=1 ./...` (including
 `go test -race -count=1 -run "TestSetPermissions|TestStatPaths" ./...`,
 `node` protocol and properties tests, and `tests/permissions-edit.sh`.
 
+### 2026-12-15, Trash restore and Trash undo
+
+`backend/trash_info.go` adds a bounded, symlink-safe reader for freedesktop
+`.trashinfo` records. The info directory must be a real directory and is
+opened through `openat2(RESOLVE_NO_SYMLINKS)` after `EvalSymlinks`; each record
+is opened with `O_NOFOLLOW | O_NONBLOCK`, checked with `Fstat` to be a regular
+file, and read with a 64 KiB cap. Parsing requires `[Trash Info]` as the first
+line, uses the first `Path=` key, decodes strict percent escapes, rejects NUL,
+`..` components, the root directory and invalid relative values, resolves
+relative paths from the parent of the Trash directory as the spec defines, and
+rejects original paths inside any enumerated Trash directory. `listTrash`
+reports `originalPath` only when the record is valid; a symlinked or corrupt
+record leaves Restore disabled. `backend/trash_restore.go` adds
+`restoreTrashItem`, which validates the requested path is a direct child of a
+matched Trash root, pins the info directory, Trash files root and destination
+parent as real directories, requires the original folder to exist as a real
+directory (not a symlink), refuses an occupied original name with `msgExists`,
+and moves the item with `renameat2(RENAME_NOREPLACE)` or the existing bounded
+copy-then-remove fallback on `EXDEV`. It never overwrites and removes the
+matching `.trashinfo` record through the pinned info descriptor after the move.
+`trashEntry` now snapshots Trash entries before calling `gio trash` and returns
+the new item path whose record names the original path; `deleteTrashItem`
+removes the matching top-level `.trashinfo` record with `unlinkat` on the
+pinned info directory. New pinned failures are `errTrashInfo` / `msgTrashInfo`
+and `msgRestoreFolder`. `history.js`, `MainWindow.qml`, `FileContextMenu.qml`,
+`protocol.js`, `files.js`, `properties.js` and `progress.js` add Restore, the
+original-location row, Undo/Redo Trash and Undo/Redo Restore, while permanent
+delete and Empty Trash remain not undoable.
+
+Primary documentation checked: the freedesktop Desktop Trash Can
+Specification (`https://specifications.freedesktop.org/trash/latest/`)
+documents the `[Trash Info]` first line, `Path` as an absolute path or a path
+relative to the directory holding the Trash directory without `..`,
+URL-style escaping, and first-key-wins parsing. A local `gio trash` probe in a
+scratch `HOME` wrote an absolute percent-encoded `Path` and a
+`DeletionDate`. The spec says implementations SHOULD support absolute paths
+only in the home trash; restore accepts absolute `Path` values on enumerated
+mount roots as well, because those roots already pass the owner and mode 0700
+gates and the destination still has the real-folder and no-overwrite checks.
+
+Verified: `cd backend && go test -count=1 ./...` (including
+`TestParseTrashInfoReadsEscapedPath`,
+`TestParseTrashInfoResolvesRelativePath`,
+`TestParseTrashInfoRejectsBadRecords`, `TestListTrashReportsOriginalPath`,
+`TestListTrashRefusesSymlinkedInfoRecord`,
+`TestRestoreTrashItemMovesBackAndRemovesRecord`,
+`TestRestoreTrashItemUsesRecordedNameNotTrashName`,
+`TestRestoreTrashItemRestoresFolder`,
+`TestRestoreTrashItemRefusesExistingDestination`,
+`TestRestoreTrashItemRefusesMissingFolder`,
+`TestRestoreTrashItemRefusesSymlinkFolder`,
+`TestRestoreTrashItemRefusesInvalidOrMissingRecord`,
+`TestRestoreTrashItemRefusesSymlinkedRecord`,
+`TestRestoreTrashItemRefusesSymlinkedInfoDir`,
+`TestRestoreTrashItemRefusesOutsideAndNestedPaths`,
+`TestRestoreTrashItemInMountRoot`,
+`TestRestoreTrashItemHonoursCancellation`,
+`TestRestoreTrashItemFallsBackAcrossDevices`,
+`TestTrashEntryReturnsNewTrashPath` and
+`TestHandleContextDispatchesRestoreTrashItem`), `go vet ./...`, all
+`node quickshell/lib/*.test.mjs` tests, and `tests/undo-redo.sh`. The
+maintainer hand-tested Restore, Trash undo/redo and Restore undo/redo on
+2026-12-15.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify change events, so a cache entry is invalidated as soon as a file is

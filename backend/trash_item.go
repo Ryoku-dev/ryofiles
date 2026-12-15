@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
 
 // trashFilesRoot is the same desktop Trash the UI browses. It is derived from
@@ -64,6 +66,14 @@ func deleteTrashItem(ctx context.Context, path string) *APIError {
 	// OB-025: os.Root keeps the delete inside the opened root.
 	if err := root.RemoveAll(relative); err != nil {
 		return apiError(errOperation, msgOperation)
+	}
+	// A top-level item's info record goes with it; a nested path inside a
+	// trashed folder keeps the folder's record intact.
+	if filepath.Base(relative) == relative {
+		if infoDir, infoErr := openTrashInfoDir(rootPath); infoErr == nil {
+			_ = unix.Unlinkat(int(infoDir.Fd()), relative+".trashinfo", 0)
+			infoDir.Close()
+		}
 	}
 	return nil
 }

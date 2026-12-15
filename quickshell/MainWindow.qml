@@ -158,21 +158,26 @@ DesignScope {
     property var clipboard: null
     property bool desktopClipboardFiles: false
     property bool desktopClipboardOwn: false
-    // Session-only undo/redo stack for renames and same-filesystem moves.
+    // Session-only undo/redo stack for renames, same-filesystem moves and
+    // Trash actions.
     property var operationHistory: History.make()
     property bool undoBusy: false
     readonly property bool canUndo: !window.undoBusy && History.canUndo(window.operationHistory)
     readonly property bool canRedo: !window.undoBusy && History.canRedo(window.operationHistory)
-    readonly property string undoLabel: {
-        const top = History.peekUndo(window.operationHistory);
-        if (!top) return I18n.tr("Undo");
-        return top.kind === "rename" ? I18n.tr("Undo Rename") : I18n.tr("Undo Move");
+    function historyLabel(undo, entry) {
+        if (!entry) return undo ? I18n.tr("Undo") : I18n.tr("Redo");
+        if (entry.kind === "rename")
+            return undo ? I18n.tr("Undo Rename") : I18n.tr("Redo Rename");
+        if (entry.kind === "move")
+            return undo ? I18n.tr("Undo Move") : I18n.tr("Redo Move");
+        if (entry.kind === "trash")
+            return undo ? I18n.tr("Undo Trash") : I18n.tr("Redo Trash");
+        if (entry.kind === "restore")
+            return undo ? I18n.tr("Undo Restore") : I18n.tr("Redo Restore");
+        return undo ? I18n.tr("Undo") : I18n.tr("Redo");
     }
-    readonly property string redoLabel: {
-        const top = History.peekRedo(window.operationHistory);
-        if (!top) return I18n.tr("Redo");
-        return top.kind === "rename" ? I18n.tr("Redo Rename") : I18n.tr("Redo Move");
-    }
+    readonly property string undoLabel: window.historyLabel(true, History.peekUndo(window.operationHistory))
+    readonly property string redoLabel: window.historyLabel(false, History.peekRedo(window.operationHistory))
     readonly property real statusBarHeight: LithicTokens.size.headerTop
 
     onSelectedPathsChanged: {
@@ -289,6 +294,7 @@ DesignScope {
         if (command === "move") return I18n.tr("Moving");
         if (command === "link") return I18n.tr("Creating links");
         if (command === "trash") return I18n.tr("Moving to Trash");
+        if (command === "restoreTrashItem") return I18n.tr("Restoring");
         return I18n.tr("Working");
     }
 
@@ -330,11 +336,16 @@ DesignScope {
                         const fallback = destDir + "/" + Files.basename(fields.path);
                         const to = (typeof result === "string" && result) ? result : fallback;
                         recorded.push({ from: from, to: to });
+                    } else if (recordHistory && (command === "trash" || command === "restoreTrashItem")
+                        && typeof result === "string" && result) {
+                        recorded.push({ from: fields.path, to: result });
                     }
                 }
                 if (tracked) window.advanceTask(taskId, 1);
                 if (command === "link" && code === "unknown_command")
                     message = I18n.tr("Update the Ryofiles backend to create links");
+                if (command === "restoreTrashItem" && code === "unknown_command")
+                    message = I18n.tr("Update the Ryofiles backend to restore from Trash");
                 callback(ok, code, message);
             }),
             // A name clash can arrive while other files are still in flight.
@@ -342,13 +353,20 @@ DesignScope {
             text => window.setNotice(text, true),
             (ok, failed) => {
                 if (tracked) window.finishTask(taskId, ok);
-                if (recordHistory && recorded.length)
-                    window.operationHistory = History.push(window.operationHistory, { kind: command, items: recorded });
+                if (recordHistory && recorded.length) {
+                    const historyKind = command === "restoreTrashItem" ? "restore" : command;
+                    window.operationHistory = History.push(window.operationHistory,
+                        { kind: historyKind, items: recorded });
+                }
                 window.finishOperation(ok, failed, success);
                 // A sibling can succeed even when one name clashes. Refresh
                 // both the listing and the selection without losing the cause.
-                if (!ok && completed && ["move", "copy", "link"].includes(command) && !window.atTrash)
-                    window.partialRefresh = Backend.listDir(window.currentPath);
+                if (!ok && completed) {
+                    if (window.atTrash)
+                        window.partialRefresh = Backend.listTrash();
+                    else if (["move", "copy", "link"].includes(command))
+                        window.partialRefresh = Backend.listDir(window.currentPath);
+                }
                 if (ok && onSuccess) onSuccess();
                 if (moved.length) window.pruneClipboard(moved);
             });
@@ -371,10 +389,18 @@ DesignScope {
         let completed = 0;
 
         Operations.runBatched(plan.steps, 4,
-            (step, callback) => Backend.operation(command, step.fields, (ok, code, message) => {
+            (step, callback) => Backend.operation(command, step.fields, (ok, code, message, result) => {
                 if (ok) {
                     completed++;
-                    succeeded.push({ from: step.from, to: step.to });
+                    let itemFrom = step.from;
+                    let itemTo = step.to;
+                    if (command === "trash" && typeof result === "string" && result) {
+                        // A fresh trash action creates a new Trash path, so
+                        // keep the endpoint current for the next undo/redo.
+                        if (plan.kind === "trash" && direction === "redo") itemTo = result;
+                        else if (plan.kind === "restore" && direction === "undo") itemFrom = result;
+                    }
+                    succeeded.push({ from: itemFrom, to: itemTo });
                     pruned.push(step.source);
                 }
                 if (tracked) window.advanceTask(taskId, 1);
@@ -394,6 +420,17 @@ DesignScope {
                         success = direction === "undo"
                             ? I18n.tr("Undid rename to %1").arg(targetName)
                             : I18n.tr("Redid rename to %1").arg(targetName);
+                    } else if (plan.kind === "trash" || plan.kind === "restore") {
+                        const restoring = (plan.kind === "trash") === (direction === "undo");
+                        if (restoring) {
+                            success = succeeded.length === 1
+                                ? I18n.tr("Restored 1 item")
+                                : I18n.tr("Restored %1 items").arg(succeeded.length);
+                        } else {
+                            success = succeeded.length === 1
+                                ? I18n.tr("Moved 1 item to trash")
+                                : I18n.tr("Moved %1 items to trash").arg(succeeded.length);
+                        }
                     } else if (succeeded.length === 1) {
                         success = direction === "undo"
                             ? I18n.tr("Undid move of 1 item")
@@ -405,8 +442,12 @@ DesignScope {
                     }
                 }
                 window.finishOperation(ok, failed, success);
-                if (!ok && completed && !window.atTrash)
-                    window.partialRefresh = Backend.listDir(window.currentPath);
+                if (!ok && completed) {
+                    if (window.atTrash)
+                        window.partialRefresh = Backend.listTrash();
+                    else
+                        window.partialRefresh = Backend.listDir(window.currentPath);
+                }
             });
     }
 
@@ -621,7 +662,8 @@ DesignScope {
         const list = paths && paths.length ? paths.slice()
             : (window.selectedPath ? [window.selectedPath] : []);
         if (!list.length) return;
-        const opts = { atTrash: window.atTrash };
+        const entry = list.length === 1 ? window.files.find(file => file.path === list[0]) : null;
+        const opts = { atTrash: window.atTrash, originalPath: entry ? entry.originalPath : "" };
         Backend.stat(list, function (stats) {
             const dirs = stats.filter(stat => stat && !stat.error && stat.kind === "dir")
                 .map(stat => stat.path);
@@ -730,6 +772,14 @@ DesignScope {
             window.openProperties(paths);
             return;
         }
+        if (kind === "restore") {
+            if (!paths.length) return;
+            const success = paths.length === 1
+                ? I18n.tr("Restored 1 item")
+                : I18n.tr("Restored %1 items").arg(paths.length);
+            window.runOperations("restoreTrashItem", window.pathFields(paths), success, null);
+            return;
+        }
         window.pendingPaths = paths;
         if (kind === "open") {
             const sole = window.onlyPath(paths);
@@ -819,6 +869,12 @@ DesignScope {
         fileMenu.selectionCount = window.selectedPaths.length;
         fileMenu.canPaste = window.hasClipboard() && !window.atTrash;
         fileMenu.atTrash = window.atTrash;
+        const contextPaths = path ? window.operationPaths(path) : [];
+        fileMenu.canRestore = window.atTrash && contextPaths.length > 0
+            && contextPaths.every(p => {
+                const file = window.files.find(item => item.path === p);
+                return !!file && file.originalPath !== "";
+            });
         // Only a real directory can be pinned; Trash item paths are virtual.
         fileMenu.isFolder = !!entry && entry.kind === "dir" && path.charAt(0) === "/";
         fileMenu.alreadyPlaced = fileMenu.isFolder && rail.hasPlace(path);

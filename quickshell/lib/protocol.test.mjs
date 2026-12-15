@@ -47,14 +47,17 @@ check("validates entries", () => {
         path: "/home/clem",
         entries: [
             { name: "Notes", path: "/home/clem/Notes", kind: "dir" },
-            { name: "shortcut", path: "/home/clem/shortcut", kind: "link", linkKind: "dir" }
+            { name: "shortcut", path: "/home/clem/shortcut", kind: "link", linkKind: "dir" },
+            { name: "old.txt", path: "/home/clem/.local/share/Trash/files/old.txt", kind: "text", originalPath: "/home/clem/Documents/old.txt" }
         ]
     });
-    assert.equal(list.entries.length, 2);
+    assert.equal(list.entries.length, 3);
     assert.equal(list.entries[0].name, "Notes");
     assert.equal(list.entries[0].linkKind, "");
+    assert.equal(list.entries[0].originalPath, "");
     assert.equal(list.entries[1].kind, "link");
     assert.equal(list.entries[1].linkKind, "dir");
+    assert.equal(list.entries[2].originalPath, "/home/clem/Documents/old.txt");
 });
 
 check("rejects malformed entries", () => {

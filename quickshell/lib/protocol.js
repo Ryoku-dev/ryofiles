@@ -47,7 +47,8 @@ function validateListResult(result) {
             || typeof entry.kind !== "string") return null;
         entries.push({
             name: entry.name, path: entry.path, kind: entry.kind,
-            linkKind: typeof entry.linkKind === "string" ? entry.linkKind : ""
+            linkKind: typeof entry.linkKind === "string" ? entry.linkKind : "",
+            originalPath: typeof entry.originalPath === "string" ? entry.originalPath : ""
         });
     }
     return { path: typeof result.path === "string" ? result.path : "", entries: entries };

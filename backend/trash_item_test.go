@@ -36,12 +36,16 @@ func TestDeleteTrashItemRemovesOneItem(t *testing.T) {
 	if err := os.Mkdir(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	writeTrashInfo(t, root, "notes.txt", "[Trash Info]\nPath=/home/clem/notes.txt\n")
 
 	if err := deleteTrashItem(context.Background(), file); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(file); !os.IsNotExist(err) {
 		t.Fatalf("file still present: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(trashInfoDir(root), "notes.txt.trashinfo")); !os.IsNotExist(err) {
+		t.Fatalf("info record still present: %v", err)
 	}
 
 	if err := deleteTrashItem(context.Background(), folder); err != nil {

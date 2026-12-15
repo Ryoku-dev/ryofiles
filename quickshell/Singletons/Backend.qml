@@ -165,7 +165,7 @@ Singleton {
     // so items trashed from other mounted disks appear too, and the reply
     // carries the trash location sentinel as its path.
     function listTrash() {
-        backend._send(Protocol.kinds.listTrash, {}, { path: Protocol.trashLocation });
+        return backend._send(Protocol.kinds.listTrash, {}, { path: Protocol.trashLocation });
     }
 
     // The folder to open with. The backend picks it from the desktop's own

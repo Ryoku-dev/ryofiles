@@ -147,6 +147,8 @@ function summarize(paths, stats, options) {
             row("Location", dirname(list[0]), "mono"),
             row("Type", stat.kind || "", "kind")
         ];
+        if (options && options.originalPath)
+            identity.push(row("Original location", options.originalPath, "mono"));
         // A link shows where it points without resolving the target's contents.
         if (stat.kind === "link")
             identity.push(row("Target", stat.target || "", "mono"));

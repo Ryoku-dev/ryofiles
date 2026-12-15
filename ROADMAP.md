@@ -47,6 +47,7 @@ section.
 | v0.25.0 | desktop file clipboard | pre-alpha | done |
 | v0.26.0 | device mount and safe eject | pre-alpha | done |
 | v0.27.0 | editable basic permissions | pre-alpha | done |
+| v0.28.0 | trash restore and undo | pre-alpha | done |
 | v1.0.0 | first alpha | alpha | planned |
 | v1.1.0 | beta | beta | planned |
 | v2.0.0 | stable daily driver | release | planned |
@@ -54,7 +55,8 @@ section.
 ## Current state
 
 Ryofiles is pre-alpha: private, unreviewed, and tested only by the maintainer.
-Every feature through v0.27.0 is hand-tested and committed on `main`. v0.15.0's
+Every feature through v0.28.0 is hand-tested and committed on `main`.
+v0.15.0's
 package work is done and the maintainer installed and launched the staged tree,
 but its row stays open until the human security review is closed (the checklist
 in `docs/hand-test-v0.15.0.md` is unticked). `VERSION` still reports 0.13.0
@@ -70,10 +72,10 @@ Shipped in the private branch:
   scrollbar, 10 px spacing, drag selection and drag-and-drop with
   Copy/Move/Link.
 - **Operations**: copy/cut/paste with desktop clipboard and external drops,
-  rename, Trash with a merged multi-disk view, Empty Trash, cross-filesystem
-  move, undo/redo for renames and same-filesystem moves, Create New for files
-  and folders including blank Word and Excel documents, the sidebar work panel,
-  and auto-update.
+  rename, Trash with a merged multi-disk view, Restore from Trash, Empty Trash,
+  cross-filesystem move, undo/redo for renames, same-filesystem moves and Trash
+  actions, Create New for files and folders including blank Word and Excel
+  documents, the sidebar work panel, and auto-update.
 - **Inspection**: Properties for one item, one folder or a group with recursive
   folder sizes and counts, editable basic permissions for Owner/Group/Others,
   the About dialog and GPLv3 license view.
@@ -103,10 +105,9 @@ Deferred, deliberately, with a reason:
   to 4 to 8 MP would cover more photos, but it needs a memory budget and a
   security review of the decoder path. Deferred because it changes security
   behaviour.
-- **Tabs, split view, recursive search, trash restore, system icon theme and
-  other daily-driver features**: backlog, promoted only after beta. Tabs and
-  split view also stay missing from the three-dot menu. Trash restore reads
-  `.trashinfo` original-path metadata; Trash undo depends on it.
+- **Tabs, split view, recursive search, system icon theme and other
+  daily-driver features**: backlog, promoted only after beta. Tabs and split
+  view also stay missing from the three-dot menu.
 - **Reordering custom Places entries**: backlog, unscheduled. Drag a pinned row
   to a new position in Places.
 - **LocalSend integration**: backlog, after v1.0.0. Share selected files with
@@ -159,9 +160,10 @@ Deferred, deliberately, with a reason:
 - **Copy path and copy as URI**: backlog, unscheduled. Context menu actions
   that put the absolute path or the file URI on the system clipboard.
 - **Undo and redo beyond Phase 1**: backlog, unscheduled. Renames and
-  same-filesystem moves are undoable since v0.23.0; Trash undo and other file
-  operations depend on original-path restore support. Never present permanent
-  delete or Empty Trash as undoable.
+  same-filesystem moves are undoable since v0.23.0, and Trash actions since
+  v0.28.0; other file operations (copy, link, create, permissions, permanent
+  delete) are not undoable. Never present permanent delete or Empty Trash as
+  undoable.
 - **Skip external-drop confirmation**: backlog, unscheduled. A Settings option
   to skip the confirmation dialog for drops from other apps (maintainer
   decision, 2026-12-15).
@@ -665,6 +667,32 @@ Goal: change basic file permissions from Properties without a terminal.
 Done means: toggles update the mode on disk and show the kernel's answer,
 read-only cases explain themselves, and `tests/permissions-edit.sh` passes on
 all four designs (one design per run through `LITHIC_DESIGN`).
+
+Hand-tested and committed 2026-12-15.
+
+## v0.28.0 trash restore and undo
+
+Goal: put Trashed items back where they came from and make Trash actions
+undoable.
+
+- `backend/trash_info.go` reads `.trashinfo` records with bounded,
+  `O_NOFOLLOW` reads and strict Path parsing: absolute or relative paths,
+  percent escapes, no `..`, no root and never a path inside Trash storage
+- `listTrash` reports `originalPath`; `protocol.js`, `files.js` and Properties
+  show the original location, and older backends leave Restore disabled
+- `backend/trash_restore.go` adds `restoreTrashItem` with pinned source and
+  destination directories, no-overwrite rename plus the cross-device copy
+  fallback, a real-directory check on the original folder, and removal of the
+  matching `.trashinfo` record; `trash` returns the new Trash path so undo can
+  find it, and `deleteTrashItem` cleans its record too
+- `FileContextMenu.qml` adds Restore for one item or a group in Trash;
+  `history.js` and `MainWindow.qml` add Undo/Redo Trash and Undo/Redo Restore
+  labels and actions; permanent delete and Empty Trash stay not undoable
+- new pinned failures: `errTrashInfo` / `msgTrashInfo` and `msgRestoreFolder`
+
+Done means: Restore returns an item to its original name and folder without
+overwriting, corrupted or symlinked Trash records are refused, Trash and
+Restore round-trip through Undo and Redo, and `tests/undo-redo.sh` passes.
 
 Hand-tested and committed 2026-12-15.
 

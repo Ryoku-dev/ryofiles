@@ -18,7 +18,6 @@ for (const bad of [
     null,
     { kind: "deleteTrashItem", items: [{ from: "/a", to: "/b" }] },
     { kind: "emptyTrash", items: [{ from: "/a", to: "/b" }] },
-    { kind: "trash", items: [{ from: "/a", to: "/b" }] },
     { kind: "rename", items: [] },
     { kind: "rename", items: [{ from: "/a", to: "/a" }] },
     { kind: "rename", items: [{ from: "/a", to: "/b" }, { from: "/c", to: "/d" }] },
@@ -85,6 +84,37 @@ assert.equal(History.canRedo(state), false);
 state = History.applyResult(state, "undo", []);
 assert.equal(History.canRedo(state), false);
 assert.equal(History.peekUndo(state).kind, "rename");
+
+// Trash and restore entries swap between original and Trash paths.
+let trashState = History.push(History.make(), {
+    kind: "trash",
+    items: [{ from: "/docs/a.txt", to: "/home/.local/share/Trash/files/a.txt" }]
+});
+assert.equal(History.peekUndo(trashState).kind, "trash");
+const undoTrash = History.stepsFor(History.peekUndo(trashState), "undo");
+assert.equal(undoTrash.command, "restoreTrashItem");
+assert.deepEqual(undoTrash.steps[0].fields, { path: "/home/.local/share/Trash/files/a.txt" });
+trashState = History.applyResult(trashState, "undo", undoTrash.steps);
+assert.equal(History.peekRedo(trashState).kind, "trash");
+const redoTrash = History.stepsFor(History.peekRedo(trashState), "redo");
+assert.equal(redoTrash.command, "trash");
+assert.deepEqual(redoTrash.steps[0].fields, { path: "/docs/a.txt" });
+trashState = History.applyResult(trashState, "redo", redoTrash.steps);
+assert.equal(History.peekUndo(trashState).kind, "trash");
+
+let restoreState = History.push(History.make(), {
+    kind: "restore",
+    items: [{ from: "/home/.local/share/Trash/files/a.txt", to: "/docs/a.txt" }]
+});
+assert.equal(History.peekUndo(restoreState).kind, "restore");
+const undoRestore = History.stepsFor(History.peekUndo(restoreState), "undo");
+assert.equal(undoRestore.command, "trash");
+assert.deepEqual(undoRestore.steps[0].fields, { path: "/docs/a.txt" });
+restoreState = History.applyResult(restoreState, "undo", undoRestore.steps);
+assert.equal(History.peekRedo(restoreState).kind, "restore");
+const redoRestore = History.stepsFor(History.peekRedo(restoreState), "redo");
+assert.equal(redoRestore.command, "restoreTrashItem");
+assert.deepEqual(redoRestore.steps[0].fields, { path: "/home/.local/share/Trash/files/a.txt" });
 
 // History stack is bounded at MAX_ENTRIES.
 let full = History.make();

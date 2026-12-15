@@ -57,7 +57,7 @@ func TestTrashEntrySucceeds(t *testing.T) {
 		}
 		return nil
 	})
-	if err := trashEntry(context.Background(), "~/notes.txt"); err != nil {
+	if _, err := trashEntry(context.Background(), "~/notes.txt"); err != nil {
 		t.Fatalf("unexpected error %+v", err)
 	}
 	if !called {
@@ -70,7 +70,7 @@ func TestTrashEntryReportsCancellation(t *testing.T) {
 	useFakeGio(t, func(ctx context.Context, args ...string) error { return ctx.Err() })
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err := trashEntry(ctx, "~/notes.txt")
+	_, err := trashEntry(ctx, "~/notes.txt")
 	if err == nil || err.Code != errCancelled {
 		t.Fatalf("error = %+v, want %s", err, errCancelled)
 	}
@@ -79,7 +79,7 @@ func TestTrashEntryReportsCancellation(t *testing.T) {
 func TestTrashEntryReportsTimeout(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	useFakeGio(t, func(context.Context, ...string) error { return context.DeadlineExceeded })
-	err := trashEntry(context.Background(), "~/notes.txt")
+	_, err := trashEntry(context.Background(), "~/notes.txt")
 	if err == nil || err.Code != errCancelled {
 		t.Fatalf("error = %+v, want %s", err, errCancelled)
 	}
@@ -92,8 +92,8 @@ func TestHandleContextDispatchesTrash(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected the handler to report failure")
 	}
-	if _, ok := result.(struct{}); !ok {
-		t.Fatalf("result = %T, want struct{}", result)
+	if _, ok := result.(string); !ok {
+		t.Fatalf("result = %T, want string", result)
 	}
 }
 

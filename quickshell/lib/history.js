@@ -18,7 +18,8 @@ function validItem(item) {
 }
 
 function normalizeEntry(entry) {
-    if (!entry || (entry.kind !== "rename" && entry.kind !== "move")) return null;
+    if (!entry || (entry.kind !== "rename" && entry.kind !== "move"
+        && entry.kind !== "trash" && entry.kind !== "restore")) return null;
     if (!entry.items || typeof entry.items.length !== "number") return null;
     var clean = [];
     for (var i = 0; i < entry.items.length; i++) {
@@ -78,6 +79,7 @@ function stepsFor(entry, direction) {
     if (!isUndo && direction !== "redo") return null;
 
     var steps = [];
+    var command = normalized.kind;
     for (var i = 0; i < normalized.items.length; i++) {
         var item = normalized.items[i];
         var source = isUndo ? item.to : item.from;
@@ -90,7 +92,7 @@ function stepsFor(entry, direction) {
                 dest: dest,
                 fields: { path: source, name: basename(dest) }
             });
-        } else {
+        } else if (normalized.kind === "move") {
             steps.push({
                 from: item.from,
                 to: item.to,
@@ -98,9 +100,24 @@ function stepsFor(entry, direction) {
                 dest: dest,
                 fields: { path: source, target: dirname(dest), noCrossDevice: true }
             });
+        } else {
+            // Trash entries store from = original path and to = trash path;
+            // restore entries store the reverse. Restoring always acts on
+            // the trash path, trashing always acts on the original path.
+            var trashPath = normalized.kind === "trash" ? item.to : item.from;
+            var originalPath = normalized.kind === "trash" ? item.from : item.to;
+            var restoring = (normalized.kind === "trash") === isUndo;
+            command = restoring ? "restoreTrashItem" : "trash";
+            steps.push({
+                from: item.from,
+                to: item.to,
+                source: source,
+                dest: dest,
+                fields: { path: restoring ? trashPath : originalPath }
+            });
         }
     }
-    return { kind: normalized.kind, command: normalized.kind, steps: steps };
+    return { kind: normalized.kind, command: command, steps: steps };
 }
 
 function applyResult(state, direction, succeededItems) {
