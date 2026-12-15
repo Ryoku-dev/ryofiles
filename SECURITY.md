@@ -1420,6 +1420,48 @@ Verified: `cd backend && go test -count=1 ./...` (including
 maintainer hand-tested Restore, Trash undo/redo and Restore undo/redo on
 2026-12-15.
 
+### 2026-12-15, Undo and Redo Phase 2
+
+This change adds no backend commands and no new path or file handling. The
+frontend history in `quickshell/lib/history.js` adds create, copy, link and
+permissions entries, validated per kind when pushed and when results move
+between stacks. Undo of Create New, Copy or Link calls the existing `trash`
+command on the created path, so undo moves the item to Trash and never
+deletes permanently; redo re-runs the original validated `createFile`,
+`createFolder`, `createDocument`, `copy` or `link` command, which still
+refuses overwrites and checks its destination. Undo and redo of a permission
+edit call the existing `setPermissions` command with the previous or new
+`0o777` mode; the backend still validates the range, pins the parent and leaf
+without following symlinks, refuses links and special files, preserves
+`0o7000` bits and never changes ownership. History stays in memory for the
+session and is not written to disk. Clipboard pruning on undo removes only the
+trashed created path, so a copy source remains available for paste. Permanent
+delete and Empty Trash are not recorded in history and stay not undoable.
+Older backends keep their existing `unknown_command` messages for create,
+copy, link and permissions.
+
+Verified: all `node quickshell/lib/*.test.mjs` tests (including the new
+create, copy, link and permissions cases in `history.test.mjs`),
+`tests/undo-redo.sh`, `tests/file-creation.sh`,
+`tests/permissions-edit.sh` and `cd backend && go test -count=1 ./...`. The
+maintainer hand-tested Undo/Redo Create, Copy, Link and permission edits on
+2026-12-15.
+
+### 2026-12-15, Delete key in Trash
+
+The Delete shortcut now follows the Trash context instead of sending a Trash
+path back to `trash`. In Trash, Delete with selected items calls the existing
+`deleteTrashItem` confirmation and permanently deletes only the visible
+selection; Delete with nothing selected opens the existing Empty Trash
+confirmation. Outside Trash it still calls the existing confirmed `trash`
+action. The shortcut uses `fileShortcutsEnabled` so text fields, menus and
+dialogs keep their own Delete handling and cannot trigger Empty Trash or a
+permanent delete while focused. No backend command or path handling changed;
+both destructive actions still require confirmation and are never recorded in
+Undo/Redo history. Verified with `tests/undo-redo.sh`, including selected
+permanent delete and Empty Trash from the Delete shortcut. The maintainer
+hand-tested the Delete shortcut in Trash on 2026-12-15.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify change events, so a cache entry is invalidated as soon as a file is

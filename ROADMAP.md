@@ -48,6 +48,7 @@ section.
 | v0.26.0 | device mount and safe eject | pre-alpha | done |
 | v0.27.0 | editable basic permissions | pre-alpha | done |
 | v0.28.0 | trash restore and undo | pre-alpha | done |
+| v0.29.0 | undo and redo phase 2 | pre-alpha | done |
 | v1.0.0 | first alpha | alpha | planned |
 | v1.1.0 | beta | beta | planned |
 | v2.0.0 | stable daily driver | release | planned |
@@ -55,7 +56,7 @@ section.
 ## Current state
 
 Ryofiles is pre-alpha: private, unreviewed, and tested only by the maintainer.
-Every feature through v0.28.0 is hand-tested and committed on `main`.
+Every feature through v0.29.0 is hand-tested and committed on `main`.
 v0.15.0's
 package work is done and the maintainer installed and launched the staged tree,
 but its row stays open until the human security review is closed (the checklist
@@ -73,9 +74,10 @@ Shipped in the private branch:
   Copy/Move/Link.
 - **Operations**: copy/cut/paste with desktop clipboard and external drops,
   rename, Trash with a merged multi-disk view, Restore from Trash, Empty Trash,
-  cross-filesystem move, undo/redo for renames, same-filesystem moves and Trash
-  actions, Create New for files and folders including blank Word and Excel
-  documents, the sidebar work panel, and auto-update.
+  cross-filesystem move, undo/redo for renames, same-filesystem moves, Trash
+  actions, Create New, Copy, Link and permission changes, Create New for files
+  and folders including blank Word and Excel documents, the sidebar work panel,
+  and auto-update.
 - **Inspection**: Properties for one item, one folder or a group with recursive
   folder sizes and counts, editable basic permissions for Owner/Group/Others,
   the About dialog and GPLv3 license view.
@@ -159,11 +161,11 @@ Deferred, deliberately, with a reason:
   automatically.
 - **Copy path and copy as URI**: backlog, unscheduled. Context menu actions
   that put the absolute path or the file URI on the system clipboard.
-- **Undo and redo beyond Phase 1**: backlog, unscheduled. Renames and
-  same-filesystem moves are undoable since v0.23.0, and Trash actions since
-  v0.28.0; other file operations (copy, link, create, permissions, permanent
-  delete) are not undoable. Never present permanent delete or Empty Trash as
-  undoable.
+- **Undo and redo beyond Phase 2**: backlog, unscheduled. Renames and
+  same-filesystem moves are undoable since v0.23.0, Trash actions since
+  v0.28.0, and Create New, Copy, Link and permission changes since v0.29.0.
+  Permanent delete and Empty Trash stay not undoable and must never be
+  presented as undoable.
 - **Skip external-drop confirmation**: backlog, unscheduled. A Settings option
   to skip the confirmation dialog for drops from other apps (maintainer
   decision, 2026-12-15).
@@ -693,6 +695,33 @@ undoable.
 Done means: Restore returns an item to its original name and folder without
 overwriting, corrupted or symlinked Trash records are refused, Trash and
 Restore round-trip through Undo and Redo, and `tests/undo-redo.sh` passes.
+
+Hand-tested and committed 2026-12-15.
+
+## v0.29.0 undo and redo phase 2
+
+Goal: extend Undo and Redo to Create New, Copy, Link and permission edits while
+keeping permanent delete and Empty Trash non-undoable.
+
+- `history.js` adds create, copy, link and permissions entries; undo of a
+  created item, copy or link moves the created path to Trash through the
+  existing `trash` command, and redo recreates it with the original command
+- `CreateDialog.qml` reports the created path and command; `MainWindow.qml`
+  records successful creates, copies, links and permission edits
+- permission edits record the previous and new modes from Properties and
+  restore or reapply them through the existing `setPermissions` command
+- labels and notices cover Undo/Redo Create, Copy, Link and Permissions;
+  clipboard pruning removes only the trashed created path and keeps copy
+  sources available
+- permanent delete and Empty Trash stay not undoable
+- the Delete shortcut in Trash permanently deletes selected items or opens
+  Empty Trash when nothing is selected, with confirmation; outside Trash it
+  still moves selected items to Trash
+
+Done means: Create New, Copy, Link and permission edits round-trip through
+Undo and Redo from shortcuts and menus, clipboard and file state stay honest,
+and `tests/undo-redo.sh`, `tests/file-creation.sh` and
+`tests/permissions-edit.sh` pass.
 
 Hand-tested and committed 2026-12-15.
 

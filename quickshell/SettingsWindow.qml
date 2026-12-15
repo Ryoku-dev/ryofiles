@@ -102,7 +102,7 @@ FloatingWindow {
             { id: "sc-paste", label: I18n.tr("Paste"), keys: "Ctrl+V", kw: "clipboard" },
             { id: "sc-undo", label: I18n.tr("Undo rename or move"), keys: "Ctrl+Z", kw: "history" },
             { id: "sc-redo", label: I18n.tr("Redo rename or move"), keys: "Ctrl+Shift+Z", kw: "history" },
-            { id: "sc-trash", label: I18n.tr("Move to Trash"), keys: "Delete", kw: "remove" },
+            { id: "sc-trash", label: I18n.tr("Move to Trash; in Trash, delete or empty Trash"), keys: "Delete", kw: "remove empty permanently" },
             { id: "sc-props", label: I18n.tr("Properties"), keys: "Alt+Enter", kw: "info metadata" }
         ]
     }]

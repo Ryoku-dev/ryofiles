@@ -158,8 +158,8 @@ DesignScope {
     property var clipboard: null
     property bool desktopClipboardFiles: false
     property bool desktopClipboardOwn: false
-    // Session-only undo/redo stack for renames, same-filesystem moves and
-    // Trash actions.
+    // Session-only undo/redo stack for renames, same-filesystem moves,
+    // Trash actions, creations, copies, links and permission changes.
     property var operationHistory: History.make()
     property bool undoBusy: false
     readonly property bool canUndo: !window.undoBusy && History.canUndo(window.operationHistory)
@@ -174,6 +174,14 @@ DesignScope {
             return undo ? I18n.tr("Undo Trash") : I18n.tr("Redo Trash");
         if (entry.kind === "restore")
             return undo ? I18n.tr("Undo Restore") : I18n.tr("Redo Restore");
+        if (entry.kind === "create")
+            return undo ? I18n.tr("Undo Create") : I18n.tr("Redo Create");
+        if (entry.kind === "copy")
+            return undo ? I18n.tr("Undo Copy") : I18n.tr("Redo Copy");
+        if (entry.kind === "link")
+            return undo ? I18n.tr("Undo Link") : I18n.tr("Redo Link");
+        if (entry.kind === "permissions")
+            return undo ? I18n.tr("Undo Permissions") : I18n.tr("Redo Permissions");
         return undo ? I18n.tr("Undo") : I18n.tr("Redo");
     }
     readonly property string undoLabel: window.historyLabel(true, History.peekUndo(window.operationHistory))
@@ -295,6 +303,9 @@ DesignScope {
         if (command === "link") return I18n.tr("Creating links");
         if (command === "trash") return I18n.tr("Moving to Trash");
         if (command === "restoreTrashItem") return I18n.tr("Restoring");
+        if (command === "setPermissions") return I18n.tr("Changing permissions");
+        if (command === "createFile" || command === "createFolder" || command === "createDocument")
+            return I18n.tr("Creating");
         return I18n.tr("Working");
     }
 
@@ -337,6 +348,9 @@ DesignScope {
                         const to = (typeof result === "string" && result) ? result : fallback;
                         recorded.push({ from: from, to: to });
                     } else if (recordHistory && (command === "trash" || command === "restoreTrashItem")
+                        && typeof result === "string" && result) {
+                        recorded.push({ from: fields.path, to: result });
+                    } else if (recordHistory && (command === "copy" || command === "link")
                         && typeof result === "string" && result) {
                         recorded.push({ from: fields.path, to: result });
                     }
@@ -392,16 +406,24 @@ DesignScope {
             (step, callback) => Backend.operation(command, step.fields, (ok, code, message, result) => {
                 if (ok) {
                     completed++;
-                    let itemFrom = step.from;
-                    let itemTo = step.to;
-                    if (command === "trash" && typeof result === "string" && result) {
-                        // A fresh trash action creates a new Trash path, so
-                        // keep the endpoint current for the next undo/redo.
-                        if (plan.kind === "trash" && direction === "redo") itemTo = result;
-                        else if (plan.kind === "restore" && direction === "undo") itemFrom = result;
+                    if (step.record) {
+                        succeeded.push(Object.assign({}, step.record));
+                    } else {
+                        let itemFrom = step.from;
+                        let itemTo = step.to;
+                        if (command === "trash" && typeof result === "string" && result) {
+                            // A fresh trash action creates a new Trash path, so
+                            // keep the endpoint current for the next undo/redo.
+                            if (plan.kind === "trash" && direction === "redo") itemTo = result;
+                            else if (plan.kind === "restore" && direction === "undo") itemFrom = result;
+                        }
+                        succeeded.push({ from: itemFrom, to: itemTo });
                     }
-                    succeeded.push({ from: itemFrom, to: itemTo });
-                    pruned.push(step.source);
+                    if (step.prune !== undefined) {
+                        if (step.prune) pruned.push(step.prune);
+                    } else {
+                        pruned.push(step.source);
+                    }
                 }
                 if (tracked) window.advanceTask(taskId, 1);
                 callback(ok, code, message);
@@ -431,6 +453,34 @@ DesignScope {
                                 ? I18n.tr("Moved 1 item to trash")
                                 : I18n.tr("Moved %1 items to trash").arg(succeeded.length);
                         }
+                    } else if (plan.kind === "copy") {
+                        if (succeeded.length === 1) {
+                            success = direction === "undo"
+                                ? I18n.tr("Undid copy of 1 item")
+                                : I18n.tr("Redid copy of 1 item");
+                        } else {
+                            success = direction === "undo"
+                                ? I18n.tr("Undid copy of %1 items").arg(succeeded.length)
+                                : I18n.tr("Redid copy of %1 items").arg(succeeded.length);
+                        }
+                    } else if (plan.kind === "link") {
+                        if (succeeded.length === 1) {
+                            success = direction === "undo"
+                                ? I18n.tr("Undid link of 1 item")
+                                : I18n.tr("Redid link of 1 item");
+                        } else {
+                            success = direction === "undo"
+                                ? I18n.tr("Undid link of %1 items").arg(succeeded.length)
+                                : I18n.tr("Redid link of %1 items").arg(succeeded.length);
+                        }
+                    } else if (plan.kind === "create") {
+                        success = direction === "undo"
+                            ? I18n.tr("Undid create")
+                            : I18n.tr("Redid create");
+                    } else if (plan.kind === "permissions") {
+                        success = direction === "undo"
+                            ? I18n.tr("Restored previous permissions")
+                            : I18n.tr("Reapplied permissions");
                     } else if (succeeded.length === 1) {
                         success = direction === "undo"
                             ? I18n.tr("Undid move of 1 item")
@@ -684,6 +734,10 @@ DesignScope {
 
     function setPermissions(paths, mode) {
         if (!paths || !paths.length || propertiesDialog.permissionsBusy) return;
+        const previousMode = propertiesDialog.summary && propertiesDialog.summary.permissions
+            ? propertiesDialog.summary.permissions.mode : -1;
+        const recordHistory = !window.atTrash && previousMode >= 0 && previousMode <= 0o777
+            && previousMode !== mode;
         propertiesDialog.permissionsBusy = true;
         propertiesDialog.permissionsError = "";
         const targetPaths = paths.slice();
@@ -695,7 +749,11 @@ DesignScope {
             (fields, callback) => Backend.operation("setPermissions", fields, (ok, code, message, result) => {
                 if (ok) {
                     const parsed = Protocol.validatePermissionsResult(result);
-                    if (parsed) updated.push(parsed);
+                    if (parsed) updated.push({
+                        path: fields.path,
+                        mode: parsed.mode,
+                        permissions: parsed.permissions
+                    });
                 } else if (!firstError) {
                     firstError = code === "unknown_command"
                         ? I18n.tr("Update the Ryofiles backend to edit permissions")
@@ -705,6 +763,14 @@ DesignScope {
             }),
             () => {},
             () => {
+                if (recordHistory && updated.length) {
+                    const items = updated
+                        .filter(item => item.mode !== previousMode)
+                        .map(item => ({ path: item.path, from: previousMode, to: item.mode }));
+                    if (items.length)
+                        window.operationHistory = History.push(window.operationHistory,
+                            { kind: "permissions", items: items });
+                }
                 const finish = () => {
                     propertiesDialog.permissionsBusy = false;
                     propertiesDialog.permissionsError = firstError;
@@ -2079,8 +2145,18 @@ DesignScope {
     Shortcut {
         sequence: "Delete"
         context: Qt.WindowShortcut
-        enabled: !window.actionsBlocked && window.selectedPaths.length > 0
-        onActivated: window.startOperation("trash", window.selectedPath)
+        enabled: window.fileShortcutsEnabled
+            && (window.selectedPaths.length > 0 || (window.atTrash && window.files.length > 0))
+        onActivated: {
+            if (!window.atTrash) {
+                window.startOperation("trash", window.selectedPath);
+                return;
+            }
+            if (window.selectedPaths.length > 0)
+                window.startOperation("deleteTrashItem", window.selectedPath);
+            else
+                window.startOperation("emptyTrash", "");
+        }
     }
     Shortcut {
         sequence: "Escape"
@@ -2213,8 +2289,11 @@ DesignScope {
 
     CreateDialog {
         id: createDialog
-        onCreated: (parentPath, name) => {
+        onCreated: (parentPath, name, command, createdPath) => {
             if (window.atTrash) return;
+            if (createdPath && command)
+                window.operationHistory = History.push(window.operationHistory,
+                    { kind: "create", items: [{ path: createdPath, command: command }] });
             window.creationRefresh = {
                 id: Backend.listDir(window.currentPath), name: name,
                 parentPath: parentPath, folder: createDialog.folder

@@ -318,13 +318,226 @@ ShellRoot {
                 compare(main.undoLabel, "Undo Trash");
                 verify(!main.canRedo);
 
+                // Delete in Trash permanently deletes the selected item.
                 listing = main.lastListingId;
-                triggerContextAction("", "emptyTrash");
+                main.pickFile(main.files.find(f => f.name === "extra.txt").path, Qt.NoModifier);
+                keyClick(Qt.Key_Delete);
                 tryCompare(opDialog, "opened", true);
+                compare(main.operationKind, "deleteTrashItem");
+                opDialog.submit();
+                tryVerify(() => !opDialog.visible && main.lastListingId > listing);
+                verify(!main.files.some(f => f.name === "extra.txt"));
+                compare(main.undoLabel, "Undo Trash");
+                verify(!main.canRedo);
+
+                // Delete in Trash with nothing selected opens Empty Trash.
+                created = false;
+                Backend.operation("createFile", { path: here, name: "last.txt" }, ok => { created = ok; });
+                tryVerify(() => created);
+                let trashedLast = false;
+                Backend.operation("trash", { path: here + "/last.txt" }, ok => { trashedLast = ok; });
+                tryVerify(() => trashedLast);
+                listing = main.lastListingId;
+                main.refreshListing();
+                tryVerify(() => main.lastListingId > listing
+                    && main.files.some(f => f.name === "last.txt"));
+                main.clearSelection();
+                rightClick("");
+                verify(!!findAction(menu.items, "emptyTrash"));
+                keyClick(Qt.Key_Escape);
+                tryCompare(menu, "visible", false);
+
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Delete);
+                tryCompare(opDialog, "opened", true);
+                compare(main.operationKind, "emptyTrash");
                 opDialog.submit();
                 tryVerify(() => !opDialog.visible && (main.lastListingId > listing || main.notice.length > 0));
                 compare(main.undoLabel, "Undo Trash");
                 verify(!main.canRedo);
+
+                // 6. Create New is undoable by trashing the created item; redo recreates it.
+                main.navigate(here);
+                tryCompare(main, "currentPath", here);
+                tryVerify(() => main.files.some(f => f.name === "beta.txt"));
+                const createDialog = findChild(main, "createDialog");
+                const createName = findChild(createDialog, "createName");
+                main.startOperation("createFile", "");
+                tryCompare(createDialog, "opened", true);
+                createName.text = "created.txt";
+                listing = main.lastListingId;
+                createDialog.submit();
+                tryVerify(() => !createDialog.visible && main.lastListingId > listing);
+                verify(main.files.some(f => f.name === "created.txt"));
+                tryCompare(main, "undoLabel", "Undo Create");
+
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => main.lastListingId > listing);
+                verify(!main.files.some(f => f.name === "created.txt"));
+                tryCompare(main, "redoLabel", "Redo Create");
+
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier);
+                tryVerify(() => main.lastListingId > listing);
+                verify(main.files.some(f => f.name === "created.txt"));
+                tryCompare(main, "undoLabel", "Undo Create");
+
+                // Folder creation keeps its createFolder command on redo.
+                main.startOperation("createFolder", "");
+                tryCompare(createDialog, "opened", true);
+                createName.text = "made";
+                listing = main.lastListingId;
+                createDialog.submit();
+                tryVerify(() => !createDialog.visible && main.lastListingId > listing);
+                verify(main.files.some(f => f.name === "made"));
+                tryCompare(main, "undoLabel", "Undo Create");
+
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => main.lastListingId > listing);
+                verify(!main.files.some(f => f.name === "made"));
+                tryCompare(main, "redoLabel", "Redo Create");
+
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier);
+                tryVerify(() => main.lastListingId > listing);
+                verify(main.files.some(f => f.name === "made"));
+                tryCompare(main, "undoLabel", "Undo Create");
+
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => main.lastListingId > listing);
+                verify(!main.files.some(f => f.name === "made"));
+
+                // 7. Copy is undoable by trashing the copy; redo copies again.
+                main.navigate(here + "/target");
+                tryCompare(main, "currentPath", here + "/target");
+                main.setClipboard("copy", [here + "/target/gamma.txt"]);
+                main.navigate(here);
+                tryCompare(main, "currentPath", here);
+                listing = main.lastListingId;
+                main.paste();
+                tryVerify(() => main.lastListingId > listing
+                    && main.files.some(f => f.name === "gamma.txt"));
+                tryCompare(main, "undoLabel", "Undo Copy");
+
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => main.lastListingId > listing);
+                verify(!main.files.some(f => f.name === "gamma.txt"));
+                tryCompare(main, "redoLabel", "Redo Copy");
+                verify(main.hasClipboard(), "undoing a copy must keep the source on the clipboard");
+
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier);
+                tryVerify(() => main.lastListingId > listing
+                    && main.files.some(f => f.name === "gamma.txt"));
+                tryCompare(main, "undoLabel", "Undo Copy");
+
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => main.lastListingId > listing);
+                verify(!main.files.some(f => f.name === "gamma.txt"));
+                tryCompare(main, "redoLabel", "Redo Copy");
+
+                // 8. Link is undoable by trashing the created link; redo creates it again.
+                main.transferFiles("link", [here + "/created.txt"], here + "/target");
+                tryCompare(main, "undoLabel", "Undo Link");
+                main.navigate(here + "/target");
+                tryCompare(main, "currentPath", here + "/target");
+                tryVerify(() => main.files.some(f => f.name === "created.txt"));
+
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => main.lastListingId > listing);
+                verify(!main.files.some(f => f.name === "created.txt"));
+                tryCompare(main, "redoLabel", "Redo Link");
+
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier);
+                tryVerify(() => main.lastListingId > listing
+                    && main.files.some(f => f.name === "created.txt"));
+                tryCompare(main, "undoLabel", "Undo Link");
+
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => main.lastListingId > listing);
+                verify(!main.files.some(f => f.name === "created.txt"));
+                tryCompare(main, "redoLabel", "Redo Link");
+
+                // 9. Permission edits restore the previous mode on undo and reapply on redo.
+                main.navigate(here);
+                tryCompare(main, "currentPath", here);
+                const propertiesDialog = findChild(main, "propertiesDialog");
+                let mode = -1;
+                const readMode = path => {
+                    mode = -1;
+                    Backend.stat([path], stats => {
+                        mode = stats && stats[0] && !stats[0].error ? stats[0].mode : -1;
+                    });
+                };
+
+                main.openProperties([here + "/created.txt"]);
+                tryVerify(() => propertiesDialog.visible && propertiesDialog.summary
+                    && propertiesDialog.summary.permissions
+                    && propertiesDialog.summary.permissions.mode === 0o600);
+                main.setPermissions([here + "/created.txt"], 0o700);
+                tryVerify(() => !propertiesDialog.permissionsBusy
+                    && propertiesDialog.summary.permissions.mode === 0o700);
+                tryCompare(main, "undoLabel", "Undo Permissions");
+                propertiesDialog.close();
+                tryVerify(() => !propertiesDialog.visible);
+
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => main.lastListingId > listing);
+                tryCompare(main, "redoLabel", "Redo Permissions");
+                readMode(here + "/created.txt");
+                tryVerify(() => mode === 0o600);
+
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier);
+                tryVerify(() => main.lastListingId > listing);
+                tryCompare(main, "undoLabel", "Undo Permissions");
+                readMode(here + "/created.txt");
+                tryVerify(() => mode === 0o700);
+
+                // Back to 0600, then edit a uniform group together.
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => main.lastListingId > listing);
+                readMode(here + "/created.txt");
+                tryVerify(() => mode === 0o600);
+
+                main.openProperties([here + "/created.txt", here + "/beta.txt"]);
+                tryVerify(() => propertiesDialog.visible && propertiesDialog.summary
+                    && propertiesDialog.summary.permissions
+                    && propertiesDialog.summary.permissions.mode === 0o600);
+                main.setPermissions([here + "/created.txt", here + "/beta.txt"], 0o640);
+                tryVerify(() => !propertiesDialog.permissionsBusy
+                    && propertiesDialog.summary.permissions.mode === 0o640);
+                tryCompare(main, "undoLabel", "Undo Permissions");
+                propertiesDialog.close();
+                tryVerify(() => !propertiesDialog.visible);
+
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => main.lastListingId > listing);
+                tryCompare(main, "redoLabel", "Redo Permissions");
+                readMode(here + "/created.txt");
+                tryVerify(() => mode === 0o600);
+                readMode(here + "/beta.txt");
+                tryVerify(() => mode === 0o600);
+
+                listing = main.lastListingId;
+                keyClick(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier);
+                tryVerify(() => main.lastListingId > listing);
+                tryCompare(main, "undoLabel", "Undo Permissions");
+                readMode(here + "/created.txt");
+                tryVerify(() => mode === 0o640);
+                readMode(here + "/beta.txt");
+                tryVerify(() => mode === 0o640);
 
                 console.log("UndoRedo passed");
                 Qt.quit();

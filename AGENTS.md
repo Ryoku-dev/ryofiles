@@ -99,6 +99,32 @@ did not follow all of them.
 
 ## Current state, 2026-12-15
 
+Trash Delete shortcut, 2026-12-15, hand-tested and committed. In Trash,
+the Delete shortcut permanently deletes the selected items through
+`deleteTrashItem` after confirmation, or opens Empty Trash when nothing is
+selected; outside Trash it still moves selected items to Trash. The shortcut
+uses `fileShortcutsEnabled`, so text fields, menus and dialogs keep their own
+Delete behavior. `SettingsWindow.qml` updates the Keyboard shortcuts row.
+`tests/UndoRedo.qml` and `tests/undo-redo.sh` cover permanent delete and Empty
+Trash from the Delete shortcut in Trash.
+
+Undo and Redo Phase 2, 2026-12-15, hand-tested and committed.
+`quickshell/lib/history.js` adds `create`, `copy`, `link` and `permissions`
+entries alongside rename, move, trash and restore. Undo of a created item,
+copy or link moves the created path to Trash through the existing `trash`
+command; redo recreates it with the original `createFile` / `createFolder` /
+`createDocument`, `copy` or `link` command. Permission entries store each
+item's previous and new `0o777` mode and undo/redo through the existing
+`setPermissions` command. `CreateDialog.qml` reports the created path and
+command; `MainWindow.qml` records successful creates, copies, links and
+permission edits (using the Properties summary's previous mode), shows
+Undo/Redo Create, Copy, Link and Permissions labels, and prunes only the
+trashed created path from the clipboard. Permanent delete and Empty Trash stay
+not undoable. `history.test.mjs`, `tests/UndoRedo.qml` and
+`tests/undo-redo.sh` cover the new round-trips, clipboard retention and group
+permission undo/redo. See the 2026-12-15 Undo and Redo Phase 2 entry in
+`SECURITY.md`.
+
 Trash restore and Trash undo, 2026-12-15, hand-tested and committed.
 `backend/trash_info.go` reads `.trashinfo` records with bounded `O_NOFOLLOW`
 reads and strict parsing: first line `[Trash Info]`, first `Path=` wins,
