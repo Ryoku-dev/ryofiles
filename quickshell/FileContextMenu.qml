@@ -17,6 +17,10 @@ FocusScope {
     property int focusedIndex: -1
     property bool canPaste: false
     property bool canCreate: false
+    property bool canUndo: false
+    property bool canRedo: false
+    property string undoLabel: I18n.tr("Undo")
+    property string redoLabel: I18n.tr("Redo")
     property Item submenu: null
     property int selectionCount: 0
     property bool atTrash: false
@@ -39,14 +43,19 @@ FocusScope {
             }
             if (fileMenu.canPaste)
                 list.push({ label: I18n.tr("Paste"), action: "paste" });
+            if (list.length) list.push({ divider: true });
+            list.push(
+                { label: fileMenu.undoLabel, action: "undo", disabled: !fileMenu.canUndo },
+                { label: fileMenu.redoLabel, action: "redo", disabled: !fileMenu.canRedo }
+            );
             if (fileMenu.canPinCurrent) {
-                if (list.length) list.push({ divider: true });
+                list.push({ divider: true });
                 list.push({
                     label: I18n.tr("Add Current Folder to Places"), action: "pinCurrent"
                 });
             }
             if (fileMenu.atTrash) {
-                if (list.length) list.push({ divider: true });
+                list.push({ divider: true });
                 // OB-024: blank space in Trash offers Empty Trash, not a second trash action.
                 list.push({
                     label: I18n.tr("Empty Trash"), action: "emptyTrash", danger: true
@@ -64,6 +73,9 @@ FocusScope {
             list.push(
                 { label: I18n.tr("Copy"), action: "copy" },
                 { label: I18n.tr("Cut"), action: "cut" },
+                { divider: true },
+                { label: fileMenu.undoLabel, action: "undo", disabled: !fileMenu.canUndo },
+                { label: fileMenu.redoLabel, action: "redo", disabled: !fileMenu.canRedo },
                 { divider: true },
                 removal,
                 { divider: true },
@@ -93,6 +105,9 @@ FocusScope {
                 disabled: fileMenu.alreadyPlaced
             });
         list.push(
+            { divider: true },
+            { label: fileMenu.undoLabel, action: "undo", disabled: !fileMenu.canUndo },
+            { label: fileMenu.redoLabel, action: "redo", disabled: !fileMenu.canRedo },
             { divider: true },
             { label: I18n.tr("Properties"), action: "properties" },
             { divider: true },

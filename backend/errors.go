@@ -88,4 +88,5 @@ const (
 	msgUnsafeLink         = "That shortcut cannot be copied safely"
 	msgCannotCheck        = "Cannot check that destination"
 	msgCacheFailed        = "Cannot use the thumbnail cache"
+	msgCrossDeviceMove    = "That move crosses filesystems"
 )

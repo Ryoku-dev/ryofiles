@@ -99,6 +99,18 @@ did not follow all of them.
 
 ## Current state, 2026-12-15
 
+Undo and Redo (Phase 1), 2026-12-15, hand-tested and committed.
+`quickshell/lib/history.js` keeps an in-memory session undo/redo stack (up to
+50 entries) for renames and same-filesystem moves. `backend/operations.go`,
+`backend/protocol.go` and `backend/handler.go` report `source` and
+`crossDevice` on `move` replies while keeping `result` as a string, and honour
+`noCrossDevice` on undo/redo moves with pinned `msgCrossDeviceMove` in
+`backend/errors.go`. `ViewMenu.qml`, `FileContextMenu.qml` and `MainWindow.qml`
+wire `Ctrl+Z` / `Ctrl+Shift+Z` (without overriding text fields) and descriptive
+`Undo Rename` / `Undo Move` / `Redo Rename` / `Redo Move` items across the
+three-dot and right-click menus, disabled when unavailable, and never mark
+permanent delete or Empty Trash as undoable.
+
 Sidebar headers and icon deduplication, 2026-12-15, hand-tested and committed. `Sidebar.qml`, `TreeRow.qml` and `Tone.qml` remove icons from all
 collapsible section headers (`Places`, `Remote`, `Recent`, `Devices`), style
 non-engraved headers with `"group"` typography, muted `fg3` ink, `Tone.navHeader`

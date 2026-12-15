@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Exercise Undo and Redo end-to-end against the real QML window and backend.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir -p "$scratch"/{backend,config,cache,runtime,home/Documents/target}
+chmod 700 "$scratch/runtime"
+docs="$scratch/home/Documents"
+printf alpha > "$docs/alpha.txt"
+printf gamma > "$docs/gamma.txt"
+printf trash > "$docs/trashme.txt"
+cp -R quickshell "$scratch/"
+{ grep '^//@ pragma' quickshell/shell.qml; cat tests/UndoRedo.qml; } > "$scratch/quickshell/shell.qml"
+(cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
+
+env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
+    XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" \
+    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software RYOFILES_AUTOUPDATE=0 \
+    LITHIC_DESIGN="${LITHIC_DESIGN:-lithic}" LITHIC_MODE="${LITHIC_MODE:-dark}" \
+    timeout 45 "${RYOKU_QS:-qs}" -p "$scratch/quickshell" 2>&1 | tee "$scratch/log"
+
+grep -q 'UndoRedo passed' "$scratch/log"
+[[ $(cat "$docs/beta.txt") == "" ]]
+[[ $(cat "$docs/target/beta.txt") == alpha ]]
+[[ $(cat "$docs/target/gamma.txt") == gamma ]]
+[[ ! -e "$docs/alpha.txt" && ! -e "$docs/gamma.txt" && ! -e "$docs/trashme.txt" ]]

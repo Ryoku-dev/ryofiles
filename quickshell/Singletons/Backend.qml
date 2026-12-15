@@ -82,7 +82,7 @@ Singleton {
                 const pending = stranded[key];
                 if (pending.onFailure) pending.onFailure("Backend exited");
                 if (pending.kind === Protocol.kinds.operation && pending.callback)
-                    pending.callback(false, "backend_exit", "Backend exited");
+                    pending.callback(false, "backend_exit", "Backend exited", null, false, "");
                 backend.failed("backend_exit", "Backend exited", pending.kind);
             }
             console.warn("ryofiles backend exited with", exitCode);
@@ -104,7 +104,7 @@ Singleton {
             // A heavily escaped file path can overflow even a single copy
             // request. Retire its batch slot like a normal asynchronous reply.
             if (kind === Protocol.kinds.operation && pending.callback) {
-                Qt.callLater(() => pending.callback(false, "request_too_large", "Request too large"));
+                Qt.callLater(() => pending.callback(false, "request_too_large", "Request too large", null, false, ""));
                 return false;
             }
             if (pending.onFailure) pending.onFailure("Request too large");
@@ -316,7 +316,7 @@ Singleton {
             if (pendingKind === Protocol.kinds.thumbnail)
                 backend._clearThumbId(pending, reply.id);
             if (pending && pendingKind === Protocol.kinds.operation) {
-                if (pending.callback) pending.callback(false, reply.code, reply.error);
+                if (pending.callback) pending.callback(false, reply.code, reply.error, null, false, "");
                 return;
             }
             if (pending)
@@ -326,7 +326,8 @@ Singleton {
         if (!pending) return;
 
         if (pendingKind === Protocol.kinds.operation) {
-            if (pending.callback) pending.callback(true, "", "");
+            if (pending.callback)
+                pending.callback(true, "", "", reply.result, reply.crossDevice, reply.source);
             return;
         }
 

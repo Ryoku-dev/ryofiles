@@ -1,6 +1,7 @@
 # Changelog: ryoku/apps/
 
 ## Unreleased
+- **Undo and Redo for renames and same-filesystem moves.** Press Ctrl+Z to undo and Ctrl+Shift+Z to redo, or choose descriptive actions like Undo Rename and Redo Move from the three-dot menu and right-click menus. Unavailable actions stay disabled, and permanent deletes or Empty Trash are never marked undoable.
 - **Material, Adwaita and Fluent design support.** Ryofiles follows the active design style across the sidebar, title bar, scrollbars, menus and selection highlights while keeping engraved ornaments in Lithic. Collapsible sidebar headers stay separated from indented subrows without duplicate icons.
 - **Ryofiles is licensed under [GNU GPL version 3 only](LICENSE).** Choose About Ryofiles in the three-dot menu to check the version, read the license offline or open the source repository. Packages include the license and third-party notices.
 - **Create New** groups Folder and File in one side menu. File offers Text File, Empty File, Word, Excel, Markdown and CSV. Show More switches to code and configuration formats in the same space. Ctrl+Shift+N opens New Folder in the current location. If the name is taken, you can edit it without losing your draft.

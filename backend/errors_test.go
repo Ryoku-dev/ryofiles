@@ -86,6 +86,7 @@ func TestErrorMessageContract(t *testing.T) {
 		msgCancelled:            "request cancelled",
 		msgBusy:                 "too many requests",
 		msgUnknownCommand:       "unknown command",
+		msgCrossDeviceMove:      "That move crosses filesystems",
 	}
 	for got, want := range messages {
 		if got != want {

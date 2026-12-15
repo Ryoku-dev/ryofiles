@@ -22,26 +22,35 @@ const (
 // Request is one line in. Every request carries an id so replies can be
 // matched up when several are in flight.
 type Request struct {
-	ID         int      `json:"id"`
-	Cmd        string   `json:"cmd"`
-	Path       string   `json:"path,omitempty"`
-	Paths      []string `json:"paths,omitempty"`
-	Name       string   `json:"name,omitempty"`
-	Target     string   `json:"target,omitempty"`
-	Size       int      `json:"size,omitempty"`
-	Priority   int      `json:"priority,omitempty"`
-	CancelID   int      `json:"cancelId,omitempty"`
-	CancelKind string   `json:"cancelKind,omitempty"`
+	ID            int      `json:"id"`
+	Cmd           string   `json:"cmd"`
+	Path          string   `json:"path,omitempty"`
+	Paths         []string `json:"paths,omitempty"`
+	Name          string   `json:"name,omitempty"`
+	Target        string   `json:"target,omitempty"`
+	NoCrossDevice bool     `json:"noCrossDevice,omitempty"`
+	Size          int      `json:"size,omitempty"`
+	Priority      int      `json:"priority,omitempty"`
+	CancelID      int      `json:"cancelId,omitempty"`
+	CancelKind    string   `json:"cancelKind,omitempty"`
 }
 
 // Response is one line out. Result stays raw so a new command never has to
 // change this envelope.
 type Response struct {
-	ID     int             `json:"id"`
-	OK     bool            `json:"ok"`
-	Error  string          `json:"error,omitempty"`
-	Code   string          `json:"code,omitempty"`
-	Result json.RawMessage `json:"result,omitempty"`
+	ID          int             `json:"id"`
+	OK          bool            `json:"ok"`
+	Error       string          `json:"error,omitempty"`
+	Code        string          `json:"code,omitempty"`
+	Source      string          `json:"source,omitempty"`
+	CrossDevice bool            `json:"crossDevice,omitempty"`
+	Result      json.RawMessage `json:"result,omitempty"`
+}
+
+type moveResult struct {
+	path        string
+	source      string
+	crossDevice bool
 }
 
 // APIError is a stable, machine-readable failure with a human message.
@@ -78,11 +87,25 @@ func encodeResponse(resp Response) ([]byte, error) {
 }
 
 func okResponse(id int, result any) ([]byte, error) {
-	raw, err := json.Marshal(result)
+	payload := result
+	var source string
+	var crossDevice bool
+	if moved, ok := result.(moveResult); ok {
+		payload = moved.path
+		source = moved.source
+		crossDevice = moved.crossDevice
+	}
+	raw, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("marshal result: %w", err)
 	}
-	return encodeResponse(Response{ID: id, OK: true, Result: raw})
+	return encodeResponse(Response{
+		ID:          id,
+		OK:          true,
+		Source:      source,
+		CrossDevice: crossDevice,
+		Result:      raw,
+	})
 }
 
 func errorResponse(id int, err *APIError) ([]byte, error) {

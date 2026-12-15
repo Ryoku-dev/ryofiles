@@ -30,6 +30,8 @@ function parseLine(line) {
         ok: value.ok === true,
         code: typeof value.code === "string" ? value.code : "",
         error: typeof value.error === "string" ? value.error : "",
+        source: typeof value.source === "string" ? value.source : "",
+        crossDevice: value.crossDevice === true,
         result: value.result === undefined ? null : value.result
     };
 }

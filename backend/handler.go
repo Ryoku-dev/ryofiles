@@ -38,7 +38,11 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 	case "link":
 		return linkEntry(req.Path, req.Target)
 	case "move":
-		return moveEntry(ctx, req.Path, req.Target)
+		full, source, crossDevice, apiErr := moveEntryChecked(ctx, req.Path, req.Target, req.NoCrossDevice)
+		if apiErr != nil {
+			return nil, apiErr
+		}
+		return moveResult{path: full, source: source, crossDevice: crossDevice}, nil
 	case "trash":
 		apiErr := trashEntry(ctx, req.Path)
 		return struct{}{}, apiErr

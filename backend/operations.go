@@ -405,51 +405,64 @@ func copyPathAt(ctx context.Context, dirFd int, name string, root *os.Root, rela
 // same guards, the same open destination root and the OB-029 partial-tree
 // cleanup on the copy phase.
 func moveEntry(ctx context.Context, path, target string) (string, *APIError) {
+	full, _, _, apiErr := moveEntryChecked(ctx, path, target, false)
+	return full, apiErr
+}
+
+func moveEntryChecked(ctx context.Context, path, target string, noCrossDevice bool) (string, string, bool, *APIError) {
 	clean, pathErr := expandTargetPath(path)
 	if pathErr != nil {
-		return "", pathErr
+		return "", "", false, pathErr
 	}
 	cleanTarget, targetErr := expandTargetPath(target)
 	if targetErr != nil {
-		return "", targetErr
+		return "", "", false, targetErr
 	}
 	if apiErr := checkSourceExists(clean); apiErr != nil {
-		return "", apiErr
+		return "", "", false, apiErr
 	}
 	if targetInsideSource(clean, cleanTarget) {
-		return "", apiError(errBadTarget, msgOutsideSource)
+		return "", "", false, apiError(errBadTarget, msgOutsideSource)
 	}
 	root, name, full, destErr := destinationFor(path, target)
 	if destErr != nil {
-		return "", destErr
+		return "", "", false, destErr
 	}
 	defer root.Close()
 
 	sourceDir, err := filepath.EvalSymlinks(filepath.Dir(clean))
 	if err != nil {
-		return "", apiError(errBadSource, msgBadSource)
+		return "", "", false, apiError(errBadSource, msgBadSource)
 	}
 	sourceFd, err := openDirNoSymlinks(sourceDir)
 	if err != nil {
-		return "", apiError(errBadSource, msgBadSource)
+		return "", "", false, apiError(errBadSource, msgBadSource)
 	}
 	defer unix.Close(sourceFd)
 
 	destDir := filepath.Dir(full)
 	destFd, err := openDirNoSymlinks(destDir)
 	if err != nil {
-		return "", apiError(errBadTarget, msgBadFolder)
+		return "", "", false, apiError(errBadTarget, msgBadFolder)
 	}
 	defer unix.Close(destFd)
 
+	resolvedSource := filepath.Join(sourceDir, filepath.Base(clean))
 	err = renameNoReplaceAt(sourceFd, filepath.Base(clean), destFd, filepath.Base(full))
 	if err == nil {
-		return full, nil
+		return full, resolvedSource, false, nil
 	}
 	if !errors.Is(err, unix.EXDEV) {
-		return "", renameError(err)
+		return "", "", false, renameError(err)
 	}
-	return moveAcrossDevices(ctx, clean, sourceFd, root, name, full)
+	if noCrossDevice {
+		return "", "", false, apiError(errBadTarget, msgCrossDeviceMove)
+	}
+	moved, apiErr := moveAcrossDevices(ctx, clean, sourceFd, root, name, full)
+	if apiErr != nil {
+		return "", "", false, apiErr
+	}
+	return moved, resolvedSource, true, nil
 }
 
 // moveAcrossDevices is the EXDEV fallback (OB-034): copy the tree into the

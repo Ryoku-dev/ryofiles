@@ -15,7 +15,13 @@ Popover {
     // when fewer columns currently fit.
     signal chosen(int columns)
     signal chooseColumns()
+    signal undo()
+    signal redo()
     signal showAbout()
+    property bool canUndo: false
+    property bool canRedo: false
+    property string undoLabel: I18n.tr("Undo")
+    property string redoLabel: I18n.tr("Redo")
     readonly property int currentLayout: Config.currentLayout
     readonly property string layoutSummary: currentLayout === Config.detailsLayout ? I18n.tr("Details")
         : currentLayout === 0 ? I18n.tr("Grid")
@@ -42,6 +48,18 @@ Popover {
             glyph: arrow,
             shortcut: Config.sizeSummary
         }, { divider: true }, {
+            label: popup.undoLabel,
+            glyph: "undo",
+            shortcut: "Ctrl+Z",
+            disabled: !popup.canUndo,
+            historyAction: "undo"
+        }, {
+            label: popup.redoLabel,
+            glyph: "redo",
+            shortcut: "Ctrl+Shift+Z",
+            disabled: !popup.canRedo,
+            historyAction: "redo"
+        }, { divider: true }, {
             label: I18n.tr("About Ryofiles"),
             glyph: "info",
             about: true
@@ -59,9 +77,17 @@ Popover {
             else target.open();
         }
         onTriggered: index => {
-            if (items[index].about) {
+            const item = items[index];
+            if (item.disabled) return;
+            if (item.about) {
                 popup.close();
                 popup.showAbout();
+            } else if (item.historyAction === "undo") {
+                popup.close();
+                popup.undo();
+            } else if (item.historyAction === "redo") {
+                popup.close();
+                popup.redo();
             } else {
                 showChoices(index, true);
             }

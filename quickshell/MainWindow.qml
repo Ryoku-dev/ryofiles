@@ -16,6 +16,7 @@ import "lib/files.js" as Files
 import "lib/details.js" as Details
 import "lib/search.js" as FileSearch
 import "lib/clipboard.js" as Clipboard
+import "lib/history.js" as History
 import "lib/selection.js" as Selection
 import "lib/operations.js" as Operations
 import "lib/progress.js" as Progress
@@ -151,6 +152,21 @@ DesignScope {
     // A note, not a security decision. The backend validates every path again
     // when the paste command arrives, so QML only remembers what to ask for.
     property var clipboard: null
+    // Session-only undo/redo stack for renames and same-filesystem moves.
+    property var operationHistory: History.make()
+    property bool undoBusy: false
+    readonly property bool canUndo: !window.undoBusy && History.canUndo(window.operationHistory)
+    readonly property bool canRedo: !window.undoBusy && History.canRedo(window.operationHistory)
+    readonly property string undoLabel: {
+        const top = History.peekUndo(window.operationHistory);
+        if (!top) return I18n.tr("Undo");
+        return top.kind === "rename" ? I18n.tr("Undo Rename") : I18n.tr("Undo Move");
+    }
+    readonly property string redoLabel: {
+        const top = History.peekRedo(window.operationHistory);
+        if (!top) return I18n.tr("Redo");
+        return top.kind === "rename" ? I18n.tr("Redo Rename") : I18n.tr("Redo Move");
+    }
     readonly property real statusBarHeight: LithicTokens.size.headerTop
 
     onSelectedPathsChanged: {
@@ -285,17 +301,30 @@ DesignScope {
         window.selectionAnchor = "";
     }
 
-    function runOperations(command, fieldsList, success, onSuccess) {
+    function runOperations(command, fieldsList, success, onSuccess, recordHistory = true) {
         const tracked = Progress.tracked(command);
         const taskId = tracked ? window.startTask(command, window.operationLabel(command), fieldsList.length) : 0;
         const moved = [];
+        const recorded = [];
         let completed = 0;
         // RF-004: one request per file overflowed the 256-slot backend queue.
         Operations.runBatched(fieldsList, 4,
-            (fields, callback) => Backend.operation(command, fields, (ok, code, message) => {
+            (fields, callback) => Backend.operation(command, fields, (ok, code, message, result, crossDevice, source) => {
                 if (ok) {
                     completed++;
                     if (command === "move") moved.push(fields.path);
+                    if (recordHistory && command === "rename") {
+                        const dir = Files.dirname(fields.path);
+                        const fallback = (dir === "/" ? "" : dir) + "/" + fields.name;
+                        const to = (typeof result === "string" && result) ? result : fallback;
+                        recorded.push({ from: fields.path, to: to });
+                    } else if (recordHistory && command === "move" && !crossDevice) {
+                        const from = (typeof source === "string" && source) ? source : fields.path;
+                        const destDir = fields.target === "/" ? "" : fields.target;
+                        const fallback = destDir + "/" + Files.basename(fields.path);
+                        const to = (typeof result === "string" && result) ? result : fallback;
+                        recorded.push({ from: from, to: to });
+                    }
                 }
                 if (tracked) window.advanceTask(taskId, 1);
                 if (command === "link" && code === "unknown_command")
@@ -307,6 +336,8 @@ DesignScope {
             text => window.setNotice(text, true),
             (ok, failed) => {
                 if (tracked) window.finishTask(taskId, ok);
+                if (recordHistory && recorded.length)
+                    window.operationHistory = History.push(window.operationHistory, { kind: command, items: recorded });
                 window.finishOperation(ok, failed, success);
                 // A sibling can succeed even when one name clashes. Refresh
                 // both the listing and the selection without losing the cause.
@@ -315,6 +346,70 @@ DesignScope {
                 if (ok && onSuccess) onSuccess();
                 if (moved.length) window.clipboard = Clipboard.prune(window.clipboard, moved);
             });
+    }
+
+    function applyHistory(direction) {
+        if (window.undoBusy) return;
+        const entry = direction === "undo"
+            ? History.peekUndo(window.operationHistory)
+            : History.peekRedo(window.operationHistory);
+        const plan = History.stepsFor(entry, direction);
+        if (!plan || !plan.steps.length) return;
+
+        window.undoBusy = true;
+        const command = plan.command;
+        const tracked = Progress.tracked(command);
+        const taskId = tracked ? window.startTask(command, window.operationLabel(command), plan.steps.length) : 0;
+        const succeeded = [];
+        const pruned = [];
+        let completed = 0;
+
+        Operations.runBatched(plan.steps, 4,
+            (step, callback) => Backend.operation(command, step.fields, (ok, code, message) => {
+                if (ok) {
+                    completed++;
+                    succeeded.push({ from: step.from, to: step.to });
+                    pruned.push(step.source);
+                }
+                if (tracked) window.advanceTask(taskId, 1);
+                callback(ok, code, message);
+            }),
+            text => window.setNotice(text, true),
+            (ok, failed) => {
+                window.undoBusy = false;
+                if (tracked) window.finishTask(taskId, ok);
+                window.operationHistory = History.applyResult(window.operationHistory, direction, succeeded);
+                if (pruned.length) window.clipboard = Clipboard.prune(window.clipboard, pruned);
+
+                let success = "";
+                if (ok) {
+                    if (plan.kind === "rename") {
+                        const targetName = Files.basename(plan.steps[0].dest);
+                        success = direction === "undo"
+                            ? I18n.tr("Undid rename to %1").arg(targetName)
+                            : I18n.tr("Redid rename to %1").arg(targetName);
+                    } else if (succeeded.length === 1) {
+                        success = direction === "undo"
+                            ? I18n.tr("Undid move of 1 item")
+                            : I18n.tr("Redid move of 1 item");
+                    } else {
+                        success = direction === "undo"
+                            ? I18n.tr("Undid move of %1 items").arg(succeeded.length)
+                            : I18n.tr("Redid move of %1 items").arg(succeeded.length);
+                    }
+                }
+                window.finishOperation(ok, failed, success);
+                if (!ok && completed && !window.atTrash)
+                    window.partialRefresh = Backend.listDir(window.currentPath);
+            });
+    }
+
+    function undo() {
+        window.applyHistory("undo");
+    }
+
+    function redo() {
+        window.applyHistory("redo");
     }
 
     function runOperation(command, fields, success, onSuccess) {
@@ -482,6 +577,14 @@ DesignScope {
         if (kind === "pin" || kind === "pinCurrent") {
             const target = kind === "pin" ? path : window.currentPath;
             (window.isCompact ? drawerSidebar : placesSidebar).pin(target);
+            return;
+        }
+        if (kind === "undo") {
+            window.undo();
+            return;
+        }
+        if (kind === "redo") {
+            window.redo();
             return;
         }
         window.operationKind = kind;
@@ -1040,8 +1143,14 @@ DesignScope {
                         ViewMenu {
                             id: viewMenu
                             parent: menuButton
+                            canUndo: window.canUndo
+                            canRedo: window.canRedo
+                            undoLabel: window.undoLabel
+                            redoLabel: window.redoLabel
                             onChosen: columns => window.chooseLayout(columns)
                             onChooseColumns: fileDetails.chooseColumns()
+                            onUndo: window.undo()
+                            onRedo: window.redo()
                             onShowAbout: aboutDialog.open()
                         }
                     }
@@ -1474,10 +1583,15 @@ DesignScope {
                     property point invocation
                     readonly property bool offersCreation: items.some(item => item.submenu)
                     width: offersCreation ? createMenu.outerWidth : implicitWidth
+                    height: parent ? Math.min(implicitHeight, parent.height) : implicitHeight
                     x: offersCreation ? createMenu.positionHost(invocation.x)
                         : Math.max(0, Math.min(invocation.x, parent.width - width))
                     y: Math.max(0, Math.min(invocation.y, parent.height - height))
                     canCreate: window.canCreate
+                    canUndo: window.canUndo
+                    canRedo: window.canRedo
+                    undoLabel: window.undoLabel
+                    redoLabel: window.redoLabel
                     visible: false
                     z: 10
                     onAction: (name, path) => window.startOperation(name, path)
@@ -1539,6 +1653,24 @@ DesignScope {
         || dialogVisible
     readonly property bool dialogVisible: transferDialog.visible || createDialog.visible
         || operationDialog.visible || propertiesDialog.visible || aboutDialog.visible
+    readonly property bool textInputActive: pathField.activeFocus
+        || placesSidebar.searchField.activeFocus || drawerSidebar.searchField.activeFocus
+    Shortcut {
+        sequence: "Ctrl+Z"
+        context: Qt.WindowShortcut
+        enabled: window.canUndo && !window.actionsBlocked && !window.textInputActive
+            && !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
+            && !fileMenu.visible && !nav.drawerOpen
+        onActivated: window.undo()
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+Z"
+        context: Qt.WindowShortcut
+        enabled: window.canRedo && !window.actionsBlocked && !window.textInputActive
+            && !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
+            && !fileMenu.visible && !nav.drawerOpen
+        onActivated: window.redo()
+    }
     Shortcut {
         sequence: "Ctrl+Shift+N"
         context: Qt.WindowShortcut
@@ -1613,6 +1745,10 @@ DesignScope {
                 fileDrag.cancel();
                 return;
             }
+            if (window.textInputActive) {
+                fileListPane.forceActiveFocus();
+                return;
+            }
             fileMenu.visible = false;
             nav.drawerOpen = false;
             window.clearSelection();
@@ -1670,6 +1806,7 @@ DesignScope {
 
     OperationDialog {
         id: operationDialog
+        objectName: "operationDialog"
         onConfirmed: text => window.submitOperation(text)
         onDismissed: {
             // "Later" on the update prompt snoozes it for this launch; every

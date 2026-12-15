@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -153,5 +154,82 @@ func TestRemoveTreeAtRefusesLockedParent(t *testing.T) {
 	lockFolder(t, sub)
 	if err := removeTreeAt(parentFd, "sub"); err == nil {
 		t.Fatal("removal inside a write-protected folder succeeded")
+	}
+}
+
+func TestMoveReplyMetadataAndNoCrossDevice(t *testing.T) {
+	dir := t.TempDir()
+	realSourceDir := filepath.Join(dir, "real")
+	target := filepath.Join(dir, "target")
+	if err := os.MkdirAll(realSourceDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linkDir := filepath.Join(dir, "linkdir")
+	if err := os.Symlink(realSourceDir, linkDir); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(linkDir, "note.txt")
+	writeTestFile(t, filepath.Join(realSourceDir, "note.txt"), "hello")
+
+	line, err := json.Marshal(Request{ID: 1, Cmd: "move", Path: source, Target: target})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := HandleLine(string(line))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var resp Response
+	if err := json.Unmarshal(out, &resp); err != nil {
+		t.Fatal(err)
+	}
+	if !resp.OK || resp.CrossDevice {
+		t.Fatalf("same-device move response = %+v", resp)
+	}
+	if resp.Source != filepath.Join(realSourceDir, "note.txt") {
+		t.Fatalf("resolved source = %q", resp.Source)
+	}
+	var dest string
+	if err := json.Unmarshal(resp.Result, &dest); err != nil || dest != filepath.Join(target, "note.txt") {
+		t.Fatalf("result = %s, err = %v", resp.Result, err)
+	}
+
+	forceExdev(t)
+	blocked, err := json.Marshal(Request{ID: 2, Cmd: "move", Path: dest, Target: realSourceDir, NoCrossDevice: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	blockedOut, err := HandleLine(string(blocked))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var blockedResp Response
+	if err := json.Unmarshal(blockedOut, &blockedResp); err != nil {
+		t.Fatal(err)
+	}
+	if blockedResp.OK || blockedResp.Code != errBadTarget || blockedResp.Error != msgCrossDeviceMove {
+		t.Fatalf("noCrossDevice response = %+v", blockedResp)
+	}
+	if _, err := os.Stat(dest); err != nil {
+		t.Fatal("refused cross-device move removed source")
+	}
+
+	allowed, err := json.Marshal(Request{ID: 3, Cmd: "move", Path: dest, Target: realSourceDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowedOut, err := HandleLine(string(allowed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var allowedResp Response
+	if err := json.Unmarshal(allowedOut, &allowedResp); err != nil {
+		t.Fatal(err)
+	}
+	if !allowedResp.OK || !allowedResp.CrossDevice {
+		t.Fatalf("cross-device move response = %+v", allowedResp)
 	}
 }

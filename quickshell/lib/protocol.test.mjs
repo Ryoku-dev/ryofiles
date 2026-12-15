@@ -34,9 +34,12 @@ check("rejects bad lines", () => {
 });
 
 check("parses a string result from copy or move", () => {
-    const reply = parseLine('{"id":3,"ok":true,"result":"/home/clem/Notes/file.txt"}');
+    const reply = parseLine('{"id":3,"ok":true,"source":"/home/clem/file.txt","crossDevice":true,"result":"/home/clem/Notes/file.txt"}');
     assert.equal(reply.id, 3);
     assert.equal(reply.ok, true);
+    assert.equal(reply.source, "/home/clem/file.txt");
+    assert.equal(reply.crossDevice, true);
+    assert.equal(reply.result, "/home/clem/Notes/file.txt");
 });
 
 check("validates entries", () => {
