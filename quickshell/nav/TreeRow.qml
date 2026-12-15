@@ -32,7 +32,13 @@ T.AbstractButton {
     property bool wash: false
     property bool notch: false
 
-    readonly property real indent: root.depth * 22
+    readonly property bool _engraved: Tone.engraved
+    // outside the engraved style a row is the style's own sidebar line: the
+    // style's height, icon, inset and wash, and no ornament at all
+    readonly property real indent: root._engraved ? root.depth * 22 : 0
+    readonly property real subIndent: !root._engraved && root.depth > 0 ? Tone.navSubIndent : 0
+    readonly property real edge: root._engraved ? root.indent + 4 : Tone.navEdge
+    readonly property real textStart: Tone.navText
     readonly property bool _lit: root.hovered || root.visualFocus
 
     signal stepped(int direction)
@@ -44,7 +50,8 @@ T.AbstractButton {
         onTapped: (point, button) => root.contextRequested(point.position.x, point.position.y)
     }
 
-    implicitHeight: root.folder ? 34 : 30
+    implicitHeight: root._engraved ? (root.folder ? 34 : 30)
+        : (root.folder ? Tone.navHeader : Tone.navRow)
     hoverEnabled: true
     focusPolicy: Qt.TabFocus
     Accessible.role: root.folder ? Accessible.ButtonDropDown : Accessible.Button
@@ -63,14 +70,20 @@ T.AbstractButton {
     background: Item {
         CutRect {
             anchors.fill: parent
-            cut: Tone.rowCut
+            anchors.leftMargin: root._engraved ? 0 : root.edge
+            anchors.rightMargin: root._engraved ? 0 : root.edge
+            part: "nav"
             fill: Tone.select
             opacity: root.wash ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Tone.quick } }
         }
         CutRect {
             anchors.fill: parent
-            cut: Tone.rowCut
+            anchors.leftMargin: root._engraved ? 0 : root.edge
+            anchors.rightMargin: root._engraved ? 0 : root.edge
+            part: "nav"
+            pressSource: root
+            pressInk: root.selected ? Tone.selectInk : Lithic.fg
             fill: root.down ? Tone.press : Tone.hover
             opacity: root._lit || root.down ? 1 : 0
             Behavior on opacity {
@@ -83,13 +96,15 @@ T.AbstractButton {
         CutRect {
             visible: root.visualFocus
             anchors.fill: parent
-            cut: Tone.rowCut
-            strokeWidth: 1
-            strokeColor: Lithic.fg2
+            anchors.leftMargin: root._engraved ? 0 : root.edge
+            anchors.rightMargin: root._engraved ? 0 : root.edge
+            part: "nav"
+            strokeWidth: root._engraved ? 1 : LithicTokens.size.focusRingWidth
+            strokeColor: root._engraved ? Lithic.fg2 : Tone.focus
         }
         // the branch from the folder's guide to this leaf
         Rectangle {
-            visible: root.depth > 0
+            visible: root.depth > 0 && root._engraved
             anchors.left: parent.left
             anchors.leftMargin: root.indent - 6
             anchors.verticalCenter: parent.verticalCenter
@@ -97,12 +112,25 @@ T.AbstractButton {
             height: 1
             color: root.selected ? Tone.accent : Tone.guide
         }
+        // the short accent bar of a style that marks its chosen line with one
+        Rectangle {
+            readonly property bool on: root.selected || root.holdsSelection
+            visible: Tone.navBar > 0
+            anchors.left: parent.left
+            anchors.leftMargin: root.edge
+            anchors.verticalCenter: parent.verticalCenter
+            width: Tone.navBar
+            height: on ? (root.down ? 10 : 16) : 0
+            radius: width / 2
+            color: Tone.accent
+            Behavior on height { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
+        }
     }
 
     contentItem: Item {
         id: body
         // the row leans in under the pointer
-        property real lean: root._lit && !root.selected ? 2 : 0
+        property real lean: root._engraved && root._lit && !root.selected ? 2 : 0
         Behavior on lean {
             NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic }
         }
@@ -110,7 +138,7 @@ T.AbstractButton {
         // placed by anchors, so a right-to-left language mirrors the whole line
         Glyph {
             id: chevron
-            visible: root.folder
+            visible: root.folder && root._engraved
             anchors.left: parent.left
             anchors.leftMargin: root.indent + Tone.navInset
             anchors.verticalCenter: parent.verticalCenter
@@ -125,19 +153,24 @@ T.AbstractButton {
 
         Glyph {
             id: mark
-            visible: root.numeral === "" && root.glyph !== ""
+            visible: root.glyph !== "" && (!root._engraved || root.numeral === "")
             anchors.left: parent.left
-            anchors.leftMargin: (root.folder ? root.indent + 8 + 16 + 6 : root.indent + 6) + body.lean
+            anchors.leftMargin: !root._engraved
+                ? root.edge + Tone.navInset + root.subIndent
+                : (root.folder ? root.indent + 8 + 16 + 6 : root.indent + 6) + body.lean
             anchors.verticalCenter: parent.verticalCenter
             name: root.glyph
             size: Tone.navGlyph
             // Lithic marks the open page in its sun; a round design inks it as its selection
-            ink: root.selected ? (Tone.flat ? Tone.accent : Tone.selectInk) : root.holdsSelection ? Tone.accent : root._lit ? Lithic.fg : Lithic.fg2
+            ink: root.selected ? Tone.selectInk
+                : root.holdsSelection ? Tone.accent
+                : root._lit ? Lithic.fg
+                : root._engraved ? Lithic.fg2 : Tone.navInk
             font.variableAxes: ({ "FILL": root.selected || (root.folder && root.expanded) ? 1 : 0 })
             Behavior on ink {
                 ColorAnimation { duration: Tone.quick }
             }
-            scale: root.down ? 0.86 : 1
+            scale: root._engraved && root.down ? 0.86 : 1
             Behavior on scale {
                 NumberAnimation { duration: Tone.quick; easing.type: Easing.OutCubic }
             }
@@ -145,7 +178,7 @@ T.AbstractButton {
 
         Label {
             id: number
-            visible: root.numeral !== ""
+            visible: root.numeral !== "" && root._engraved
             anchors.left: parent.left
             anchors.leftMargin: (root.folder ? root.indent + 8 + 16 + 4 : root.indent + 6) + body.lean
             anchors.baseline: name.baseline
@@ -160,21 +193,28 @@ T.AbstractButton {
         Label {
             id: name
             anchors.left: number.visible ? number.right : mark.visible ? mark.right : parent.left
-            anchors.leftMargin: number.visible || mark.visible ? 10 : root.indent + 8 + body.lean
+            anchors.leftMargin: !root._engraved
+                ? (mark.visible ? Tone.navGap : root.edge + Tone.navInset + root.subIndent)
+                : number.visible || mark.visible ? 10 : root.indent + 8 + body.lean
             anchors.right: glossLabel.visible ? glossLabel.left : tail.left
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             text: root.text
-            typeRole: root.numeral !== "" ? "group" : root.folder ? "label" : "detail"
-            ink: root.selected ? Tone.selectInk : root._lit || root.holdsSelection ? Lithic.fg : root.folder ? Lithic.fg : Lithic.fg2
-            font.weight: root.selected || root.folder ? Font.DemiBold : Font.Normal
-            font.capitalization: root.numeral !== "" ? Font.AllUppercase : Font.MixedCase
-            font.letterSpacing: root.numeral !== "" ? 1.4 : 0
+            typeRole: !root._engraved ? (root.folder ? "group" : "label")
+                : root.numeral !== "" ? "group" : root.folder ? "label" : "detail"
+            ink: root.selected ? Tone.selectInk
+                : root.folder && !root._engraved
+                    ? (root._lit || root.holdsSelection ? Lithic.fg : Lithic.fg3)
+                : root._lit || root.holdsSelection || root.folder ? Lithic.fg
+                : root._engraved ? Lithic.fg2 : Tone.navInk
+            font.weight: !root._engraved ? token.weight : root.selected || root.folder ? Font.DemiBold : Font.Normal
+            font.capitalization: root._engraved && root.numeral !== "" ? Font.AllUppercase : Font.MixedCase
+            font.letterSpacing: root._engraved && root.numeral !== "" ? 1.4 : 0
         }
 
         // an index line's leader, from its name to its gloss or count
         Rectangle {
-            visible: root.numeral !== "" && width > 6
+            visible: root._engraved && root.numeral !== "" && width > 6
             anchors.verticalCenter: parent.verticalCenter
             readonly property real start: I18n.rtl
                 ? (glossLabel.visible ? glossLabel.x + glossLabel.width + 8 : tail.x + tail.width + 8)
@@ -194,7 +234,7 @@ T.AbstractButton {
         // the line's Japanese gloss, its seal beside the Latin name
         Label {
             id: glossLabel
-            visible: root.gloss !== "" && UiPreferences.showJapaneseGloss
+            visible: root._engraved && root.gloss !== "" && UiPreferences.showJapaneseGloss
             anchors.right: tail.left
             anchors.rightMargin: tail.width > 0 ? 8 : 0
             anchors.verticalCenter: parent.verticalCenter
@@ -211,18 +251,34 @@ T.AbstractButton {
         Item {
             id: tail
             anchors.right: parent.right
-            anchors.rightMargin: 10
+            anchors.rightMargin: root._engraved ? 10 : root.edge + 12
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(count.visible ? count.implicitWidth : 0, out.visible ? out.width : 0, dot.visible ? dot.width : 0)
+            width: Math.max(fold.visible ? fold.width : 0,
+                count.visible ? count.implicitWidth : 0, out.visible ? out.width : 0,
+                dot.visible ? dot.width : 0)
             height: parent.height
 
+            Glyph {
+                id: fold
+                visible: root.folder && !root._engraved
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                name: "expand_more"
+                size: Math.min(18, Tone.navGlyph)
+                ink: root.selected ? Tone.selectInk
+                    : root._lit || root.holdsSelection ? Lithic.fg : Lithic.fg3
+                rotation: root.expanded ? 180 : 0
+                Behavior on rotation {
+                    NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic }
+                }
+            }
             Label {
                 id: count
-                visible: root.trailing.length > 0 && !root.notch
+                visible: root.trailing.length > 0 && !root.notch && !fold.visible
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.trailing
-                typeRole: "monoSm"
+                typeRole: root._engraved ? "monoSm" : "detail"
                 inkRole: "fg3"
                 // a shut folder says how much it holds; an open one shows it instead
                 opacity: !root.expanded ? 1 : root._lit ? 0.6 : 0
@@ -234,7 +290,7 @@ T.AbstractButton {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 name: root.trailingGlyph
-                size: 14
+                size: root._engraved ? 14 : 18
                 ink: Lithic.fg3
                 opacity: root._lit ? 1 : 0.6
             }

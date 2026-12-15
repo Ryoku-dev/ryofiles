@@ -72,6 +72,7 @@ Item {
         text: fileRow.fileName
         textFormat: Text.PlainText
         typeRole: "row"
+        ink: fileRow.isSelected && !Tone.engraved ? Tone.rowOnInk : Lithic.fg
         font.pixelSize: Config.viewMetrics.labelSize
         maximumLineCount: 1
         elide: Text.ElideRight

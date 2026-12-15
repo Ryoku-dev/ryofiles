@@ -39,7 +39,7 @@ DesignScope {
     readonly property real sidebarGap: FrameMetrics.sidebarGap
     readonly property real fieldGap: FrameMetrics.fieldGap
     readonly property real toolbarGroupGap: FrameMetrics.toolbarGroupGap
-    readonly property int fieldHeight: FrameMetrics.fieldHeight
+    readonly property int fieldHeight: Tone.fieldHeight
     readonly property bool gridView: Config.currentLayout === 0
     readonly property bool detailsView: Config.currentLayout === Config.detailsLayout
     readonly property Item activeListing: detailsView ? fileDetails : gridView ? fileGrid : fileList
@@ -55,8 +55,10 @@ DesignScope {
     readonly property real headerTextTracking: 1.4
     readonly property int headerTextLine: LithicTokens.type.monoSm.line
     // Title line, an 8px gap, then the ruler: the Hub's tick-ruler spacing.
-    readonly property real fileHeaderHeight: LithicTokens.size.headerTop
-        + headerTextLine + LithicTokens.space.s2 + 7 + 2
+    // Outside the engraved style the file header is the Hub's plain bar.
+    readonly property real fileHeaderHeight: Tone.engraved
+        ? LithicTokens.size.headerTop + headerTextLine + LithicTokens.space.s2 + 7 + 2
+        : Tone.topBarHeight
 
     // ── responsive frame classes ────────────────────────────────────────
     // Ryotunes 2.0.0 (look/geometry.go): Compact < 760, Medium 760–1099,
@@ -111,6 +113,13 @@ DesignScope {
         // colophon, so keep the id to a short barcode-safe form.
         const safe = raw.replace(/[^0-9A-Z\-. ]/g, "").slice(0, 24);
         return safe !== "" ? safe : "RYOFILES";
+    }
+    // The plain title bar names the open folder the way the Hub's bar names
+    // the page.
+    readonly property string folderTitle: {
+        if (window.currentPath === Protocol.trashLocation) return I18n.tr("Trash");
+        const parts = String(window.currentPath).split("/").filter(p => p !== "");
+        return parts.length > 0 ? parts[parts.length - 1] : "Ryofiles";
     }
     property string currentPath: "~/Documents"
     readonly property bool atTrash: window.currentPath === Protocol.trashLocation
@@ -1083,10 +1092,7 @@ DesignScope {
                 width: Math.max(0, parent.width - nav.width - window.sidebarGap)
                 height: parent.height
                 // Native frame cuts: larger at the head, smaller at the foot.
-                cutTopLeft: LithicTokens.cut.large
-                cutTopRight: LithicTokens.cut.large
-                cutBottomLeft: LithicTokens.cut.mid
-                cutBottomRight: LithicTokens.cut.mid
+                part: "pane"
                 fill: window.planes.pane
                 strokeWidth: 1
                 strokeColor: window.planes.paneStroke
@@ -1126,7 +1132,7 @@ DesignScope {
                 }
 
                 // Registration paper under everything, as on the Hub's sheet.
-                RegSheet { anchors.fill: parent }
+                RegSheet { visible: Tone.engraved; anchors.fill: parent }
 
                 Column {
                     anchors.fill: parent
@@ -1136,13 +1142,15 @@ DesignScope {
                         width: parent.width
                         height: window.fileHeaderHeight
                         FileMasthead {
-                            readonly property int lead: window.isCompact
-                                ? FrameMetrics.mastheadCompactInset : FrameMetrics.mastheadInset
+                            readonly property int lead: Tone.engraved
+                                ? (window.isCompact ? FrameMetrics.mastheadCompactInset : FrameMetrics.mastheadInset)
+                                : 16
                             x: I18n.rtl ? 10 : lead
-                            y: 4
+                            y: Tone.engraved ? 4 : 0
                             width: parent.width - lead - 10
                             number: String(window.historyIndex + 1).padStart(2, "0")
                             place: window.folderId
+                            title: window.folderTitle
                         }
                     }
 
@@ -1420,12 +1428,15 @@ DesignScope {
                             anchors.top: parent.top
                             width: parent.width
                             height: LithicTokens.size.hairline
-                            color: Tone.guide
+                            visible: Tone.hasDivider
+                            color: Tone.divider
                         }
                         Label {
                             id: statusLabel
                             anchors.left: parent.left
-                            anchors.leftMargin: window.isCompact ? FrameMetrics.mastheadCompactInset : FrameMetrics.mastheadInset
+                            anchors.leftMargin: Tone.engraved
+                                ? (window.isCompact ? FrameMetrics.mastheadCompactInset : FrameMetrics.mastheadInset)
+                                : 16
                             anchors.verticalCenter: parent.verticalCenter
                             text: window.statusText
                             typeRole: "caption"
@@ -1450,7 +1461,8 @@ DesignScope {
                             anchors.rightMargin: 20
                             anchors.verticalCenter: parent.verticalCenter
                             // Leave room for the selection or an error in a narrow pane.
-                            visible: width + anchors.rightMargin < parent.width / 2
+                            // The barcode is an engraved ornament.
+                            visible: Tone.engraved && width + anchors.rightMargin < parent.width / 2
                             folderId: window.folderId
                         }
                     }

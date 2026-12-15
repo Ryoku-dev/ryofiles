@@ -5,13 +5,15 @@
 import QtQuick
 import Lithic
 import Ryoku.Ui.Singletons
+import "Singletons"
 
 FileSubmenu {
     id: types
     objectName: "newFileMenu"
     property bool more: false
-    height: Math.min(implicitHeight, paneHeight, 7 * LithicTokens.size.menuItem
-                     + LithicTokens.size.hairline + 2 * LithicTokens.size.menuPaddingVertical)
+    height: Math.min(implicitHeight, paneHeight, 7 * Tone.menuItem
+                     + LithicTokens.size.hairline + 2 * Tone.menuPad
+                     + 7 * Tone.menuItemGap)
     onVisibleChanged: if (!visible) more = false
 
     function option(label, extension) {

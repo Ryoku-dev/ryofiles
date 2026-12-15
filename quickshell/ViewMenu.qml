@@ -47,8 +47,8 @@ Popover {
             about: true
         }]
         function sideX(panelWidth) {
-            return I18n.rtl ? width + LithicTokens.size.popoverAnchorGap
-                            : -panelWidth - LithicTokens.size.popoverAnchorGap;
+            return I18n.rtl ? width + Lithic.style.size.popoverAnchorGap
+                            : -panelWidth - Lithic.style.size.popoverAnchorGap;
         }
         function showChoices(index, toggle) {
             if (index !== 0 && index !== 1) return;
@@ -78,7 +78,7 @@ Popover {
             id: sizes
             parent: mainMenu
             x: mainMenu.sideX(width)
-            y: LithicTokens.size.menuItem
+            y: Tone.menuItem + Tone.menuItemGap
             closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
                 | T.Popup.CloseMultiple
         }

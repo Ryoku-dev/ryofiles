@@ -6,13 +6,14 @@
 import QtQuick
 import Lithic
 import Ryoku.Ui.Singletons
+import "Singletons"
 
 FileSubmenu {
     id: create
     objectName: "createNewMenu"
     signal chosen(string command, string extension)
 
-    width: Math.min(implicitWidth, 3 * LithicTokens.size.menuItem)
+    width: Math.min(implicitWidth, Math.max(120, 3 * Tone.menuItem))
     readonly property real outerWidth: Math.min(host.implicitWidth,
         Math.floor((host.parent.width - width) / 2))
     readonly property real sideWidth: width + outerWidth

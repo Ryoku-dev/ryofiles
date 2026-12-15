@@ -69,7 +69,7 @@ ShellRoot {
                 // resets the next visit, including the scroll position.
                 mouseClick(button);
                 tryCompare(popup, "opened", true);
-                mouseClick(menu, menu.width / 2, menu.height - menu.bottomPadding - LithicTokens.size.menuItem / 2);
+                mouseClick(menu, menu.width / 2, menu.height - menu.bottomPadding - Tone.menuItem / 2);
                 tryCompare(about, "opened", true);
                 verify(!about.reading);
                 mouseClick(toggle);

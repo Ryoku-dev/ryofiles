@@ -8,6 +8,7 @@ import QtQuick
 import QtQuick.Templates as T
 import Lithic
 import Ryoku.Ui.Singletons
+import "Singletons"
 
 FocusScope {
     id: fileMenu
@@ -102,12 +103,13 @@ FocusScope {
 
     property var items: buildItems()
 
-    implicitWidth: Math.max(LithicTokens.size.menuWidthMin,
-                            Math.min(LithicTokens.size.menuWidthMax, 200))
+    implicitWidth: Math.max(Lithic.style.size.menuWidthMin,
+                            Math.min(Lithic.style.size.menuWidthMax, 200))
     width: implicitWidth
-    implicitHeight: LithicTokens.size.menuPaddingVertical * 2
+    implicitHeight: Tone.menuPad * 2
                     + items.reduce((sum, entry) => sum + (entry.divider
-                        ? LithicTokens.size.hairline : LithicTokens.size.menuItem), 0)
+                        ? LithicTokens.size.hairline : Tone.menuItem), 0)
+                    + Math.max(0, items.length - 1) * Tone.menuItemGap
     height: implicitHeight
     activeFocusOnTab: true
     Accessible.role: Accessible.PopupMenu
@@ -215,10 +217,11 @@ FocusScope {
     CutRect {
         anchors.fill: parent
         z: -1
-        fill: Lithic.stone4
-        strokeColor: Lithic.vein
+        part: "menu"
+        shadow: "menu"
+        fill: Tone.menuFill
+        strokeColor: Tone.menuStroke
         strokeWidth: LithicTokens.size.hairline
-        cut: LithicTokens.cut.menu
     }
 
     Item {
@@ -226,16 +229,16 @@ FocusScope {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        anchors.margins: LithicTokens.size.menuPaddingVertical
-        width: visible ? LithicTokens.space.s2 : 0
+        anchors.margins: Tone.menuPad
+        width: visible ? Math.max(LithicTokens.space.s2, Tone.scrollThumb) : 0
         visible: viewport.interactive
     }
     Flickable {
         id: viewport
         objectName: "menuViewport"
         anchors.fill: parent
-        anchors.margins: LithicTokens.size.menuPaddingVertical
-        anchors.rightMargin: LithicTokens.size.menuPaddingVertical + track.width
+        anchors.margins: Tone.menuPad
+        anchors.rightMargin: Tone.menuPad + track.width
         contentHeight: rows.implicitHeight
         contentWidth: width
         clip: interactive
@@ -252,7 +255,7 @@ FocusScope {
         id: rows
         parent: viewport.contentItem
         width: viewport.width
-        spacing: 0
+        spacing: Tone.menuItemGap
 
         Repeater {
             id: menuRows
@@ -275,20 +278,20 @@ FocusScope {
                     // Set the duration before changing fill so the animation
                     // starts with the new state's timing, not the old one's.
                     fillBehavior.duration = Lithic.duration(hovered
-                        ? LithicTokens.motion.hoverIn : LithicTokens.motion.hoverOut);
+                        ? Lithic.style.motion.hoverIn : Lithic.style.motion.hoverOut);
                     if (pressed) {
-                        plane.fill = Lithic.pressRow(Lithic.stone4, 1);
+                        plane.fill = Tone.menuPress;
                         return;
                     }
                     if (hovered || expanded) {
-                        plane.fill = Lithic.hoverPlane(Lithic.stone4, 1);
+                        plane.fill = Tone.menuHover;
                         return;
                     }
                     plane.fill = "transparent";
                 }
 
                 width: parent.width
-                height: divider ? LithicTokens.size.hairline : LithicTokens.size.menuItem
+                height: divider ? LithicTokens.size.hairline : Tone.menuItem
                 focus: fileMenu.focusedIndex === index && !divider
                 activeFocusOnTab: !divider && !disabled
                 Accessible.name: divider ? "" : modelData.label + (modelData.extension ? " " + modelData.extension : "")
@@ -307,31 +310,33 @@ FocusScope {
                 CutRect {
                     id: plane
                     anchors.fill: parent
+                    anchors.leftMargin: Tone.menuItemInset
+                    anchors.rightMargin: Tone.menuItemInset
                     visible: !row.divider
+                    part: "menuItem"
                     fill: "transparent"
-                    cut: 0
 
                     ChiselColorBehavior on fill {
                         id: fillBehavior
-                        duration: Lithic.duration(LithicTokens.motion.hoverOut)
+                        duration: Lithic.duration(Lithic.style.motion.hoverOut)
                     }
                 }
 
                 Rectangle {
                     anchors.left: parent.left
-                    anchors.leftMargin: LithicTokens.size.menuDividerInset
+                    anchors.leftMargin: Tone.menuDividerInset
                     anchors.right: parent.right
-                    anchors.rightMargin: LithicTokens.size.menuDividerInset
+                    anchors.rightMargin: Tone.menuDividerInset
                     anchors.verticalCenter: parent.verticalCenter
                     visible: row.divider
                     height: LithicTokens.size.hairline
-                    color: Lithic.vein
+                    color: Tone.divider
                 }
 
                 Item {
                     anchors.fill: parent
-                    anchors.leftMargin: LithicTokens.size.menuInset
-                    anchors.rightMargin: LithicTokens.size.menuInset
+                    anchors.leftMargin: Tone.menuInset
+                    anchors.rightMargin: Tone.menuInset
                     visible: !row.divider
 
                     Glyph {
@@ -340,15 +345,16 @@ FocusScope {
                         anchors.verticalCenter: parent.verticalCenter
                         name: row.modelData.glyph || ""
                         visible: name !== ""
-                        size: LithicTokens.size.menuIcon
-                        ink: Lithic.fg2
+                        size: Tone.menuIcon
+                        ink: row.disabled ? Lithic.fg3
+                            : row.danger ? Lithic.jasper : Lithic.fg2
                     }
                     Label {
                         anchors.left: parent.left
-                        anchors.leftMargin: icon.visible ? icon.width + LithicTokens.space.s2 : 0
+                        anchors.leftMargin: icon.visible ? icon.width + Tone.menuGap : 0
                         anchors.right: parent.right
-                        anchors.rightMargin: arrow.visible ? arrow.width + LithicTokens.space.s2
-                            : suffix.visible ? suffix.width + LithicTokens.space.s2 : 0
+                        anchors.rightMargin: arrow.visible ? arrow.width + Tone.menuGap
+                            : suffix.visible ? suffix.width + Tone.menuGap : 0
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.modelData.label || ""
                         typeRole: "label"
@@ -362,7 +368,7 @@ FocusScope {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         name: fileMenu.submenu?.opensLeft ? "chevron_left" : "chevron_right"
-                        size: LithicTokens.size.menuIcon
+                        size: Tone.menuIcon
                         ink: Lithic.fg2
                     }
                     Label {
@@ -377,9 +383,9 @@ FocusScope {
                 }
 
                 FocusRing {
-                    anchors.fill: parent
+                    anchors.fill: plane
                     keyboardFocusVisible: row.keyboardFocus
-                    cut: 0
+                    part: "menuItem"
                 }
 
                 MouseArea {

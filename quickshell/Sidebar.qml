@@ -45,7 +45,7 @@ Rectangle {
     Component.onCompleted: syncMark()
 
     readonly property var places: [
-        { num: "01", label: I18n.tr("Places"), gloss: "場", icon: "folder", folder: true, children: [
+        { num: "01", label: I18n.tr("Places"), gloss: "場", folder: true, children: [
             { label: I18n.tr("Home"), icon: "home", path: "~" },
             { label: I18n.tr("Documents"), icon: "folder_documents", path: "~/Documents" },
             { label: I18n.tr("Pictures"), icon: "image", path: "~/Pictures" },
@@ -53,17 +53,17 @@ Rectangle {
             { label: I18n.tr("Downloads"), icon: "download", path: "~/Downloads" },
             { label: I18n.tr("Trash"), icon: "delete", path: Protocol.trashLocation }
         ] },
-        { num: "02", label: I18n.tr("Remote"), gloss: "網", icon: "public", folder: true, children: [
+        { num: "02", label: I18n.tr("Remote"), gloss: "網", folder: true, children: [
             { label: I18n.tr("Network"), icon: "public", path: "/mnt" }
         ] },
-        { num: "03", label: I18n.tr("Recent"), gloss: "近", icon: "history", folder: true, children: [
-            { label: I18n.tr("Modified Today"), icon: "history", path: "" },
+        { num: "03", label: I18n.tr("Recent"), gloss: "近", folder: true, children: [
+            { label: I18n.tr("Modified Today"), icon: "today", path: "" },
             { label: I18n.tr("Modified Yesterday"), icon: "history", path: "" }
         ] },
-        { num: "04", label: I18n.tr("Devices"), gloss: "装", icon: "computer", folder: true, children: [
+        { num: "04", label: I18n.tr("Devices"), gloss: "装", folder: true, children: [
             { label: "ryoku", icon: "computer", path: "/" },
-            { label: I18n.tr("Files"), icon: "folder_open", path: "/home" },
-            { label: I18n.tr("Basic data partition"), icon: "computer", path: "/mnt/storage" }
+            { label: I18n.tr("Files"), icon: "storage", path: "/home" },
+            { label: I18n.tr("Basic data partition"), icon: "hard_drive", path: "/mnt/storage" }
         ] }
     ]
 
@@ -155,6 +155,48 @@ Rectangle {
         return item.icon || Files.iconFor(item.kind || "folder");
     }
 
+    // The nav line draws a Material Symbols ligature, while places and devices
+    // name freedesktop icons. Only the names this tree shows need a symbol.
+    readonly property var symbols: ({
+        "folder": "folder",
+        "folder_documents": "description",
+        "folder-open": "folder_open",
+        "folder_open": "folder_open",
+        "home": "home",
+        "image": "image",
+        "image-x-generic": "image",
+        "video": "movie",
+        "video-x-generic": "movie",
+        "audio-x-generic": "audio_file",
+        "download": "download",
+        "delete": "delete",
+        "public": "public",
+        "today": "today",
+        "history": "history",
+        "computer": "computer",
+        "storage": "storage",
+        "hard_drive": "hard_drive",
+        "drive-harddisk": "hard_drive",
+        "emblem-symbolic-link": "link",
+        "text-x-generic": "description",
+        "package-x-generic": "folder_zip",
+        "application-pdf": "picture_as_pdf"
+    })
+
+    readonly property var deviceSymbols: ({
+        "partition": "storage",
+        "ssd": "hard_drive",
+        "hdd": "hard_drive",
+        "drive": "hard_drive",
+        "computer": "computer"
+    })
+
+    function symbolFor(item) {
+        if (item.kind && sidebar.deviceSymbols[item.kind])
+            return item.path === "/" ? "computer" : sidebar.deviceSymbols[item.kind];
+        return sidebar.symbols[sidebar.iconFor(item)] || "folder";
+    }
+
     // the one travelling wash, as in the Hub's tree
     property real markY: 0
     property real markH: 0
@@ -199,11 +241,17 @@ Rectangle {
         var y = chosen.row.mapToItem(tree.contentItem, 0, 0).y;
         sidebar.markY = y;
         sidebar.markH = chosen.row.height;
-        sidebar.markInset = chosen.depth > 0 ? 26 : 4;
+        // The engraved style's wash starts past the branch; a round design's
+        // chosen line spans the row's own plane.
+        sidebar.markInset = Tone.engraved ? (chosen.depth > 0 ? 26 : 4) : Tone.navEdge;
     }
 
     onCurrentPathChanged: markSync.restart()
     onExpandedFoldersChanged: markSync.restart()
+    Connections {
+        target: Tone
+        function onDesignChanged() { markSync.restart(); }
+    }
 
     RailHead {
         id: head
@@ -241,10 +289,10 @@ Rectangle {
             anchors.left: parent.left
             anchors.leftMargin: sidebar.markInset
             anchors.right: parent.right
-            anchors.rightMargin: 4
+            anchors.rightMargin: Tone.engraved ? 4 : Tone.navEdge
             y: sidebar.markY
             height: sidebar.markH
-            cut: Tone.rowCut
+            part: "nav"
             fill: Tone.select
             opacity: sidebar.markH > 0 ? 1 : 0
             Behavior on y { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
@@ -263,8 +311,24 @@ Rectangle {
                 Column {
                     id: place
                     required property var modelData
+                    required property int index
                     width: treeColumn.width
                     spacing: 2
+
+                    Item {
+                        visible: !Tone.engraved && place.index > 0
+                        width: place.width
+                        height: 10
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.leftMargin: Tone.navEdge + Tone.navInset
+                            anchors.right: parent.right
+                            anchors.rightMargin: Tone.navEdge + Tone.navInset
+                            anchors.verticalCenter: parent.verticalCenter
+                            height: 1
+                            color: Tone.line
+                        }
+                    }
 
                     TreeRow {
                         id: groupRow
@@ -272,6 +336,7 @@ Rectangle {
                         numeral: place.modelData.num
                         text: place.modelData.label
                         gloss: place.modelData.gloss || ""
+                        // Headers stay icon-free so they never duplicate the items inside them.
                         glyph: ""
                         folder: true
                         expanded: !!sidebar.expandedFolders[place.modelData.num]
@@ -302,7 +367,7 @@ Rectangle {
                             required property var modelData
                             width: place.width
                             depth: 1
-                            glyph: ""
+                            glyph: Tone.engraved ? "" : sidebar.symbolFor(modelData)
                             text: modelData.label || modelData.name || ""
                             trailing: modelData.size || ""
                             // OB-023: keep the open page visible when its folder is folded.

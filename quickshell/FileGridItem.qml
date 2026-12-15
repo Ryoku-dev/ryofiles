@@ -52,6 +52,7 @@ Item {
         anchors.topMargin: Config.viewMetrics.itemGap / 2
         width: tile.tileWidth
         height: caption.y + caption.height + tile.inset - y
+        part: "tile"
         selected: tile.isSelected
         hovered: hover.containsMouse
     }
@@ -104,6 +105,8 @@ Item {
         textFormat: Text.PlainText
         text: GridName.layout(tile.fileName, width, tile.nameLines, nameMetrics)
         typeRole: "row"
+        // a round design's chosen tile reads in its own on-colour
+        ink: tile.isSelected && !Tone.engraved ? Tone.rowOnInk : Lithic.fg
         font.pixelSize: Config.viewMetrics.labelSize
         elide: Text.ElideNone
         clip: true

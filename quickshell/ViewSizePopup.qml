@@ -15,12 +15,13 @@ Popover {
     onOpened: slider.forceActiveFocus(Qt.PopupFocusReason)
 
     CutRect {
-        implicitWidth: LithicTokens.size.menuWidthMin
+        implicitWidth: Math.max(Lithic.style.size.menuWidthMin, 220)
         implicitHeight: controls.implicitHeight + 2 * LithicTokens.space.s3
-        fill: Lithic.stone4
-        strokeColor: Lithic.vein
+        part: "menu"
+        shadow: "menu"
+        fill: Tone.menuFill
+        strokeColor: Tone.menuStroke
         strokeWidth: LithicTokens.size.hairline
-        cut: LithicTokens.cut.menu
 
         Column {
             id: controls
@@ -72,7 +73,7 @@ Popover {
                     width: parent.width - smaller.width - larger.width - 2 * parent.spacing
                     anchors.verticalCenter: parent.verticalCenter
                     accessibleName: title.text
-                    plane: Lithic.stone4
+                    plane: Tone.menuFill
                     from: 1
                     to: Config.sizeCount
                     stepSize: 1
@@ -80,9 +81,12 @@ Popover {
                     live: true
                     Binding on value { value: Config.sizeStep }
                     onMoved: Config.setSizeStep(value)
+                    // the engraved style's slider has no handle of its own; a
+                    // round design's face carries the knob
                     handle: CutRect {
-                        width: LithicTokens.size.sliderHandleWidth
-                        height: LithicTokens.size.sliderHandleHeight
+                        visible: Tone.engraved
+                        implicitWidth: Tone.engraved ? LithicTokens.size.sliderHandleWidth : 0
+                        implicitHeight: Tone.engraved ? LithicTokens.size.sliderHandleHeight : 0
                         x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
                         anchors.verticalCenter: parent.verticalCenter
                         fill: Lithic.fg

@@ -13,10 +13,12 @@ Item {
 
     property bool selected: false
     property bool hovered: false
+    // the part whose corner the wash takes: a list row or a grid tile
+    property string part: "row"
 
     CutRect {
         anchors.fill: parent
-        cut: Tone.rowCut
+        part: wash.part
         fill: wash.selected
             ? (wash.hovered ? Tone.selectionHoverWash : Tone.selectionWash)
             : "transparent"
@@ -26,7 +28,7 @@ Item {
 
     CutRect {
         anchors.fill: parent
-        cut: Tone.rowCut
+        part: wash.part
         fill: Tone.hoverWash
         opacity: !wash.selected && wash.hovered ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Tone.quick } }

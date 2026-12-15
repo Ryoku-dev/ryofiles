@@ -23,7 +23,7 @@ Item {
         searchField.forceActiveFocus();
     }
 
-    implicitHeight: 40
+    implicitHeight: Tone.engraved ? 40 : Math.max(40, Tone.searchHeight)
 
     Text {
         id: seal
@@ -57,7 +57,7 @@ Item {
         anchors.right: collapse.left
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
-        height: 36
+        height: Tone.searchHeight
         placeholderText: I18n.tr("Search folders")
         shortcutHint: "/"
         accessibleName: I18n.tr("Search folders")
@@ -76,8 +76,8 @@ Item {
         id: collapse
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        width: 30
-        height: 30
+        width: Tone.engraved ? 30 : Math.min(40, Math.max(32, Tone.fieldHeight))
+        height: width
         kind: "quiet"
         glyph: "unfold_less"
         accessibleName: I18n.tr("Close every folder")

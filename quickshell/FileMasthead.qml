@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The Hub masthead binds to its page registry, so this one keeps only the
-// sheet drawing and takes its number and place from the file pane.
+// sheet drawing and takes its number and place from the file pane. Outside
+// the engraved style the sheet is gone and a plain title bar stands here.
 import QtQuick
 import Lithic
 import Ryoku.Ui.Singletons
@@ -13,20 +14,23 @@ Item {
 
     property string number: "00"
     property string place: I18n.tr("Files")
+    property string title: ""
     property string gloss: "一覧"
     property string fact: ""
     property int endRoom: FrameMetrics.mastheadEndRoom
 
-    implicitHeight: 34
+    implicitHeight: Tone.engraved ? 34 : Tone.topBarHeight
 
     Item {
         id: words
+        visible: Tone.engraved
         y: 8
         width: root.width
         height: 14
     }
 
     Row {
+        visible: Tone.engraved
         anchors.left: parent.left
         anchors.leftMargin: I18n.rtl ? root.endRoom : 0
         anchors.verticalCenter: words.verticalCenter
@@ -59,6 +63,7 @@ Item {
     }
 
     Label {
+        visible: Tone.engraved && root.fact !== ""
         anchors.right: parent.right
         anchors.rightMargin: root.endRoom
         anchors.verticalCenter: words.verticalCenter
@@ -66,12 +71,26 @@ Item {
         typeRole: "monoSm"
         inkRole: "fg2"
         font.letterSpacing: 1.2
-        visible: root.fact !== ""
+    }
+
+    // the plain bar over the page, as the Hub's TopBar draws it
+    Label {
+        visible: !Tone.engraved
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.rightMargin: root.endRoom
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.title
+        typeRole: "section"
+        maximumLineCount: 1
+        elide: Text.ElideRight
+        clip: true
     }
 
     // The ruler stops at endRoom so the fact label keeps room at the
     // reading end.
     HeadingTicks {
+        visible: Tone.engraved
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.rightMargin: root.endRoom

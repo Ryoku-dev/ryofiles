@@ -5,6 +5,7 @@
 // at a time. Clamp each level to the pane, not the preceding panel.
 import QtQuick
 import Lithic
+import "Singletons"
 
 FileContextMenu {
     id: panel
@@ -26,7 +27,7 @@ FileContextMenu {
         leaveDelay.stop();
         keyboardOpened = keyboard;
         hostIndex = row.index;
-        rowTop = row.mapToItem(host, 0, 0).y - LithicTokens.size.menuPaddingVertical;
+        rowTop = row.mapToItem(host, 0, 0).y - Tone.menuPad;
         visible = true;
         if (keyboard) focusRow(0);
     }

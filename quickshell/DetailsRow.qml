@@ -18,6 +18,7 @@ Item {
     required property var modelData
     required property var stat
     readonly property var view: ListView.view
+    readonly property bool isSelected: row.table.highlighted.has(row.modelData.path)
     readonly property int sideGap: Config.viewMetrics.itemGap
     readonly property int previewInset: sideGap + table.metrics.inset
     height: table.rowHeight
@@ -47,7 +48,7 @@ Item {
         anchors.rightMargin: row.sideGap
         anchors.topMargin: Config.viewMetrics.itemGap / 2
         anchors.bottomMargin: anchors.topMargin
-        selected: row.table.highlighted.has(row.modelData.path)
+        selected: row.isSelected
         hovered: pointer.containsMouse
     }
 
@@ -73,7 +74,8 @@ Item {
                     typeRole: parent.isName ? "row" : "detail"
                     font.pixelSize: parent.isName
                         ? row.table.metrics.labelSize : row.table.metrics.detailSize
-                    inkRole: parent.isName ? "fg" : "fg2"
+                    ink: row.isSelected && !Tone.engraved ? Tone.rowOnInk
+                        : parent.isName ? Lithic.fg : Lithic.fg2
                     verticalAlignment: Text.AlignVCenter
                     maximumLineCount: 1
                     elide: Text.ElideRight

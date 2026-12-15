@@ -104,8 +104,9 @@ ShellRoot {
 
             function checkSideMenu() {
                 const box = findChild(main, "selectionBox");
-                const row = LithicTokens.size.menuItem;
-                const first = LithicTokens.size.menuPaddingVertical + row / 2;
+                const row = Tone.menuItem;
+                const step = row + Tone.menuItemGap;
+                const first = Tone.menuPad + row / 2;
                 for (const x of [3, box.width - 3]) {
                     mouseClick(box, x, box.height - 4, Qt.RightButton);
                     tryCompare(menu, "visible", true);
@@ -163,14 +164,14 @@ ShellRoot {
                 rightClick("");
                 mouseMove(menu, menu.width / 2, first);
                 tryCompare(create, "visible", true);
-                mouseMove(create, create.width / 2, first + row);
+                mouseMove(create, create.width / 2, first + step);
                 tryCompare(types, "visible", true);
                 mouseMove(types, types.width / 2, first);
                 wait(260);
                 mouseClick(types, types.width / 2, types.height - first);
                 tryCompare(types, "more", true);
                 const viewport = findChild(types, "menuViewport");
-                tryCompare(viewport, "contentHeight", types.implicitHeight - 2 * LithicTokens.size.menuPaddingVertical);
+                tryCompare(viewport, "contentHeight", types.implicitHeight - 2 * Tone.menuPad);
                 if (viewport.interactive) {
                     mouseWheel(types, types.width / 2, first, 0, -120);
                     tryVerify(() => !viewport.atYBeginning);

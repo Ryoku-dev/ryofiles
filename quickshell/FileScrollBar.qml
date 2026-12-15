@@ -17,7 +17,9 @@ T.ScrollBar {
     Accessible.name: I18n.tr("Scroll files")
     orientation: Qt.Vertical
     hoverEnabled: true
-    padding: LithicTokens.space.s1
+    // The engraved style draws a 3 px hairline; a round design centres the
+    // style's own thumb in the same track.
+    padding: Tone.engraved ? LithicTokens.space.s1 : Math.max(0, (width - Tone.scrollThumb) / 2)
     minimumSize: Math.min(1, FrameMetrics.fieldHeight / Math.max(1, availableHeight))
 
     // The track sits beside the viewport, so wheel events here would
@@ -36,10 +38,15 @@ T.ScrollBar {
     }
 
     background: Rectangle {
-        color: bar.hovered || bar.pressed ? Tone.hover : Tone.line
+        color: Tone.engraved
+            ? (bar.hovered || bar.pressed ? Tone.hover : Tone.line)
+            : "transparent"
     }
     contentItem: CutRect {
-        cut: Math.min(Tone.rowCut, width / 4)
-        fill: bar.pressed ? Tone.accent : bar.hovered || bar.active ? Lithic.fg2 : Tone.guideLit
+        // the style's corner, capped to the thumb's own width: a pill when round
+        cut: Tone.engraved ? Math.min(Tone.rowCut, width / 4) : 99
+        fill: Tone.engraved
+            ? (bar.pressed ? Tone.accent : bar.hovered || bar.active ? Lithic.fg2 : Tone.guideLit)
+            : (bar.pressed || bar.hovered || bar.active ? Tone.scrollThumbActive : Tone.scrollThumbColor)
     }
 }

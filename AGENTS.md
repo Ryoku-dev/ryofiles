@@ -97,7 +97,28 @@ did not follow all of them.
   changelog entry, and verify it on a running system before proposing it.
 - Do not push until the maintainer says to.
 
-## Current state, 2026-12-14
+## Current state, 2026-12-15
+
+Sidebar headers and icon deduplication, 2026-12-15, hand-tested and committed. `Sidebar.qml`, `TreeRow.qml` and `Tone.qml` remove icons from all
+collapsible section headers (`Places`, `Remote`, `Recent`, `Devices`), style
+non-engraved headers with `"group"` typography, muted `fg3` ink, `Tone.navHeader`
+height and `Tone.line` section dividers, and indent subrows by
+`Tone.navSubIndent` while keeping `Lithic` (`Tone.engraved`) unchanged. Subrow
+icons now avoid duplicates (`description` for Documents, `today` vs `history`
+for Recent, and `storage`/`hard_drive` by device kind in `symbolFor`).
+
+Material, Adwaita and Fluent token adaptation, 2026-12-15, hand-tested and
+committed. `Tone.qml` reads `Lithic.style` and `Lithic.paint` roles
+for design-specific surfaces, washes, selection ink, nav metrics, menu sizes
+and scroll thumbs while keeping engraved ornaments gated on `Tone.engraved`.
+`FileMasthead.qml`, `FileScrollBar.qml`, `FileContextMenu.qml`,
+`FileSubmenu.qml`, `CreateNewMenu.qml`, `NewFileMenu.qml`, `ViewMenu.qml`,
+`ViewSizePopup.qml`, `StateWash.qml`, `FileGridItem.qml`,
+`FileListItem.qml`, `DetailsRow.qml`, `RailHead.qml`, `Sidebar.qml`,
+`TreeRow.qml` and `MainWindow.qml` follow `Tone` instead of hardcoded Lithic
+cuts or menu dimensions. `tests/FileCreation.qml`, `tests/file-gestures.sh`
+and `tests/licensing.sh` pass across `lithic`, `material`, `adwaita` and
+`fluent`.
 
 Licensing and About, 2026-12-14, approved for delivery to `main`.
 Ryofiles uses `GPL-3.0-only`. Keep `LICENSE` verbatim, add SPDX headers to
