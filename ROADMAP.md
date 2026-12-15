@@ -12,6 +12,10 @@ offered outside the private branch, with rough edges expected. Beta means real
 users are daily-driving it and fixes matter more than features. Release means
 it ships as its own optional add-on, like Ryotunes.
 
+Version numbers in the table are roadmap labels, not releases: there are no git
+tags, `VERSION` still reports 0.13.0, and `CHANGELOG.md` has one `Unreleased`
+section.
+
 | Version | Name | Stage | Status |
 |---|---|---|---|
 | v0.0.1 | scaffold | pre-alpha | done |
@@ -30,85 +34,62 @@ it ships as its own optional add-on, like Ryotunes.
 | v0.12.0 | information and properties | pre-alpha | done |
 | v0.13.0 | view sizing | pre-alpha | done |
 | v0.14.0 | backend correctness | pre-alpha | done |
-| v0.15.0 | standalone package prep | pre-alpha | in progress |
+| v0.15.0 | standalone package prep | pre-alpha | in progress (package done, security review open) |
 | v0.16.0 | custom Places | pre-alpha | done |
 | v0.17.0 | symlink awareness | pre-alpha | done |
+| v0.18.0 | drag selection and file drops | pre-alpha | done |
+| v0.19.0 | file pane spacing and scrollbar | pre-alpha | done |
+| v0.20.0 | file and folder creation | pre-alpha | done |
+| v0.21.0 | licensing and About | pre-alpha | done |
+| v0.22.0 | design token adaptation | pre-alpha | done |
+| v0.23.0 | undo and redo | pre-alpha | done |
+| v0.24.0 | three-dot menu, view state and Settings window | pre-alpha | done |
+| v0.25.0 | desktop file clipboard | pre-alpha | done |
+| v0.26.0 | device mount and safe eject | pre-alpha | done |
+| v0.27.0 | editable basic permissions | pre-alpha | done |
 | v1.0.0 | first alpha | alpha | planned |
 | v1.1.0 | beta | beta | planned |
 | v2.0.0 | stable daily driver | release | planned |
 
 ## Current state
 
-Ryofiles is pre-alpha. v0.14.0, v0.16.0 and v0.17.0 are complete. v0.15.0's
-package work is done and hand-tested; it stays open until its human security
-review is closed. The version string still reports 0.13.0 until the maintainer
-bumps it. It is private, unreviewed and untested by anyone outside the
-maintainer. `BACKLOG.md` holds every desired feature that is not yet
-scheduled into a version.
+Ryofiles is pre-alpha: private, unreviewed, and tested only by the maintainer.
+Every feature through v0.27.0 is hand-tested and committed on `main`. v0.15.0's
+package work is done and the maintainer installed and launched the staged tree,
+but its row stays open until the human security review is closed (the checklist
+in `docs/hand-test-v0.15.0.md` is unticked). `VERSION` still reports 0.13.0
+until the maintainer bumps it. `BACKLOG.md` holds the desired features that are
+not yet scheduled into a version, and still lists some shipped items.
 
-The maintainer hand-tested v0.13.0 and confirmed it is good. The app reports
-version 0.13.0.
+Shipped in the private branch:
 
-Shipped in the private branch: the QML frontend and Go backend (protocol,
-`listDir`, batched `stat`), real listings, navigation with back/forward and an
-editable path field, selection and a details bar, file operations, thumbnails
-and search, list/grid views, sort, i18n and shortcuts, live shell styling, the
-bwrap sandbox with a seccomp allowlist, the three responsive frame classes with
-a sidebar and mounted devices, copy/cut/paste, multi-select, trash and Empty
-Trash, and a sidebar work panel with a scrolling six-row expanded list, bulk
-Clear completed, and a footer that reads as clickable. The properties dialog
-shows one item, a folder or a group with recursive folder sizes and counts.
-Seven view sizes run from compact to about 300 px tiles, with previews and
-type that grow in list, grid and Details.
-Backend replies have a stable contract, and leaving a folder cancels queued
-thumbnail decoders. Every version lands with tests and leaves the app runnable.
-
-Hand-tested and committed, 2026-12-13. The three-dot menu shows the preferred
-layout in one row. Click Layout to open a submenu to the left, mirrored for
-right-to-left interfaces. Choose Details, Grid or List with one, two or three
-files across. Each List item shows only its icon or preview and name. Type
-belongs in Details. Ryofiles remembers the choice across restarts. Narrow
-panes temporarily show fewer columns.
-
-Details is hand-tested and committed too. Each file has one row with Name,
-Type, Size and Modified. Folder sizes show immediate item counts. Headers
-sort, resize and reorder columns, with Name first. Right-click the header
-or open Layout → Choose columns to change the visible columns, add Owner
-and Permissions or reset the defaults. The visible columns, order and
-widths persist between launches. The Details preview, row height and type
-take the same seven view sizes as List and Grid. Grid tiles share even gaps,
-wrap names across up to three lines and keep the highlight on their content.
-The size button opens a slider, and the three-dot menu has a View size row
-that opens the same panel.
-
-Custom Places are hand-tested and committed. Right-click blank space in the
-file pane to pin the open folder, or right-click a folder to pin that folder;
-a folder already in Places shows the entry disabled. Right-click a pinned row
-to remove it. Pins live in the private config, open through the same
-navigation as the built-ins, and sit before Trash. Drag one folder onto
-the Places heading to pin it. Reordering pins stays backlog.
-
-Symlink awareness is hand-tested and committed. A link row is still a link,
-but its tile draws the target's folder or file icon with a small badge in the
-corner, and Details says Link. `stat` uses `Lstat`, so Properties shows the
-link's own size and mode plus its target. Double-clicking a link opens the
-target in place when it is a folder, and through the guarded open path
-otherwise.
+- **Browsing**: real listings, navigation with back/forward and an editable path
+  field, Grid/List/Details with seven shared view sizes, sort, hidden files,
+  search, sandboxed thumbnails, three responsive frame classes, Places with
+  custom pins, symlinks drawn as their target icon under a badge, a right-edge
+  scrollbar, 10 px spacing, drag selection and drag-and-drop with
+  Copy/Move/Link.
+- **Operations**: copy/cut/paste with desktop clipboard and external drops,
+  rename, Trash with a merged multi-disk view, Empty Trash, cross-filesystem
+  move, undo/redo for renames and same-filesystem moves, Create New for files
+  and folders including blank Word and Excel documents, the sidebar work panel,
+  and auto-update.
+- **Inspection**: Properties for one item, one folder or a group with recursive
+  folder sizes and counts, editable basic permissions for Owner/Group/Others,
+  the About dialog and GPLv3 license view.
+- **Devices**: mount, unmount and safe eject from the sidebar. The mount icon
+  mounts directly, clicking an unmounted row opens a mount prompt, and eject
+  asks for confirmation; unmount runs directly. Unmount and eject refuse while
+  app tasks are running.
+- **Chrome**: the three-dot menu, remembered view state, the Ryofiles Settings
+  window (View, Thumbnails, Updates, Shortcuts), and Material/Adwaita/Fluent
+  token adaptation with engraved ornaments only in Lithic.
+- **Safety**: bwrap and seccomp sandbox for untrusted decoders, in-process Go
+  still decoders under caps, private cache, pinned helper tools, protocol
+  validation, pinned error messages and licensing notices.
 
 Deferred, deliberately, with a reason:
 
-- **Backend correctness**: v0.14.0 is complete. The seed audit set is clear
-  and the fixes are recorded in `FIXES.md` and `SECURITY.md`.
-- **Standalone packaging and a human security review**: v0.15.0, before alpha.
-- **Custom Places and a collapsible Devices section**: v0.16.0, before alpha.
-  Users can pin the open folder or any folder from the file pane's right-click
-  menu and remove a pinned row again. Pins live in the private config, and
-  removing one never removes its folder. Reordering pins by dragging rows
-  stays backlog. A long device list can be folded
-  without leaving the tree.
-- **Symlink display and link target**: v0.17.0 is complete. Links draw the
-  target's icon under a badge, Properties shows the target, and opening one
-  resolves the chain without weakening the path checks.
 - **Filesystem change events (inotify) and a persistent decoder worker**:
   backlog. Refresh on navigation is adequate; the persistent decoder worker is
   the large-image fix, where a sandbox process per file still costs about
@@ -122,51 +103,12 @@ Deferred, deliberately, with a reason:
   to 4 to 8 MP would cover more photos, but it needs a memory budget and a
   security review of the decoder path. Deferred because it changes security
   behaviour.
-- **Tabs, split view, recursive search, trash restore, icon theme and other
-  daily-driver features**: backlog, promoted only after beta.
-- **File drag and drop** works in Grid, List and Details. Ctrl+click toggles
-  selection. Each layout leaves at least 10 px between items to start a
-  selection box. The box scrolls at the edges. Dragging an item carries
-  its icon or thumbnail.
-  Drop on a folder or Place to choose Copy Here, Move Here, Link Here or
-  Cancel. Hold Ctrl at drop to copy without the menu. Drop one folder on the
-  Places heading to pin it. Drops from another app show the same menu and
-  confirm before running.
-  Transfers are local; drags out of Ryofiles are copy-only. Tabs, split panes
-  and reordering custom Places remain in the backlog.
-- **Context menu creation** is implemented. Right-click blank
-  space or a single folder for Create New → Folder or File. File offers
-  Text File, Empty File, Word, Excel, Markdown and CSV. Show More opens
-  code and configuration presets in the same panel.
-  Ctrl+Shift+N targets the open folder.
-  Paste remains available with a clipboard.
-- **Undo and redo (Phase 1)** is done for renames and same-filesystem moves,
-  offered in the three-dot and item menus, disabled when unavailable. History
-  stays in memory for the current session. Never present permanent delete or
-  Empty Trash as undoable; Trash undo depends on the planned restore support.
-- **Desktop file clipboard** is done. File Copy and Cut work between Ryofiles
-  and other desktop apps over Wayland data-control, in addition to the in-app
-  clipboard. Drops from other apps offer the same drop menu and confirm before
-  running; skipping that confirmation from Settings stays backlog.
-- **Mounting removable devices, safe eject and live device refresh** are done.
-  Unmounted filesystems on removable drives and secondary disks appear in
-  Devices with their size and a mount icon; clicking the icon mounts and opens
-  them, while clicking the row asks to mount first. Mounted user
-  filesystems show an unmount icon and removable drives also show an eject
-  icon beside the size; both actions remain in the right-click menu. Unmount
-  refuses system partitions and running app work. Mounted system partitions
-  such as Ryoku stay visible,
-  while boot partitions, swap, encrypted and kernel volume members, and
-  unmounted partitions on the operating-system disk stay hidden. Right-click a
-  removable drive, or click the eject icon beside its size, to eject after
-  confirmation, which unmounts every mounted
-  filesystem on the drive and powers it off, and refuses non-removable drives
-  or running app work. Devices refresh on focus and every two seconds while the
-  window is active.
-- **Editable file permissions** is done. Properties lets the user toggle basic
-  Read, Write and Execute permissions (`0o777`) for Owner, Group and Others on
-  files, folders and uniform-mode groups without elevating the app or changing
-  ownership. Symlinks, Trash entries and mixed-mode groups remain read-only.
+- **Tabs, split view, recursive search, trash restore, system icon theme and
+  other daily-driver features**: backlog, promoted only after beta. Tabs and
+  split view also stay missing from the three-dot menu. Trash restore reads
+  `.trashinfo` original-path metadata; Trash undo depends on it.
+- **Reordering custom Places entries**: backlog, unscheduled. Drag a pinned row
+  to a new position in Places.
 - **LocalSend integration**: backlog, after v1.0.0. Share selected files with
   nearby devices and accept incoming files into the current folder through
   LocalSend itself. The Go backend stays network-free, so this needs a separate
@@ -200,7 +142,7 @@ Deferred, deliberately, with a reason:
   never overwrite it. Show progress in the work panel and honour cancel.
   Video upscaling stays separate because it is frame by frame and long-running.
   The exact command behaviour needs a primary-source check before coding.
-- **Natural sort** remains unscheduled. Sort names so item2 comes before
+- **Natural sort**: backlog, unscheduled. Sort names so item2 comes before
   item10 and remember the choice in the private config.
 - **Checksum tool**: backlog, unscheduled. Compute SHA-256 for selected files
   with Go's standard library, with bounded reads and cancellation. Copy the
@@ -214,22 +156,15 @@ Deferred, deliberately, with a reason:
 - **Duplicate finder**: backlog, unscheduled. Filter by size first, hash in
   bounded batches, honour cancel and group the matches. Never delete
   automatically.
-- **Three-dot menu and app settings** are implemented except New Tab and Split
-  View, which stay backlog. The menu offers Sort, Show Hidden Files, Refresh,
-  Undo, Redo, Settings, Keyboard Shortcuts and About. Settings opens a separate
-  Ryofiles-owned window holding view and layout defaults, sort direction,
-  hidden-files choice, thumbnail refresh and cache clear, updates controls and
-  the shortcut sheet. Creation actions stay in the right-click context menu.
-  A Settings option to skip the external-drop confirmation is backlog
-  (maintainer decision, 2026-12-15).
-- **Remembered view state** is saved: layout, List column count, Details
-  columns, size step, sort direction and Ctrl+H hidden-files choice.
 - **Copy path and copy as URI**: backlog, unscheduled. Context menu actions
   that put the absolute path or the file URI on the system clipboard.
-- **Thumbnail controls** are done in the Settings window: refresh one preview
-  or clear the thumbnail cache, both with confirmation.
-- **Safe eject** is done in the sidebar device menu with confirmation and a
-  running-work guard.
+- **Undo and redo beyond Phase 1**: backlog, unscheduled. Renames and
+  same-filesystem moves are undoable since v0.23.0; Trash undo and other file
+  operations depend on original-path restore support. Never present permanent
+  delete or Empty Trash as undoable.
+- **Skip external-drop confirmation**: backlog, unscheduled. A Settings option
+  to skip the confirmation dialog for drops from other apps (maintainer
+  decision, 2026-12-15).
 
 ## v0.0.1 scaffold
 
@@ -284,7 +219,8 @@ Goal: move around the filesystem.
 - double-click a directory to enter it
 - back and forward with a browser-style history
 - location field with a go action (Enter)
-- backend sends an event when the directory changes, deferred with inotify
+- backend sends an event when the directory changes (not implemented;
+  deferred to inotify, see above)
 
 Done means: navigating a few levels deep and going back works without restarting the app.
 
@@ -316,10 +252,10 @@ Done means: each operation works on a test folder, and error cases are tested.
 
 Goal: make it pleasant to browse.
 
-- image thumbnails loaded directly from `file://` URLs
-- backend-generated thumbnails for video and PDF
+- thumbnails for images, video and PDF generated by the backend and loaded as
+  validated PNGs over `file://` URLs; Qt never decodes source files directly
 - search field filtering the current directory
-- optional split pane
+- optional split pane (not implemented; still deferred, see above)
 
 Done means: browsing a folder with 1000 files stays responsive, with no per-delegate filesystem reads.
 
@@ -327,9 +263,11 @@ Done means: browsing a folder with 1000 files stays responsive, with no per-dele
 
 Goal: make it a Ryoku app.
 
-- full Lithic styling, light/dark and all four designs
+- full Lithic styling, light/dark and all four designs (the Material, Adwaita
+  and Fluent pass landed later in v0.22.0)
 - keyboard shortcuts and selection
-- settings under Ryoku Settings, if needed
+- settings in a Ryofiles-owned window, not a Ryoku Settings page (delivered in
+  v0.24.0; no Ryoku Settings page entry by decision)
 - i18n for all visible strings
 - packaging notes written down
 
@@ -360,8 +298,9 @@ Goal: make in-flight work predictable when the user leaves a folder.
 - keep a failed thumbnail request from replacing the listing with the mockup
 
 Done means: leaving a folder stops both running and queued decoders, and a
-broken thumbnail never wipes the listing. Landed in `d2e6f4f10`, `726c8b673`,
-`4a7c3d918` and `c787ea530`.
+broken thumbnail never wipes the listing. Landed in the private Ryoku worktree
+(`d2e6f4f10`, `726c8b673`, `4a7c3d918` and `c787ea530`; standalone history
+starts at `9e12b91`).
 
 ## v0.9.0 frame polish
 
@@ -390,7 +329,8 @@ Goal: act on a group of files without destination text boxes.
 - pure selection and clipboard helpers, each with a Node test
 
 Done means: copy, move and trash work for a group, the folder refreshes once,
-and all tests pass. Landed in `8bb63d7f5`, `126077823` and `9b65c4a8f`.
+and all tests pass. Landed in the private Ryoku worktree (`8bb63d7f5`,
+`126077823` and `9b65c4a8f`).
 
 ## v0.11.0 work progress
 
@@ -474,8 +414,9 @@ probe passes on the binary the app actually launches.
 
 Goal: make Ryofiles installable as its own optional add-on.
 
-- `VERSION` is the single version source; `Config.qml` and `nix/package.nix`
-  reflect it, and a Node guard fails when they drift
+- `VERSION` is the single version source; `Config.qml` reports it and a Node
+  guard fails when the two drift, while `nix/package.nix` and `package.sh`
+  read `VERSION` directly
 - `./package.sh` stages a DESTDIR tree with the launcher, lock helper, QML,
   backend, desktop entry and icon; the target needs no build tools
 - the packaged launcher keeps the singleton lock and leaves the checkout
@@ -486,7 +427,9 @@ Goal: make Ryofiles installable as its own optional add-on.
 - a human security review is done and its findings are closed
 
 Done means: it installs from the optional package, launches from the app menu,
-and needs no build tools on the target machine.
+and needs no build tools on the target machine. The package work is done and
+the maintainer installed and launched the staged tree; the row stays open until
+the human security review closes.
 
 ## v0.16.0 custom Places
 
@@ -524,6 +467,206 @@ icon.
 
 Done means: a shortcut is visibly a shortcut in both views and in Properties,
 and opening one reaches its target without weakening the path checks from v0.14.
+
+## v0.18.0 drag selection and file drops
+
+Goal: select and move files with the pointer in every layout.
+
+- `FilePointer.qml` handles clicks and drags in Grid, List and Details;
+  `SelectionBox.qml` handles blank-space presses and gaps
+- drag to select, Ctrl to toggle, Shift to add, Escape cancels; the box scrolls
+  at the edges and updates the selection once on release
+- `FileDrag.qml` passes the tile's preview to the desktop drag; dropping on
+  folders or Places opens `FileDropMenu.qml` for Copy Here, Move Here, Link
+  Here or Cancel
+- Ctrl at drop copies directly; dropping one folder on the Places heading pins
+  it; backend `link` creates an absolute symlink without replacing an existing
+  entry
+- drags out of Ryofiles are copy-only; incoming copies confirm in
+  `TransferDialog.qml`
+
+Done means: selection and drops behave the same in all layouts, a dropped
+folder never overwrites, and `tests/file-gestures.sh` passes.
+
+Hand-tested and committed 2026-12-13.
+
+## v0.19.0 file pane spacing and scrollbar
+
+Goal: keep every layout readable at both edges and make long folders scrollable
+from the right edge.
+
+- Grid, List and Details leave at least 10 px between items and at both sides
+  of the listing; Details uses the same gap for its row highlight and hit area
+- `FileScrollBar.qml` attaches to each listing on the right below the Details
+  header, hides when all items fit, and leaves the 10 px selection gap
+  available beside it
+- the 20 px trial was reverted
+
+Done means: `tests/file-gestures.sh` checks both edges at all seven sizes, and
+the scrollbar appears only when the listing overflows.
+
+Hand-tested and committed 2026-12-14.
+
+## v0.20.0 file and folder creation
+
+Goal: create files and folders from the file pane.
+
+- blank space and Ctrl+Shift+N target the open folder; a single folder's menu
+  targets that folder
+- `CreateNewMenu.qml` groups Folder and File; `NewFileMenu.qml` offers Text
+  File, Empty File, Word, Excel, Markdown and CSV, with Show More for extra
+  formats in the same seven rows
+- `CreateDialog.qml` selects the base name and keeps the draft on failure
+- `backend/create.go` pins the parent for `createFile`, `createFolder` and
+  `createDocument`; `backend/document.go` publishes complete blank Word and
+  Excel files from unnamed temporary files
+
+Done means: every format opens in its default app, a failed creation keeps the
+draft, and `tests/file-creation.sh` passes.
+
+Hand-tested and committed 2026-12-14.
+
+## v0.21.0 licensing and About
+
+Goal: make the license explicit before any outside distribution.
+
+- Ryofiles uses GPL-3.0-only; `LICENSE` is verbatim, new source files carry
+  SPDX headers, and `docs/licensing.md` covers third-party notices
+- the three-dot menu opens `AboutDialog.qml` with the version, the license
+  viewer and a source link
+- both packages link the local license beside the QML directory for
+  `LicenseView.qml`
+- `reuse lint` and `tests/licensing.sh` guard the tree
+
+Done means: `tests/licensing.sh` passes and the About dialog shows the version,
+license and repository.
+
+Hand-tested and committed 2026-12-14.
+
+## v0.22.0 design token adaptation
+
+Goal: follow every Ryoku design, not only Lithic.
+
+- `Tone.qml` reads `Lithic.style` and `Lithic.paint` roles for surfaces,
+  washes, selection ink, nav metrics, menu sizes and scroll thumbs
+- engraved ornaments stay gated on `Tone.engraved`; round designs get plain
+  label typography
+- the file pane, sidebar, menus, dialogs and settings follow `Tone` instead of
+  hardcoded Lithic cuts
+- sidebar headers drop icons, non-engraved headers use group typography and
+  `Tone.line` dividers, and subrow icons avoid duplicates
+
+Done means: `tests/FileCreation.qml`, `tests/file-gestures.sh` and
+`tests/licensing.sh` pass across `lithic`, `material`, `adwaita` and `fluent`
+(each script takes one design per run through `LITHIC_DESIGN`).
+
+Hand-tested and committed 2026-12-15.
+
+## v0.23.0 undo and redo
+
+Goal: recover accidental renames and moves.
+
+- `quickshell/lib/history.js` keeps an in-memory session undo/redo stack (up to
+  50 entries) for renames and same-filesystem moves
+- `move` replies report `source` and `crossDevice`; undo/redo moves honour
+  `noCrossDevice` with `msgCrossDeviceMove`
+- Ctrl+Z and Ctrl+Shift+Z plus descriptive menu items (Undo Rename, Undo Move,
+  Redo Rename, Redo Move), disabled when unavailable
+- permanent delete and Empty Trash are never undoable
+
+Done means: undo and redo restore names and same-filesystem moves from the
+menus and shortcuts, and cross-device moves refuse cleanly.
+
+Hand-tested and committed 2026-12-15.
+
+## v0.24.0 three-dot menu, view state and Settings window
+
+Goal: put every app-level control in one menu and a real settings window.
+
+- `ViewMenu.qml` adds Sort, Show hidden files (Ctrl+H), Refresh (F5 / Ctrl+R),
+  Keyboard shortcuts (Ctrl+/) and Settings (Ctrl+,)
+- `Config.qml` persists `viewSize`, `sortAscending`, `showHidden` and
+  `autoUpdate` in `ryofiles/view.ini`
+- `SettingsWindow.qml` and `quickshell/settings/` mirror Ryoku Settings: a
+  searchable sidebar, section outline, `CutRect` pane, masthead, folio and
+  colophon, with pages for View, Thumbnails, Updates and Shortcuts
+- refreshing one thumbnail and clearing the cache go through `Confirm`
+  dialogs; the updater gains `checkNow()` and `autoUpdateEnabled`
+
+Done means: every setting is reachable from the menu and Settings window,
+persists across launches, and `tests/SettingsAndMenu.qml` passes.
+
+Hand-tested and committed 2026-12-15.
+
+## v0.25.0 desktop file clipboard
+
+Goal: copy and cut files between Ryofiles and other desktop apps.
+
+- `backend/clipboard.go` and `backend/clipboard_wayland.go` speak Wayland
+  `ext_data_control_v1` / `zwlr_data_control_v1` with `AF_UNIX` and no `net`
+  imports
+- publishes `text/uri-list`, `x-special/gnome-copied-files`,
+  `application/x-kde-cutselection` and `text/plain`; parses incoming local
+  `file://` offers with strict caps and URI checks
+- external clipboard updates sync into the app; incoming transfers confirm in
+  `TransferDialog.qml` with a P3 fallback
+- drops from other apps open the same `FileDropMenu` and confirm before running;
+  drags out stay copy-only
+- file shortcuts (Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+A, Ctrl+H) are window-level and
+  guarded from text fields, dialogs, menus and active drags
+
+Done means: copy/cut/paste works across Ryofiles and another Wayland app,
+external drops confirm before running, and `tests/desktop-clipboard.sh` passes.
+
+Hand-tested and committed 2026-12-15.
+
+## v0.26.0 device mount and safe eject
+
+Goal: mount unmounted filesystems and eject removable drives from the sidebar.
+
+- `backend/devices.go` lists unmounted filesystems on removable drives and
+  secondary disks, keeps mounted system partitions visible, hides boot, swap,
+  encrypted and kernel volume members and unmounted OS-disk partitions, and
+  reports `mounted`, `removable` and `unmountable`
+- `backend/device_actions.go` adds `mountDevice`, `unmountDevice` and
+  `ejectDevice` over the pinned `/usr/bin/udisksctl` with fixed argv, no shell
+  and a 15 s deadline
+- `Sidebar.qml` opens a device menu with Mount, Unmount and Eject and shows
+  mount, unmount and eject icons beside the size with hover tooltips
+- eject unmounts every mounted filesystem on the drive, then powers it off;
+  unmount and eject refuse system partitions and running app work
+- devices refresh on focus and every two seconds while active
+
+Done means: mounting opens the filesystem, unmount refuses system partitions,
+eject powers off a removable drive, and `tests/device-mount.sh` passes.
+
+Hand-tested and committed 2026-12-15.
+
+## v0.27.0 editable basic permissions
+
+Goal: change basic file permissions from Properties without a terminal.
+
+- `backend/permissions.go` adds `setPermissions` using
+  `openat2(RESOLVE_NO_SYMLINKS)`, `openat(O_PATH | O_NOFOLLOW)` and `Chmod` on
+  `/proc/self/fd/<fd>`; edits only `0o777` bits, preserves `0o7000`, refuses
+  symlinks, special files, `trash:`, `/` and out-of-range modes, and never
+  changes ownership or elevates privileges
+- `stat` reports a numeric `mode`; `protocol.js` defaults a missing `mode` to
+  `-1` for P3 fallback
+- `PropertiesDialog.qml` adds the Access card with Owner/Group/Others
+  Read/Write/Execute toggles for files, folders and uniform-mode groups; the
+  card always shows and names the reason when editing is unavailable
+- Properties follows the shared Dialog chrome and `Tone` tokens; engraved
+  ornaments are gated on `Tone.engraved`
+- `tests/PermissionsEdit.qml` covers editable files, folders and uniform-mode
+  groups plus read-only symlink and mixed selections; Trash read-only is
+  covered by `properties.test.mjs`
+
+Done means: toggles update the mode on disk and show the kernel's answer,
+read-only cases explain themselves, and `tests/permissions-edit.sh` passes on
+all four designs (one design per run through `LITHIC_DESIGN`).
+
+Hand-tested and committed 2026-12-15.
 
 ## v1.0.0 first alpha
 
