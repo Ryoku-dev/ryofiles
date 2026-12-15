@@ -171,12 +171,41 @@ when changing code instead of launching from the app menu.
 | :--- | :--- |
 | Ctrl+L | Jump to a path |
 | Ctrl+F | Open the search bar |
+| Ctrl+Shift+F | Search files (opens the search bar) |
+| Ctrl+T / Ctrl+W | Open a new tab / close the active tab |
 | Alt+Left / Alt+Right | Back and forward through history |
+| F5 / Ctrl+R | Refresh the open folder |
 | Ctrl+Shift+N | New folder in the open location |
 | F2 | Rename |
 | Delete | Move to Trash |
+| Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
+| Ctrl+I | Show or hide the preview pane |
+| Ctrl+/ | Keyboard shortcuts |
+| Ctrl+, | Settings |
 | Escape | Dismiss |
 | Ctrl+H | Show or hide dot-prefixed files |
+
+Folder tabs open from **New Tab** in the three-dot menu or **Ctrl+T** and
+appear once a second tab exists. Each tab keeps its own folder, back and
+forward history, search bar state and selection; the strip lines up with the
+file list pane and tabs can be dragged to reorder. Right-click a folder, a
+sidebar place or a mounted device to open it in a new tab. Sidebar context
+menus open at the pointer.
+
+Search opens from the toolbar button, **Ctrl+F**, **Ctrl+Shift+F** or
+**Search files** in the three-dot menu. **Here** searches the open folder and
+its subfolders; **Everywhere** searches from the filesystem root, skipping
+system virtual folders. Filters narrow results by type, size, modified date
+and text content, and the scope choice is remembered.
+
+The open folder refreshes when another app creates, renames, deletes or edits
+a file, including selection details, previews and open search results. Trash
+is not watched; **F5** or **Ctrl+R** still refreshes manually.
+
+**Settings** covers View defaults including sidebar icon colours (the
+wallpaper accent or fixed Material category hues), the preview cache, updates
+and keyboard shortcuts. With `LITHIC_DESIGN=material`, `adwaita` or `fluent`
+the window follows that design; engraved ornaments appear only in Lithic.
 
 In any layout, **Ctrl+click** toggles individual items and **Shift+click**
 selects a range. Click blank space to clear the selection.
@@ -272,6 +301,7 @@ a check-now button arrives with the settings window.
   the pinned tools, or use the dev shell command above)
 - `node --test quickshell/lib/*.test.mjs`
 - `tests/file-gestures.sh` runs the app offscreen with QtTest and a disposable home
+- `tests/tabs.sh`, `tests/search.sh` and `tests/live-refresh.sh` cover folder tabs, recursive search and live refresh
 - `tests/file-creation.sh` checks creation, collisions and cancellation in a disposable home
 - `tests/device-mount.sh` checks device mounting and safe eject with fake pinned helpers
 - `reuse lint` checks the repository's copyright and license metadata with the [REUSE tool](https://reuse.software/)

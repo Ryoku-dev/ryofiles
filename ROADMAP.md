@@ -51,9 +51,9 @@ section.
 | v0.29.0 | undo and redo phase 2 | pre-alpha | done |
 | v0.30.0 | copy and move conflicts | pre-alpha | done |
 | v0.31.0 | preview pane | pre-alpha | done |
-| v0.32.0 | folder tabs | pre-alpha | in progress (awaiting hand-test) |
-| v0.33.0 | recursive search | pre-alpha | in progress (awaiting hand-test) |
-| v0.34.0 | live refresh | pre-alpha | in progress (awaiting hand-test) |
+| v0.32.0 | folder tabs | pre-alpha | done |
+| v0.33.0 | recursive search | pre-alpha | done |
+| v0.34.0 | live refresh | pre-alpha | done |
 | v1.0.0 | first alpha | alpha | planned |
 | v1.1.0 | beta | beta | planned |
 | v2.0.0 | stable daily driver | release | planned |
@@ -61,9 +61,11 @@ section.
 ## Current state
 
 Ryofiles is pre-alpha: private, unreviewed, and tested only by the maintainer.
-Every feature through v0.31.0 is hand-tested and committed on `main`.
-v0.32.0 folder tabs, v0.33.0 recursive search and v0.34.0 live refresh are
-implemented and waiting for the maintainer's hand test.
+Every feature through v0.34.0 is hand-tested and committed on `main`.
+The Material style tokens were refreshed on 2026-12-15 to match Ryoku's
+updated Material style (`667c7ea`), including sidebar icon colour choice,
+the tab hover wash, the sidebar staying under the toolbar with tabs open and
+sidebar context menus opening at the pointer.
 v0.15.0's
 package work is done and the maintainer installed and launched the staged tree,
 but its row stays open until the human security review is closed (the checklist
@@ -98,8 +100,14 @@ Shipped in the private branch:
   asks for confirmation; unmount runs directly. Unmount and eject refuse while
   app tasks are running.
 - **Chrome**: the three-dot menu, remembered view state, the Ryofiles Settings
-  window (View, Thumbnails, Updates, Shortcuts), and Material/Adwaita/Fluent
-  token adaptation with engraved ornaments only in Lithic.
+  window (View, Thumbnails, Updates, Shortcuts), folder tabs, the Dolphin-style
+  search bar and live folder refresh, and Material/Adwaita/Fluent token
+  adaptation with engraved ornaments only in Lithic. Material follows the
+  updated Ryoku tokens with `MaterialShape` discs on sidebar subrows,
+  icon-free headers, a wallpaper accent or fixed category colour choice for
+  sidebar icons in Settings, a rounded tab hover wash, the sidebar anchored
+  under the toolbar when tabs are open, and sidebar context menus that open at
+  the pointer.
 - **Safety**: bwrap and seccomp sandbox for untrusted decoders, in-process Go
   still decoders under caps, private cache, pinned helper tools, protocol
   validation, pinned error messages and licensing notices.
@@ -564,6 +572,14 @@ Done means: `tests/FileCreation.qml`, `tests/file-gestures.sh` and
 
 Hand-tested and committed 2026-12-15.
 
+Refreshed 2026-12-15 for Ryoku's updated Material style tokens (`667c7ea`):
+state layers, corners, tab measures, field heights, tooltips and motion come
+from the revised tokens, sidebar subrow icons use `MaterialShape` discs with
+icon-free headers, Settings → View → Sidebar chooses the wallpaper accent or
+fixed category hues, the tab hover wash uses the rounded `nav` part, the
+sidebar stays under the toolbar when the tab strip is open, and sidebar
+context menus open at the pointer.
+
 ## v0.23.0 undo and redo
 
 Goal: recover accidental renames and moves.
@@ -788,17 +804,17 @@ Goal: keep several folders open at once without losing each tab's place,
 history, filter or selection.
 
 - `TabBar.qml` draws a horizontal strip of tabs with a New Tab button once a
-  second tab exists; the strip hides again with one tab and the file pane
-  moves down only while it shows
+  second tab exists; the strip hides again with one tab, the sidebar stays
+  flush under the toolbar, and only the file pane moves down while it shows
 - the strip lines up with the file list pane, spanning the same left edge and
   width as the listing, and tabs can be dragged to reorder the strip while the
   active tab keeps its folder; the strip only rebuilds when tab ids, order or
   titles change so a listing refresh under a click cannot drop it
 - right-clicking a folder in the file pane, or a place, pinned folder or
   mounted device in the sidebar, offers Open in New Tab and opens that folder
-  in a new tab; only one context menu is open at a time, and sidebar menus
-  open beside the rows so a right-click on another row switches the menu in
-  one click
+  in a new tab; only one context menu is open at a time, sidebar menus open at
+  the pointer, and a right-click on another sidebar item outside the open menu
+  switches the menu in one click
 - `MainWindow.qml` keeps each tab's folder, history, listing, search bar state,
   selection and anchor in `window.tabs`; the active tab's copy stays in the
   live properties and is written back on every change
@@ -812,12 +828,12 @@ history, filter or selection.
 
 Done means: tabs open from the menu and shortcuts, keep separate folders,
 history, search and selection across switches, align with the file list pane,
-reorder by drag, open folders and sidebar places in new tabs from their
-right-click menus, switch between menus in one click, update inactive tabs
-without disturbing the active one, and `tests/tabs.sh` passes across all four
-designs.
+keep the sidebar under the toolbar, reorder by drag, open folders and sidebar
+places in new tabs from right-click menus that open at the pointer, switch
+between menus in one click, update inactive tabs without disturbing the active
+one, and `tests/tabs.sh` passes across all four designs.
 
-Implemented 2026-12-15, awaiting hand-test.
+Hand-tested and committed 2026-12-15.
 
 ## v0.33.0 recursive search
 
@@ -862,7 +878,7 @@ Everywhere switch roots with the choice remembered, the sidebar rows fill the
 old head space, each tab keeps its search, and `tests/search.sh` passes across
 all four designs.
 
-Implemented 2026-12-15, awaiting hand-test.
+Hand-tested and committed 2026-12-15.
 
 ## v0.34.0 live refresh
 
@@ -890,7 +906,7 @@ in the open folder, preview and selection details without pressing Refresh,
 search results refresh live, Trash is unwatched, navigating moves the watch,
 and `tests/live-refresh.sh` passes across all four designs.
 
-Implemented 2026-12-15, awaiting hand-test.
+Hand-tested and committed 2026-12-15.
 
 ## v1.0.0 first alpha
 
