@@ -1,0 +1,1243 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Ryofiles-owned Settings window styled after Ryoku Settings (Hub): sidebar
+// with search, travelling selection wash and section outline, cut pane with
+// registration sheet, masthead/TopBar, folio, colophon, ScrollRail, PageHeader
+// and Slab-grouped SettingRows.
+import QtQuick
+import QtQuick.Templates as T
+import Quickshell
+import Lithic
+import Ryoku.Ui as RyokuUi
+import Ryoku.Ui.Singletons
+import "Singletons"
+import "settings"
+import "lib/details.js" as Details
+import "lib/files.js" as Files
+import "lib/update.js" as Update
+
+FloatingWindow {
+    id: settingsWin
+    objectName: "settingsWindow"
+
+    property string selectedPath: ""
+    property int selectedCount: 0
+    property var updateNoticeFor: null
+    property int currentTab: 0
+    property int currentSection: 0
+    property bool thumbnailBusy: false
+    property string thumbnailStatus: ""
+    property bool thumbnailStatusError: false
+    property string shortcutQuery: ""
+    property string highlightRowId: ""
+    property string pendingScrollId: ""
+    property bool drawerOpen: false
+
+    signal refreshRequested()
+    signal toggleDetailColumn(string key)
+    signal applyUpdateRequested()
+
+    readonly property bool canRefreshOne: settingsWin.selectedCount === 1
+        && settingsWin.selectedPath !== ""
+    readonly property var detailColumns: Details.columns(Config.layout.detailColumns)
+    readonly property var detailTitles: ({
+        type: I18n.tr("Type"),
+        size: I18n.tr("Size"),
+        modified: I18n.tr("Modified"),
+        owner: I18n.tr("Owner"),
+        permissions: I18n.tr("Permissions")
+    })
+
+    readonly property var pageDefs: [{
+        tab: 0, id: "view", number: "01", folio: "01", glyph: "tune",
+        gloss: "表", title: I18n.tr("View")
+    }, {
+        tab: 1, id: "thumbnails", number: "02", folio: "02", glyph: "image",
+        gloss: "縮", title: I18n.tr("Thumbnails")
+    }, {
+        tab: 3, id: "shortcuts", number: "03", folio: "03", glyph: "keyboard",
+        gloss: "鍵", title: I18n.tr("Shortcuts")
+    }, {
+        tab: 2, id: "updates", number: "04", folio: "04", glyph: "system_update",
+        gloss: "更", title: I18n.tr("Updates")
+    }]
+
+    readonly property var currentPage: {
+        for (let i = 0; i < settingsWin.pageDefs.length; i++) {
+            if (settingsWin.pageDefs[i].tab === settingsWin.currentTab)
+                return settingsWin.pageDefs[i];
+        }
+        return settingsWin.pageDefs[0];
+    }
+
+    readonly property var shortcutGroups: [{
+        id: "sc-nav",
+        title: I18n.tr("Navigation"),
+        items: [
+            { id: "sc-back", label: I18n.tr("Back"), keys: "Alt+Left", kw: "history previous" },
+            { id: "sc-fwd", label: I18n.tr("Forward"), keys: "Alt+Right", kw: "history next" },
+            { id: "sc-path", label: I18n.tr("Focus path bar"), keys: "Ctrl+L", kw: "location address" },
+            { id: "sc-search", label: I18n.tr("Focus search"), keys: "Ctrl+F", kw: "find filter" },
+            { id: "sc-refresh", label: I18n.tr("Refresh folder"), keys: "F5 / Ctrl+R", kw: "reload" }
+        ]
+    }, {
+        id: "sc-view",
+        title: I18n.tr("Selection and view"),
+        items: [
+            { id: "sc-hidden", label: I18n.tr("Show or hide hidden files"), keys: "Ctrl+H", kw: "dotfiles" },
+            { id: "sc-all", label: I18n.tr("Select all visible items"), keys: "Ctrl+A", kw: "selection" },
+            { id: "sc-clear", label: I18n.tr("Clear selection or close overlay"), keys: "Escape", kw: "cancel deselect" },
+            { id: "sc-shortcuts", label: I18n.tr("Open Keyboard shortcuts"), keys: "Ctrl+/", kw: "help keys" },
+            { id: "sc-settings", label: I18n.tr("Open Settings"), keys: "Ctrl+,", kw: "preferences" }
+        ]
+    }, {
+        id: "sc-files",
+        title: I18n.tr("Files and history"),
+        items: [
+            { id: "sc-new-folder", label: I18n.tr("New folder"), keys: "Ctrl+Shift+N", kw: "create directory" },
+            { id: "sc-rename", label: I18n.tr("Rename selected item"), keys: "F2", kw: "edit name" },
+            { id: "sc-copy", label: I18n.tr("Copy"), keys: "Ctrl+C", kw: "clipboard" },
+            { id: "sc-cut", label: I18n.tr("Cut"), keys: "Ctrl+X", kw: "move clipboard" },
+            { id: "sc-paste", label: I18n.tr("Paste"), keys: "Ctrl+V", kw: "clipboard" },
+            { id: "sc-undo", label: I18n.tr("Undo rename or move"), keys: "Ctrl+Z", kw: "history" },
+            { id: "sc-redo", label: I18n.tr("Redo rename or move"), keys: "Ctrl+Shift+Z", kw: "history" },
+            { id: "sc-trash", label: I18n.tr("Move to Trash"), keys: "Delete", kw: "remove" },
+            { id: "sc-props", label: I18n.tr("Properties"), keys: "Alt+Enter", kw: "info metadata" }
+        ]
+    }]
+
+    readonly property int totalShortcuts: {
+        let count = 0;
+        for (let i = 0; i < settingsWin.shortcutGroups.length; i++)
+            count += settingsWin.shortcutGroups[i].items.length;
+        return count;
+    }
+
+    readonly property var filteredShortcutGroups: {
+        const q = settingsWin.shortcutQuery.trim().toLowerCase();
+        if (!q) return settingsWin.shortcutGroups;
+        const terms = q.split(/\s+/).filter(t => t.length > 0);
+        const out = [];
+        for (let i = 0; i < settingsWin.shortcutGroups.length; i++) {
+            const group = settingsWin.shortcutGroups[i];
+            const items = group.items.filter(item => {
+                const hay = (group.title + " " + item.label + " " + item.keys + " " + (item.kw || "")).toLowerCase();
+                return terms.every(t => hay.indexOf(t) >= 0);
+            });
+            if (items.length > 0)
+                out.push({ id: group.id, title: group.title, items: items });
+        }
+        return out;
+    }
+
+    readonly property var activeOutline: {
+        if (settingsWin.currentTab === 0)
+            return [I18n.tr("Layout"), I18n.tr("Listing"), I18n.tr("Details columns")];
+        if (settingsWin.currentTab === 3)
+            return settingsWin.filteredShortcutGroups.map(g => g.title);
+        if (settingsWin.currentTab === 2)
+            return [I18n.tr("Automatic updates"), I18n.tr("Ryofiles version")];
+        return [];
+    }
+
+    readonly property var searchEntries: {
+        const entries = [
+            { tab: 0, rowId: "view-mode", label: I18n.tr("View mode"), crumb: I18n.tr("View · Layout"), kw: "grid list details layout" },
+            { tab: 0, rowId: "view-cols", label: I18n.tr("List columns"), crumb: I18n.tr("View · Layout"), kw: "columns 1 2 3" },
+            { tab: 0, rowId: "view-size", label: I18n.tr("View size"), crumb: I18n.tr("View · Layout"), kw: "zoom scale icon slider" },
+            { tab: 0, rowId: "view-sort", label: I18n.tr("Sort direction"), crumb: I18n.tr("View · Listing"), kw: "ascending descending order" },
+            { tab: 0, rowId: "view-hidden", label: I18n.tr("Show hidden files"), crumb: I18n.tr("View · Listing"), kw: "dotfiles hidden" },
+            { tab: 0, rowId: "view-details", label: I18n.tr("Details columns"), crumb: I18n.tr("View · Details columns"), kw: "type size modified owner permissions reset" },
+            { tab: 1, rowId: "thumb-refresh", label: I18n.tr("Refresh file preview"), crumb: I18n.tr("Thumbnails · Preview cache"), kw: "thumbnail reload regenerate" },
+            { tab: 1, rowId: "thumb-clear", label: I18n.tr("Clear thumbnail cache"), crumb: I18n.tr("Thumbnails · Preview cache"), kw: "delete purge cache" },
+            { tab: 2, rowId: "upd-auto", label: I18n.tr("Automatic update checks"), crumb: I18n.tr("Updates · Automatic updates"), kw: "background poll" },
+            { tab: 2, rowId: "upd-action", label: I18n.tr("Check for updates"), crumb: I18n.tr("Updates · Ryofiles version"), kw: "version install update" }
+        ];
+        for (let g = 0; g < settingsWin.shortcutGroups.length; g++) {
+            const grp = settingsWin.shortcutGroups[g];
+            for (let k = 0; k < grp.items.length; k++) {
+                const it = grp.items[k];
+                entries.push({
+                    tab: 3,
+                    rowId: it.id,
+                    label: it.label,
+                    crumb: I18n.tr("Shortcuts") + " · " + grp.title + " · " + it.keys,
+                    kw: it.keys + " " + (it.kw || "")
+                });
+            }
+        }
+        return entries;
+    }
+
+    readonly property bool detailsDefault: {
+        const cols = settingsWin.detailColumns;
+        if (cols.length !== Details.defaults.length) return false;
+        for (let i = 0; i < cols.length; i++)
+            if (cols[i] !== Details.defaults[i]) return false;
+        return true;
+    }
+
+    readonly property int viewChangedCount: (Config.currentLayout !== 2 ? 1 : 0)
+        + (Config.listColumns !== 2 ? 1 : 0)
+        + (Config.sizeStep !== 3 ? 1 : 0)
+        + (!Config.sortAscending ? 1 : 0)
+        + (Config.showHidden ? 1 : 0)
+        + (!settingsWin.detailsDefault ? 1 : 0)
+
+    function resetViewDefaults() {
+        Config.setListColumns(2);
+        Config.chooseLayout(2);
+        Config.setSizeStep(3);
+        Config.setSortAscending(true);
+        Config.setShowHidden(false);
+        if (!settingsWin.detailsDefault)
+            settingsWin.toggleDetailColumn("");
+    }
+
+    function layoutLabel() {
+        if (Config.currentLayout === Config.detailsLayout) return I18n.tr("Details");
+        if (Config.currentLayout === 0) return I18n.tr("Grid");
+        return Config.listColumns === 1
+            ? I18n.tr("List (1 column)")
+            : I18n.tr("List (%1 columns)").arg(Config.listColumns);
+    }
+
+    function openTab(index) {
+        const target = typeof index === "number" ? Math.max(0, Math.min(3, index)) : 0;
+        const switched = settingsWin.currentTab !== target;
+        settingsWin.currentTab = target;
+        settingsWin.currentSection = 0;
+        settingsWin.drawerOpen = false;
+        settingsWin.thumbnailStatus = "";
+        settingsWin.thumbnailStatusError = false;
+        if (switched) {
+            bodyView.contentY = 0;
+            riseAnim.restart();
+        }
+        settingsWin.visible = true;
+    }
+
+    function flipPage(direction) {
+        const order = [0, 1, 3, 2];
+        const at = order.indexOf(settingsWin.currentTab);
+        const next = order[(at + direction + order.length) % order.length];
+        settingsWin.openTab(next);
+    }
+
+    function scrollToSection(index) {
+        const items = settingsWin.currentTab === 0 ? [secViewLayout, secViewListing, secViewDetails]
+            : settingsWin.currentTab === 2 ? [secUpdAuto, secUpdVersion]
+            : [];
+        let target = null;
+        if (settingsWin.currentTab === 3) {
+            target = shortcutSectionRepeater.itemAt(index);
+        } else {
+            target = items[index] || null;
+        }
+        if (!target) return;
+        settingsWin.currentSection = index;
+        settingsWin.drawerOpen = false;
+        const y = target.mapToItem(bodyView.contentItem, 0, 0).y;
+        bodyView.scrollTo(y);
+    }
+
+    function jumpToEntry(entry) {
+        if (!entry) return;
+        const same = settingsWin.currentTab === entry.tab;
+        if (!same)
+            settingsWin.openTab(entry.tab);
+        settingsWin.drawerOpen = false;
+        if (entry.tab === 3)
+            shortcutFilter.clear();
+        settingsWin.pendingScrollId = entry.rowId;
+        jumpTimer.restart();
+    }
+
+    function targetForRowId(rowId) {
+        switch (rowId) {
+        case "view-mode": return rowViewMode;
+        case "view-cols": return rowListCols;
+        case "view-size": return rowViewSize;
+        case "view-sort": return rowSortOrder;
+        case "view-hidden": return rowShowHidden;
+        case "view-details": return secViewDetails;
+        case "thumb-refresh": return rowThumbRefresh;
+        case "thumb-clear": return rowThumbClear;
+        case "upd-auto": return rowUpdAuto;
+        case "upd-action": return rowUpdAction;
+        }
+        return null;
+    }
+
+    function performJump() {
+        const id = settingsWin.pendingScrollId;
+        settingsWin.pendingScrollId = "";
+        if (!id) return;
+        let item = settingsWin.targetForRowId(id);
+        if (!item && id.indexOf("sc-") === 0) {
+            for (let g = 0; g < shortcutSectionRepeater.count; g++) {
+                const sec = shortcutSectionRepeater.itemAt(g);
+                if (sec && sec.rowForId) {
+                    const hit = sec.rowForId(id);
+                    if (hit) { item = hit; break; }
+                }
+            }
+        }
+        if (!item) return;
+        const y = item.mapToItem(bodyView.contentItem, 0, 0).y - bodyView.height / 3;
+        bodyView.scrollTo(y);
+        settingsWin.highlightRowId = id;
+        highlightClear.restart();
+    }
+
+    function updateReadingSection() {
+        if (bodyView.contentY >= bodyView.contentHeight - bodyView.height - 1 && settingsWin.activeOutline.length > 0) {
+            settingsWin.currentSection = settingsWin.activeOutline.length - 1;
+            return;
+        }
+        let items = [];
+        if (settingsWin.currentTab === 0)
+            items = [secViewLayout, secViewListing, secViewDetails];
+        else if (settingsWin.currentTab === 2)
+            items = [secUpdAuto, secUpdVersion];
+        else if (settingsWin.currentTab === 3) {
+            for (let i = 0; i < shortcutSectionRepeater.count; i++)
+                items.push(shortcutSectionRepeater.itemAt(i));
+        }
+        let current = 0;
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            if (!item) continue;
+            const top = item.mapToItem(bodyView.contentItem, 0, 0).y;
+            const visibleAbove = top + item.height - bodyView.contentY;
+            if (top <= bodyView.contentY + bodyView.height / 3
+                    && !(visibleAbove < item.height / 3 && i + 1 < items.length))
+                current = i;
+        }
+        settingsWin.currentSection = current;
+    }
+
+    function confirmRefreshOne() {
+        const path = settingsWin.selectedPath;
+        if (!path || settingsWin.thumbnailBusy) return;
+        settingsWin.thumbnailBusy = true;
+        settingsWin.thumbnailStatus = "";
+        Backend.operation("refreshThumbnail", { path: path }, (ok, code, message) => {
+            settingsWin.thumbnailBusy = false;
+            Backend.forgetThumbnailsForPath(path);
+            if (ok) {
+                settingsWin.thumbnailStatusError = false;
+                settingsWin.thumbnailStatus = I18n.tr("Preview refreshed for %1").arg(Files.basename(path));
+                settingsWin.refreshRequested();
+                return;
+            }
+            settingsWin.thumbnailStatusError = true;
+            if (code === "unknown_command")
+                settingsWin.thumbnailStatus = I18n.tr("Update the Ryofiles backend to refresh cached previews");
+            else
+                settingsWin.thumbnailStatus = message || I18n.tr("Operation failed");
+        });
+    }
+
+    function confirmClearCache() {
+        if (settingsWin.thumbnailBusy) return;
+        settingsWin.thumbnailBusy = true;
+        settingsWin.thumbnailStatus = "";
+        Backend.operation("clearThumbnailCache", {}, (ok, code, message) => {
+            settingsWin.thumbnailBusy = false;
+            if (ok) {
+                Backend.resetThumbnails();
+                settingsWin.thumbnailStatusError = false;
+                settingsWin.thumbnailStatus = I18n.tr("Thumbnail cache cleared");
+                settingsWin.refreshRequested();
+                return;
+            }
+            settingsWin.thumbnailStatusError = true;
+            if (code === "unknown_command")
+                settingsWin.thumbnailStatus = I18n.tr("Update the Ryofiles backend to clear the thumbnail cache");
+            else
+                settingsWin.thumbnailStatus = message || I18n.tr("Operation failed");
+        });
+    }
+
+    function updateStatusText() {
+        if (Updater.optedOut)
+            return I18n.tr("Auto-update is disabled for this launch by RYOFILES_AUTOUPDATE=0");
+        if (Updater.applying)
+            return I18n.tr("Building and applying the update...");
+        if (Updater.checking)
+            return I18n.tr("Checking the repository for updates...");
+        if (Updater.updateAvailable) {
+            const sha = Update.shortSha(Updater.remoteSha);
+            return sha ? I18n.tr("Update %1 is ready to install").arg(sha)
+                       : I18n.tr("A new version of Ryofiles is ready to install");
+        }
+        if (Updater.lastCheckState === "up_to_date")
+            return I18n.tr("Ryofiles is up to date");
+        if (Updater.lastCheckState === "error") {
+            return settingsWin.updateNoticeFor
+                ? settingsWin.updateNoticeFor(Updater.lastCheckCode)
+                : I18n.tr("The update check failed");
+        }
+        return I18n.tr("Check the repository for newer commits");
+    }
+
+    title: I18n.tr("Ryofiles Settings")
+    visible: false
+    implicitWidth: 980
+    implicitHeight: 680
+    minimumSize: Qt.size(560, 440)
+    color: Lithic.ground
+    onVisibleChanged: if (!visible) {
+        refreshConfirm.close();
+        clearConfirm.close();
+        settingsWin.drawerOpen = false;
+        sidebar.clearSearch();
+    }
+
+    Timer {
+        id: jumpTimer
+        interval: 20
+        onTriggered: settingsWin.performJump()
+    }
+
+    Timer {
+        id: highlightClear
+        interval: Lithic.reduceMotion ? Lithic.style.motion.placardLife : Lithic.style.motion.highlight + 100
+        onTriggered: settingsWin.highlightRowId = ""
+    }
+
+    DesignScope {
+        id: scope
+        anchors.fill: parent
+        lithicDesign: Lithic.design
+        LayoutMirroring.enabled: I18n.rtl
+        LayoutMirroring.childrenInherit: true
+
+        readonly property bool wide: scope.width >= 720
+        readonly property real sideWidth: 256
+        onWideChanged: if (wide) settingsWin.drawerOpen = false
+
+        Shortcut {
+            sequence: "Escape"
+            context: Qt.WindowShortcut
+            enabled: settingsWin.visible && !refreshConfirm.visible && !clearConfirm.visible
+            onActivated: {
+                if (sidebar.searching) {
+                    sidebar.clearSearch();
+                    return;
+                }
+                if (!scope.wide && settingsWin.drawerOpen) {
+                    settingsWin.drawerOpen = false;
+                    return;
+                }
+                settingsWin.visible = false;
+            }
+        }
+        Shortcut {
+            sequence: "Ctrl+F"
+            context: Qt.WindowShortcut
+            enabled: settingsWin.visible
+            onActivated: {
+                if (!scope.wide) settingsWin.drawerOpen = true;
+                sidebar.focusSearch();
+            }
+        }
+        Shortcut {
+            sequence: "Ctrl+K"
+            context: Qt.WindowShortcut
+            enabled: settingsWin.visible
+            onActivated: {
+                if (!scope.wide) settingsWin.drawerOpen = true;
+                sidebar.focusSearch();
+            }
+        }
+        Shortcut {
+            sequence: "/"
+            context: Qt.WindowShortcut
+            enabled: settingsWin.visible && !sidebar.searchField.activeFocus && !shortcutFilter.activeFocus
+            onActivated: {
+                if (!scope.wide) settingsWin.drawerOpen = true;
+                sidebar.focusSearch();
+            }
+        }
+        Shortcut {
+            sequence: "Ctrl+Tab"
+            context: Qt.WindowShortcut
+            enabled: settingsWin.visible
+            onActivated: settingsWin.flipPage(1)
+        }
+        Shortcut {
+            sequence: "Ctrl+Shift+Tab"
+            context: Qt.WindowShortcut
+            enabled: settingsWin.visible
+            onActivated: settingsWin.flipPage(-1)
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: Tone.side
+        }
+
+        // Page pane: same paper + hairline in Lithic, lifted container in Material/Adwaita/Fluent.
+        CutRect {
+            id: pane
+            x: scope.wide ? scope.sideWidth : 8
+            y: 8
+            width: parent.width - x - 8
+            height: parent.height - 16
+            part: "pane"
+            fill: Tone.pane
+            strokeWidth: 1
+            strokeColor: Tone.paneStroke
+            Behavior on x {
+                NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic }
+            }
+
+            RegSheet {
+                visible: Tone.engraved
+                anchors.fill: parent
+            }
+
+            SettingsFolio {
+                visible: Tone.engraved && bodyView.readProgress < 0
+                anchors.right: parent.right
+                anchors.rightMargin: 22
+                anchors.bottom: colophon.top
+                width: Math.max(0, parent.width - 60)
+                height: 200
+                number: settingsWin.currentPage.folio
+                gloss: settingsWin.currentPage.gloss
+            }
+
+            SettingsMasthead {
+                id: masthead
+                width: parent.width
+                y: 4
+                leadInset: scope.wide ? 28 : 52
+                endRoom: 48
+                number: settingsWin.currentPage.number
+                category: I18n.tr("Settings")
+                title: settingsWin.currentPage.title
+                gloss: "設"
+                pageGloss: settingsWin.currentPage.gloss
+                facts: [
+                    "P " + settingsWin.currentPage.number + "/04",
+                    "RYOFILES",
+                    "v" + Config.version
+                ]
+                progress: bodyView.readProgress
+                scrolled: bodyView.contentY > 44
+            }
+
+            Plaque {
+                visible: !scope.wide
+                x: 10
+                y: 10
+                small: true
+                kind: "quiet"
+                glyph: "menu"
+                accessibleName: I18n.tr("Show settings navigation")
+                onClicked: settingsWin.drawerOpen = true
+            }
+
+            Plaque {
+                id: closeButton
+                objectName: "closeSettings"
+                anchors.right: parent.right
+                anchors.rightMargin: Tone.engraved ? 10 : 12
+                y: Tone.engraved ? 6 : 12
+                small: true
+                kind: "quiet"
+                glyph: "close"
+                accessibleName: I18n.tr("Close settings")
+                onClicked: settingsWin.visible = false
+            }
+
+            Item {
+                id: stage
+                property real shift: 0
+                x: stage.shift
+                y: masthead.y + masthead.height
+                width: parent.width
+                height: Math.max(0, (Tone.engraved ? colophon.y : parent.height - 8) - y)
+                clip: true
+
+                ParallelAnimation {
+                    id: riseAnim
+                    NumberAnimation {
+                        target: stage
+                        property: "opacity"
+                        from: 0
+                        to: 1
+                        duration: Tone.move
+                        easing.type: Easing.OutCubic
+                    }
+                    NumberAnimation {
+                        target: stage
+                        property: "shift"
+                        from: Lithic.reduceMotion ? 0 : 14
+                        to: 0
+                        duration: Tone.move + 60
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
+                Item {
+                    id: contentArea
+                    anchors.fill: parent
+                    anchors.leftMargin: 28
+                    anchors.rightMargin: 4
+                    anchors.topMargin: Tone.engraved ? 8 : 0
+                    anchors.bottomMargin: 1
+
+                    readonly property real usableWidth: Math.max(0, width - Tone.scrollThumb - LithicTokens.space.s3)
+                    readonly property real columnWidth: Math.min(usableWidth, 860)
+                    readonly property real columnX: Math.max(0, Math.min((width - columnWidth) / 2, usableWidth - columnWidth))
+
+                    Flickable {
+                        id: bodyView
+                        anchors.fill: parent
+                        contentWidth: width
+                        contentHeight: contentCol.implicitHeight + Lithic.style.size.settingsInsetVertical
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        readonly property real readProgress: contentHeight > height + 1
+                            ? contentY / (contentHeight - height) : -1
+                        onContentYChanged: settingsWin.updateReadingSection()
+
+                        function scrollTo(targetY) {
+                            const maxY = Math.max(0, bodyView.contentHeight - bodyView.height);
+                            scrollAnim.stop();
+                            scrollAnim.from = bodyView.contentY;
+                            scrollAnim.to = Math.max(0, Math.min(maxY, targetY));
+                            scrollAnim.start();
+                        }
+
+                        NumberAnimation {
+                            id: scrollAnim
+                            target: bodyView
+                            property: "contentY"
+                            duration: Lithic.duration(Lithic.style.motion.navigate)
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: Lithic.curve
+                        }
+
+                        RyokuUi.WheelScroll { }
+
+                        Column {
+                            id: contentCol
+                            x: contentArea.columnX
+                            width: contentArea.columnWidth
+                            spacing: 0
+
+                            // ── VIEW PAGE ────────────────────────────────────
+                            Column {
+                                width: parent.width
+                                visible: settingsWin.currentTab === 0
+                                spacing: 0
+
+                                SettingsPageHeader {
+                                    width: parent.width
+                                    title: I18n.tr("View")
+                                    lead: I18n.tr("Arrange files, choose list density, and pick which details appear.")
+                                    stateLine: I18n.tr("%1 · Size %2 · %3")
+                                        .arg(settingsWin.layoutLabel())
+                                        .arg(Config.sizeSummary)
+                                        .arg(Config.sortAscending ? I18n.tr("A to Z") : I18n.tr("Z to A"))
+                                    gloss: "表示"
+                                    facts: [
+                                        { label: I18n.tr("Sections"), value: "03" },
+                                        { label: I18n.tr("Settings"), value: "06" },
+                                        { label: I18n.tr("Changed"), value: "0" + settingsWin.viewChangedCount, lit: settingsWin.viewChangedCount > 0 }
+                                    ]
+
+                                    Plaque {
+                                        visible: settingsWin.viewChangedCount > 0
+                                        kind: "quiet"
+                                        small: true
+                                        glyph: "restart_alt"
+                                        text: I18n.tr("Reset page")
+                                        accessibleName: I18n.tr("Reset view settings to defaults")
+                                        onClicked: settingsWin.resetViewDefaults()
+                                    }
+                                }
+
+                                Section {
+                                    id: secViewLayout
+                                    width: parent.width
+                                    title: I18n.tr("Layout")
+                                    ruled: true
+                                    mark: "01 / 03"
+
+                                    Slab {
+                                        width: parent.width
+                                        group: true
+
+                                        Column {
+                                            width: parent.width
+
+                                            SettingRow {
+                                                id: rowViewMode
+                                                width: parent.width
+                                                first: true
+                                                title: I18n.tr("View mode")
+                                                detail: I18n.tr("Choose how files are arranged in the pane")
+                                                changed: Config.currentLayout !== 2
+                                                highlighted: settingsWin.highlightRowId === "view-mode"
+                                                onResetRequested: {
+                                                    Config.setListColumns(2);
+                                                    Config.chooseLayout(2);
+                                                }
+
+                                                Segmented {
+                                                    objectName: "settingsViewMode"
+                                                    model: [I18n.tr("Grid"), I18n.tr("List"), I18n.tr("Details")]
+                                                    currentIndex: Config.currentLayout === 0 ? 0
+                                                        : Config.currentLayout === Config.detailsLayout ? 2 : 1
+                                                    onActivated: index => {
+                                                        if (index === 0) Config.chooseLayout(0);
+                                                        else if (index === 2) Config.chooseLayout(Config.detailsLayout);
+                                                        else Config.chooseLayout(Config.listColumns);
+                                                    }
+                                                }
+                                            }
+
+                                            SettingRow {
+                                                id: rowListCols
+                                                width: parent.width
+                                                title: I18n.tr("List columns")
+                                                detail: I18n.tr("Preferred number of columns in List view")
+                                                changed: Config.listColumns !== 2
+                                                highlighted: settingsWin.highlightRowId === "view-cols"
+                                                onResetRequested: Config.setListColumns(2)
+
+                                                Segmented {
+                                                    objectName: "settingsListColumns"
+                                                    model: ["1", "2", "3"]
+                                                    currentIndex: Config.listColumns - 1
+                                                    onActivated: index => Config.setListColumns(index + 1)
+                                                }
+                                            }
+
+                                            SettingRow {
+                                                id: rowViewSize
+                                                width: parent.width
+                                                last: true
+                                                title: I18n.tr("View size")
+                                                detail: Config.sizeSummary
+                                                changed: Config.sizeStep !== 3
+                                                highlighted: settingsWin.highlightRowId === "view-size"
+                                                onResetRequested: Config.setSizeStep(3)
+
+                                                Row {
+                                                    spacing: LithicTokens.space.s1
+                                                    Plaque {
+                                                        small: true
+                                                        width: height
+                                                        kind: "quiet"
+                                                        glyph: "remove"
+                                                        accessibleName: I18n.tr("Decrease view size")
+                                                        enabled: Config.sizeStep > 1
+                                                        onClicked: Config.setSizeStep(Config.sizeStep - 1)
+                                                    }
+                                                    Slider {
+                                                        id: sizeSlider
+                                                        objectName: "settingsSizeSlider"
+                                                        width: 120
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        accessibleName: I18n.tr("View size")
+                                                        plane: Tone.rowPlane
+                                                        from: 1
+                                                        to: Config.sizeCount
+                                                        stepSize: 1
+                                                        snapMode: T.Slider.SnapAlways
+                                                        live: true
+                                                        Binding on value { value: Config.sizeStep }
+                                                        onMoved: Config.setSizeStep(value)
+                                                    }
+                                                    Plaque {
+                                                        small: true
+                                                        width: height
+                                                        kind: "quiet"
+                                                        glyph: "add"
+                                                        accessibleName: I18n.tr("Increase view size")
+                                                        enabled: Config.sizeStep < Config.sizeCount
+                                                        onClicked: Config.setSizeStep(Config.sizeStep + 1)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Section {
+                                    id: secViewListing
+                                    width: parent.width
+                                    title: I18n.tr("Listing")
+                                    ruled: true
+                                    mark: "02 / 03"
+
+                                    Slab {
+                                        width: parent.width
+                                        group: true
+
+                                        Column {
+                                            width: parent.width
+
+                                            SettingRow {
+                                                id: rowSortOrder
+                                                width: parent.width
+                                                first: true
+                                                title: I18n.tr("Sort direction")
+                                                detail: I18n.tr("Default ordering for folder listings")
+                                                changed: !Config.sortAscending
+                                                highlighted: settingsWin.highlightRowId === "view-sort"
+                                                onResetRequested: Config.setSortAscending(true)
+
+                                                Segmented {
+                                                    objectName: "settingsSortOrder"
+                                                    model: [I18n.tr("A to Z"), I18n.tr("Z to A")]
+                                                    currentIndex: Config.sortAscending ? 0 : 1
+                                                    onActivated: index => Config.setSortAscending(index === 0)
+                                                }
+                                            }
+
+                                            SettingRow {
+                                                id: rowShowHidden
+                                                width: parent.width
+                                                last: true
+                                                title: I18n.tr("Show hidden files")
+                                                detail: I18n.tr("Show files and folders starting with a dot")
+                                                changed: Config.showHidden
+                                                highlighted: settingsWin.highlightRowId === "view-hidden"
+                                                activatable: true
+                                                onActivated: Config.setShowHidden(!Config.showHidden)
+                                                onResetRequested: Config.setShowHidden(false)
+
+                                                Toggle {
+                                                    objectName: "settingsHiddenToggle"
+                                                    checked: Config.showHidden
+                                                    onToggled: Config.setShowHidden(checked)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Section {
+                                    id: secViewDetails
+                                    width: parent.width
+                                    title: I18n.tr("Details columns")
+                                    ruled: true
+                                    mark: "03 / 03"
+
+                                    Slab {
+                                        width: parent.width
+                                        group: true
+
+                                        Column {
+                                            width: parent.width
+
+                                            Repeater {
+                                                model: Details.optional
+                                                SettingRow {
+                                                    required property string modelData
+                                                    required property int index
+                                                    width: parent.width
+                                                    first: index === 0
+                                                    title: settingsWin.detailTitles[modelData] || modelData
+                                                    activatable: true
+                                                    onActivated: settingsWin.toggleDetailColumn(modelData)
+
+                                                    Toggle {
+                                                        checked: settingsWin.detailColumns.includes(modelData)
+                                                        onToggled: settingsWin.toggleDetailColumn(modelData)
+                                                    }
+                                                }
+                                            }
+
+                                            SettingRow {
+                                                width: parent.width
+                                                last: true
+                                                title: I18n.tr("Reset columns")
+                                                detail: I18n.tr("Restore default Details columns and widths")
+                                                highlighted: settingsWin.highlightRowId === "view-details"
+
+                                                Plaque {
+                                                    objectName: "settingsResetColumns"
+                                                    kind: "line"
+                                                    small: true
+                                                    text: I18n.tr("Reset")
+                                                    onClicked: settingsWin.toggleDetailColumn("")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // ── THUMBNAILS PAGE ──────────────────────────────
+                            Column {
+                                width: parent.width
+                                visible: settingsWin.currentTab === 1
+                                spacing: 0
+
+                                SettingsPageHeader {
+                                    width: parent.width
+                                    title: I18n.tr("Thumbnails")
+                                    lead: I18n.tr("Refresh a stale preview or clear all cached thumbnails.")
+                                    stateLine: settingsWin.canRefreshOne
+                                        ? I18n.tr("Selected: %1").arg(Files.basename(settingsWin.selectedPath))
+                                        : I18n.tr("Select one file in the file pane to refresh its preview")
+                                    gloss: "縮図"
+                                    facts: [
+                                        { label: I18n.tr("Selection"), value: settingsWin.canRefreshOne ? Files.basename(settingsWin.selectedPath) : I18n.tr("None"), lit: settingsWin.canRefreshOne },
+                                        { label: I18n.tr("Cache"), value: settingsWin.thumbnailBusy ? I18n.tr("Working") : I18n.tr("Ready") }
+                                    ]
+                                }
+
+                                Section {
+                                    width: parent.width
+                                    title: I18n.tr("Preview cache")
+                                    ruled: true
+                                    mark: "01 / 01"
+
+                                    Column {
+                                        width: parent.width
+                                        spacing: LithicTokens.space.s2
+
+                                        Slab {
+                                            width: parent.width
+                                            group: true
+
+                                            Column {
+                                                width: parent.width
+
+                                                SettingRow {
+                                                    id: rowThumbRefresh
+                                                    width: parent.width
+                                                    first: true
+                                                    title: I18n.tr("Refresh file preview")
+                                                    detail: settingsWin.canRefreshOne
+                                                        ? settingsWin.selectedPath
+                                                        : I18n.tr("Select one file in the file pane to refresh its preview")
+                                                    highlighted: settingsWin.highlightRowId === "thumb-refresh"
+
+                                                    Plaque {
+                                                        objectName: "refreshPreviewButton"
+                                                        kind: "tonal"
+                                                        small: true
+                                                        glyph: "refresh"
+                                                        text: I18n.tr("Refresh")
+                                                        enabled: settingsWin.canRefreshOne && !settingsWin.thumbnailBusy
+                                                        onClicked: refreshConfirm.open()
+                                                    }
+                                                }
+
+                                                SettingRow {
+                                                    id: rowThumbClear
+                                                    width: parent.width
+                                                    last: true
+                                                    title: I18n.tr("Clear thumbnail cache")
+                                                    detail: I18n.tr("Remove all cached previews and failure records")
+                                                    highlighted: settingsWin.highlightRowId === "thumb-clear"
+
+                                                    Plaque {
+                                                        objectName: "clearCacheButton"
+                                                        kind: "line"
+                                                        small: true
+                                                        glyph: "delete"
+                                                        text: I18n.tr("Clear cache")
+                                                        enabled: !settingsWin.thumbnailBusy
+                                                        onClicked: clearConfirm.open()
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Label {
+                                            objectName: "thumbnailStatus"
+                                            width: parent.width
+                                            text: settingsWin.thumbnailStatus
+                                            visible: text.length > 0
+                                            typeRole: "detail"
+                                            inkRole: settingsWin.thumbnailStatusError ? "jasper" : "fg2"
+                                            wrapMode: Text.Wrap
+                                            elide: Text.ElideNone
+                                        }
+                                    }
+                                }
+                            }
+
+                            // ── UPDATES PAGE ─────────────────────────────────
+                            Column {
+                                width: parent.width
+                                visible: settingsWin.currentTab === 2
+                                spacing: 0
+
+                                SettingsPageHeader {
+                                    width: parent.width
+                                    title: I18n.tr("Updates")
+                                    lead: I18n.tr("Keep Ryofiles up to date with newer commits from the repository.")
+                                    stateLine: settingsWin.updateStatusText()
+                                    gloss: "更新"
+                                    facts: [
+                                        { label: I18n.tr("Version"), value: Config.version },
+                                        { label: I18n.tr("Auto-check"), value: Updater.optedOut ? I18n.tr("Opted out") : Config.autoUpdate ? I18n.tr("On") : I18n.tr("Off") },
+                                        { label: I18n.tr("Status"), value: Updater.updateAvailable ? I18n.tr("Ready") : I18n.tr("Current"), lit: Updater.updateAvailable }
+                                    ]
+                                }
+
+                                Section {
+                                    id: secUpdAuto
+                                    width: parent.width
+                                    title: I18n.tr("Automatic updates")
+                                    ruled: true
+                                    mark: "01 / 02"
+
+                                    Slab {
+                                        width: parent.width
+                                        group: true
+
+                                        SettingRow {
+                                            id: rowUpdAuto
+                                            width: parent.width
+                                            first: true
+                                            last: true
+                                            title: I18n.tr("Automatic update checks")
+                                            detail: Updater.optedOut
+                                                ? I18n.tr("Disabled for this launch by RYOFILES_AUTOUPDATE=0")
+                                                : I18n.tr("Poll the repository in the background for new commits")
+                                            changed: !Updater.optedOut && !Config.autoUpdate
+                                            highlighted: settingsWin.highlightRowId === "upd-auto"
+                                            activatable: !Updater.optedOut
+                                            onActivated: if (!Updater.optedOut) Config.setAutoUpdate(!Config.autoUpdate)
+                                            onResetRequested: Config.setAutoUpdate(true)
+
+                                            Toggle {
+                                                objectName: "autoUpdateToggle"
+                                                checked: Config.autoUpdate && !Updater.optedOut
+                                                enabled: !Updater.optedOut
+                                                onToggled: Config.setAutoUpdate(checked)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Section {
+                                    id: secUpdVersion
+                                    width: parent.width
+                                    title: I18n.tr("Ryofiles version")
+                                    ruled: true
+                                    mark: "02 / 02"
+
+                                    Slab {
+                                        width: parent.width
+                                        group: true
+
+                                        SettingRow {
+                                            id: rowUpdAction
+                                            width: parent.width
+                                            first: true
+                                            last: true
+                                            title: Updater.updateAvailable
+                                                ? I18n.tr("Update available")
+                                                : I18n.tr("Version %1").arg(Config.version)
+                                            detail: settingsWin.updateStatusText()
+                                            highlighted: settingsWin.highlightRowId === "upd-action"
+
+                                            Plaque {
+                                                objectName: "updateActionButton"
+                                                small: true
+                                                glyph: Updater.updateAvailable ? "system_update" : "refresh"
+                                                text: Updater.applying ? I18n.tr("Updating...")
+                                                    : Updater.checking ? I18n.tr("Checking...")
+                                                    : Updater.updateAvailable ? I18n.tr("Update now")
+                                                    : I18n.tr("Check for updates")
+                                                kind: Updater.updateAvailable ? "gold" : "tonal"
+                                                enabled: !Updater.optedOut && !Updater.applying && !Updater.checking
+                                                onClicked: {
+                                                    if (Updater.updateAvailable)
+                                                        settingsWin.applyUpdateRequested();
+                                                    else
+                                                        Updater.checkNow();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // ── SHORTCUTS PAGE ───────────────────────────────
+                            Column {
+                                width: parent.width
+                                visible: settingsWin.currentTab === 3
+                                spacing: 0
+
+                                SettingsPageHeader {
+                                    width: parent.width
+                                    title: I18n.tr("Keyboard shortcuts")
+                                    lead: I18n.tr("Every shortcut in Ryofiles, grouped by where you use it.")
+                                    gloss: "鍵"
+                                    facts: [
+                                        { label: I18n.tr("Groups"), value: "0" + settingsWin.shortcutGroups.length },
+                                        { label: I18n.tr("Shortcuts"), value: String(settingsWin.totalShortcuts) }
+                                    ]
+                                }
+
+                                Search {
+                                    id: shortcutFilter
+                                    objectName: "shortcutFilter"
+                                    width: Math.min(contentCol.width, Lithic.style.size.settingsControlMax)
+                                    placeholderText: I18n.tr("Filter shortcuts")
+                                    accessibleName: I18n.tr("Filter shortcuts")
+                                    onTextChanged: settingsWin.shortcutQuery = text
+                                }
+
+                                Item { width: 1; height: LithicTokens.space.s5 }
+
+                                Label {
+                                    visible: settingsWin.shortcutQuery.trim().length > 0
+                                        && settingsWin.filteredShortcutGroups.length === 0
+                                    width: parent.width
+                                    bottomPadding: LithicTokens.space.s5
+                                    text: I18n.tr("No shortcuts match \u201c%1\u201d").arg(settingsWin.shortcutQuery.trim())
+                                    typeRole: "body"
+                                    inkRole: "fg2"
+                                    wrapMode: Text.Wrap
+                                    elide: Text.ElideNone
+                                }
+
+                                Repeater {
+                                    id: shortcutSectionRepeater
+                                    model: settingsWin.filteredShortcutGroups
+
+                                    Section {
+                                        id: shortcutSection
+                                        required property var modelData
+                                        required property int index
+                                        property var rowMap: ({})
+                                        function rowForId(id) { return rowMap[id] || null; }
+
+                                        width: parent.width
+                                        title: modelData.title
+                                        ruled: true
+                                        mark: "0" + (index + 1) + " / 0" + settingsWin.filteredShortcutGroups.length
+
+                                        Slab {
+                                            width: parent.width
+                                            group: true
+
+                                            Column {
+                                                width: parent.width
+
+                                                Repeater {
+                                                    model: shortcutSection.modelData.items
+                                                    SettingRow {
+                                                        id: scRow
+                                                        required property var modelData
+                                                        required property int index
+                                                        width: parent.width
+                                                        first: index === 0
+                                                        last: index === shortcutSection.modelData.items.length - 1
+                                                        title: modelData.label
+                                                        highlighted: settingsWin.highlightRowId === modelData.id
+                                                        Component.onCompleted: {
+                                                            const next = Object.assign({}, shortcutSection.rowMap);
+                                                            next[modelData.id] = scRow;
+                                                            shortcutSection.rowMap = next;
+                                                        }
+
+                                                        ShortcutCaps {
+                                                            keys: modelData.keys
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    ScrollRail {
+                        flickable: bodyView
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.right: parent.right
+                    }
+                }
+            }
+
+            SettingsColophon {
+                id: colophon
+                visible: Tone.engraved
+                anchors.right: parent.right
+                anchors.rightMargin: 20
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 6
+                pageId: settingsWin.currentPage.id
+            }
+        }
+
+        // Narrow window scrim + slide-out sidebar drawer, matching Hub.qml.
+        Rectangle {
+            anchors.fill: parent
+            color: Lithic.scrim
+            opacity: !scope.wide && settingsWin.drawerOpen ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: Tone.move } }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: settingsWin.drawerOpen = false
+            }
+        }
+
+        SettingsSidebar {
+            id: sidebar
+            width: scope.sideWidth
+            height: parent.height
+            enabled: scope.wide || settingsWin.drawerOpen
+            x: scope.wide || settingsWin.drawerOpen ? 0 : -width - 1
+            currentTab: settingsWin.currentTab
+            currentSection: settingsWin.currentSection
+            outline: settingsWin.activeOutline
+            pages: settingsWin.pageDefs
+            searchIndex: settingsWin.searchEntries
+            updateAvailable: Updater.updateAvailable
+            versionText: "v" + Config.version
+            onPageSelected: tab => settingsWin.openTab(tab)
+            onSectionSelected: idx => settingsWin.scrollToSection(idx)
+            onSearchPicked: entry => settingsWin.jumpToEntry(entry)
+            Behavior on x {
+                NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic }
+            }
+        }
+
+        Confirm {
+            id: refreshConfirm
+            objectName: "refreshPreviewConfirm"
+            overlayParent: scope
+            title: I18n.tr("Refresh preview?")
+            text: I18n.tr("Delete the cached preview for %1 and render it again?").arg(Files.basename(settingsWin.selectedPath))
+            actionText: I18n.tr("Refresh")
+            cancelText: I18n.tr("Cancel")
+            onConfirmed: settingsWin.confirmRefreshOne()
+        }
+
+        Confirm {
+            id: clearConfirm
+            objectName: "clearCacheConfirm"
+            overlayParent: scope
+            title: I18n.tr("Clear thumbnail cache?")
+            text: I18n.tr("Remove all cached previews and failure records? Previews will be generated again as you browse.")
+            actionText: I18n.tr("Clear cache")
+            cancelText: I18n.tr("Cancel")
+            destructive: true
+            onConfirmed: settingsWin.confirmClearCache()
+        }
+    }
+}

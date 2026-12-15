@@ -99,6 +99,22 @@ did not follow all of them.
 
 ## Current state, 2026-12-15
 
+Three-dot menu, remembered view state and Settings window, 2026-12-15,
+hand-tested and committed. `ViewMenu.qml` adds a Sort submenu, Show hidden
+files (`Ctrl+H`), Refresh (`F5` / `Ctrl+R`), Keyboard shortcuts (`Ctrl+/`) and
+Settings (`Ctrl+,`). `Config.qml` persists `viewSize`, `sortAscending`,
+`showHidden` and `autoUpdate` in `ryofiles/view.ini`. `SettingsWindow.qml` and
+`quickshell/settings/` mirror Ryoku Settings (`Hub`): searchable sidebar with
+travelling selection wash and section outline, `CutRect` pane with `RegSheet`,
+`SettingsMasthead` (engraved masthead + tick ruler / non-engraved TopBar),
+`SettingsFolio`, `SettingsColophon`, `ScrollRail`, `SettingsPageHeader` and
+`Section` + `Slab` + `SettingRow` groups across View, Thumbnails, Updates and a
+filterable Shortcuts page with `ShortcutCaps` keycaps. Uses `Confirm` dialogs for
+`refreshThumbnail` and `clearThumbnailCache` in `backend/thumbnails.go`,
+`backend/cacheindex.go` and `backend/handler.go` (with P3 fallback against older
+backends), plus `Updater.checkNow()` and `autoUpdateEnabled` controls in
+`Updater.qml`.
+
 Undo and Redo (Phase 1), 2026-12-15, hand-tested and committed.
 `quickshell/lib/history.js` keeps an in-memory session undo/redo stack (up to
 50 entries) for renames and same-filesystem moves. `backend/operations.go`,

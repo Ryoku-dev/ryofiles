@@ -684,3 +684,79 @@ func pruneThumbnails(dir string, limits cacheLimits) {
 		}
 	}
 }
+
+func clearCacheDir(dir string) *APIError {
+	for _, file := range scanCacheDir(dir) {
+		key := strings.TrimSuffix(file.name, ".png")
+		path, ok := cachePath(dir, key)
+		if !ok {
+			continue
+		}
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return apiError(errCache, msgCacheFailed)
+		}
+	}
+	return nil
+}
+
+// clearThumbnailCache removes every cached thumbnail and failure record owned
+// by Ryofiles so previews are generated fresh on next view.
+func clearThumbnailCache() *APIError {
+	normal, failed, dirErr := thumbnailDirs()
+	if dirErr != nil {
+		return dirErr
+	}
+	if err := clearCacheDir(normal); err != nil {
+		return err
+	}
+	if err := clearCacheDir(failed); err != nil {
+		return err
+	}
+	cacheIndexFor(normal, thumbnailLimits).clear()
+	return nil
+}
+
+// refreshThumbnail drops every cached size and failure record for one file.
+// The frontend then forgets its session URL and requests a fresh render.
+func refreshThumbnail(path string) *APIError {
+	clean, pathErr := expandPath(path)
+	if pathErr != nil {
+		return pathErr
+	}
+	root, rootErr := thumbnailCacheDir()
+	if rootErr != nil {
+		return rootErr
+	}
+	if clean == root || strings.HasPrefix(clean, root+string(os.PathSeparator)) {
+		return apiError(errBadSource, msgCacheSource)
+	}
+	info, err := os.Stat(clean)
+	if err != nil || !info.Mode().IsRegular() {
+		return apiError(errBadSource, msgBadSource)
+	}
+	normal, failed, dirErr := thumbnailDirs()
+	if dirErr != nil {
+		return dirErr
+	}
+	prefix := thumbnailKey(clean, thumbnailSize, info.ModTime().UnixNano())
+	normalIndex := cacheIndexFor(normal, thumbnailLimits)
+	for _, dir := range []string{normal, failed} {
+		for _, file := range scanCacheDir(dir) {
+			key := strings.TrimSuffix(file.name, ".png")
+			if key != prefix && !strings.HasPrefix(key, prefix+"-") {
+				continue
+			}
+			entryPath, ok := cachePath(dir, key)
+			if !ok {
+				continue
+			}
+			if err := os.Remove(entryPath); err != nil && !os.IsNotExist(err) {
+				return apiError(errCache, msgCacheFailed)
+			}
+			if dir == normal {
+				normalIndex.remove(key)
+			}
+		}
+	}
+	return nil
+}

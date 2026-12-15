@@ -33,6 +33,12 @@ Singleton {
         : "ryofiles-updater"
     readonly property bool optedOut: Quickshell.env("RYOFILES_AUTOUPDATE") === "0"
     readonly property bool applying: _applying
+    readonly property bool checking: checkProc.running
+    property bool autoUpdateEnabled: true
+    property bool updateAvailable: false
+    property string remoteSha: ""
+    property string lastCheckState: optedOut ? "opted_out" : ""
+    property string lastCheckCode: ""
 
     property bool _applying: false
     property bool _stopped: false
@@ -45,7 +51,7 @@ Singleton {
         id: poll
         interval: 60000
         repeat: true
-        running: !updater.optedOut && !updater._stopped
+        running: !updater.optedOut && updater.autoUpdateEnabled && !updater._stopped
         triggeredOnStart: true
         onTriggered: updater._runCheck()
     }
@@ -137,13 +143,27 @@ Singleton {
     }
 
     function apply() {
-        if (updater._applying || updater._stopped || updater.optedOut) return;
+        if (updater._applying || updater.optedOut) return;
         updater._applying = true;
         applyProc.startDetached();
     }
 
+    function checkNow() {
+        if (updater.optedOut) {
+            updater.lastCheckState = "opted_out";
+            return;
+        }
+        if (updater._applying || checkProc.running) return;
+        updater._cooldownUntil = 0;
+        updater._stopped = false;
+        updater.lastCheckState = "checking";
+        updater.lastCheckCode = "";
+        checkWatchdog.restart();
+        checkProc.running = true;
+    }
+
     function _runCheck() {
-        if (updater._stopped || updater._applying || updater.optedOut) return;
+        if (updater._stopped || updater._applying || updater.optedOut || !updater.autoUpdateEnabled) return;
         if (Date.now() < updater._cooldownUntil) return;
         if (checkProc.running) return;
         checkWatchdog.restart();
@@ -187,10 +207,16 @@ Singleton {
                 updater._helperFailed();
                 return;
             }
+            updater.lastCheckCode = "";
+            updater.updateAvailable = result.update;
+            updater.remoteSha = result.remote || "";
+            updater.lastCheckState = result.update ? "available" : "up_to_date";
             if (result.update)
                 updater.updateReady(result.remote);
             return;
         }
+        updater.lastCheckCode = envelope.code || "failed";
+        updater.lastCheckState = "error";
         if (Update.isPermanent(envelope.code)) {
             updater._stopped = true;
             updater.unavailable(envelope.code);
@@ -212,8 +238,16 @@ Singleton {
         }
         updater._applying = false;
         ackProc.running = true;
-        if (state.state === "failed")
+        if (state.state === "done") {
+            updater.updateAvailable = false;
+            updater.remoteSha = "";
+            updater.lastCheckState = "up_to_date";
+            updater.lastCheckCode = "";
+        } else if (state.state === "failed") {
             updater._cooldownUntil = Date.now() + 600000;
+            updater.lastCheckState = "error";
+            updater.lastCheckCode = state.code || "failed";
+        }
         updater.settled(state.state, state.code, Update.shortSha(state.to));
     }
 
@@ -221,6 +255,10 @@ Singleton {
     // broken; stop knocking and say why once.
     function _helperFailed() {
         updater._helperFailures++;
+        if (updater.lastCheckState === "checking") {
+            updater.lastCheckCode = "helper_missing";
+            updater.lastCheckState = "error";
+        }
         if (updater._helperFailures >= 3 && !updater._stopped) {
             updater._stopped = true;
             updater.unavailable("helper_missing");

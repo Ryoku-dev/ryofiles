@@ -165,6 +165,23 @@ func (index *cacheIndex) pruneLocked() {
 	}
 }
 
+func (index *cacheIndex) remove(key string) {
+	index.mu.Lock()
+	defer index.mu.Unlock()
+	if entry, ok := index.entries[key]; ok {
+		index.total -= entry.size
+		delete(index.entries, key)
+	}
+}
+
+func (index *cacheIndex) clear() {
+	index.mu.Lock()
+	defer index.mu.Unlock()
+	index.entries = make(map[string]cacheIndexEntry)
+	index.total = 0
+	index.loaded = true
+}
+
 // cacheIndexes keeps one index per cache directory, so tests with separate
 // directories never share state and the app keeps a single index.
 var cacheIndexes sync.Map // directory -> *cacheIndex

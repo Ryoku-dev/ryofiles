@@ -44,7 +44,7 @@ DesignScope {
     readonly property bool gridView: Config.currentLayout === 0
     readonly property bool detailsView: Config.currentLayout === Config.detailsLayout
     readonly property Item activeListing: detailsView ? fileDetails : gridView ? fileGrid : fileList
-    property bool sortAscending: true
+    readonly property bool sortAscending: Config.sortAscending
     // Leaving Compact closes the drawer that belongs to it.
     onIsCompactChanged: if (!window.isCompact) nav.drawerOpen = false
 
@@ -840,14 +840,20 @@ DesignScope {
         }
     }
 
+    property bool updateNoticed: false
+    Binding {
+        target: Updater
+        property: "autoUpdateEnabled"
+        value: Config.autoUpdate
+    }
+
     Connections {
         target: Updater
         function onUpdateReady(remote) {
-            // The poll re-announces every minute; ask once and stay out of
-            // the way while the prompt, an apply or another dialog is live.
-            if (window.updateDismissed || Updater.applying || window.actionsBlocked)
+            if (window.updateNoticed || Updater.applying || !Config.autoUpdate)
                 return;
-            window.offerUpdate();
+            window.updateNoticed = true;
+            window.setNotice(I18n.tr("Update available. Open Settings to update"), false);
         }
         function onSettled(state, code, to) {
             if (state === "done") {
@@ -917,8 +923,21 @@ DesignScope {
     }
     Component.onDestruction: Backend.cancelThumbnails()
     property string searchText: ""
-    property bool showHidden: false
+    readonly property bool showHidden: Config.showHidden
     property int partialRefresh: -1
+
+    function toggleHiddenFiles() {
+        Config.setShowHidden(!window.showHidden);
+        window.setNotice(window.showHidden
+            ? I18n.tr("Hidden files shown")
+            : I18n.tr("Hidden files hidden"), false);
+    }
+
+    function refreshFolder() {
+        Backend.cancelThumbnails();
+        Backend.resetThumbnails();
+        window.refreshListing();
+    }
     property int lastListingId: 0
     // Drop selected rows the new filter hides, so the selection count and the
     // confirmation dialogs always describe only what is visible.
@@ -1095,7 +1114,7 @@ DesignScope {
                         accessibleName: window.detailsView ? I18n.tr("Reverse sort order")
                             : window.sortAscending ? I18n.tr("Sort Z to A") : I18n.tr("Sort A to Z")
                         focusPolicy: Qt.NoFocus
-                        onClicked: window.sortAscending = !window.sortAscending
+                        onClicked: Config.setSortAscending(!window.sortAscending)
                     }
                     Plaque {
                         width: window.fieldHeight; height: window.fieldHeight
@@ -1143,14 +1162,21 @@ DesignScope {
                         ViewMenu {
                             id: viewMenu
                             parent: menuButton
+                            sortAscending: window.sortAscending
+                            showHidden: window.showHidden
                             canUndo: window.canUndo
                             canRedo: window.canRedo
                             undoLabel: window.undoLabel
                             redoLabel: window.redoLabel
                             onChosen: columns => window.chooseLayout(columns)
                             onChooseColumns: fileDetails.chooseColumns()
+                            onSortOrder: ascending => Config.setSortAscending(ascending)
+                            onToggleHidden: window.toggleHiddenFiles()
+                            onRefresh: window.refreshFolder()
                             onUndo: window.undo()
                             onRedo: window.redo()
+                            onShowShortcuts: settingsWindow.openTab(3)
+                            onShowSettings: settingsWindow.openTab(0)
                             onShowAbout: aboutDialog.open()
                         }
                     }
@@ -1232,10 +1258,7 @@ DesignScope {
                         window.selectAll();
                         event.accepted = true;
                     } else if (event.key === Qt.Key_H) {
-                        window.showHidden = !window.showHidden;
-                        window.setNotice(window.showHidden
-                            ? I18n.tr("Hidden files shown")
-                            : I18n.tr("Hidden files hidden"), false);
+                        window.toggleHiddenFiles();
                         event.accepted = true;
                     }
                 }
@@ -1505,7 +1528,7 @@ DesignScope {
                             entries: window.detailsView ? window.filteredFiles : []
                             highlighted: window.highlighted
                             ascending: window.sortAscending
-                            onReverseOrder: window.sortAscending = !window.sortAscending
+                            onReverseOrder: Config.setSortAscending(!window.sortAscending)
                             onPicked: (path, modifiers) => window.pickFile(path, modifiers)
                             onOpened: path => window.activateEntry(path)
                             onClearSelection: window.clearSelection()
@@ -1672,6 +1695,34 @@ DesignScope {
         onActivated: window.redo()
     }
     Shortcut {
+        sequence: "F5"
+        context: Qt.WindowShortcut
+        enabled: !window.actionsBlocked && !viewMenu.visible && !sizePopup.visible
+            && !fileDetails.columnsOpen && !fileMenu.visible && !nav.drawerOpen
+        onActivated: window.refreshFolder()
+    }
+    Shortcut {
+        sequence: "Ctrl+R"
+        context: Qt.WindowShortcut
+        enabled: !window.actionsBlocked && !window.textInputActive && !viewMenu.visible
+            && !sizePopup.visible && !fileDetails.columnsOpen && !fileMenu.visible && !nav.drawerOpen
+        onActivated: window.refreshFolder()
+    }
+    Shortcut {
+        sequence: "Ctrl+,"
+        context: Qt.WindowShortcut
+        enabled: !window.actionsBlocked && !window.textInputActive && !viewMenu.visible
+            && !sizePopup.visible && !fileDetails.columnsOpen && !fileMenu.visible && !nav.drawerOpen
+        onActivated: settingsWindow.openTab(0)
+    }
+    Shortcut {
+        sequence: "Ctrl+/"
+        context: Qt.WindowShortcut
+        enabled: !window.actionsBlocked && !window.textInputActive && !viewMenu.visible
+            && !sizePopup.visible && !fileDetails.columnsOpen && !fileMenu.visible && !nav.drawerOpen
+        onActivated: settingsWindow.openTab(3)
+    }
+    Shortcut {
         sequence: "Ctrl+Shift+N"
         context: Qt.WindowShortcut
         enabled: window.canCreate && !window.actionsBlocked && !viewMenu.visible
@@ -1818,5 +1869,15 @@ DesignScope {
 
     PropertiesDialog {
         id: propertiesDialog
+    }
+
+    SettingsWindow {
+        id: settingsWindow
+        selectedPath: window.selectedPath
+        selectedCount: window.selectedPaths.length
+        updateNoticeFor: window.updateNotice
+        onRefreshRequested: window.refreshListing()
+        onToggleDetailColumn: key => fileDetails.toggleColumn(key)
+        onApplyUpdateRequested: window.acceptUpdate()
     }
 }

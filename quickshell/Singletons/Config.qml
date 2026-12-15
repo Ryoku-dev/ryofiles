@@ -11,10 +11,14 @@ import "../lib/places.js" as Places
 QtObject {
     readonly property string version: "0.13.0"
 
-    property string viewSize: "normal"
+    readonly property string viewSize: ViewSize.modes.indexOf(layout.viewSize) >= 0
+        ? layout.viewSize : "normal"
     readonly property int sizeStep: ViewSize.indexOf(viewSize) + 1
     readonly property int sizeCount: ViewSize.modes.length
     readonly property string sizeSummary: sizeStep + " / " + sizeCount
+    readonly property bool sortAscending: layout.sortAscending
+    readonly property bool showHidden: layout.showHidden
+    readonly property bool autoUpdate: layout.autoUpdate
 
     // Store only the requested layout. The visible count can change as the
     // pane resizes or the icon grows. Grid and Details keep the last List choice.
@@ -24,6 +28,10 @@ QtObject {
         property int listColumns: 2
         property bool gridView: false
         property bool detailsView: false
+        property string viewSize: "normal"
+        property bool sortAscending: true
+        property bool showHidden: false
+        property bool autoUpdate: true
         property string detailColumns: "name,type,size,modified"
         property string detailWidths: "{}"
         property string customPlaces: "[]"
@@ -82,6 +90,22 @@ QtObject {
     }
 
     function setSizeStep(step) {
-        viewSize = ViewSize.modeForStep(step);
+        layout.viewSize = ViewSize.modeForStep(step);
+    }
+
+    function setListColumns(columns) {
+        layout.listColumns = ViewSize.listColumnCount(columns);
+    }
+
+    function setSortAscending(ascending) {
+        layout.sortAscending = !!ascending;
+    }
+
+    function setShowHidden(visible) {
+        layout.showHidden = !!visible;
+    }
+
+    function setAutoUpdate(enabled) {
+        layout.autoUpdate = !!enabled;
     }
 }

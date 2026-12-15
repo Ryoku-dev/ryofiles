@@ -15,9 +15,16 @@ Popover {
     // when fewer columns currently fit.
     signal chosen(int columns)
     signal chooseColumns()
+    signal sortOrder(bool ascending)
+    signal toggleHidden()
+    signal refresh()
     signal undo()
     signal redo()
+    signal showShortcuts()
+    signal showSettings()
     signal showAbout()
+    property bool sortAscending: true
+    property bool showHidden: false
     property bool canUndo: false
     property bool canRedo: false
     property string undoLabel: I18n.tr("Undo")
@@ -26,6 +33,7 @@ Popover {
     readonly property string layoutSummary: currentLayout === Config.detailsLayout ? I18n.tr("Details")
         : currentLayout === 0 ? I18n.tr("Grid")
         : currentLayout === 1 ? I18n.tr("1 column") : I18n.tr("%1 columns").arg(currentLayout)
+    readonly property string sortSummary: sortAscending ? I18n.tr("A to Z") : I18n.tr("Z to A")
 
     anchorItem: parent
     keysOpened: anchorItem && anchorItem.visualFocus
@@ -33,6 +41,7 @@ Popover {
     onAboutToHide: {
         layouts.close();
         sizes.close();
+        sortMenu.close();
     }
 
     Menu {
@@ -42,37 +51,69 @@ Popover {
         items: [{
             label: I18n.tr("Layout"),
             glyph: arrow,
-            shortcut: popup.layoutSummary
+            shortcut: popup.layoutSummary,
+            submenuIndex: 0
         }, {
             label: I18n.tr("View size"),
             glyph: arrow,
-            shortcut: Config.sizeSummary
+            shortcut: Config.sizeSummary,
+            submenuIndex: 1
+        }, {
+            label: I18n.tr("Sort"),
+            glyph: arrow,
+            shortcut: popup.sortSummary,
+            submenuIndex: 2
+        }, {
+            label: I18n.tr("Show hidden files"),
+            glyph: popup.showHidden ? "check" : "",
+            shortcut: "Ctrl+H",
+            menuAction: "toggleHidden"
+        }, {
+            label: I18n.tr("Refresh"),
+            glyph: "refresh",
+            shortcut: "F5",
+            menuAction: "refresh"
         }, { divider: true }, {
             label: popup.undoLabel,
             glyph: "undo",
             shortcut: "Ctrl+Z",
             disabled: !popup.canUndo,
-            historyAction: "undo"
+            historyAction: "undo",
+            menuAction: "undo"
         }, {
             label: popup.redoLabel,
             glyph: "redo",
             shortcut: "Ctrl+Shift+Z",
             disabled: !popup.canRedo,
-            historyAction: "redo"
+            historyAction: "redo",
+            menuAction: "redo"
         }, { divider: true }, {
+            label: I18n.tr("Keyboard shortcuts"),
+            glyph: "keyboard",
+            shortcut: "Ctrl+/",
+            menuAction: "shortcuts"
+        }, {
+            label: I18n.tr("Settings"),
+            glyph: "settings",
+            shortcut: "Ctrl+,",
+            menuAction: "settings"
+        }, {
             label: I18n.tr("About Ryofiles"),
             glyph: "info",
-            about: true
+            about: true,
+            menuAction: "about"
         }]
         function sideX(panelWidth) {
             return I18n.rtl ? width + Lithic.style.size.popoverAnchorGap
                             : -panelWidth - Lithic.style.size.popoverAnchorGap;
         }
         function showChoices(index, toggle) {
-            if (index !== 0 && index !== 1) return;
-            const target = index === 1 ? sizes : layouts;
-            const other = index === 1 ? layouts : sizes;
-            other.close();
+            if (index !== 0 && index !== 1 && index !== 2) return;
+            const panels = [layouts, sizes, sortMenu];
+            const target = panels[index];
+            for (let i = 0; i < panels.length; ++i) {
+                if (i !== index) panels[i].close();
+            }
             if (toggle) target.toggle();
             else target.open();
         }
@@ -82,12 +123,24 @@ Popover {
             if (item.about) {
                 popup.close();
                 popup.showAbout();
-            } else if (item.historyAction === "undo") {
+            } else if (item.menuAction === "toggleHidden") {
+                popup.close();
+                popup.toggleHidden();
+            } else if (item.menuAction === "refresh") {
+                popup.close();
+                popup.refresh();
+            } else if (item.menuAction === "undo") {
                 popup.close();
                 popup.undo();
-            } else if (item.historyAction === "redo") {
+            } else if (item.menuAction === "redo") {
                 popup.close();
                 popup.redo();
+            } else if (item.menuAction === "shortcuts") {
+                popup.close();
+                popup.showShortcuts();
+            } else if (item.menuAction === "settings") {
+                popup.close();
+                popup.showSettings();
             } else {
                 showChoices(index, true);
             }
@@ -99,7 +152,7 @@ Popover {
             }
         }
 
-        // Both panels open beside their row and leave the main menu in place.
+        // Panels open beside their row and leave the main menu in place.
         ViewSizePopup {
             id: sizes
             parent: mainMenu
@@ -107,6 +160,41 @@ Popover {
             y: Tone.menuItem + Tone.menuItemGap
             closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
                 | T.Popup.CloseMultiple
+        }
+
+        Popover {
+            id: sortMenu
+            objectName: "sortSubmenu"
+            parent: mainMenu
+            x: mainMenu.sideX(width)
+            y: 2 * (Tone.menuItem + Tone.menuItemGap)
+            closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
+                | T.Popup.CloseMultiple
+
+            Menu {
+                objectName: "sortSubmenuItems"
+                items: [{
+                    label: I18n.tr("Ascending (A to Z)"),
+                    ascending: true,
+                    checked: popup.sortAscending
+                }, {
+                    label: I18n.tr("Descending (Z to A)"),
+                    ascending: false,
+                    checked: !popup.sortAscending
+                }]
+                Keys.onPressed: event => {
+                    if (event.key === (I18n.rtl ? Qt.Key_Left : Qt.Key_Right)) {
+                        sortMenu.close();
+                        mainMenu.focusItem(2, true);
+                        event.accepted = true;
+                    }
+                }
+                onTriggered: index => {
+                    const ascending = items[index].ascending;
+                    popup.close();
+                    popup.sortOrder(ascending);
+                }
+            }
         }
 
         Popover {

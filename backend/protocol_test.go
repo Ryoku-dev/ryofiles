@@ -64,6 +64,8 @@ func TestHandleContextDispatchesEveryCommand(t *testing.T) {
 		{"trash", Request{Cmd: "trash", Path: "a\x00b"}, false, false},
 		{"open", Request{Cmd: "open", Path: "a\x00b"}, false, false},
 		{"thumbnail", Request{Cmd: "thumbnail", Path: "a\x00b"}, false, false},
+		{"refreshThumbnail", Request{Cmd: "refreshThumbnail", Path: "a\x00b"}, false, false},
+		{"clearThumbnailCache", Request{Cmd: "clearThumbnailCache"}, false, true},
 	}
 	for _, tc := range cases {
 		result, err := HandleContext(context.Background(), tc.req)

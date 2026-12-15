@@ -1,6 +1,7 @@
 # Changelog: ryoku/apps/
 
 ## Unreleased
+- **Three-dot menu completion, remembered view state and Settings window.** Open the three-dot menu for Sort, Show hidden files (Ctrl+H), Refresh (F5 / Ctrl+R), Keyboard shortcuts (Ctrl+/) and Settings (Ctrl+,). Ryofiles remembers your view size, sort direction, hidden-files toggle and auto-update preference alongside your layout and Details columns. The Ryofiles-owned Settings window follows the Ryoku Settings frame with a searchable sidebar, section outline, registration-sheet pane and grouped rows across View defaults, Thumbnail preview refresh and cache clear (both with confirmation), Updates and a filterable Keyboard shortcuts page with keycaps.
 - **Undo and Redo for renames and same-filesystem moves.** Press Ctrl+Z to undo and Ctrl+Shift+Z to redo, or choose descriptive actions like Undo Rename and Redo Move from the three-dot menu and right-click menus. Unavailable actions stay disabled, and permanent deletes or Empty Trash are never marked undoable.
 - **Material, Adwaita and Fluent design support.** Ryofiles follows the active design style across the sidebar, title bar, scrollbars, menus and selection highlights while keeping engraved ornaments in Lithic. Collapsible sidebar headers stay separated from indented subrows without duplicate icons.
 - **Ryofiles is licensed under [GNU GPL version 3 only](LICENSE).** Choose About Ryofiles in the three-dot menu to check the version, read the license offline or open the source repository. Packages include the license and third-party notices.

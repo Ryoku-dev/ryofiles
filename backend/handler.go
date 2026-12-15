@@ -55,6 +55,10 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return struct{}{}, apiErr
 	case commandThumbnail:
 		return thumbnailForContext(ctx, req.Path, req.Size)
+	case "refreshThumbnail":
+		return struct{}{}, refreshThumbnail(req.Path)
+	case "clearThumbnailCache":
+		return struct{}{}, clearThumbnailCache()
 	default:
 		return nil, apiError(errUnknownCommand, msgUnknownCommand)
 	}

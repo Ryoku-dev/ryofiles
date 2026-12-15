@@ -683,3 +683,76 @@ func TestBrokenVideoIsRecordedAsFailure(t *testing.T) {
 		t.Fatal("failure was not recorded")
 	}
 }
+
+func TestRefreshThumbnailAndClearCache(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))
+
+	makePNG := func(name string) string {
+		path := filepath.Join(dir, name)
+		img := image.NewRGBA(image.Rect(0, 0, 16, 16))
+		f, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, img); err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		f.Close()
+		return path
+	}
+
+	target := makePNG("target.png")
+	other := makePNG("other.png")
+
+	t1, err := thumbnailFor(target, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t2, err := thumbnailFor(target, 128)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o1, err := thumbnailFor(other, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Also plant a failure marker for target so refreshThumbnail clears both.
+	info, statErr := os.Stat(target)
+	if statErr != nil {
+		t.Fatal(statErr)
+	}
+	_, failed, dirErr := thumbnailDirs()
+	if dirErr != nil {
+		t.Fatal(dirErr)
+	}
+	failKey := thumbnailKey(target, 288, info.ModTime().UnixNano())
+	writeFailRecord(failed, failKey, fileURI(target), info)
+
+	if apiErr := refreshThumbnail(target); apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	for _, gone := range []string{t1.File, t2.File} {
+		if _, err := os.Stat(gone); !os.IsNotExist(err) {
+			t.Fatalf("expected %s to be removed", gone)
+		}
+	}
+	if failRecorded(failed, failKey, fileURI(target), info) {
+		t.Fatal("failure marker was not cleared by refreshThumbnail")
+	}
+	if _, err := os.Stat(o1.File); err != nil {
+		t.Fatalf("refreshThumbnail removed unrelated cache file: %v", err)
+	}
+
+	if apiErr := clearThumbnailCache(); apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	if _, err := os.Stat(o1.File); !os.IsNotExist(err) {
+		t.Fatal("clearThumbnailCache left cached file behind")
+	}
+	if apiErr := refreshThumbnail(filepath.Join(dir, "missing.png")); apiErr == nil || apiErr.Code != errBadSource {
+		t.Fatalf("missing source error = %+v", apiErr)
+	}
+}

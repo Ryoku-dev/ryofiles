@@ -233,6 +233,17 @@ Singleton {
         delete backend.thumbnails[key];
     }
 
+    // Drop every cached size for one source path after a manual refresh.
+    function forgetThumbnailsForPath(path) {
+        if (!path) return;
+        const prefix = path + "|";
+        const next = ({});
+        for (const key in backend.thumbnails) {
+            if (!key.startsWith(prefix)) next[key] = backend.thumbnails[key];
+        }
+        backend.thumbnails = next;
+    }
+
     // Leaving a folder kills decoders that are still running for it. One bulk
     // request replaces one cancel line per tile, and the backend drains its
     // queue as well as cancelling the active jobs.
