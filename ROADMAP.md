@@ -49,6 +49,7 @@ section.
 | v0.27.0 | editable basic permissions | pre-alpha | done |
 | v0.28.0 | trash restore and undo | pre-alpha | done |
 | v0.29.0 | undo and redo phase 2 | pre-alpha | done |
+| v0.30.0 | copy and move conflicts | pre-alpha | done |
 | v1.0.0 | first alpha | alpha | planned |
 | v1.1.0 | beta | beta | planned |
 | v2.0.0 | stable daily driver | release | planned |
@@ -56,13 +57,13 @@ section.
 ## Current state
 
 Ryofiles is pre-alpha: private, unreviewed, and tested only by the maintainer.
-Every feature through v0.29.0 is hand-tested and committed on `main`.
+Every feature through v0.30.0 is hand-tested and committed on `main`.
 v0.15.0's
 package work is done and the maintainer installed and launched the staged tree,
 but its row stays open until the human security review is closed (the checklist
 in `docs/hand-test-v0.15.0.md` is unticked). `VERSION` still reports 0.13.0
 until the maintainer bumps it. `BACKLOG.md` holds the desired features that are
-not yet scheduled into a version, and still lists some shipped items.
+not yet scheduled into a version.
 
 Shipped in the private branch:
 
@@ -74,7 +75,8 @@ Shipped in the private branch:
   Copy/Move/Link.
 - **Operations**: copy/cut/paste with desktop clipboard and external drops,
   rename, Trash with a merged multi-disk view, Restore from Trash, Empty Trash,
-  cross-filesystem move, undo/redo for renames, same-filesystem moves, Trash
+  cross-filesystem move, conflict choices (Skip, Keep Both, Replace to Trash)
+  for copy and move, undo/redo for renames, same-filesystem moves, Trash
   actions, Create New, Copy, Link and permission changes, Create New for files
   and folders including blank Word and Excel documents, the sidebar work panel,
   and auto-update.
@@ -107,7 +109,7 @@ Deferred, deliberately, with a reason:
   to 4 to 8 MP would cover more photos, but it needs a memory budget and a
   security review of the decoder path. Deferred because it changes security
   behaviour.
-- **Tabs, split view, recursive search, system icon theme and other
+- **Tabs, split view, recursive search and other
   daily-driver features**: backlog, promoted only after beta. Tabs and split
   view also stay missing from the three-dot menu.
 - **Reordering custom Places entries**: backlog, unscheduled. Drag a pinned row
@@ -191,18 +193,6 @@ Goal: learn QML lists without any backend.
 - styling through `Ryoku.Ui` and Lithic
 
 Done means: the window shows a scrollable list of fake files, and `qmllint` is clean on the QML tree.
-
-## Design preview (static, not a version)
-
-`DesignPreview.qml` + `PreviewRow.qml` + `PreviewRow` + `SidebarSection.qml` +
-`DesignMenu.qml` show the intended final frontend in all four designs before
-the backend is built. The sidebar is collapsible groups (Places, Remote,
-Recent, Devices) using Ryoku's real expander (Lithic `+`/`×`, round designs a
-rotating chevron); the toolbar has search and a three-dot overflow; a static
-file context menu is shown over the list. `shell.qml` currently shows this
-mock. It uses `image://icon` from the system icon theme and Lithic's
-`planes()` / `cornerRadius()` so it follows the desktop's design live. The
-five-button switcher is preview-only and will not ship as a setting.
 
 ## v0.2.0 real backend
 
@@ -722,6 +712,34 @@ Done means: Create New, Copy, Link and permission edits round-trip through
 Undo and Redo from shortcuts and menus, clipboard and file state stay honest,
 and `tests/undo-redo.sh`, `tests/file-creation.sh` and
 `tests/permissions-edit.sh` pass.
+
+Hand-tested and committed 2026-12-15.
+
+## v0.30.0 copy and move conflicts
+
+Goal: handle an occupied destination name during copy and move without silent
+overwrites.
+
+- `Request` gains `conflict` (`skip`, `keep-both`, `replace`; the empty default
+  still refuses with the existing name message) and reuses `name` as the
+  chosen keep-both name (validated and checked free; empty auto-numbers)
+- `backend/operations.go` resolves occupied names inside the pinned destination
+  root: Skip leaves both sides alone, Keep Both uses the chosen name or picks
+  the first free `name (n).ext` without overwriting and retries on a race, and
+  Replace moves the existing item to Trash first and refuses replacing the
+  source with itself
+- `ConflictDialog.qml` asks Skip, Keep Both or Replace for each clash, with a
+  prefilled New name field for Keep Both; an occupied or invalid name keeps the
+  dialog open with the cause; closing it skips; `MainWindow.qml` queues
+  clashes, keeps skipped cut items in the clipboard, and records Keep Both and
+  Replace results in Undo/Redo
+- Replace is never the default and requires an explicit choice; link conflicts
+  still fail with the existing name message
+
+Done means: copy and move clashes can be skipped, kept as a numbered or chosen
+name, or replaced only after confirmation; skipped items stay put and cut items
+stay in the clipboard; `tests/conflict.sh`, `tests/file-gestures.sh` and
+`go test ./...` pass.
 
 Hand-tested and committed 2026-12-15.
 

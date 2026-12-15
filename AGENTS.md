@@ -99,6 +99,29 @@ did not follow all of them.
 
 ## Current state, 2026-12-15
 
+Conflict handling for copy and move, 2026-12-15, hand-tested and committed.
+`Request` adds `conflict` with `skip`, `keep-both` and `replace`; the empty
+default still refuses an occupied destination with `msgExists`. `name` is the
+chosen keep-both name, validated and required free inside the pinned root
+(empty auto-numbers). `backend/operations.go`
+resolves the name inside the pinned destination root: skip changes nothing,
+keep-both uses the chosen name or picks the first free `name (n).ext` within
+`NAME_MAX` bytes and retries on a race, and replace moves the existing item to
+Trash through `trashEntry` first and refuses when the source and destination
+are the same item (`msgSameItem`). New pinned messages are `msgBadConflict`,
+`msgNoFreeName` and `msgSameItem`. `quickshell/lib/conflict.js` identifies copy
+and move name clashes and suggests the same numbered name, `ConflictDialog.qml`
+asks Skip, Keep Both or Replace for each clash with an editable New name field
+prefilled with the suggestion (empty lets the backend auto-number; an occupied
+or invalid name reopens with the cause; closing it skips), and
+`MainWindow.qml` queues clashes, keeps skipped cut
+items in the clipboard, keeps the skipped notice visible across the refresh,
+and records keep-both and replace results in Undo/Redo. `tests/Conflict.qml`
+and `tests/conflict.sh` cover all three choices, chosen and automatic keep-both
+names, occupied-name retry, clipboard retention, multiple
+clashes and dismissing the dialog; `tests/FileGestures.qml` now chooses Skip
+for its clash case. See the 2026-12-15 entry in `SECURITY.md`.
+
 Trash Delete shortcut, 2026-12-15, hand-tested and committed. In Trash,
 the Delete shortcut permanently deletes the selected items through
 `deleteTrashItem` after confirmation, or opens Empty Trash when nothing is

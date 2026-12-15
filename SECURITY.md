@@ -1462,6 +1462,55 @@ Undo/Redo history. Verified with `tests/undo-redo.sh`, including selected
 permanent delete and Empty Trash from the Delete shortcut. The maintainer
 hand-tested the Delete shortcut in Trash on 2026-12-15.
 
+### 2026-12-15, copy and move conflict choices
+
+`Request` adds `conflict` with `skip`, `keep-both` and `replace`; the empty
+default keeps the existing no-overwrite refusal. `name` is reused as the
+requested keep-both name: it is only accepted with `keep-both` (other choices
+return `msgBadConflict`), validated with `validNewName` (no separators, dot
+names, NUL or names over `NAME_MAX` bytes), and checked free inside the pinned
+`os.Root`; an occupied name is refused with `msgExists` and never auto-renamed
+or overwritten. An empty name keeps the automatic numbering. `backend/operations.go`
+resolves the occupied name inside the pinned destination `os.Root`, never by a
+reopened path string. Skip returns an empty path without touching either side.
+Keep Both chooses the first free `name (n).ext` through `root.Lstat`, trims the
+base on a UTF-8 boundary to stay within `NAME_MAX`, and still creates through
+`O_EXCL` / `Mkdir` / `Symlink` or `renameat2(RENAME_NOREPLACE)`, retrying the
+next free name if a racing writer takes an auto-numbered choice (an explicit
+name reports `msgExists` instead). Replace is only
+reachable with an explicit `replace` value from the conflict dialog: it first
+moves the existing destination to Trash through the existing `trashEntry`
+(`gio trash` with fixed argv and no shell), verifies the name is gone, then
+places the new item with the same no-replace guards. If Trash fails, the
+destination and source are untouched. Replacing an item onto itself is refused
+before Trash (`msgSameItem`), so a source can never be trashed by its own
+copy or move. Link conflicts keep the existing refusal. New pinned messages:
+`msgBadConflict`, `msgNoFreeName` and `msgSameItem`. `ConflictDialog.qml`
+offers Skip, Keep Both and Replace (danger), shows an editable New name field
+for Keep Both prefilled with the free numbered suggestion (or left empty for
+automatic naming), and closing it skips. An occupied or invalid name keeps the
+same dialog open with the pinned cause. The frontend
+queues multiple clashes one at a time, keeps skipped cut items in the
+clipboard, and records keep-both and replace outcomes in Undo/Redo; undo of a
+replace removes the new item while the replaced original stays recoverable in
+Trash.
+
+Verified: `cd backend && go test -count=1 ./...` (including the new
+`TestConflictChoiceValidation`, `TestCopyConflictDefaultStillRefuses`,
+`TestCopyConflictSkip`, `TestCopyConflictKeepBoth`,
+`TestMoveConflictSkipAndKeepBoth`, `TestReplaceTrashesExistingDestination`,
+`TestReplaceRefusesSameItem`, `TestReplaceKeepsDestinationWhenTrashFails`,
+`TestHandlerConflictSkipResult`, `TestKeepBothCustomNameCopy`,
+`TestKeepBothCustomNameFolder`, `TestKeepBothCustomNameMove`,
+`TestHandlerConflictChosenName` and `TestKeepBothName`), `go test -race
+-count=1 ./...`, `go vet ./...`, all `node quickshell/lib/*.test.mjs` tests,
+and `tests/conflict.sh`, `tests/file-gestures.sh`,
+`tests/desktop-clipboard.sh`, `tests/undo-redo.sh`, `tests/file-creation.sh`,
+`tests/permissions-edit.sh`, `tests/settings-and-menu.sh`,
+`tests/device-mount.sh` and `tests/licensing.sh`. The maintainer hand-tested
+conflict choices, including chosen and automatic keep-both names, on
+2026-12-15.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify change events, so a cache entry is invalidated as soon as a file is

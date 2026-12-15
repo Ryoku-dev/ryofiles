@@ -8,12 +8,8 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 
 ## Information and viewing
 
-- recursive file and subfolder counts for a selected folder, as an opt-in
-  property so a huge folder does not block the UI
 - preview pane with metadata such as EXIF, dimensions and duration
 - zoom levels beyond the seven view-size steps in v0.13.0
-- archive browsing as virtual folders for zip and tar
-- system icon theme support through `image://icon`
 - natural numeric sort so item2 comes before item10, stored with the other
   private view choices
 - checksum tool: SHA-256 for selected files using Go's standard library,
@@ -22,9 +18,6 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
   hashes opt-in, chosen output path, never overwriting an existing file
 - copy path and copy as URI: context menu actions that put the absolute path
   or the file URI on the system clipboard
-- hidden files toggle on Ctrl+H, with the dot-prefix rule stated in the UI
-- remember the size step, sort direction and hidden-files choice alongside
-  the saved layout, List column count and Details column preferences
 - tags, ratings and colour labels stored in sidecar metadata
 
 ## Archives and media
@@ -50,36 +43,26 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 
 ## Navigation
 
-- tabs, with several folders open at once
-- split view
+- tabs, with several folders open at once and a New Tab entry in the
+  three-dot menu
+- split view, with a Split View entry in the three-dot menu
 - reorder custom Places entries by dragging them (adding and removing from the
   file pane menu is v0.16.0)
 - breadcrumb editing and a bookmarks view beyond the Places list (basic custom
   Places entries are v0.16.0)
 - type-to-search and standard location shortcuts
 - recent files and frequently used folders
-- a Trash place beside Places
 
 ## File operations
 
 - a real progress dialog for copy and move, with pause and resume (the sidebar
   work bar is v0.11.0; this entry is for the detailed dialog)
-- conflict handling: skip, replace, rename or keep both
-- trash with original-path metadata and restore. Since the merged Trash view,
-  two items with the same name in different trashes show as two rows without
-  a location detail; reading the `.trashinfo` records would show where each
-  item came from and enable a restore action
 - the merged Trash view sees mounted filesystems only; a trash on unmounted
   media appears once the media is mounted again
 - bulk rename, duplicate and open-with chooser
-- undo and redo for file operations. Offer them from the three-dot menu and
-  both empty-space and item context menus, disabled when unavailable. Keep the
-  current-session history in memory. Never claim permanent delete or Empty
-  Trash can be undone; Trash undo depends on original-path restore support
 - operation history for the current session only, with timestamps and repeat
   or retry actions; kept in memory so no paths are persisted to disk
-- clipboard that survives across folders and tabs, plus file Copy and Cut
-  interoperability with other desktop apps
+- clipboard that follows tabs and split panes once those views exist
 - extend file drops to tabs and split panes when those views exist
 - middle-click to open
 
@@ -96,7 +79,6 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 
 - default-handler integration through `mimeapps.list`
 - terminal here and drag to the dock
-- reduced motion, contrast and tint like every Ryoku surface
 - a Ryoku icon pack contributed as its own theme
 
 ## Private storage
@@ -119,23 +101,8 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 
 ## Settings
 
-- add New Tab, Split View, Sort, Show Hidden Files, Refresh, Undo, Redo,
-  Settings, Keyboard Shortcuts and About to the three-dot menu
-- one app settings window opened from Settings in that menu, owned by Ryofiles
-  rather than a page in the desktop Settings app
-- view mode, List column count, Details columns and widths, size step, sort
-  direction and hidden-files toggle in that window
-- thumbnail controls in that window: refresh one preview and clear the cache,
-  both with confirmation
-- updates section in that window: a button that checks for and applies an
-  update now, and the auto-update on/off switch, replacing the temporary
-  per-launch update prompt. Until the window exists, a prompt offers each
-  update with Update now or Later, and `RYOFILES_AUTOUPDATE=0` is the only
-  full opt-out (maintainer decision, 2026-12-04)
-- shortcut sheet in that window, listing the keyboard actions
 - an option in Settings to skip the confirmation dialog for drops from other
   apps (maintainer decision, 2026-12-15)
-- no Ryoku Settings page entry; settings live only in this app
 
 ## Correctness and safety
 

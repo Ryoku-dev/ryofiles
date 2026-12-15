@@ -17,6 +17,7 @@ import "lib/details.js" as Details
 import "lib/search.js" as FileSearch
 import "lib/clipboard.js" as Clipboard
 import "lib/history.js" as History
+import "lib/conflict.js" as Conflict
 import "lib/selection.js" as Selection
 import "lib/operations.js" as Operations
 import "lib/progress.js" as Progress
@@ -150,6 +151,8 @@ DesignScope {
         ? window.selectedPaths[window.selectedPaths.length - 1] : ""
     property string selectionAnchor: ""
     property var pendingPaths: []
+    property var _conflictQueue: []
+    property var _conflictActive: null
     property var selectedStats: null
     property var selectedFolderSize: null
     property bool propertiesPending: false
@@ -244,8 +247,8 @@ DesignScope {
         const target = path || window.currentPath;
         // The Trash view is merged from every trash location by the backend;
         // everything else is one real directory.
-        if (target === Protocol.trashLocation) Backend.listTrash();
-        else Backend.listDir(target);
+        if (target === Protocol.trashLocation) return Backend.listTrash();
+        return Backend.listDir(target);
     }
 
     function chooseLayout(columns) {
@@ -309,14 +312,15 @@ DesignScope {
         return I18n.tr("Working");
     }
 
-    function finishOperation(ok, message, success) {
+    function finishOperation(ok, message, success, keepNotice = false) {
         if (!ok) {
             window.setNotice(message || I18n.tr("Operation failed"), true);
             return;
         }
         window.setNotice(success, false);
         window.clearSelection();
-        window.refreshListing();
+        const id = window.refreshListing();
+        if (keepNotice && id) window.partialRefresh = id;
     }
 
     function clearSelection() {
@@ -324,36 +328,188 @@ DesignScope {
         window.selectionAnchor = "";
     }
 
+    function askConflict(fields, command, onChoice, failure = "", initialName = "") {
+        window._conflictQueue.push({
+            fields: fields, command: command, onChoice: onChoice,
+            failure: failure || "", initialName: initialName || ""
+        });
+        window.pumpConflicts();
+    }
+
+    function pumpConflicts() {
+        Qt.callLater(() => {
+            if (window._conflictActive || !window._conflictQueue.length) return;
+            const item = window._conflictQueue.shift();
+            window._conflictActive = item;
+            const names = item.fields.target === window.currentPath
+                ? window.files.map(file => file.name) : [];
+            const suggestion = Conflict.suggestName(Files.basename(item.fields.path), names);
+            const initial = item.initialName ? item.initialName : suggestion;
+            conflictDialog.openFor(item.fields.path, item.fields.target, item.command,
+                initial, item.failure);
+        });
+    }
+
+    function finishConflict(action, name) {
+        const item = window._conflictActive;
+        window._conflictActive = null;
+        if (item && item.onChoice)
+            item.onChoice(action, name || "", () => window.pumpConflicts());
+        else
+            window.pumpConflicts();
+    }
+
     function runOperations(command, fieldsList, success, onSuccess, recordHistory = true) {
         const tracked = Progress.tracked(command);
         const taskId = tracked ? window.startTask(command, window.operationLabel(command), fieldsList.length) : 0;
         const moved = [];
         const recorded = [];
+        const conflicts = [];
         let completed = 0;
+        let skipped = 0;
+        let failedText = "";
+        let finished = false;
+
+        function noteSuccess(fields, result, crossDevice, source) {
+            completed++;
+            if (command === "move") moved.push(fields.path);
+            if (recordHistory && command === "rename") {
+                const dir = Files.dirname(fields.path);
+                const fallback = (dir === "/" ? "" : dir) + "/" + fields.name;
+                const to = (typeof result === "string" && result) ? result : fallback;
+                recorded.push({ from: fields.path, to: to });
+            } else if (recordHistory && command === "move" && !crossDevice) {
+                const from = (typeof source === "string" && source) ? source : fields.path;
+                const destDir = fields.target === "/" ? "" : fields.target;
+                const fallback = destDir + "/" + Files.basename(fields.path);
+                const to = (typeof result === "string" && result) ? result : fallback;
+                recorded.push({ from: from, to: to });
+            } else if (recordHistory && (command === "trash" || command === "restoreTrashItem")
+                && typeof result === "string" && result) {
+                recorded.push({ from: fields.path, to: result });
+            } else if (recordHistory && (command === "copy" || command === "link")
+                && typeof result === "string" && result) {
+                recorded.push({ from: fields.path, to: result });
+            }
+        }
+
+        function finish(ok, failed) {
+            if (finished) return;
+            finished = true;
+            if (tracked) window.finishTask(taskId, ok);
+            if (recordHistory && recorded.length) {
+                const historyKind = command === "restoreTrashItem" ? "restore" : command;
+                window.operationHistory = History.push(window.operationHistory,
+                    { kind: historyKind, items: recorded });
+            }
+            let shown = success;
+            if (ok && skipped > 0) {
+                const skippedText = skipped === 1
+                    ? I18n.tr("Skipped 1 item")
+                    : I18n.tr("Skipped %1 items").arg(skipped);
+                let base = success;
+                if (command === "copy" || command === "move") {
+                    if (completed === 0) base = "";
+                    else if (command === "copy")
+                        base = completed === 1 ? I18n.tr("Copied 1 item")
+                            : I18n.tr("Copied %1 items").arg(completed);
+                    else
+                        base = completed === 1 ? I18n.tr("Moved 1 item")
+                            : I18n.tr("Moved %1 items").arg(completed);
+                }
+                shown = base ? I18n.tr("%1; %2").arg(base).arg(skippedText) : skippedText;
+            }
+            window.finishOperation(ok, failed, shown, ok && skipped > 0);
+            // A sibling can succeed even when one item fails. Refresh both
+            // the listing and the selection without losing the cause.
+            if (!ok && completed) {
+                if (window.atTrash)
+                    window.partialRefresh = Backend.listTrash();
+                else if (["move", "copy", "link"].includes(command))
+                    window.partialRefresh = Backend.listDir(window.currentPath);
+            }
+            if (ok && onSuccess) onSuccess({ skipped: skipped, completed: completed });
+            if (moved.length) window.pruneClipboard(moved);
+        }
+
+        function resolveConflicts(batchOk) {
+            let index = 0;
+            let conflictFailed = false;
+
+            function handleConflict(fields, initialName = "", failure = "") {
+                window.askConflict(fields, command, (action, name, done) => {
+                    function advance() {
+                        if (tracked) window.advanceTask(taskId, 1);
+                    }
+                    if (action === "skip") {
+                        skipped++;
+                        advance();
+                        done();
+                        next();
+                        return;
+                    }
+                    const choice = Conflict.fieldFor(action);
+                    if (!choice) {
+                        skipped++;
+                        advance();
+                        done();
+                        next();
+                        return;
+                    }
+                    const retry = Object.assign({}, fields, { conflict: choice });
+                    if (choice === "keep-both" && name) retry.name = name;
+                    Backend.operation(command, retry,
+                        (ok, code, message, result, crossDevice, source) => {
+                            if (ok) {
+                                advance();
+                                noteSuccess(fields, result, crossDevice, source);
+                                done();
+                                next();
+                                return;
+                            }
+                            if (choice === "keep-both"
+                                && (code === "exists" || code === "bad_name")) {
+                                // Keep the same clash open so the name can be fixed.
+                                handleConflict(fields, name,
+                                    message || I18n.tr("Operation failed"));
+                                done();
+                                return;
+                            }
+                            advance();
+                            conflictFailed = true;
+                            const text = message || I18n.tr("Operation failed");
+                            if (!failedText) failedText = text;
+                            window.setNotice(text, true);
+                            done();
+                            next();
+                        });
+                }, failure, initialName);
+            }
+
+            function next() {
+                if (index >= conflicts.length) {
+                    finish(batchOk && !conflictFailed, failedText);
+                    return;
+                }
+                handleConflict(conflicts[index++]);
+            }
+            next();
+        }
+
         // RF-004: one request per file overflowed the 256-slot backend queue.
         Operations.runBatched(fieldsList, 4,
             (fields, callback) => Backend.operation(command, fields, (ok, code, message, result, crossDevice, source) => {
+                if (!ok && Conflict.isConflict(command, code)) {
+                    // A name clash waits for the conflict dialog instead of
+                    // failing the batch. The slot is released so siblings run.
+                    conflicts.push(fields);
+                    callback(true, "", "");
+                    return;
+                }
                 if (ok) {
-                    completed++;
-                    if (command === "move") moved.push(fields.path);
-                    if (recordHistory && command === "rename") {
-                        const dir = Files.dirname(fields.path);
-                        const fallback = (dir === "/" ? "" : dir) + "/" + fields.name;
-                        const to = (typeof result === "string" && result) ? result : fallback;
-                        recorded.push({ from: fields.path, to: to });
-                    } else if (recordHistory && command === "move" && !crossDevice) {
-                        const from = (typeof source === "string" && source) ? source : fields.path;
-                        const destDir = fields.target === "/" ? "" : fields.target;
-                        const fallback = destDir + "/" + Files.basename(fields.path);
-                        const to = (typeof result === "string" && result) ? result : fallback;
-                        recorded.push({ from: from, to: to });
-                    } else if (recordHistory && (command === "trash" || command === "restoreTrashItem")
-                        && typeof result === "string" && result) {
-                        recorded.push({ from: fields.path, to: result });
-                    } else if (recordHistory && (command === "copy" || command === "link")
-                        && typeof result === "string" && result) {
-                        recorded.push({ from: fields.path, to: result });
-                    }
+                    noteSuccess(fields, result, crossDevice, source);
+                } else if (!failedText) {
+                    failedText = message || I18n.tr("Operation failed");
                 }
                 if (tracked) window.advanceTask(taskId, 1);
                 if (command === "link" && code === "unknown_command")
@@ -364,25 +520,17 @@ DesignScope {
             }),
             // A name clash can arrive while other files are still in flight.
             // Keep the task active until the final callback.
-            text => window.setNotice(text, true),
+            text => {
+                if (!failedText) failedText = text;
+                window.setNotice(text, true);
+            },
             (ok, failed) => {
-                if (tracked) window.finishTask(taskId, ok);
-                if (recordHistory && recorded.length) {
-                    const historyKind = command === "restoreTrashItem" ? "restore" : command;
-                    window.operationHistory = History.push(window.operationHistory,
-                        { kind: historyKind, items: recorded });
+                if (!failedText && failed) failedText = failed;
+                if (conflicts.length) {
+                    resolveConflicts(ok);
+                    return;
                 }
-                window.finishOperation(ok, failed, success);
-                // A sibling can succeed even when one name clashes. Refresh
-                // both the listing and the selection without losing the cause.
-                if (!ok && completed) {
-                    if (window.atTrash)
-                        window.partialRefresh = Backend.listTrash();
-                    else if (["move", "copy", "link"].includes(command))
-                        window.partialRefresh = Backend.listDir(window.currentPath);
-                }
-                if (ok && onSuccess) onSuccess();
-                if (moved.length) window.pruneClipboard(moved);
+                finish(ok, failedText);
             });
     }
 
@@ -591,8 +739,8 @@ DesignScope {
                 return;
             }
         }
-        window.transferFiles(command, paths, target, () => {
-            if (wasCut && window.clipboard === item) {
+        window.transferFiles(command, paths, target, outcome => {
+            if (wasCut && window.clipboard === item && (!outcome || outcome.skipped === 0)) {
                 window.clipboard = null;
                 window.publishClipboard();
             }
@@ -1049,8 +1197,10 @@ DesignScope {
             window.currentPath = path;
             window.usingBackend = true;
             // A good listing retires any stale error so a notice from an
-            // earlier failure cannot stick at the bottom of the pane.
-            if (id !== window.partialRefresh) window.setNotice("", false);
+            // earlier failure cannot stick at the bottom of the pane. A
+            // listing older than the protected refresh must not clear it.
+            if (window.partialRefresh < 0 || id > window.partialRefresh)
+                window.setNotice("", false);
             if (!samePlace) window.clearSelection();
             if (window.creationRefresh && id >= window.creationRefresh.id) {
                 if (id === window.creationRefresh.id && samePlace)
@@ -2009,6 +2159,7 @@ DesignScope {
         || dialogVisible
     readonly property bool dialogVisible: transferDialog.visible || createDialog.visible
         || operationDialog.visible || propertiesDialog.visible || aboutDialog.visible
+        || conflictDialog.visible
     readonly property bool textInputActive: pathField.activeFocus
         || placesSidebar.searchField.activeFocus || drawerSidebar.searchField.activeFocus
     readonly property bool fileShortcutsEnabled: !window.actionsBlocked && !window.textInputActive
@@ -2278,13 +2429,18 @@ DesignScope {
         onConfirmed: transferMode => {
             const command = transferMode === "cut" ? "move" : transferMode;
             const consumedClipboard = transferMode === "cut" && transferDialog.origin === "clipboard";
-            window.transferFiles(command, sources, destination, () => {
-                if (consumedClipboard) {
+            window.transferFiles(command, sources, destination, outcome => {
+                if (consumedClipboard && (!outcome || outcome.skipped === 0)) {
                     window.desktopClipboardFiles = false;
                     Backend.clearClipboard();
                 }
             });
         }
+    }
+
+    ConflictDialog {
+        id: conflictDialog
+        onResolved: (action, name) => window.finishConflict(action, name)
     }
 
     CreateDialog {

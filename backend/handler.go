@@ -40,11 +40,11 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 	case "createFile", "createFolder", "createDocument":
 		return createEntry(req)
 	case "copy":
-		return copyEntry(ctx, req.Path, req.Target)
+		return copyEntryWithConflict(ctx, req.Path, req.Target, req.Conflict, req.Name)
 	case "link":
 		return linkEntry(req.Path, req.Target)
 	case "move":
-		full, source, crossDevice, apiErr := moveEntryChecked(ctx, req.Path, req.Target, req.NoCrossDevice)
+		full, source, crossDevice, apiErr := moveEntryChecked(ctx, req.Path, req.Target, req.NoCrossDevice, req.Conflict, req.Name)
 		if apiErr != nil {
 			return nil, apiErr
 		}
