@@ -187,35 +187,15 @@ Dialog {
 
         Item {
             width: parent.width
-            height: 28
+            height: closeButton.height
 
-            Item {
+            Plaque {
                 id: closeButton
+                objectName: "closeProperties"
                 anchors.right: parent.right
-                width: 80
-                height: 28
-
-                CutRect {
-                    anchors.fill: parent
-                    cut: Tone.rowCut
-                    fill: closeHover.containsMouse ? Tone.hover : "transparent"
-                    strokeWidth: 1
-                    strokeColor: Tone.cardStroke
-                }
-
-                Label {
-                    anchors.centerIn: parent
-                    text: I18n.tr("Close")
-                    typeRole: "row"
-                    inkRole: closeHover.containsMouse ? "fg" : "fg2"
-                }
-
-                MouseArea {
-                    id: closeHover
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: dialog.close()
-                }
+                text: I18n.tr("Close")
+                kind: "gold"
+                onClicked: dialog.close()
             }
         }
     }

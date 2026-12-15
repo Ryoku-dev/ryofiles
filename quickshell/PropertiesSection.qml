@@ -74,6 +74,7 @@ Item {
             y: 30 + index * card.rowH
 
             Label {
+                id: key
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 text: I18n.tr(entry.label)
@@ -81,15 +82,20 @@ Item {
                 inkRole: "fg3"
             }
 
+            // A row is one line tall, so a long path keeps both ends and loses its middle
             Label {
+                objectName: "propertyValue"
+                anchors.left: key.right
+                anchors.leftMargin: LithicTokens.space.s3
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
+                horizontalAlignment: Text.AlignRight
                 text: card.host ? card.host.display(entry) : ""
                 typeRole: "row"
                 inkRole: "fg2"
                 font.family: entry.kind === "mono" ? Lithic.font.mono : Lithic.font.sans
-                elide: Text.ElideNone
-                wrapMode: Text.Wrap
+                elide: Text.ElideMiddle
+                maximumLineCount: 1
             }
 
             Rectangle {

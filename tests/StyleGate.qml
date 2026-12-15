@@ -68,6 +68,19 @@ ShellRoot {
                 compare(chosen[0].held, !Tone.engraved, "press layer in " + design);
                 mouseRelease(pointer, 4, 4, Qt.LeftButton);
                 compare(chosen[0].held, false, "press layer after release in " + design);
+
+                // a long Location stays inside its row, and Close is the library's button
+                main.openProperties([main.currentPath + "/folder/" + Quickshell.env("RYOFILES_DEEP") + "/report"]);
+                const sheet = () => shown(main.Window.window.contentItem, []);
+                const values = () => sheet().filter(item => item.objectName === "propertyValue");
+                tryVerify(() => values().length > 0, 5000, "properties rows in " + design);
+                for (const value of values())
+                    verify(value.x >= 0 && value.x + value.width <= value.parent.width + 0.5, "property value inside its row in " + design);
+                verify(values().some(value => value.truncated), "long location elided in " + design);
+                const close = sheet().find(item => item.objectName === "closeProperties");
+                verify(close && String(close).startsWith("Plaque"), "Close is a Plaque in " + design);
+                mouseClick(close);
+                tryVerify(() => values().length === 0, 3000, "properties closed in " + design);
                 console.log("Style gate passed " + design);
             }
         }

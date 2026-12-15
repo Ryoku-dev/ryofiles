@@ -10,6 +10,9 @@ trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch"/{backend,config,cache,runtime,home/Documents/folder}
 chmod 700 "$scratch/runtime"
 printf alpha > "$scratch/home/Documents/a"
+deep=clients/northwind/archive/2026/december/reports/quarterly/final-figures-for-review
+mkdir -p "$scratch/home/Documents/folder/$deep"
+printf report > "$scratch/home/Documents/folder/$deep/report"
 cp -R quickshell "$scratch/"
 # Reuse exactly the app's runtime flags for the Lithic palette.
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/StyleGate.qml; } > "$scratch/quickshell/shell.qml"
@@ -20,7 +23,7 @@ for design in lithic material adwaita fluent; do
         env -i PATH="$PATH" ${QML_IMPORT_PATH:+QML_IMPORT_PATH="$QML_IMPORT_PATH"} HOME="$scratch/home" LANG=C.UTF-8 \
             XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" \
             QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software RYOFILES_AUTOUPDATE=0 \
-            LITHIC_DESIGN="$design" LITHIC_MODE="$mode" \
+            LITHIC_DESIGN="$design" LITHIC_MODE="$mode" RYOFILES_DEEP="$deep" \
             timeout 45 "${RYOKU_QS:-qs}" -p "$scratch/quickshell" > "$scratch/log" 2>&1 || true
         if ! grep -q "Style gate passed $design" "$scratch/log"; then
             cat "$scratch/log"
