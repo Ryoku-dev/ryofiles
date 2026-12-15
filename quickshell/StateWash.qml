@@ -15,12 +15,16 @@ Item {
     property bool hovered: false
     // the part whose corner the wash takes: a list row or a grid tile
     property string part: "row"
+    // the pointer that presses the item: outside Lithic a press shows a layer, and a ripple
+    // where the style has one
+    property Item pressSource: null
+    readonly property bool held: !Tone.engraved && pressSource !== null && pressSource.down
 
     CutRect {
         anchors.fill: parent
         part: wash.part
         fill: wash.selected
-            ? (wash.hovered ? Tone.selectionHoverWash : Tone.selectionWash)
+            ? (wash.hovered && !wash.held ? Tone.selectionHoverWash : Tone.selectionWash)
             : "transparent"
         opacity: wash.selected ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Tone.quick } }
@@ -29,8 +33,11 @@ Item {
     CutRect {
         anchors.fill: parent
         part: wash.part
-        fill: Tone.hoverWash
-        opacity: !wash.selected && wash.hovered ? 1 : 0
+        fill: !wash.held ? Tone.hoverWash
+            : Lithic.alpha(wash.selected ? Tone.rowOnInk : Tone.rowInk, Lithic.style.alpha.pressRow)
+        opacity: (!wash.selected && wash.hovered) || wash.held ? 1 : 0
+        pressSource: wash.pressSource
+        pressInk: wash.selected ? Tone.rowOnInk : Tone.rowInk
         Behavior on opacity { NumberAnimation { duration: Tone.quick } }
     }
 }

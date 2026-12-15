@@ -21,6 +21,10 @@ MouseArea {
     cursorShape: dragged && pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
     property point origin
     property bool dragged: false
+    // what a pressable part tells the style's ripple: held, and where
+    readonly property bool down: pressed && pressedButtons & Qt.LeftButton
+    readonly property real pressX: origin.x
+    readonly property real pressY: origin.y
 
     onPressed: mouse => {
         origin = Qt.point(mouse.x, mouse.y);

@@ -73,14 +73,16 @@ Dialog {
                 anchors.leftMargin: LithicTokens.space.s4
                 anchors.top: parent.top
                 anchors.topMargin: LithicTokens.space.s1
-                text: I18n.tr("Properties").toUpperCase()
-                typeRole: "proof"
-                inkRole: "fg3"
-                font.family: Lithic.font.mono
-                font.letterSpacing: 2
+                // a mono stamp, its kanji and its rule are Lithic's; the others title it plainly
+                text: Tone.engraved ? I18n.tr("Properties").toUpperCase() : I18n.tr("Properties")
+                typeRole: Tone.engraved ? "proof" : "section"
+                inkRole: Tone.engraved ? "fg3" : "fg"
+                font.family: Tone.engraved ? Lithic.font.mono : token.family
+                font.letterSpacing: Tone.engraved ? 2 : 0
             }
 
             Label {
+                visible: Tone.engraved
                 anchors.right: parent.right
                 anchors.rightMargin: LithicTokens.space.s4
                 anchors.top: parent.top
@@ -93,6 +95,7 @@ Dialog {
             }
 
             Rectangle {
+                visible: Tone.engraved
                 anchors.left: parent.left
                 anchors.leftMargin: LithicTokens.space.s4
                 anchors.right: parent.right
@@ -166,9 +169,9 @@ Dialog {
                     ? dialog.exact(dialog.summary.hero.value) + " bytes · "
                         + dialog.noteText(dialog.summary.hero.note)
                     : ""
-                typeRole: "proof"
+                typeRole: Tone.engraved ? "proof" : "detail"
                 inkRole: "fg3"
-                font.family: Lithic.font.mono
+                font.family: Tone.engraved ? Lithic.font.mono : token.family
             }
         }
 

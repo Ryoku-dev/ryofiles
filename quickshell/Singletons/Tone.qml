@@ -126,10 +126,11 @@ Singleton {
     readonly property color scrollThumbColor: Lithic.paint("thumb")
     readonly property color scrollThumbActive: Lithic.paint("thumbActive")
 
-    // quick, interruptible feedback; a new target cuts into a running move
-    readonly property int quick: Lithic.duration(120)
-    readonly property int move: Lithic.duration(240)
-    readonly property int unfold: Lithic.duration(260)
+    // quick, interruptible feedback; a new target cuts into a running move. Lithic keeps the
+    // sheet's own pace; the round designs move at their style's
+    readonly property int quick: Lithic.duration(engraved ? 120 : _style.motion.hoverIn)
+    readonly property int move: Lithic.duration(engraved ? 240 : _style.motion.spatial)
+    readonly property int unfold: Lithic.duration(engraved ? 260 : _style.motion.unfold)
     readonly property int slow: Lithic.duration(200)
     readonly property int stagger: Lithic.reduceMotion ? 0 : 18
 }

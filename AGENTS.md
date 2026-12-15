@@ -99,6 +99,15 @@ did not follow all of them.
 
 ## Current state, 2026-12-15
 
+Press and pace outside Lithic, 2026-12-15, hand-tested and committed on
+`unstable-dev`, not pushed. A file item's `StateWash` takes its `FilePointer` as
+`pressSource`: outside Lithic a held file shows the style's press layer and
+ripple. `Tone.quick`, `move` and `unfold` take the style's own durations
+outside Lithic. Properties, the rail head and the brand drop the spaced
+capitals and rules outside Lithic. Run `tests/style-gate.sh`; on a machine
+with Lithic under `~/.local`, point `RYOKU_QS` at a `qs` wrapper that sets
+`QML_IMPORT_PATH`, because the test scripts clear the environment.
+
 Desktop file clipboard, 2026-12-15, hand-tested and committed. `backend/clipboard.go` and
 `backend/clipboard_wayland.go` add `setClipboard`, `getClipboard` and
 `clearClipboard` over Wayland `ext_data_control_v1` / `zwlr_data_control_v1`

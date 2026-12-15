@@ -43,11 +43,11 @@ Item {
         anchors.left: seal.right
         anchors.leftMargin: 8
         anchors.verticalCenter: parent.verticalCenter
-        text: I18n.tr("RYOFILES")
-        typeRole: "group"
-        inkRole: "fg2"
-        font.capitalization: Font.AllUppercase
-        font.letterSpacing: 1.6
+        text: "Ryofiles"
+        typeRole: Tone.engraved ? "group" : "title"
+        inkRole: Tone.engraved ? "fg2" : "fg"
+        font.capitalization: Tone.engraved ? Font.AllUppercase : Font.MixedCase
+        font.letterSpacing: Tone.engraved ? 1.6 : 0
         visible: head.showBrand
     }
 

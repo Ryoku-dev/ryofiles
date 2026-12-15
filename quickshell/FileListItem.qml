@@ -46,6 +46,7 @@ Item {
         anchors.margins: Config.viewMetrics.itemGap / 2
         selected: fileRow.isSelected
         hovered: rowHover.containsMouse
+        pressSource: rowHover
     }
 
     FilePreview {

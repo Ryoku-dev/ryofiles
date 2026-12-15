@@ -50,6 +50,7 @@ Item {
         anchors.bottomMargin: anchors.topMargin
         selected: row.isSelected
         hovered: pointer.containsMouse
+        pressSource: pointer
     }
 
     Row {

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Open the real window in each style and check where Lithic's ornaments show.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir -p "$scratch"/{backend,config,cache,runtime,home/Documents/folder}
+chmod 700 "$scratch/runtime"
+printf alpha > "$scratch/home/Documents/a"
+cp -R quickshell "$scratch/"
+# Reuse exactly the app's runtime flags for the Lithic palette.
+{ grep '^//@ pragma' quickshell/shell.qml; cat tests/StyleGate.qml; } > "$scratch/quickshell/shell.qml"
+(cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
+
+for design in lithic material adwaita fluent; do
+    for mode in dark light; do
+        env -i PATH="$PATH" ${QML_IMPORT_PATH:+QML_IMPORT_PATH="$QML_IMPORT_PATH"} HOME="$scratch/home" LANG=C.UTF-8 \
+            XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" \
+            QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software RYOFILES_AUTOUPDATE=0 \
+            LITHIC_DESIGN="$design" LITHIC_MODE="$mode" \
+            timeout 45 "${RYOKU_QS:-qs}" -p "$scratch/quickshell" > "$scratch/log" 2>&1 || true
+        if ! grep -q "Style gate passed $design" "$scratch/log"; then
+            cat "$scratch/log"
+            echo "style gate failed: $design $mode" >&2
+            exit 1
+        fi
+    done
+done
+echo "style gate passed"

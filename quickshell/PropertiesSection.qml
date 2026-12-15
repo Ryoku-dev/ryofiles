@@ -20,7 +20,8 @@ Item {
     CutRect {
         anchors.fill: parent
         cut: Tone.cardCut
-        fill: "transparent"
+        // Lithic draws the card by its hairline; the round styles have no stroke, so tone it
+        fill: Tone.engraved ? "transparent" : Tone.card
         strokeWidth: 1
         strokeColor: Tone.cardStroke
     }
@@ -31,13 +32,14 @@ Item {
         anchors.top: parent.top
         anchors.topMargin: LithicTokens.space.s1
         text: card.section ? I18n.tr(card.section.title) : ""
-        typeRole: "proof"
-        inkRole: "fg3"
-        font.family: Lithic.font.mono
-        font.letterSpacing: 2
+        typeRole: Tone.engraved ? "proof" : "group"
+        inkRole: Tone.engraved ? "fg3" : "fg2"
+        font.family: Tone.engraved ? Lithic.font.mono : token.family
+        font.letterSpacing: Tone.engraved ? 2 : 0
     }
 
     Label {
+        visible: Tone.engraved
         anchors.right: parent.right
         anchors.rightMargin: LithicTokens.space.s4
         anchors.top: parent.top
@@ -54,6 +56,7 @@ Item {
         anchors.rightMargin: LithicTokens.space.s4
         anchors.top: parent.top
         anchors.topMargin: 28
+        visible: Tone.engraved
         height: 1
         color: Tone.line
     }
@@ -93,6 +96,7 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
+                visible: Tone.engraved
                 height: 1
                 color: Tone.line
                 opacity: 0.5

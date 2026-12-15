@@ -55,6 +55,7 @@ Item {
         part: "tile"
         selected: tile.isSelected
         hovered: hover.containsMouse
+        pressSource: hover
     }
 
     FilePreview {

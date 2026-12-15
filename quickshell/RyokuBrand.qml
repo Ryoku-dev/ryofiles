@@ -36,10 +36,11 @@ Item {
         anchors.leftMargin: 6
         y: (brand.sealSize - height) / 2
         text: "Ryofiles"
-        typeRole: "group"
+        typeRole: Tone.engraved ? "group" : "title"
         inkRole: "fg"
-        font.capitalization: Font.AllUppercase
-        font.letterSpacing: 1.6
+        // spaced capitals are Lithic's; the other styles write the name plainly
+        font.capitalization: Tone.engraved ? Font.AllUppercase : Font.MixedCase
+        font.letterSpacing: Tone.engraved ? 1.6 : 0
         opacity: brand.showWordmark ? 1 : 0
         visible: opacity > 0
     }
