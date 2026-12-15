@@ -15,8 +15,6 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
   bounded reads with cancellation, copy to clipboard and verify a pasted hash
 - manifest export: JSON or CSV listing of a folder with names, sizes and dates,
   hashes opt-in, chosen output path, never overwriting an existing file
-- copy path and copy as URI: context menu actions that put the absolute path
-  or the file URI on the system clipboard
 - tags, ratings and colour labels stored in sidecar metadata
 
 ## Archives and media
@@ -65,10 +63,13 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 
 ## Search and organisation
 
-- saved searches
+- saved searches as named, re-runnable entries (the saved session already
+  restores each tab's open search since v0.35.0)
 - duplicate finder: filter by size first, hash in bounded batches, honour
   cancel, group matches and never delete automatically
-- filter and sort by more fields, with grouping by type
+- grouping by type, and sorting by size or date in List and Grid — search
+  already filters by type, size, date and content, and Details already
+  sorts by its columns
 - disk usage and free space per place
 
 ## Desktop integration
@@ -104,7 +105,9 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 
 - a persistent sandboxed decoder worker for speed
 - chunked reads and lazy models for very large folders
-- accessible names, keyboard focus and screen-reader labels
+- accessible names, keyboard focus and screen-reader labels for the file
+  rows themselves — menus, tabs, Settings, the sidebar tree, the scrollbar
+  and the dialogs already carry Accessible names
 - design-preview parity checks
 
 ## Thumbnail performance
