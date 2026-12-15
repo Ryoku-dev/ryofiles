@@ -30,6 +30,7 @@ type Request struct {
 	Name          string   `json:"name,omitempty"`
 	Target        string   `json:"target,omitempty"`
 	NoCrossDevice bool     `json:"noCrossDevice,omitempty"`
+	Device        string   `json:"device,omitempty"`
 	Size          int      `json:"size,omitempty"`
 	Priority      int      `json:"priority,omitempty"`
 	CancelID      int      `json:"cancelId,omitempty"`

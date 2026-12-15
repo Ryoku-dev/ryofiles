@@ -1265,6 +1265,67 @@ focus plus external Copy Here, Move Here and Link Here through the drop menu
 and confirmation dialog. `tests/file-gestures.sh`, `cd backend && go test
 -count=1 ./...` and the QML tests pass.
 
+### 2026-12-15, device mount and safe eject
+
+`backend/devices.go` lists unmounted filesystems with a non-empty `FSTYPE` on
+removable drives and secondary disks, keeps mounted system partitions visible
+(such as the Ryoku root partition, which opens at `/`), and reports `mounted`
+and `removable` flags. It hides boot mounts and EFI/BIOS boot and swap
+partition types (`PARTTYPE` GUIDs and MBR codes), kernel volume filesystems
+(`swap`, `crypto_LUKS`, `linux_raid_member`, `LVM2_member`) and unmounted
+partitions on the disk that hosts the operating system. `MOUNTPOINTS` is used
+when available so a btrfs partition carrying `/` opens at `/` instead of at a
+package-cache or log mount. Mount and eject reject nodes that are not in the
+listed device set, so hidden boot and system-disk leftover partitions cannot
+be acted on through the protocol.
+`backend/device_actions.go` adds `mountDevice`, `unmountDevice` and
+`ejectDevice`, all over the pinned `/usr/bin/udisksctl` binary (`udisksctlBin`
+in `backend/tools.go`, also pinned in `nix/package.nix`). The helper is
+invoked with fixed argv arrays and no shell, is checked as a regular
+non-group/world writable file, and has a 15 s deadline. Request device paths
+must be a direct `/dev/<validDeviceName>` node that appears in the current
+`lsblk` tree. Mount refuses non-mountable filesystems. Unmount refuses
+unmounted targets, hidden nodes and system partitions (the root, boot, home
+and package subvolumes), so the installed system cannot be detached through
+this command. Eject refuses non-removable drives (checked against the parent
+drive's `RM`/`HOTPLUG`), unmounts every mounted filesystem on the drive
+including hidden boot partitions, then powers off the drive node.
+`mountDevice`, `unmountDevice` and `ejectDevice` return the refreshed device
+list; `Sidebar.qml` keeps the running-system partition first, shows each
+device's size, and draws mount, unmount and eject icons with hover tooltips
+(`nav/RowTooltip.qml`). The mount icon mounts directly while clicking an
+unmounted row opens a confirmation prompt; the device menu offers Mount,
+Unmount or Eject based on the `mounted`, `unmountable` and `removable` flags.
+Eject asks for confirmation in `MainWindow.qml`, and both Unmount and Eject are
+blocked while Ryofiles has running tasks. `protocol.js` keeps P3 fallback for
+older backends by inferring
+`mounted` from `path` and defaulting `removable` and `unmountable` to false, so
+no device actions are offered against an old binary. Device state refreshes on
+window focus and every two seconds while active.
+
+Primary documentation checked: udisksctl(1) for udisks 2.12.0 (Debian manpage)
+documents `mount --block-device`, `unmount --block-device`,
+`power-off --block-device`, `--no-user-interaction`, mount printing the mount
+point, and power-off ensuring no process is using the drive; lsblk(8) documents
+`MOUNTPOINT`, `FSTYPE`, and JSON `children[]`, and the local `lsblk --list-columns`
+and JSON probe confirm `MOUNTPOINTS`, `PARTTYPE`, `RM` and `HOTPLUG`.
+
+Verified: `cd backend && go test -count=1 ./...` (including
+`TestDevicesHideBootPartitionsOnRemovableDrives`,
+`TestDevicesShowSystemPartitionAndKeepSecondaryStorage`,
+`TestMountDeviceSuccess`, `TestMountDeviceRejectsBadTargets`,
+`TestMountAndEjectRejectHiddenSystemDevices`,
+`TestMountedSystemPartitionOpensAtRoot`,
+`TestUnmountDeviceSuccess`, `TestUnmountDeviceRefusesSystemAndHiddenTargets`,
+`TestUnmountDeviceRejectsBadTargets`, `TestUnmountDeviceHelperFailure`,
+`TestEjectDeviceUnmountsAllThenPowersOffDrive`,
+`TestEjectDeviceUnmountsHiddenBootPartitionToo`,
+`TestEjectDeviceRefusesNonRemovableDrive` and
+`TestEjectDeviceStopsWhenUnmountFails`), `node --test
+quickshell/lib/*.test.mjs`, and `tests/device-mount.sh` with fake pinned
+`lsblk`/`udisksctl` helpers. The maintainer hand-tested mounting, unmounting
+and ejecting a real USB drive on 2026-12-15.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify change events, so a cache entry is invalidated as soon as a file is

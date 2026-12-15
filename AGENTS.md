@@ -99,6 +99,37 @@ did not follow all of them.
 
 ## Current state, 2026-12-15
 
+Device mount and safe eject, 2026-12-15, hand-tested and committed on
+`feature/device-mount-eject`. `backend/devices.go` lists unmounted filesystems
+with a filesystem type on removable drives and secondary disks, keeps mounted
+system partitions such as Ryoku visible (opening the root filesystem at `/`),
+hides boot mounts and EFI/BIOS boot and swap partition types, kernel volume
+filesystems (`linux_raid_member`, `LVM2_member`, `crypto_LUKS`, `swap`) and
+unmounted partitions on the disk that hosts the operating system, and reports
+`mounted`, `removable` and `unmountable` flags, propagating removability from
+the parent drive. `backend/device_actions.go` adds `mountDevice`,
+`unmountDevice` and `ejectDevice` over the pinned `/usr/bin/udisksctl` helper
+(`udisksctlBin`, also pinned in `nix/package.nix`) with fixed argv, no shell
+and a 15 s deadline. Mount, unmount and eject require a listed node; unmount
+refuses system partitions and unmounted targets; eject refuses non-removable
+drives, unmounts every mounted filesystem on the drive (including hidden boot
+partitions), then powers off the drive node. New pinned messages in
+`backend/errors.go`: `msgDeviceNotFound`, `msgDeviceNotMountable`,
+`msgDeviceSystem`, `msgDeviceSystemMount`, `msgDeviceNotMounted`,
+`msgDeviceNotRemovable`, `msgDeviceMountFailed`, `msgDeviceUnmountFailed` and
+`msgDeviceEjectFailed`. `quickshell/lib/protocol.js` validates `mounted`,
+`removable` and `unmountable` (old backends infer mounted from path and offer
+no actions), plus the mount/unmount/eject action results. `Sidebar.qml` keeps
+the running-system partition first and always shows each device's size, opens
+a device menu with Mount, Unmount and Eject, and opens a mount prompt when an
+unmounted row is clicked; unmounted rows show a clickable mount icon, mounted
+user rows an unmount icon and removable rows an eject icon beside their size
+(`TreeRow.qml` `mountable`, `unmountable` and `ejectable`), each with a hover
+tooltip naming the action (`nav/RowTooltip.qml`). `MainWindow.qml` wires
+`Confirm` for mount prompts and eject, blocks unmount and eject while app tasks
+run, navigates away from an unmounted or ejected mount and refreshes devices on
+focus and every two seconds while active.
+
 Desktop file clipboard, 2026-12-15, hand-tested and committed. `backend/clipboard.go` and
 `backend/clipboard_wayland.go` add `setClipboard`, `getClipboard` and
 `clearClipboard` over Wayland `ext_data_control_v1` / `zwlr_data_control_v1`

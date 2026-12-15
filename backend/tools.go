@@ -20,6 +20,9 @@ var (
 	// lsblkBin is pinned like the sandbox binaries. Tests replace it to
 	// exercise failure paths.
 	lsblkBin = "/usr/bin/lsblk"
+	// udisksctl talks to the local udisks daemon over the system bus. It is
+	// pinned like lsblk so no PATH entry can supply it; tests replace it.
+	udisksctlBin = "/usr/bin/udisksctl"
 )
 
 // Sandbox layout knobs for systems whose decoders live outside /usr.

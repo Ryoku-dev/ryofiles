@@ -28,6 +28,12 @@ T.AbstractButton {
     property bool holdsSelection: false
     property string trailing: ""
     property string trailingGlyph: ""
+    // device rows show their one-click mount, unmount and eject actions as icons
+    property bool mountable: false
+    property bool unmountable: false
+    property bool ejectable: false
+    // a wide surface for placing hover tooltips beside the row's action icons
+    property Item tooltipParent: null
     // a row outside the tree's travelling mark draws its own while it is the open page
     property bool wash: false
     property bool notch: false
@@ -44,6 +50,9 @@ T.AbstractButton {
     signal stepped(int direction)
     signal folded(bool open)
     signal contextRequested(real x, real y)
+    signal mountClicked()
+    signal unmountClicked()
+    signal ejectClicked()
 
     TapHandler {
         acceptedButtons: Qt.RightButton
@@ -254,10 +263,117 @@ T.AbstractButton {
             anchors.rightMargin: root._engraved ? 10 : root.edge + 12
             anchors.verticalCenter: parent.verticalCenter
             width: Math.max(fold.visible ? fold.width : 0,
-                count.visible ? count.implicitWidth : 0, out.visible ? out.width : 0,
-                dot.visible ? dot.width : 0)
+                actions.visible ? actions.width + (count.visible ? 4 + count.implicitWidth : 0)
+                    : (count.visible ? count.implicitWidth : 0),
+                out.visible ? out.width : 0, dot.visible ? dot.width : 0)
             height: parent.height
 
+            Item {
+                id: actions
+                visible: eject.visible || mount.visible || unmount.visible
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: eject.visible
+                    ? eject.width + ((mount.visible || unmount.visible) ? 2 + (mount.visible ? mount.width : unmount.width) : 0)
+                    : (mount.visible ? mount.width : unmount.visible ? unmount.width : 0)
+                height: 18
+
+                Item {
+                    id: eject
+                    objectName: root.ejectable ? "deviceEject" : ""
+                    visible: root.ejectable
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 18
+                    height: 18
+
+                    CutRect {
+                        anchors.fill: parent
+                        cut: Tone.rowCut
+                        fill: ejectPress.pressed ? Tone.press : Tone.hover
+                        opacity: ejectPress.pressed || ejectPress.containsMouse ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                    }
+                    Glyph {
+                        anchors.centerIn: parent
+                        name: "eject"
+                        size: 14
+                        ink: ejectPress.containsMouse ? Lithic.fg : Lithic.fg3
+                    }
+                    MouseArea {
+                        id: ejectPress
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        Accessible.name: I18n.tr("Eject")
+                        onClicked: root.ejectClicked()
+                    }
+                }
+                Item {
+                    id: unmount
+                    objectName: root.unmountable ? "deviceUnmount" : ""
+                    visible: root.unmountable
+                    anchors.right: eject.visible ? eject.left : parent.right
+                    anchors.rightMargin: eject.visible ? 2 : 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 18
+                    height: 18
+
+                    CutRect {
+                        anchors.fill: parent
+                        cut: Tone.rowCut
+                        fill: unmountPress.pressed ? Tone.press : Tone.hover
+                        opacity: unmountPress.pressed || unmountPress.containsMouse ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                    }
+                    Glyph {
+                        anchors.centerIn: parent
+                        name: "logout"
+                        size: 14
+                        ink: unmountPress.containsMouse ? Lithic.fg : Lithic.fg3
+                    }
+                    MouseArea {
+                        id: unmountPress
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        Accessible.name: I18n.tr("Unmount")
+                        onClicked: root.unmountClicked()
+                    }
+                }
+                Item {
+                    id: mount
+                    objectName: root.mountable ? "deviceMount" : ""
+                    visible: root.mountable
+                    anchors.right: eject.visible ? eject.left : parent.right
+                    anchors.rightMargin: eject.visible ? 2 : 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 18
+                    height: 18
+
+                    CutRect {
+                        anchors.fill: parent
+                        cut: Tone.rowCut
+                        fill: mountPress.pressed ? Tone.press : Tone.hover
+                        opacity: mountPress.pressed || mountPress.containsMouse ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                    }
+                    Glyph {
+                        anchors.centerIn: parent
+                        name: "login"
+                        size: 14
+                        ink: mountPress.containsMouse ? Lithic.fg : Lithic.fg3
+                    }
+                    MouseArea {
+                        id: mountPress
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        Accessible.name: I18n.tr("Mount")
+                        onClicked: root.mountClicked()
+                    }
+                }
+            }
             Glyph {
                 id: fold
                 visible: root.folder && !root._engraved
@@ -274,8 +390,10 @@ T.AbstractButton {
             }
             Label {
                 id: count
+                objectName: actions.visible ? "deviceTrailing" : ""
                 visible: root.trailing.length > 0 && !root.notch && !fold.visible
-                anchors.right: parent.right
+                anchors.right: actions.visible ? actions.left : parent.right
+                anchors.rightMargin: actions.visible ? 4 : 0
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.trailing
                 typeRole: root._engraved ? "monoSm" : "detail"
@@ -311,5 +429,24 @@ T.AbstractButton {
                 }
             }
         }
+    }
+
+    RowTooltip {
+        objectName: root.ejectable ? "deviceEjectTip" : ""
+        holder: root.tooltipParent
+        anchorItem: eject
+        text: I18n.tr("Eject")
+    }
+    RowTooltip {
+        objectName: root.unmountable ? "deviceUnmountTip" : ""
+        holder: root.tooltipParent
+        anchorItem: unmount
+        text: I18n.tr("Unmount")
+    }
+    RowTooltip {
+        objectName: root.mountable ? "deviceMountTip" : ""
+        holder: root.tooltipParent
+        anchorItem: mount
+        text: I18n.tr("Mount")
     }
 }

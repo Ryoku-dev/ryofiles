@@ -137,8 +137,23 @@ Singleton {
 
     // Whole disks and partitions are the only rows the sidebar can act on;
     // the backend drops loop and RAM devices before replying.
-    function devices(callback) {
-        backend._send(Protocol.kinds.devices, {}, { callback: callback });
+    function devices(callback, onFailure) {
+        backend._send(Protocol.kinds.devices, {}, { callback: callback, onFailure: onFailure });
+    }
+
+    function mountDevice(device, callback, onFailure) {
+        backend._send(Protocol.kinds.mountDevice, { device: device },
+            { callback: callback, onFailure: onFailure });
+    }
+
+    function unmountDevice(device, callback, onFailure) {
+        backend._send(Protocol.kinds.unmountDevice, { device: device },
+            { callback: callback, onFailure: onFailure });
+    }
+
+    function ejectDevice(device, callback, onFailure) {
+        backend._send(Protocol.kinds.ejectDevice, { device: device },
+            { callback: callback, onFailure: onFailure });
     }
 
     function stat(paths, callback, onFailure) {
@@ -337,7 +352,7 @@ Singleton {
         delete backend._pending[reply.id];
 
         if (!reply.ok) {
-            if (pending && pending.onFailure) pending.onFailure(reply.error);
+            if (pending && pending.onFailure) pending.onFailure(reply.error, reply.code);
             if (pendingKind === Protocol.kinds.cancel) return;
             if (pendingKind === Protocol.kinds.thumbnail)
                 backend._clearThumbId(pending, reply.id);

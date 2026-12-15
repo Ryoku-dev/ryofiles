@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { parseLine, validateListResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateDevicesResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { parseLine, validateListResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateDevicesResult, validateDeviceActionResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
@@ -151,9 +151,38 @@ check("validates device results against the backend shape", () => {
     assert.equal(devices.length, 1);
     assert.deepEqual(devices[0], {
         name: "Storage", label: "Storage", path: "/mnt/storage", kind: "partition",
-        size: "931.5G", device: "/dev/sda1"
+        size: "931.5G", device: "/dev/sda1", mounted: true, removable: false, unmountable: false
     });
+    const unmountable = validateDevicesResult({ devices: [{ ...backendDevice, unmountable: true }] });
+    assert.equal(unmountable[0].unmountable, true);
     assert.deepEqual(validateDevicesResult({ devices: [] }), []);
+});
+
+check("validates unmounted removable devices", () => {
+    const devices = validateDevicesResult({ devices: [{
+        name: "USB", label: "USB", path: "", kind: "partition",
+        size: "8G", device: "/dev/sdb1", mounted: false, removable: true
+    }] });
+    assert.deepEqual(devices[0], {
+        name: "USB", label: "USB", path: "", kind: "partition",
+        size: "8G", device: "/dev/sdb1", mounted: false, removable: true, unmountable: false
+    });
+    assert.equal(validateDevicesResult({ devices: [{ ...backendDevice, mounted: false }] }), null);
+    assert.equal(validateDevicesResult({ devices: [{ ...backendDevice, mounted: false, path: "", device: "" }] }), null);
+    assert.equal(validateDevicesResult({ devices: [{ ...backendDevice, device: "/tmp/sdb1" }] }), null);
+});
+
+check("validates mount and eject action results", () => {
+    const action = validateDeviceActionResult({
+        path: "/media/user/USB",
+        devices: [{ ...backendDevice, path: "/media/user/USB", mounted: true, removable: true }]
+    });
+    assert.equal(action.path, "/media/user/USB");
+    assert.equal(action.devices.length, 1);
+    assert.deepEqual(validateDeviceActionResult({ devices: [] }), { path: "", devices: [] });
+    assert.equal(validateDeviceActionResult({ path: "relative", devices: [] }), null);
+    assert.equal(validateDeviceActionResult({ path: "/media/user/USB" }), null);
+    assert.equal(validateDeviceActionResult(null), null);
 });
 
 check("devices reject empty fields and fall back on unknown kinds", () => {
@@ -176,6 +205,9 @@ check("every declared reply kind maps to a validator", () => {
         cancel: validateCancelResult,
         thumbnail: validateThumbnailResult,
         devices: validateDevicesResult,
+        mountDevice: validateDeviceActionResult,
+        unmountDevice: validateDeviceActionResult,
+        ejectDevice: validateDeviceActionResult,
         setClipboard: validateClipboardStateResult,
         getClipboard: validateClipboardResult,
         clearClipboard: validateClipboardStateResult

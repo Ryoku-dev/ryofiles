@@ -271,6 +271,7 @@ a check-now button arrives with the settings window.
 - `node --test quickshell/lib/*.test.mjs`
 - `tests/file-gestures.sh` runs the app offscreen with QtTest and a disposable home
 - `tests/file-creation.sh` checks creation, collisions and cancellation in a disposable home
+- `tests/device-mount.sh` checks device mounting and safe eject with fake pinned helpers
 - `reuse lint` checks the repository's copyright and license metadata with the [REUSE tool](https://reuse.software/)
 - `tests/licensing.sh` checks the packaged notices and the offline About dialog in a disposable home
 - launch the app and confirm there are no QML errors

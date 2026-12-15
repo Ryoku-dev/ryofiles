@@ -89,7 +89,9 @@ function validateThumbnailResult(result) {
 }
 
 // Reject a malformed reply here so the sidebar never renders a row that
-// cannot be named or navigated.
+// cannot be named, navigated or acted on. An older backend omits mounted,
+// removable and unmountable, so a path still implies a mounted row but no
+// device actions are offered.
 var deviceKinds = ["computer", "partition", "ssd", "hdd", "drive"];
 
 function validateDevicesResult(result) {
@@ -97,17 +99,39 @@ function validateDevicesResult(result) {
     const out = [];
     for (const item of result.devices) {
         if (!item || typeof item.name !== "string" || item.name === ""
-            || typeof item.path !== "string" || item.path === "") return null;
+            || typeof item.path !== "string") return null;
+        const mounted = item.mounted === undefined ? true : item.mounted === true;
+        if (mounted && item.path === "") return null;
+        if (mounted && item.path.charAt(0) !== "/") return null;
+        if (!mounted && item.path !== "") return null;
+        const device = typeof item.device === "string" ? item.device : "";
+        if (device !== "" && !device.startsWith("/dev/")) return null;
+        if (!mounted && device === "") return null;
         out.push({
             name: item.name,
             label: typeof item.label === "string" ? item.label : "",
             path: item.path,
             kind: deviceKinds.indexOf(item.kind) >= 0 ? item.kind : "drive",
             size: typeof item.size === "string" ? item.size : "",
-            device: typeof item.device === "string" ? item.device : ""
+            device: device,
+            mounted: mounted,
+            removable: item.removable === true,
+            unmountable: item.unmountable === true
         });
     }
     return out;
+}
+
+// A mount or eject reply refreshes the sidebar and carries the mount point
+// after a mount.
+function validateDeviceActionResult(result) {
+    if (!result || !Array.isArray(result.devices)) return null;
+    if (result.path !== undefined && typeof result.path !== "string") return null;
+    const devices = validateDevicesResult({ devices: result.devices });
+    if (!devices) return null;
+    const path = typeof result.path === "string" ? result.path : "";
+    if (path !== "" && path.charAt(0) !== "/") return null;
+    return { path: path, devices: devices };
 }
 
 // Recursive folder sizes into plain rows, or null when malformed.
@@ -202,6 +226,9 @@ var kinds = {
     startPath: "startPath",
     thumbnail: "thumbnail",
     devices: "devices",
+    mountDevice: "mountDevice",
+    unmountDevice: "unmountDevice",
+    ejectDevice: "ejectDevice",
     setClipboard: "setClipboard",
     getClipboard: "getClipboard",
     clearClipboard: "clearClipboard",
@@ -219,6 +246,7 @@ function validatorFor(kind) {
     if (kind === kinds.cancel) return validateCancelResult;
     if (kind === kinds.thumbnail) return validateThumbnailResult;
     if (kind === kinds.devices) return validateDevicesResult;
+    if (kind === kinds.mountDevice || kind === kinds.unmountDevice || kind === kinds.ejectDevice) return validateDeviceActionResult;
     if (kind === kinds.setClipboard) return validateClipboardStateResult;
     if (kind === kinds.getClipboard) return validateClipboardResult;
     if (kind === kinds.clearClipboard) return validateClipboardStateResult;
@@ -236,6 +264,7 @@ if (typeof module !== "undefined" && module.exports) {
         validateCancelResult: validateCancelResult,
         validateThumbnailResult: validateThumbnailResult,
         validateDevicesResult: validateDevicesResult,
+        validateDeviceActionResult: validateDeviceActionResult,
         validateClipboardStateResult: validateClipboardStateResult,
         validateClipboardResult: validateClipboardResult,
         kinds: kinds,

@@ -14,6 +14,7 @@
   quickshell,
   bubblewrap,
   util-linux,
+  udisks2,
   ffmpeg-headless,
   poppler-utils,
   glib,
@@ -31,6 +32,7 @@ let
   bwrap = lib.getExe bubblewrap;
   prlimit = lib.getExe' util-linux "prlimit";
   lsblk = lib.getExe' util-linux "lsblk";
+  udisksctl = lib.getExe' udisks2 "udisksctl";
   flock = lib.getExe' util-linux "flock";
   ffmpeg = lib.getExe' ffmpeg-headless "ffmpeg";
   pdftoppm = lib.getExe' poppler-utils "pdftoppm";
@@ -70,6 +72,7 @@ let
       "-X ${pkg}.pdftoppmBin=${pdftoppm}"
       "-X ${pkg}.gioBin=${gio}"
       "-X ${pkg}.lsblkBin=${lsblk}"
+      "-X ${pkg}.udisksctlBin=${udisksctl}"
       "-X ${pkg}.sandboxClosure=${closure}/store-paths"
     ]
     ++ lib.optional (path != null) "-X ${pkg}.sandboxPATH=${path}";

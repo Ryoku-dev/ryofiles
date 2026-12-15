@@ -59,10 +59,6 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 - type-to-search and standard location shortcuts
 - recent files and frequently used folders
 - a Trash place beside Places
-- devices that follow mount and unmount events live
-- mount an available unmounted device from the Devices section
-- safe eject for a removable device from the sidebar, after confirming that no
-  work is using it
 
 ## File operations
 

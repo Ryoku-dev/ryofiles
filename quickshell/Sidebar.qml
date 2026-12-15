@@ -32,6 +32,10 @@ Rectangle {
     signal searchChanged(string text)
     signal dismissTask(int id)
     signal clearCompleted()
+    signal mountRequested(var device)
+    signal mountPromptRequested(var device)
+    signal unmountRequested(var device)
+    signal ejectRequested(var device)
     property var tasks: []
 
     color: Tone.side
@@ -41,6 +45,7 @@ Rectangle {
     property var expandedFolders: ({ "01": true, "02": true, "03": true, "04": true })
     property Item menuAnchor: null
     property string menuPath: ""
+    property var menuDevice: null
 
     Component.onCompleted: syncMark()
 
@@ -74,8 +79,23 @@ Rectangle {
     }
 
     function childrenOf(place) {
-        if (place.num === "04" && sidebar.devices.length > 0)
-            return sidebar.devices;
+        if (place.num === "04" && sidebar.devices.length > 0) {
+            // The partition holding the running system always leads the list.
+            var devices = sidebar.devices;
+            var main = -1;
+            for (var i = 0; i < devices.length; i++) {
+                if (devices[i].path === "/" || devices[i].mount === "/") {
+                    main = i;
+                    break;
+                }
+            }
+            if (main <= 0) return devices;
+            var ordered = [devices[main]];
+            for (var j = 0; j < devices.length; j++) {
+                if (j !== main) ordered.push(devices[j]);
+            }
+            return ordered;
+        }
         if (place.num !== "01")
             return place.children || [];
         // Pinned folders sit beside the built-ins, with Trash last.
@@ -153,6 +173,21 @@ Rectangle {
 
     function iconFor(item) {
         return item.icon || Files.iconFor(item.kind || "folder");
+    }
+
+    // Device rows offer mount for an unmounted filesystem, unmount for a
+    // mounted user filesystem and eject for a removable drive. Old backends
+    // lack these fields, so no menu opens.
+    function deviceMenuItems(device) {
+        if (!device || !device.device) return [];
+        var list = [];
+        if (device.mounted === false)
+            list.push({ label: I18n.tr("Mount"), glyph: "login", action: "mount" });
+        else if (device.unmountable)
+            list.push({ label: I18n.tr("Unmount"), glyph: "logout", action: "unmount" });
+        if (device.removable)
+            list.push({ label: I18n.tr("Eject"), glyph: "eject", action: "eject" });
+        return list;
     }
 
     // The nav line draws a Material Symbols ligature, while places and devices
@@ -367,11 +402,16 @@ Rectangle {
                             required property var modelData
                             width: place.width
                             depth: 1
+                            tooltipParent: sidebar
+                            objectName: place.modelData.num === "04" && !!modelData.device ? "deviceRow" : ""
                             glyph: Tone.engraved ? "" : sidebar.symbolFor(modelData)
                             text: modelData.label || modelData.name || ""
                             trailing: modelData.size || ""
+                            mountable: place.modelData.num === "04" && !!modelData.device && modelData.mounted === false
+                            unmountable: place.modelData.num === "04" && !!modelData.device && modelData.mounted !== false && !!modelData.unmountable
+                            ejectable: place.modelData.num === "04" && !!modelData.device && !!modelData.removable
                             // OB-023: keep the open page visible when its folder is folded.
-                            selected: sidebar.resolved(modelData.path) === sidebar.currentPath
+                            selected: !!modelData.path && sidebar.resolved(modelData.path) === sidebar.currentPath
                             visible: !!sidebar.expandedFolders[place.modelData.num] || selected
                             wash: false
                             FileDropArea {
@@ -383,15 +423,29 @@ Rectangle {
                             Component.onCompleted: sidebar.registerRow(this, modelData.path, 1)
                             Component.onDestruction: sidebar.unregisterRow(this)
                             onClicked: {
-                                if (modelData.path)
+                                if (place.modelData.num === "04" && modelData.mounted === false
+                                    && modelData.device) {
+                                    sidebar.mountPromptRequested(modelData);
+                                } else if (modelData.path) {
                                     sidebar.navigate(modelData.path);
+                                }
                             }
                             onContextRequested: (x, y) => {
+                                if (place.modelData.num === "04" && modelData.device) {
+                                    if (sidebar.deviceMenuItems(modelData).length === 0) return;
+                                    sidebar.menuAnchor = placeRow;
+                                    sidebar.menuDevice = modelData;
+                                    deviceMenu.open();
+                                    return;
+                                }
                                 if (!modelData.custom) return;
                                 sidebar.menuAnchor = placeRow;
                                 sidebar.menuPath = modelData.path;
                                 placeMenu.open();
                             }
+                            onMountClicked: sidebar.mountRequested(modelData)
+                            onUnmountClicked: sidebar.unmountRequested(modelData)
+                            onEjectClicked: sidebar.ejectRequested(modelData)
                             onStepped: dir => sidebar.stepRow(this, dir)
                             onFolded: open => {
                                 if (!open) {
@@ -479,6 +533,26 @@ Rectangle {
             onTriggered: index => {
                 sidebar.removePlace(sidebar.menuPath);
                 placeMenu.close();
+            }
+        }
+    }
+
+    Popover {
+        id: deviceMenu
+        anchorItem: sidebar.menuAnchor
+        closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
+
+        Menu {
+            id: deviceMenuList
+            items: sidebar.deviceMenuItems(sidebar.menuDevice)
+            onTriggered: index => {
+                const entry = deviceMenuList.items[index];
+                const device = sidebar.menuDevice;
+                deviceMenu.close();
+                if (!entry || !device) return;
+                if (entry.action === "mount") sidebar.mountRequested(device);
+                else if (entry.action === "unmount") sidebar.unmountRequested(device);
+                else if (entry.action === "eject") sidebar.ejectRequested(device);
             }
         }
     }

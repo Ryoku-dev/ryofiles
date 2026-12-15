@@ -148,10 +148,21 @@ Deferred, deliberately, with a reason:
   and other desktop apps over Wayland data-control, in addition to the in-app
   clipboard. Drops from other apps offer the same drop menu and confirm before
   running; skipping that confirmation from Settings stays backlog.
-- **Mounting removable devices**: backlog, unscheduled. Let the user mount an
-  available unmounted device from Devices. Safe eject and live mount-state
-  updates are separate backlog items and keep their existing confirmation and
-  busy-work checks.
+- **Mounting removable devices, safe eject and live device refresh** are done.
+  Unmounted filesystems on removable drives and secondary disks appear in
+  Devices with their size and a mount icon; clicking the icon mounts and opens
+  them, while clicking the row asks to mount first. Mounted user
+  filesystems show an unmount icon and removable drives also show an eject
+  icon beside the size; both actions remain in the right-click menu. Unmount
+  refuses system partitions and running app work. Mounted system partitions
+  such as Ryoku stay visible,
+  while boot partitions, swap, encrypted and kernel volume members, and
+  unmounted partitions on the operating-system disk stay hidden. Right-click a
+  removable drive, or click the eject icon beside its size, to eject after
+  confirmation, which unmounts every mounted
+  filesystem on the drive and powers it off, and refuses non-removable drives
+  or running app work. Devices refresh on focus and every two seconds while the
+  window is active.
 - **Editable file permissions**: backlog, unscheduled. Properties currently
   reports permissions without changing them. Add editing for basic access
   permissions without elevating the whole app or changing file ownership.
@@ -216,8 +227,8 @@ Deferred, deliberately, with a reason:
   that put the absolute path or the file URI on the system clipboard.
 - **Thumbnail controls** are done in the Settings window: refresh one preview
   or clear the thumbnail cache, both with confirmation.
-- **Safe eject**: backlog, unscheduled. Eject a removable device from the
-  sidebar after confirming that no work is using it.
+- **Safe eject** is done in the sidebar device menu with confirmation and a
+  running-work guard.
 
 ## v0.0.1 scaffold
 

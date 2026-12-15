@@ -24,6 +24,12 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return folderSizes(ctx, req.Paths)
 	case "devices":
 		return listDevices(ctx)
+	case "mountDevice":
+		return mountDevice(ctx, req.Device)
+	case "unmountDevice":
+		return unmountDevice(ctx, req.Device)
+	case "ejectDevice":
+		return ejectDevice(ctx, req.Device)
 	case "listTrash":
 		return listTrash()
 	case "startPath":

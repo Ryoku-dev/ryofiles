@@ -96,6 +96,13 @@ moment in the app's day, so it gets the strictest rules.
   leave a duplicate; a removal that fails says "Copied, but the original
   could not be removed" instead of claiming a clean move.
 - A failed operation removes the partial artifact it created (OB-029).
+- Mount, unmount and eject act only on devices shown in Devices; hidden boot,
+  swap and kernel volume partitions are refused. Unmount is offered only for
+  mounted user filesystems, refuses system partitions, and waits while the app
+  has running work. Safe eject asks for confirmation, refuses non-removable
+  drives, and unmounts every mounted filesystem on the drive before powering
+  it off. Running work in the app blocks eject, and the backend checks the
+  drive again before running the pinned `udisksctl` helper.
 
 Enforcement: `movedev_test.go`, `ob029_test.go`, `tests/file-gestures.sh`,
 the sandbox isolation test and the race suite.

@@ -107,6 +107,10 @@ DesignScope {
     ]
     property var files: []
     property var devices: []
+    property bool devicesBusy: false
+    property var ejectTarget: null
+    property var mountTarget: null
+    readonly property bool windowActive: Window.window ? Window.window.active : false
     readonly property string folderId: {
         const parts = String(window.currentPath).split("/").filter(p => p !== "");
         const raw = (parts.length > 0 ? parts[parts.length - 1] : "ryofiles").toUpperCase();
@@ -999,9 +1003,15 @@ DesignScope {
 
     Component.onCompleted: {
         Backend.startPath(path => window.openStartPath(path));
-        Backend.devices(list => window.devices = list);
+        window.refreshDevices();
     }
     Component.onDestruction: Backend.cancelThumbnails()
+    Timer {
+        interval: 2000
+        repeat: true
+        running: window.usingBackend && window.windowActive
+        onTriggered: window.refreshDevices()
+    }
     property string searchText: ""
     readonly property bool showHidden: Config.showHidden
     property int partialRefresh: -1
@@ -1017,6 +1027,94 @@ DesignScope {
         Backend.cancelThumbnails();
         Backend.resetThumbnails();
         window.refreshListing();
+    }
+
+    // Device state is polled while the window is active and refreshed on
+    // focus, so mounts and unplugs appear without restarting the app.
+    function refreshDevices() {
+        if (window.devicesBusy) return;
+        window.devicesBusy = true;
+        Backend.devices(list => {
+            window.devicesBusy = false;
+            if (list) window.devices = list;
+        }, () => {
+            window.devicesBusy = false;
+        });
+    }
+
+    function mountDevice(device) {
+        if (!device || !device.device || window.devicesBusy) return;
+        window.devicesBusy = true;
+        Backend.mountDevice(device.device, result => {
+            window.devicesBusy = false;
+            window.devices = result.devices;
+            window.setNotice(I18n.tr("Mounted %1").arg(device.name), false);
+            if (result.path) window.navigate(result.path);
+        }, (message, code) => {
+            window.devicesBusy = false;
+            if (code === "unknown_command")
+                window.setNotice(I18n.tr("Update the Ryofiles backend to mount devices"), true);
+            else
+                window.setNotice(message || I18n.tr("Could not mount that device"), true);
+        });
+    }
+
+    function requestMountDevice(device) {
+        if (!device || !device.device) return;
+        window.mountTarget = device;
+        mountConfirm.open();
+    }
+
+    function unmountDevice(device) {
+        if (!device || !device.device || window.devicesBusy) return;
+        if (window.tasks.some(task => !task.finished)) {
+            window.setNotice(I18n.tr("Wait for running work to finish before unmounting"), true);
+            return;
+        }
+        window.devicesBusy = true;
+        Backend.unmountDevice(device.device, result => {
+            window.devicesBusy = false;
+            window.devices = result.devices;
+            window.setNotice(I18n.tr("Unmounted %1").arg(device.name), false);
+            const mount = device.path || "";
+            if (mount && (window.currentPath === mount || window.currentPath.startsWith(mount + "/")))
+                window.navigate(Quickshell.env("HOME") || "/");
+        }, (message, code) => {
+            window.devicesBusy = false;
+            if (code === "unknown_command")
+                window.setNotice(I18n.tr("Update the Ryofiles backend to unmount devices"), true);
+            else
+                window.setNotice(message || I18n.tr("Could not unmount that device"), true);
+        });
+    }
+
+    function requestEjectDevice(device) {
+        if (!device || !device.device || !device.removable) return;
+        if (window.tasks.some(task => !task.finished)) {
+            window.setNotice(I18n.tr("Wait for running work to finish before ejecting"), true);
+            return;
+        }
+        window.ejectTarget = device;
+        ejectConfirm.open();
+    }
+
+    function ejectDevice(device) {
+        if (!device || !device.device || window.devicesBusy) return;
+        window.devicesBusy = true;
+        Backend.ejectDevice(device.device, result => {
+            window.devicesBusy = false;
+            window.devices = result.devices;
+            window.setNotice(I18n.tr("Ejected %1").arg(device.name), false);
+            const mount = device.path || "";
+            if (mount && (window.currentPath === mount || window.currentPath.startsWith(mount + "/")))
+                window.navigate(Quickshell.env("HOME") || "/");
+        }, (message, code) => {
+            window.devicesBusy = false;
+            if (code === "unknown_command")
+                window.setNotice(I18n.tr("Update the Ryofiles backend to eject devices"), true);
+            else
+                window.setNotice(message || I18n.tr("Could not eject that device"), true);
+        });
     }
     property int lastListingId: 0
     // Drop selected rows the new filter hides, so the selection count and the
@@ -1287,6 +1385,10 @@ DesignScope {
                 onSearchChanged: text => window.searchText = text
                 onDismissTask: id => window.dismissTask(id)
                 onClearCompleted: window.clearCompletedTasks()
+                onMountRequested: device => window.mountDevice(device)
+                onMountPromptRequested: device => window.requestMountDevice(device)
+                onUnmountRequested: device => window.unmountDevice(device)
+                onEjectRequested: device => window.requestEjectDevice(device)
             }
 
             Item {
@@ -1938,7 +2040,50 @@ DesignScope {
         opener: menuButton
     }
 
-    Window.onActiveChanged: if (Window.active) window.syncDesktopClipboard()
+    Confirm {
+        id: mountConfirm
+        objectName: "mountConfirm"
+        overlayParent: window
+        title: window.mountTarget
+            ? I18n.tr("Mount %1?").arg(window.mountTarget.name)
+            : I18n.tr("Mount device?")
+        text: I18n.tr("This device is not mounted. Mount it to open its files.")
+        actionText: I18n.tr("Mount")
+        cancelText: I18n.tr("Cancel")
+        destructive: false
+        onConfirmed: {
+            const device = window.mountTarget;
+            window.mountTarget = null;
+            window.mountDevice(device);
+        }
+        onCancelled: window.mountTarget = null
+        onOpenedChanged: if (!opened) window.mountTarget = null
+    }
+
+    Confirm {
+        id: ejectConfirm
+        objectName: "ejectConfirm"
+        overlayParent: window
+        title: window.ejectTarget
+            ? I18n.tr("Eject %1?").arg(window.ejectTarget.name)
+            : I18n.tr("Eject device?")
+        text: I18n.tr("Unmount this device and power it off? Make sure no files are open from it.")
+        actionText: I18n.tr("Eject")
+        cancelText: I18n.tr("Cancel")
+        destructive: true
+        onConfirmed: {
+            const device = window.ejectTarget;
+            window.ejectTarget = null;
+            window.ejectDevice(device);
+        }
+        onCancelled: window.ejectTarget = null
+        onOpenedChanged: if (!opened) window.ejectTarget = null
+    }
+
+    Window.onActiveChanged: if (window.windowActive) {
+        window.syncDesktopClipboard();
+        window.refreshDevices();
+    }
 
     Connections {
         target: Quickshell
