@@ -8,7 +8,6 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 
 ## Information and viewing
 
-- preview pane with metadata such as EXIF, dimensions and duration
 - zoom levels beyond the seven view-size steps in v0.13.0
 - natural numeric sort so item2 comes before item10, stored with the other
   private view choices

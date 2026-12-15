@@ -149,6 +149,16 @@ DesignScope {
     readonly property var highlighted: selectionBox.dragging ? selectionBox.preview : new Set(window.selectedPaths)
     readonly property string selectedPath: window.selectedPaths.length
         ? window.selectedPaths[window.selectedPaths.length - 1] : ""
+    readonly property var selectedEntry: {
+        if (window.selectedPaths.length !== 1) return null;
+        const path = window.selectedPaths[0];
+        for (let i = 0; i < window.files.length; i++) {
+            if (window.files[i].path === path) return window.files[i];
+        }
+        return null;
+    }
+    readonly property bool previewPaneVisible: Config.showPreview && !window.isCompact
+    property int previewRefresh: 0
     property string selectionAnchor: ""
     property var pendingPaths: []
     property var _conflictQueue: []
@@ -1213,7 +1223,7 @@ DesignScope {
             // a busy queue or a failed directory read leaves the listing as
             // it is, empty until a real one arrives, and reports only in
             // the notice.
-            if (kind === "thumbnail" || kind === "stat") return;
+            if (kind === "thumbnail" || kind === "stat" || kind === "mediaInfo") return;
             console.warn("ryofiles request failed:", kind, code, message);
             // A backend older than the startPath command must not leave the
             // window dead. Fall back to the default folder and stay quiet;
@@ -1344,9 +1354,14 @@ DesignScope {
             : I18n.tr("Hidden files hidden"), false);
     }
 
+    function togglePreviewPane() {
+        Config.setShowPreview(!Config.showPreview);
+    }
+
     function refreshFolder() {
         Backend.cancelThumbnails();
         Backend.resetThumbnails();
+        window.previewRefresh++;
         window.refreshListing();
     }
 
@@ -1663,6 +1678,7 @@ DesignScope {
                             parent: menuButton
                             sortAscending: window.sortAscending
                             showHidden: window.showHidden
+                            showPreview: Config.showPreview
                             canUndo: window.canUndo
                             canRedo: window.canRedo
                             undoLabel: window.undoLabel
@@ -1671,6 +1687,7 @@ DesignScope {
                             onChooseColumns: fileDetails.chooseColumns()
                             onSortOrder: ascending => Config.setSortAscending(ascending)
                             onToggleHidden: window.toggleHiddenFiles()
+                            onTogglePreview: window.togglePreviewPane()
                             onRefresh: window.refreshFolder()
                             onUndo: window.undo()
                             onRedo: window.redo()
@@ -1771,7 +1788,9 @@ DesignScope {
 
                     Item {
                         id: listingPane
-                        width: parent.width
+                        width: previewPane.visible
+                            ? Math.max(0, parent.width - previewPane.width - window.sidebarGap)
+                            : parent.width
                         height: parent.height - window.fileHeaderHeight - window.statusBarHeight - LithicTokens.space.s2
                         clip: true
                         readonly property real filesWidth: Math.max(0, width - scrollRail.width)
@@ -2083,6 +2102,23 @@ DesignScope {
                     }
                 }
 
+                PreviewPane {
+                    id: previewPane
+                    objectName: "previewPane"
+                    visible: window.previewPaneVisible
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.topMargin: window.fileHeaderHeight
+                    width: 264
+                    height: listingPane.height
+                    path: window.selectedPath
+                    entry: window.selectedEntry
+                    stat: window.selectedStats
+                    folderSize: window.selectedFolderSize
+                    selectedCount: window.selectedPaths.length
+                    refreshTick: window.previewRefresh
+                }
+
                 FileContextMenu {
                     id: fileMenu
                     objectName: "fileMenu"
@@ -2194,6 +2230,12 @@ DesignScope {
         context: Qt.WindowShortcut
         enabled: window.fileShortcutsEnabled
         onActivated: window.toggleHiddenFiles()
+    }
+    Shortcut {
+        sequence: "Ctrl+I"
+        context: Qt.WindowShortcut
+        enabled: window.fileShortcutsEnabled
+        onActivated: window.togglePreviewPane()
     }
     Shortcut {
         sequence: "Ctrl+Z"

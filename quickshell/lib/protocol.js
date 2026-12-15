@@ -90,6 +90,33 @@ function validateThumbnailResult(result) {
     return { path: result.path, file: result.file };
 }
 
+// A mediaInfo result into plain numbers and EXIF text, or null when
+// malformed. Missing EXIF fields default to empty and orientation 1 so an
+// older reply shape cannot break the preview pane.
+function validateMediaInfoResult(result) {
+    if (!result || typeof result.path !== "string" || result.path === ""
+        || typeof result.width !== "number" || !Number.isInteger(result.width) || result.width < 0
+        || typeof result.height !== "number" || !Number.isInteger(result.height) || result.height < 0
+        || typeof result.duration !== "number" || !Number.isFinite(result.duration)
+        || result.duration < 0) return null;
+    const exif = result.exif && typeof result.exif === "object" ? result.exif : {};
+    const orientation = typeof exif.orientation === "number"
+        && Number.isInteger(exif.orientation) && exif.orientation >= 1 && exif.orientation <= 8
+        ? exif.orientation : 1;
+    return {
+        path: result.path,
+        width: result.width,
+        height: result.height,
+        duration: result.duration,
+        exif: {
+            make: typeof exif.make === "string" ? exif.make : "",
+            model: typeof exif.model === "string" ? exif.model : "",
+            date: typeof exif.date === "string" ? exif.date : "",
+            orientation: orientation
+        }
+    };
+}
+
 // Reject a malformed reply here so the sidebar never renders a row that
 // cannot be named, navigated or acted on. An older backend omits mounted,
 // removable and unmountable, so a path still implies a mounted row but no
@@ -239,6 +266,7 @@ var kinds = {
     folderSize: "folderSize",
     startPath: "startPath",
     thumbnail: "thumbnail",
+    mediaInfo: "mediaInfo",
     devices: "devices",
     mountDevice: "mountDevice",
     unmountDevice: "unmountDevice",
@@ -259,6 +287,7 @@ function validatorFor(kind) {
     if (kind === kinds.startPath) return validateStartPathResult;
     if (kind === kinds.cancel) return validateCancelResult;
     if (kind === kinds.thumbnail) return validateThumbnailResult;
+    if (kind === kinds.mediaInfo) return validateMediaInfoResult;
     if (kind === kinds.devices) return validateDevicesResult;
     if (kind === kinds.mountDevice || kind === kinds.unmountDevice || kind === kinds.ejectDevice) return validateDeviceActionResult;
     if (kind === kinds.setClipboard) return validateClipboardStateResult;
@@ -277,6 +306,7 @@ if (typeof module !== "undefined" && module.exports) {
         validateStartPathResult: validateStartPathResult,
         validateCancelResult: validateCancelResult,
         validateThumbnailResult: validateThumbnailResult,
+        validateMediaInfoResult: validateMediaInfoResult,
         validateDevicesResult: validateDevicesResult,
         validateDeviceActionResult: validateDeviceActionResult,
         validatePermissionsResult: validatePermissionsResult,

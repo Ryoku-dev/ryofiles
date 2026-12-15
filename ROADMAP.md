@@ -50,6 +50,7 @@ section.
 | v0.28.0 | trash restore and undo | pre-alpha | done |
 | v0.29.0 | undo and redo phase 2 | pre-alpha | done |
 | v0.30.0 | copy and move conflicts | pre-alpha | done |
+| v0.31.0 | preview pane | pre-alpha | done |
 | v1.0.0 | first alpha | alpha | planned |
 | v1.1.0 | beta | beta | planned |
 | v2.0.0 | stable daily driver | release | planned |
@@ -57,7 +58,7 @@ section.
 ## Current state
 
 Ryofiles is pre-alpha: private, unreviewed, and tested only by the maintainer.
-Every feature through v0.30.0 is hand-tested and committed on `main`.
+Every feature through v0.31.0 is hand-tested and committed on `main`.
 v0.15.0's
 package work is done and the maintainer installed and launched the staged tree,
 but its row stays open until the human security review is closed (the checklist
@@ -82,7 +83,9 @@ Shipped in the private branch:
   and auto-update.
 - **Inspection**: Properties for one item, one folder or a group with recursive
   folder sizes and counts, editable basic permissions for Owner/Group/Others,
-  the About dialog and GPLv3 license view.
+  the preview pane with thumbnail, type, size, modified time, folder counts,
+  dimensions, duration and EXIF camera and date, the About dialog and GPLv3
+  license view.
 - **Devices**: mount, unmount and safe eject from the sidebar. The mount icon
   mounts directly, clicking an unmounted row opens a mount prompt, and eject
   asks for confirmation; unmount runs directly. Unmount and eject refuse while
@@ -740,6 +743,37 @@ Done means: copy and move clashes can be skipped, kept as a numbered or chosen
 name, or replaced only after confirmation; skipped items stay put and cut items
 stay in the clipboard; `tests/conflict.sh`, `tests/file-gestures.sh` and
 `go test ./...` pass.
+
+Hand-tested and committed 2026-12-15.
+
+## v0.31.0 preview pane
+
+Goal: show a preview and honest file details beside the listing for the
+selected item.
+
+- `mediaInfo` returns width, height, duration and EXIF make, model, date and
+  orientation with zero values for unknown fields; directories and non-media
+  files succeed with zeros, and only a bad source or cancellation fails
+- Go still decoders read PNG, JPEG, GIF, BMP and static WebP dimensions in
+  process under existing caps; JPEG EXIF parses Make, Model, DateTime,
+  DateTimeOriginal and DateTimeDigitized through bounded IFD reads
+- video and audio duration and image dimensions fall back to the pinned
+  `ffprobe` inside the bwrap sandbox with fixed argv, no shell, no unsandboxed
+  fallback, and bounded metadata reads; dimensions and durations are clamped
+- `PreviewPane.qml` shows the thumbnail or icon, type, recursive size, modified
+  time, folder counts and the available media rows; placeholder text explains
+  empty, unavailable and multi-selection states
+- `Config.showPreview` persists the pane in `ryofiles/view.ini`, off by
+  default; the View menu, Ctrl+I and Settings → View → Listing → Preview pane
+  toggle it, the shortcut is listed in Settings, and compact windows hide it
+- metadata requests stay separate from the thumbnail queue and cancel when the
+  selection changes or the pane closes
+
+Done means: selecting a still, video, audio file, folder or text file shows
+accurate preview and metadata without invented values, unknown or malformed
+EXIF never fails the request, toggling persists across restarts, and
+`go test ./...`, `node quickshell/lib/preview.test.mjs` and
+`tests/preview-pane.sh` pass.
 
 Hand-tested and committed 2026-12-15.
 

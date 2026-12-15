@@ -86,6 +86,7 @@ FloatingWindow {
         title: I18n.tr("Selection and view"),
         items: [
             { id: "sc-hidden", label: I18n.tr("Show or hide hidden files"), keys: "Ctrl+H", kw: "dotfiles" },
+            { id: "sc-preview", label: I18n.tr("Show or hide the preview pane"), keys: "Ctrl+I", kw: "info inspector metadata exif dimensions duration" },
             { id: "sc-all", label: I18n.tr("Select all visible items"), keys: "Ctrl+A", kw: "selection" },
             { id: "sc-clear", label: I18n.tr("Clear selection or close overlay"), keys: "Escape", kw: "cancel deselect" },
             { id: "sc-shortcuts", label: I18n.tr("Open Keyboard shortcuts"), keys: "Ctrl+/", kw: "help keys" },
@@ -148,6 +149,7 @@ FloatingWindow {
             { tab: 0, rowId: "view-size", label: I18n.tr("View size"), crumb: I18n.tr("View · Layout"), kw: "zoom scale icon slider" },
             { tab: 0, rowId: "view-sort", label: I18n.tr("Sort direction"), crumb: I18n.tr("View · Listing"), kw: "ascending descending order" },
             { tab: 0, rowId: "view-hidden", label: I18n.tr("Show hidden files"), crumb: I18n.tr("View · Listing"), kw: "dotfiles hidden" },
+            { tab: 0, rowId: "view-preview", label: I18n.tr("Preview pane"), crumb: I18n.tr("View · Listing"), kw: "sidebar inspector metadata exif dimensions duration" },
             { tab: 0, rowId: "view-details", label: I18n.tr("Details columns"), crumb: I18n.tr("View · Details columns"), kw: "type size modified owner permissions reset" },
             { tab: 1, rowId: "thumb-refresh", label: I18n.tr("Refresh file preview"), crumb: I18n.tr("Thumbnails · Preview cache"), kw: "thumbnail reload regenerate" },
             { tab: 1, rowId: "thumb-clear", label: I18n.tr("Clear thumbnail cache"), crumb: I18n.tr("Thumbnails · Preview cache"), kw: "delete purge cache" },
@@ -183,6 +185,7 @@ FloatingWindow {
         + (Config.sizeStep !== 3 ? 1 : 0)
         + (!Config.sortAscending ? 1 : 0)
         + (Config.showHidden ? 1 : 0)
+        + (Config.showPreview ? 1 : 0)
         + (!settingsWin.detailsDefault ? 1 : 0)
 
     function resetViewDefaults() {
@@ -191,6 +194,7 @@ FloatingWindow {
         Config.setSizeStep(3);
         Config.setSortAscending(true);
         Config.setShowHidden(false);
+        Config.setShowPreview(false);
         if (!settingsWin.detailsDefault)
             settingsWin.toggleDetailColumn("");
     }
@@ -261,6 +265,7 @@ FloatingWindow {
         case "view-size": return rowViewSize;
         case "view-sort": return rowSortOrder;
         case "view-hidden": return rowShowHidden;
+        case "view-preview": return rowShowPreview;
         case "view-details": return secViewDetails;
         case "thumb-refresh": return rowThumbRefresh;
         case "thumb-clear": return rowThumbClear;
@@ -649,7 +654,7 @@ FloatingWindow {
                                     gloss: "表示"
                                     facts: [
                                         { label: I18n.tr("Sections"), value: "03" },
-                                        { label: I18n.tr("Settings"), value: "06" },
+                                        { label: I18n.tr("Settings"), value: "07" },
                                         { label: I18n.tr("Changed"), value: "0" + settingsWin.viewChangedCount, lit: settingsWin.viewChangedCount > 0 }
                                     ]
 
@@ -807,7 +812,6 @@ FloatingWindow {
                                             SettingRow {
                                                 id: rowShowHidden
                                                 width: parent.width
-                                                last: true
                                                 title: I18n.tr("Show hidden files")
                                                 detail: I18n.tr("Show files and folders starting with a dot")
                                                 changed: Config.showHidden
@@ -820,6 +824,25 @@ FloatingWindow {
                                                     objectName: "settingsHiddenToggle"
                                                     checked: Config.showHidden
                                                     onToggled: Config.setShowHidden(checked)
+                                                }
+                                            }
+
+                                            SettingRow {
+                                                id: rowShowPreview
+                                                width: parent.width
+                                                last: true
+                                                title: I18n.tr("Preview pane")
+                                                detail: I18n.tr("Show a preview and details beside the file list")
+                                                changed: Config.showPreview
+                                                highlighted: settingsWin.highlightRowId === "view-preview"
+                                                activatable: true
+                                                onActivated: Config.setShowPreview(!Config.showPreview)
+                                                onResetRequested: Config.setShowPreview(false)
+
+                                                Toggle {
+                                                    objectName: "settingsPreviewToggle"
+                                                    checked: Config.showPreview
+                                                    onToggled: Config.setShowPreview(checked)
                                                 }
                                             }
                                         }

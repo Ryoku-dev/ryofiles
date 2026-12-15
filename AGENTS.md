@@ -99,6 +99,36 @@ did not follow all of them.
 
 ## Current state, 2026-12-15
 
+Preview pane with metadata, 2026-12-15, hand-tested and committed.
+`backend/media.go` adds the `mediaInfo`
+command (`{cmd:"mediaInfo", path}` -> `path`, `width`, `height`, `duration`,
+`exif{make,model,date,orientation}`), where zero values mean unknown and never
+invented. Directories and non-media files succeed with zeros; only a bad source
+(`msgBadSource`) or cancellation fails. Go still decoders read dimensions for
+PNG, JPEG, GIF, BMP and static WebP in process under the existing caps, and
+`backend/exif.go` now parses Make, Model, DateTime, DateTimeOriginal and
+DateTimeDigitized through bounded IFD reads (orientation kept as a wrapper).
+Video and audio duration, and image dimensions the Go probe cannot read, use
+the pinned `ffprobe` in the bwrap sandbox through `sandboxCommand` with fixed
+argv, no shell and no unsandboxed fallback, reading only the bounded JSON
+output; dimensions and durations are clamped (`mediaMaxDimension`,
+`mediaMaxDuration`). `tools.go` pins `ffprobeBin`, `decoderPath` allows
+`ffprobe`, and `nix/package.nix` pins it from `ffmpeg-headless`.
+`quickshell/lib/protocol.js` validates the result, `Backend.qml` adds
+`mediaInfo`, and `MainWindow.qml` ignores `mediaInfo` failures in the global
+error notice. `Config.qml` persists `showPreview` in `ryofiles/view.ini` (off
+by default); `ViewMenu.qml` adds Preview pane, `MainWindow.qml` wires Ctrl+I and
+narrows the listing when the pane shows (hidden in compact windows), and
+`SettingsWindow.qml` adds the View > Listing row and shortcut entry.
+`PreviewPane.qml` and pure `quickshell/lib/preview.js` render the thumbnail or
+icon, type, recursive size, modified time, folder counts and available media
+rows (dimensions, duration, camera, capture date) with honest placeholders for
+empty, unavailable and multi-selection states. `backend/media_test.go`,
+`backend/exif_test.go`, `quickshell/lib/preview.test.mjs`,
+`protocol.test.mjs`, `tests/PreviewPane.qml` and `tests/preview-pane.sh` cover
+the backend, validators and UI. Rebuild `backend/ryofiles-backend` before
+hand-testing. See the 2026-12-15 entry in `SECURITY.md`.
+
 Conflict handling for copy and move, 2026-12-15, hand-tested and committed.
 `Request` adds `conflict` with `skip`, `keep-both` and `replace`; the empty
 default still refuses an occupied destination with `msgExists`. `name` is the

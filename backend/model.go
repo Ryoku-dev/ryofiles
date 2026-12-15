@@ -99,6 +99,25 @@ type ThumbnailResult struct {
 	File string `json:"file"`
 }
 
+// ExifInfo is the subset of EXIF metadata the preview pane shows. Orientation
+// is 1 to 8 and defaults to 1 when no usable tag exists.
+type ExifInfo struct {
+	Make        string `json:"make"`
+	Model       string `json:"model"`
+	Date        string `json:"date"`
+	Orientation int    `json:"orientation"`
+}
+
+// MediaInfoResult is the reply to mediaInfo. Zero values mean the field is
+// unknown for this file, never an invented value.
+type MediaInfoResult struct {
+	Path     string   `json:"path"`
+	Width    int      `json:"width"`
+	Height   int      `json:"height"`
+	Duration float64  `json:"duration"`
+	Exif     ExifInfo `json:"exif"`
+}
+
 // PingResult is the reply to ping.
 type PingResult struct {
 	Pong bool `json:"pong"`

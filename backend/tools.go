@@ -14,6 +14,7 @@ var (
 	bwrapBin    = "/usr/bin/bwrap"
 	prlimitBin  = "/usr/bin/prlimit"
 	ffmpegBin   = "/usr/bin/ffmpeg"
+	ffprobeBin  = "/usr/bin/ffprobe"
 	pdftoppmBin = "/usr/bin/pdftoppm"
 	// OB-018: gio is pinned like lsblk and the decoders.
 	gioBin = "/usr/bin/gio"
@@ -42,6 +43,8 @@ func decoderPath(tool string) string {
 	switch tool {
 	case "ffmpeg":
 		return ffmpegBin
+	case "ffprobe":
+		return ffprobeBin
 	case "pdftoppm":
 		return pdftoppmBin
 	}

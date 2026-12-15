@@ -35,6 +35,7 @@ let
   udisksctl = lib.getExe' udisks2 "udisksctl";
   flock = lib.getExe' util-linux "flock";
   ffmpeg = lib.getExe' ffmpeg-headless "ffmpeg";
+  ffprobe = lib.getExe' ffmpeg-headless "ffprobe";
   pdftoppm = lib.getExe' poppler-utils "pdftoppm";
   gio = lib.getExe' glib "gio";
 
@@ -69,6 +70,7 @@ let
       "-X ${pkg}.bwrapBin=${bwrap}"
       "-X ${pkg}.prlimitBin=${prlimit}"
       "-X ${pkg}.ffmpegBin=${ffmpeg}"
+      "-X ${pkg}.ffprobeBin=${ffprobe}"
       "-X ${pkg}.pdftoppmBin=${pdftoppm}"
       "-X ${pkg}.gioBin=${gio}"
       "-X ${pkg}.lsblkBin=${lsblk}"

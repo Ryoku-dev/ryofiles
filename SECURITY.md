@@ -1511,6 +1511,51 @@ and `tests/conflict.sh`, `tests/file-gestures.sh`,
 conflict choices, including chosen and automatic keep-both names, on
 2026-12-15.
 
+### 2026-12-15, preview pane and media metadata
+
+`mediaInfo` reads metadata for one path through the existing `expandPath` and
+`os.Stat` checks and `openSource` (O_NONBLOCK regular-file check); a missing or
+invalid path returns pinned `msgBadSource`, and cancellation returns
+`cancelled`. Directories and non-media files succeed with zero fields, and
+decoder failures leave unknown fields at zero rather than failing the request,
+so the UI never invents metadata. Still image dimensions use the existing
+in-process Go decoders (`probeStill`) under the existing caps. JPEG EXIF
+extends `backend/exif.go` with bounded IFD reads: offset and count are checked
+against the segment, ASCII strings are capped at `exifMaxString = 160` bytes,
+offsets must be `>= 8` and fit inside the buffer, NUL terminates the value,
+and control and line-separator runes are replaced; Make, Model, DateTime,
+DateTimeOriginal and DateTimeDigitized are parsed, with malformed fields
+leaving empty values and orientation 1 without failing. Video and audio
+duration, and image dimensions Go cannot probe, use `ffprobe` through
+`sandboxCommand` in the same bwrap sandbox as other decoders, with fixed argv
+(`-v error -print_format json -show_entries ... -o /out/meta.json /in`), no
+shell, a 15 s `thumbnailTimeout` context, a sandbox slot, and output read
+through `readRendered` under the existing bounds; there is no unsandboxed
+fallback. `ffprobeBin` is pinned in `backend/tools.go` and `decoderPath` allows
+`ffprobe`; `nix/package.nix` pins it from `ffmpeg-headless` without changing
+the sandbox closure. Dimensions and durations are clamped to
+`mediaMaxDimension = 1 << 20` and one leap year, and durations are rounded to
+milliseconds. The `mediaInfo` request runs in the general worker pool, not the
+thumbnail queue, and is listed in `cancelableCommand` so changing selection or
+closing the pane cancels it. No new error codes or messages were added.
+
+Verified: `cd backend && go test -count=1 ./...` (including
+`TestMediaInfoStillImage`, `TestMediaInfoJPEGExif`,
+`TestMediaInfoPlainAndDirectoryAndMissing`,
+`TestMediaInfoCorruptMediaHasNoInventedFields`,
+`TestMediaInfoProbesVideoAndAudio`, `TestMediaInfoHandler`,
+`TestSanitizeDuration`, `TestExifInfoParsesFields`,
+`TestExifInfoRefusesBadStringOffsets` and `TestCleanExifText`), `go vet ./...`,
+all `node quickshell/lib/*.test.mjs` tests including `preview.test.mjs` and
+the `mediaInfo` protocol cases, `tests/preview-pane.sh` (repeated runs),
+`tests/settings-and-menu.sh`, `tests/licensing.sh`, `tests/conflict.sh`,
+`tests/file-gestures.sh`, `tests/undo-redo.sh`, `tests/file-creation.sh`,
+`tests/permissions-edit.sh`, `tests/desktop-clipboard.sh`,
+`tests/device-mount.sh`. The View menu now has more rows
+than fit in its visible cap and scrolls; `tests/About.qml` scrolls to the
+last row before clicking it. The maintainer hand-tested the preview pane on
+2026-12-15.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify change events, so a cache entry is invalidated as soon as a file is

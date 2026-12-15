@@ -69,6 +69,8 @@ ShellRoot {
                 // resets the next visit, including the scroll position.
                 mouseClick(button);
                 tryCompare(popup, "opened", true);
+                // The menu scrolls when it has more rows than fit; bring About into view.
+                menu.focusItem(menu.items.length - 1, false);
                 mouseClick(menu, menu.width / 2, menu.height - menu.bottomPadding - Tone.menuItem / 2);
                 tryCompare(about, "opened", true);
                 verify(!about.reading);

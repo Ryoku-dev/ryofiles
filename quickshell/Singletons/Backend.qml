@@ -180,6 +180,14 @@ Singleton {
         backend._send(Protocol.kinds.folderSize, { paths: paths }, { callback: callback });
     }
 
+    // Preview metadata for one file: dimensions, duration and EXIF text. A
+    // damaged or unsupported file still answers with zero values, so this
+    // only fails for an unreadable path or a cancelled request.
+    function mediaInfo(path, callback, onFailure) {
+        backend._send(Protocol.kinds.mediaInfo, { path: path },
+            { callback: callback, onFailure: onFailure });
+    }
+
     function setClipboard(mode, paths, callback, onFailure) {
         backend._send(Protocol.kinds.setClipboard, { mode: mode, paths: paths },
             { callback: callback, onFailure: onFailure });

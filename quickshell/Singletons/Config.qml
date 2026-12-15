@@ -18,6 +18,7 @@ QtObject {
     readonly property string sizeSummary: sizeStep + " / " + sizeCount
     readonly property bool sortAscending: layout.sortAscending
     readonly property bool showHidden: layout.showHidden
+    readonly property bool showPreview: layout.showPreview
     readonly property bool autoUpdate: layout.autoUpdate
 
     // Store only the requested layout. The visible count can change as the
@@ -31,6 +32,7 @@ QtObject {
         property string viewSize: "normal"
         property bool sortAscending: true
         property bool showHidden: false
+        property bool showPreview: false
         property bool autoUpdate: true
         property string detailColumns: "name,type,size,modified"
         property string detailWidths: "{}"
@@ -103,6 +105,10 @@ QtObject {
 
     function setShowHidden(visible) {
         layout.showHidden = !!visible;
+    }
+
+    function setShowPreview(visible) {
+        layout.showPreview = !!visible;
     }
 
     function setAutoUpdate(enabled) {

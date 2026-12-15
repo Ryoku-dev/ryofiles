@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { parseLine, validateListResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { parseLine, validateListResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
@@ -151,6 +151,29 @@ check("validates thumbnail results", () => {
     assert.equal(validateThumbnailResult({ path: "x", file: "/tmp/bad.jpg" }), null);
 });
 
+check("validates media info results", () => {
+    const info = validateMediaInfoResult({
+        path: "/home/clem/photo.jpg", width: 1920, height: 1080, duration: 0,
+        exif: { make: "Canon", model: "EOS R5", date: "2026:01:02 03:04:05", orientation: 6 }
+    });
+    assert.equal(info.width, 1920);
+    assert.equal(info.height, 1080);
+    assert.equal(info.duration, 0);
+    assert.equal(info.exif.make, "Canon");
+    assert.equal(info.exif.orientation, 6);
+    const sparse = validateMediaInfoResult({ path: "/home/clem/a.png", width: 0, height: 0, duration: 0 });
+    assert.equal(sparse.exif.make, "");
+    assert.equal(sparse.exif.orientation, 1);
+    for (const result of [
+        null, {}, { path: "" }, { path: "x", width: -1, height: 0, duration: 0 },
+        { path: "x", width: 1.5, height: 0, duration: 0 },
+        { path: "x", width: 0, height: 0, duration: "1" },
+        { path: "x", width: 0, height: 0, duration: -1 }
+    ]) {
+        assert.equal(validateMediaInfoResult(result), null, JSON.stringify(result));
+    }
+});
+
 const backendDevice = {
     name: "Storage", label: "Storage", path: "/mnt/storage", kind: "partition",
     size: "931.5G", model: "ST1000LM048-2E7172", mount: "/mnt/storage/", device: "/dev/sda1"
@@ -214,6 +237,7 @@ check("every declared reply kind maps to a validator", () => {
         startPath: validateStartPathResult,
         cancel: validateCancelResult,
         thumbnail: validateThumbnailResult,
+        mediaInfo: validateMediaInfoResult,
         devices: validateDevicesResult,
         mountDevice: validateDeviceActionResult,
         unmountDevice: validateDeviceActionResult,

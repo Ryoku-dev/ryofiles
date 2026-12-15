@@ -17,6 +17,7 @@ Popover {
     signal chooseColumns()
     signal sortOrder(bool ascending)
     signal toggleHidden()
+    signal togglePreview()
     signal refresh()
     signal undo()
     signal redo()
@@ -25,6 +26,7 @@ Popover {
     signal showAbout()
     property bool sortAscending: true
     property bool showHidden: false
+    property bool showPreview: false
     property bool canUndo: false
     property bool canRedo: false
     property string undoLabel: I18n.tr("Undo")
@@ -68,6 +70,11 @@ Popover {
             glyph: popup.showHidden ? "check" : "",
             shortcut: "Ctrl+H",
             menuAction: "toggleHidden"
+        }, {
+            label: I18n.tr("Preview pane"),
+            glyph: popup.showPreview ? "check" : "",
+            shortcut: "Ctrl+I",
+            menuAction: "togglePreview"
         }, {
             label: I18n.tr("Refresh"),
             glyph: "refresh",
@@ -126,6 +133,9 @@ Popover {
             } else if (item.menuAction === "toggleHidden") {
                 popup.close();
                 popup.toggleHidden();
+            } else if (item.menuAction === "togglePreview") {
+                popup.close();
+                popup.togglePreview();
             } else if (item.menuAction === "refresh") {
                 popup.close();
                 popup.refresh();

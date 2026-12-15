@@ -31,7 +31,7 @@ type activeRequest struct {
 // claim it stopped running work.
 func cancelableCommand(cmd string) bool {
 	switch cmd {
-	case commandThumbnail, "trash", "emptyTrash", "deleteTrashItem", "restoreTrashItem", "copy", "move", "open":
+	case commandThumbnail, "mediaInfo", "trash", "emptyTrash", "deleteTrashItem", "restoreTrashItem", "copy", "move", "open":
 		return true
 	default:
 		return false
