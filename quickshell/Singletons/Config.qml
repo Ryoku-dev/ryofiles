@@ -20,6 +20,8 @@ QtObject {
     readonly property bool showHidden: layout.showHidden
     readonly property bool showPreview: layout.showPreview
     readonly property bool autoUpdate: layout.autoUpdate
+    readonly property string searchScope: layout.searchScope === "everywhere"
+        ? "everywhere" : "here"
 
     // Store only the requested layout. The visible count can change as the
     // pane resizes or the icon grows. Grid and Details keep the last List choice.
@@ -34,6 +36,7 @@ QtObject {
         property bool showHidden: false
         property bool showPreview: false
         property bool autoUpdate: true
+        property string searchScope: "here"
         property string detailColumns: "name,type,size,modified"
         property string detailWidths: "{}"
         property string customPlaces: "[]"
@@ -113,5 +116,9 @@ QtObject {
 
     function setAutoUpdate(enabled) {
         layout.autoUpdate = !!enabled;
+    }
+
+    function setSearchScope(scope) {
+        layout.searchScope = scope === "everywhere" ? "everywhere" : "here";
     }
 }

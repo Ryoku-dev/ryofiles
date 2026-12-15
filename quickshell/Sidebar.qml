@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Ryofiles' navigation rail: the Hub's project-tree language with our own
-// places and devices. It has a head, a search, a tree with one travelling
-// selection wash, a scroll rail and a quiet foot.
+// places and devices. It has a head for the compact drawer, a tree with one
+// travelling selection wash, a scroll rail and a quiet foot.
 import QtQuick
 import QtQuick.Templates as T
 import Quickshell
@@ -22,14 +22,12 @@ Rectangle {
 
     required property FileDrag transfer
     property string currentPath: ""
-    property string searchText: ""
     property var devices: []
-    // Exposed so a press outside the field can find and defocus it.
-    property alias searchField: head.searchField
     // Compact hides the toolbar brand, so the drawer head owns it there.
     property bool showBrand: false
     signal navigate(string path)
-    signal searchChanged(string text)
+    signal newTabRequested(string path)
+    signal contextMenuOpened()
     signal dismissTask(int id)
     signal clearCompleted()
     signal mountRequested(var device)
@@ -45,6 +43,7 @@ Rectangle {
     property var expandedFolders: ({ "01": true, "02": true, "03": true, "04": true })
     property Item menuAnchor: null
     property string menuPath: ""
+    property bool menuCustom: false
     property var menuDevice: null
 
     Component.onCompleted: syncMark()
@@ -139,6 +138,11 @@ Rectangle {
         sidebar.expandedFolders = next;
     }
 
+    function closeMenus() {
+        placeMenu.close();
+        deviceMenu.close();
+    }
+
     function removePlace(path) {
         Config.unpinPlace(path);
     }
@@ -151,10 +155,6 @@ Rectangle {
 
     function closeAll() {
         sidebar.expandedFolders = ({});
-    }
-
-    function focusSearch() {
-        head.focusSearch();
     }
 
     function stepRow(row, direction) {
@@ -181,6 +181,8 @@ Rectangle {
     function deviceMenuItems(device) {
         if (!device || !device.device) return [];
         var list = [];
+        if (device.mounted !== false && device.path)
+            list.push({ label: I18n.tr("Open in New Tab"), glyph: "add", action: "openInNewTab" });
         if (device.mounted === false)
             list.push({ label: I18n.tr("Mount"), glyph: "login", action: "mount" });
         else if (device.unmountable)
@@ -294,18 +296,15 @@ Rectangle {
         // Centre on the toolbar's field: windowPadding + fieldHeight/2 - headHeight/2
         y: 8 + 18 - 20
         width: Math.max(0, parent.width - 20)
-        visible: width > 0
-        showBrand: sidebar.showBrand
-        searchText: sidebar.searchText
+        visible: sidebar.showBrand && width > 0
         anyOpen: Object.keys(sidebar.expandedFolders).some(k => sidebar.expandedFolders[k])
         onCollapseAll: sidebar.closeAll()
-        onSearchChanged: text => sidebar.searchChanged(text)
     }
 
     Flickable {
         id: tree
-        anchors.top: head.bottom
-        anchors.topMargin: 10
+        anchors.top: sidebar.showBrand ? head.bottom : parent.top
+        anchors.topMargin: sidebar.showBrand ? 10 : 8
         anchors.bottom: workArea.top
         anchors.bottomMargin: 4
         anchors.left: parent.left
@@ -433,14 +432,19 @@ Rectangle {
                             onContextRequested: (x, y) => {
                                 if (place.modelData.num === "04" && modelData.device) {
                                     if (sidebar.deviceMenuItems(modelData).length === 0) return;
+                                    sidebar.contextMenuOpened();
                                     sidebar.menuAnchor = placeRow;
                                     sidebar.menuDevice = modelData;
+                                    if (deviceMenu.opened) deviceMenu.placeAtAnchor();
                                     deviceMenu.open();
                                     return;
                                 }
-                                if (!modelData.custom) return;
+                                if (!modelData.path) return;
+                                sidebar.contextMenuOpened();
                                 sidebar.menuAnchor = placeRow;
                                 sidebar.menuPath = modelData.path;
+                                sidebar.menuCustom = !!modelData.custom;
+                                if (placeMenu.opened) placeMenu.placeAtAnchor();
                                 placeMenu.open();
                             }
                             onMountClicked: sidebar.mountRequested(modelData)
@@ -521,36 +525,59 @@ Rectangle {
 
     Popover {
         id: placeMenu
+        objectName: "placeMenu"
         anchorItem: sidebar.menuAnchor
+        placementSide: "right"
         closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
 
         Menu {
             id: placeMenuList
-            items: [{
-                label: I18n.tr("Remove from Places"),
-                glyph: "remove"
-            }]
+            objectName: "placeMenuItems"
+            items: {
+                var list = [];
+                if (sidebar.menuPath)
+                    list.push({
+                        label: I18n.tr("Open in New Tab"),
+                        glyph: "add",
+                        action: "openInNewTab"
+                    });
+                if (sidebar.menuCustom)
+                    list.push({
+                        label: I18n.tr("Remove from Places"),
+                        glyph: "remove",
+                        action: "removePlace"
+                    });
+                return list;
+            }
             onTriggered: index => {
-                sidebar.removePlace(sidebar.menuPath);
+                const entry = placeMenuList.items[index];
+                const path = sidebar.menuPath;
                 placeMenu.close();
+                if (!entry) return;
+                if (entry.action === "openInNewTab") sidebar.newTabRequested(path);
+                else if (entry.action === "removePlace") sidebar.removePlace(path);
             }
         }
     }
 
     Popover {
         id: deviceMenu
+        objectName: "deviceMenu"
         anchorItem: sidebar.menuAnchor
+        placementSide: "right"
         closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
 
         Menu {
             id: deviceMenuList
+            objectName: "deviceMenuItems"
             items: sidebar.deviceMenuItems(sidebar.menuDevice)
             onTriggered: index => {
                 const entry = deviceMenuList.items[index];
                 const device = sidebar.menuDevice;
                 deviceMenu.close();
                 if (!entry || !device) return;
-                if (entry.action === "mount") sidebar.mountRequested(device);
+                if (entry.action === "openInNewTab") sidebar.newTabRequested(device.path);
+                else if (entry.action === "mount") sidebar.mountRequested(device);
                 else if (entry.action === "unmount") sidebar.unmountRequested(device);
                 else if (entry.action === "eject") sidebar.ejectRequested(device);
             }

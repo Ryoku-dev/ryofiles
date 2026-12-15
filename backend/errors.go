@@ -39,6 +39,7 @@ const (
 	errSeccomp            = "seccomp_unavailable"
 	errThumbnail          = "thumbnail_failed"
 	errCache              = "cache_failed"
+	errWatch              = "watch_failed"
 )
 
 const (
@@ -117,6 +118,9 @@ const (
 	msgClipboardTooLarge  = "Clipboard file list is too large"
 	msgClipboardPathLong  = "A clipboard file path is too long"
 	msgClipboardReadFail  = "Could not read files from clipboard"
+	msgWatchFailed        = "Cannot watch this folder for changes"
+	msgSearchEmpty        = "Enter a search term or choose a filter"
+	msgBadSearch          = "Choose valid search filters"
 	msgInvalidPerm        = "Choose valid access permissions"
 	msgPermSymlink        = "Permissions cannot be edited on a shortcut"
 	msgPermUnsupported    = "Permissions can only be changed on files and folders"

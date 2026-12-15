@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Ryofiles contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The sidebar's head: the 力 seal and app name when the toolbar hides its
-// brand, a search field, and a collapse-all action at the end.
+// The compact drawer's head: the 力 seal and app name (the toolbar hides its
+// brand there) and a collapse-all action at the end.
 import QtQuick
 import Lithic
 import Ryoku.Ui.Singletons
@@ -12,18 +12,9 @@ Item {
     id: head
 
     property bool anyOpen: true
-    property string searchText: ""
-    property bool showBrand: false
-    // Exposed so a press outside the field can find and defocus it.
-    property alias searchField: searchField
     signal collapseAll()
-    signal searchChanged(string text)
 
-    function focusSearch() {
-        searchField.forceActiveFocus();
-    }
-
-    implicitHeight: Tone.engraved ? 40 : Math.max(40, Tone.searchHeight)
+    implicitHeight: Tone.engraved ? 40 : Math.max(40, Tone.fieldHeight)
 
     Text {
         id: seal
@@ -36,7 +27,6 @@ Item {
         font.pixelSize: 18
         font.weight: Font.Medium
         renderType: Text.NativeRendering
-        visible: head.showBrand
     }
 
     Label {
@@ -48,28 +38,6 @@ Item {
         inkRole: "fg2"
         font.capitalization: Font.AllUppercase
         font.letterSpacing: 1.6
-        visible: head.showBrand
-    }
-
-    Search {
-        id: searchField
-        anchors.left: parent.left
-        anchors.right: collapse.left
-        anchors.rightMargin: 8
-        anchors.verticalCenter: parent.verticalCenter
-        height: Tone.searchHeight
-        placeholderText: I18n.tr("Search folders")
-        shortcutHint: "/"
-        accessibleName: I18n.tr("Search folders")
-        text: head.searchText
-        onTextChanged: head.searchChanged(text)
-        // An abandoned edit must not break the binding: once focus leaves,
-        // the field follows the shared search text again, so programmatic
-        // clears reach it.
-        onActiveFocusChanged: {
-            if (!activeFocus)
-                searchField.text = Qt.binding(() => head.searchText);
-        }
     }
 
     Plaque {

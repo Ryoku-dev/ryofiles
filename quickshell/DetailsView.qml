@@ -59,6 +59,10 @@ Item {
         chooser.open();
     }
 
+    function closeColumns() {
+        chooser.close();
+    }
+
     function toggleColumn(key) {
         if (!key) {
             Config.layout.detailWidths = "{}";

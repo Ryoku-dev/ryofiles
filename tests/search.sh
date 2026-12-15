@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Exercise recursive search: menu dialog, name/content/type/size/hidden
+# filters, validation, clear, per-tab state and opening a folder result.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir -p "$scratch"/{backend,config,cache,runtime,home/Documents/sub,home/Documents/.hidden,home/Other}
+chmod 700 "$scratch/runtime"
+docs="$scratch/home/Documents"
+printf 'needle in a haystack\n' > "$docs/report.txt"
+printf 'nothing here\n' > "$docs/notes.txt"
+printf 'deep needle\n' > "$docs/sub/report-deep.md"
+printf 'png' > "$docs/sub/photo.png"
+printf 'secret needle\n' > "$docs/.hidden/report-hidden.txt"
+printf 'needle elsewhere\n' > "$scratch/home/Other/report-other.txt"
+dd if=/dev/zero of="$docs/big.txt" bs=1024 count=2048 status=none
+
+cp -R quickshell "$scratch/"
+{ grep '^//@ pragma' quickshell/shell.qml; cat tests/Search.qml; } > "$scratch/quickshell/shell.qml"
+(cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
+
+env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
+    XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" \
+    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software RYOFILES_AUTOUPDATE=0 \
+    LITHIC_DESIGN="${LITHIC_DESIGN:-lithic}" LITHIC_MODE="${LITHIC_MODE:-dark}" \
+    timeout 60 "${RYOKU_QS:-qs}" -p "$scratch/quickshell" 2>&1 | tee "$scratch/log"
+
+grep -q 'Search passed' "$scratch/log"

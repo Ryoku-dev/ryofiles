@@ -129,6 +129,69 @@ DesignScope {
     }
     property string currentPath: "~/Documents"
     readonly property bool atTrash: window.currentPath === Protocol.trashLocation
+    // Each tab keeps its own folder, history, listing, filter and selection.
+    // The live properties above are the active tab's copy; _syncActiveTab
+    // writes them back whenever they change.
+    property var tabs: [{
+        id: 1, title: "Documents", path: "~/Documents",
+        history: ["~/Documents"], historyIndex: 0, files: [],
+        searchText: "", searchBarOpen: false, selectedPaths: [], selectionAnchor: "",
+        searchActive: false, searchResults: [], searchRoot: "",
+        searchTruncated: false, searchContentSkipped: 0, searchPending: false,
+        searchFilters: { type: "any", minSize: "", maxSize: "", date: "any", content: "" }
+    }]
+    property int activeTabId: 1
+    property int nextTabId: 2
+    property var _listingOwners: ({})
+    property var _tabListingPending: ({})
+    property bool _switchingTab: false
+    // Recursive search state belongs to the active tab too. The folder
+    // listing stays in `files`; search results replace what is shown.
+    property bool searchActive: false
+    property bool searchBarOpen: false
+    property var searchResults: []
+    property string searchRoot: ""
+    property bool searchTruncated: false
+    property int searchContentSkipped: 0
+    property bool searchPending: false
+    property var searchFilters: ({ type: "any", minSize: "", maxSize: "", date: "any", content: "" })
+    readonly property string searchScope: Config.searchScope
+    // Tests point this at a scratch folder so Everywhere never walks the real
+    // filesystem; the app searches from the root, as Dolphin's Everywhere does.
+    property string everywhereRoot: "/"
+    property var _searchOwners: ({})
+    property var _tabSearchPending: ({})
+    Timer {
+        id: searchDebounce
+        interval: 500
+        repeat: false
+        onTriggered: window.commitSearch()
+    }
+    // Live refresh: one inotify watch on the active folder. A change triggers
+    // a debounced listing refresh and drops cached previews for touched files.
+    property string watchedPath: ""
+    property bool watchUnsupported: false
+    property bool liveRefreshPending: false
+    property bool liveSelectedChanged: false
+    readonly property bool tabBarVisible: window.tabs.length > 1
+    readonly property real tabBarHeight: window.tabBarVisible ? 34 : 0
+    readonly property real tabBarTop: window.fieldHeight + window.toolbarGap
+    readonly property real panesTop: window.tabBarTop
+        + (window.tabBarVisible ? window.tabBarHeight + window.toolbarGap : 0)
+    onCurrentPathChanged: window._syncActiveTab()
+    onHistoryChanged: window._syncActiveTab()
+    onHistoryIndexChanged: window._syncActiveTab()
+    onSearchTextChanged: window._syncActiveTab()
+    onFilesChanged: window._syncActiveTab()
+    onSelectionAnchorChanged: window._syncActiveTab()
+    onSearchActiveChanged: window._syncActiveTab()
+    onSearchResultsChanged: window._syncActiveTab()
+    onSearchRootChanged: window._syncActiveTab()
+    onSearchTruncatedChanged: window._syncActiveTab()
+    onSearchContentSkippedChanged: window._syncActiveTab()
+    onSearchPendingChanged: window._syncActiveTab()
+    onSearchFiltersChanged: window._syncActiveTab()
+    onSearchBarOpenChanged: window._syncActiveTab()
     property bool usingBackend: false
     property string notice: ""
     property bool noticeIsError: false
@@ -151,9 +214,12 @@ DesignScope {
         ? window.selectedPaths[window.selectedPaths.length - 1] : ""
     readonly property var selectedEntry: {
         if (window.selectedPaths.length !== 1) return null;
-        const path = window.selectedPaths[0];
-        for (let i = 0; i < window.files.length; i++) {
-            if (window.files[i].path === path) return window.files[i];
+        return window.findEntry(window.selectedPaths[0]);
+    }
+    function findEntry(path) {
+        const source = window.searchActive ? window.searchResults : window.files;
+        for (let i = 0; i < source.length; i++) {
+            if (source[i].path === path) return source[i];
         }
         return null;
     }
@@ -201,8 +267,7 @@ DesignScope {
     readonly property string redoLabel: window.historyLabel(false, History.peekRedo(window.operationHistory))
     readonly property real statusBarHeight: LithicTokens.size.headerTop
 
-    onSelectedPathsChanged: {
-        if (fileDrag.active) fileDrag.cancel();
+    function refreshSelectedStats() {
         window.selectedFolderSize = null;
         window.selectedStats = null;
         const paths = window.selectedPaths;
@@ -220,9 +285,22 @@ DesignScope {
         });
     }
 
+    onSelectedPathsChanged: {
+        window._syncActiveTab();
+        if (fileDrag.active) fileDrag.cancel();
+        window.refreshSelectedStats();
+    }
+
     readonly property string statusText: {
-        if (window.searchText.trim().length > 0 && window.shownFiles.length !== window.files.length)
-            return I18n.tr("%1 of %2 items").arg(window.shownFiles.length).arg(window.files.length);
+        if (window.searchActive) {
+            if (window.searchPending) return I18n.tr("Searching...");
+            const count = window.searchResults.length;
+            let text = count === 1 ? I18n.tr("1 result") : I18n.tr("%1 results").arg(count);
+            if (window.searchTruncated) text += "    " + I18n.tr("Results are incomplete");
+            if (window.searchContentSkipped > 0)
+                text += "    " + I18n.tr("Skipped %1 large files for content").arg(window.searchContentSkipped);
+            return text;
+        }
         return I18n.tr("%1 items").arg(window.files.length);
     }
 
@@ -254,11 +332,387 @@ DesignScope {
     }
 
     function refreshListing(path) {
+        return window._requestListing(path || window.currentPath, window.activeTabId);
+    }
+
+    function emptySearchFilters() {
+        return FileSearch.emptyFilters();
+    }
+
+    function searchRootFor(scope) {
+        return scope === "everywhere" ? (window.everywhereRoot || "/") : window.currentPath;
+    }
+
+    function _stopSearchDebounce() {
+        searchDebounce.stop();
+    }
+
+    function openSearchBar(selectAll) {
+        if (window.atTrash) {
+            window.setNotice(I18n.tr("Search works in local folders"), true);
+            return;
+        }
+        if (!window.searchBarOpen) {
+            window.searchBarOpen = true;
+            window._syncActiveTab();
+        }
+        Qt.callLater(() => searchBar.focusField(!!selectAll));
+    }
+
+    function commitSearch() {
+        if (window.atTrash) return;
+        const query = window.searchText || "";
+        const filters = window.searchFilters || window.emptySearchFilters();
+        if (String(query).trim() === "" && !FileSearch.hasFilters(filters)) {
+            if (window.searchActive) {
+                window._cancelSearchForTab(window.activeTabId);
+                window.searchActive = false;
+                window.searchResults = [];
+                window.searchRoot = "";
+                window.searchTruncated = false;
+                window.searchContentSkipped = 0;
+                window.searchPending = false;
+                window._syncActiveTab();
+                window.refreshListing();
+            }
+            return;
+        }
+        window.runSearch(query, filters, false);
+    }
+
+    function runSearch(query, filters, keepSelection) {
+        if (window.atTrash) return;
+        const root = window.searchRootFor(window.searchScope);
+        if (!root || root.charAt(0) !== "/") {
+            window.setNotice(I18n.tr("Search works in local folders"), true);
+            return;
+        }
+        const activeFilters = filters ? Object.assign({}, filters) : window.emptySearchFilters();
+        const fields = FileSearch.request(query, activeFilters, window.showHidden, Date.now());
+        if (!fields) {
+            window.setNotice(I18n.tr("Enter a search term or choose a filter"), true);
+            return;
+        }
+        const owner = window.activeTabId;
+        const hadResults = window.searchActive && keepSelection;
+        window._cancelSearchForTab(owner);
+        if (!keepSelection) window.clearSelection();
+        Backend.cancelThumbnails();
+        Backend.resetThumbnails();
+        window.previewRefresh++;
+        window.searchText = query || "";
+        window.searchFilters = activeFilters;
+        window.searchRoot = root;
+        window.searchActive = true;
+        window.searchBarOpen = true;
+        window.searchPending = true;
+        if (!hadResults) {
+            window.searchResults = [];
+            window.searchTruncated = false;
+            window.searchContentSkipped = 0;
+        }
+        let requestId = 0;
+        let syncFailure = "";
+        let syncCode = "";
+        requestId = Backend.search(root, fields, result => window._applySearch(owner, requestId, result),
+            (message, code) => {
+                if (requestId === 0) {
+                    syncFailure = message || "";
+                    syncCode = code || "";
+                    return;
+                }
+                window._failSearch(owner, requestId, message, code);
+            });
+        if (syncFailure !== "" || syncCode !== "") {
+            window.searchPending = false;
+            window.searchActive = false;
+            window.searchResults = [];
+            window.searchRoot = "";
+            window.setNotice(syncFailure || I18n.tr("Search failed"), true);
+            window._syncActiveTab();
+            return;
+        }
+        window._searchOwners[requestId] = owner;
+        window._tabSearchPending[owner] = requestId;
+        window._syncActiveTab();
+    }
+
+    function _applySearch(ownerId, id, result) {
+        delete window._searchOwners[id];
+        if (window._tabSearchPending[ownerId] !== id) return;
+        delete window._tabSearchPending[ownerId];
+        const decorated = Files.decorate(result.entries || []);
+        const state = {
+            searchActive: true, searchPending: false, searchResults: decorated,
+            searchRoot: result.path || window.searchRoot,
+            searchTruncated: !!result.truncated,
+            searchContentSkipped: result.contentSkipped || 0
+        };
+        if (ownerId === window.activeTabId) {
+            window.searchPending = false;
+            window.searchResults = decorated;
+            window.searchRoot = state.searchRoot;
+            window.searchTruncated = state.searchTruncated;
+            window.searchContentSkipped = state.searchContentSkipped;
+            window.searchActive = true;
+            window._syncActiveTab();
+            return;
+        }
+        window.tabs = window.tabs.map(tab => tab.id === ownerId
+            ? Object.assign({}, tab, state) : tab);
+    }
+
+    function _failSearch(ownerId, id, message, code) {
+        delete window._searchOwners[id];
+        if (window._tabSearchPending[ownerId] !== id) return;
+        delete window._tabSearchPending[ownerId];
+        const state = {
+            searchActive: false, searchPending: false, searchResults: [],
+            searchRoot: "", searchTruncated: false, searchContentSkipped: 0
+        };
+        if (ownerId === window.activeTabId) {
+            window.searchActive = false;
+            window.searchPending = false;
+            window.searchResults = [];
+            window.searchRoot = "";
+            window.searchTruncated = false;
+            window.searchContentSkipped = 0;
+            if (code !== "cancelled") window.setNotice(message || I18n.tr("Search failed"), true);
+            window._syncActiveTab();
+            return;
+        }
+        window.tabs = window.tabs.map(tab => tab.id === ownerId
+            ? Object.assign({}, tab, state) : tab);
+    }
+
+    function _cancelSearchForTab(tabId) {
+        const id = window._tabSearchPending[tabId];
+        if (id === undefined) return;
+        delete window._tabSearchPending[tabId];
+        delete window._searchOwners[id];
+        Backend.cancel(id);
+        if (tabId === window.activeTabId) window.searchPending = false;
+    }
+
+    function clearSearch() {
+        window._stopSearchDebounce();
+        window._cancelSearchForTab(window.activeTabId);
+        window.searchActive = false;
+        window.searchResults = [];
+        window.searchRoot = "";
+        window.searchTruncated = false;
+        window.searchContentSkipped = 0;
+        window.searchPending = false;
+        window.searchFilters = window.emptySearchFilters();
+        window.searchText = "";
+        window.searchBarOpen = false;
+        searchBar.closeFilterPopup();
+        if (searchBar.searchField.activeFocus) fileListPane.forceActiveFocus();
+        window.clearSelection();
+        window._syncActiveTab();
+        window.refreshListing();
+    }
+
+    function _resetSearchState() {
+        window._stopSearchDebounce();
+        window._cancelSearchForTab(window.activeTabId);
+        window.searchActive = false;
+        window.searchResults = [];
+        window.searchRoot = "";
+        window.searchTruncated = false;
+        window.searchContentSkipped = 0;
+        window.searchPending = false;
+        window.searchFilters = window.emptySearchFilters();
+        window.searchBarOpen = false;
+        searchBar.closeFilterPopup();
+        if (searchBar.searchField.activeFocus) fileListPane.forceActiveFocus();
+        window._syncActiveTab();
+    }
+
+    // Operations refresh whichever view is showing: the folder listing or the
+    // active recursive search.
+    function refreshCurrentView(keepSelection = false) {
+        if (window.searchActive) {
+            window.runSearch(window.searchText, window.searchFilters, keepSelection);
+            return -1;
+        }
+        return window.refreshListing();
+    }
+
+    function _stopLiveRefresh() {
+        liveRefreshTimer.stop();
+        window.liveRefreshPending = false;
+        window.liveSelectedChanged = false;
+    }
+
+    function syncWatch() {
+        const path = window.currentPath;
+        const canWatch = !window.atTrash && typeof path === "string" && path.charAt(0) === "/";
+        if (!canWatch || window.watchedPath !== path) window._stopLiveRefresh();
+        if (!canWatch) {
+            if (window.watchedPath !== "") {
+                window.watchedPath = "";
+                Backend.unwatchDir();
+            }
+            return;
+        }
+        if (window.watchUnsupported || window.watchedPath === path) return;
+        window.watchedPath = path;
+        Backend.watchDir(path, result => {
+            if (window.watchedPath !== path) return;
+            if (!result || !result.watching) window.watchedPath = "";
+        }, (message, code) => {
+            if (window.watchedPath !== path) return;
+            window.watchedPath = "";
+            if (code === "unknown_command") window.watchUnsupported = true;
+        });
+    }
+
+    function applyLiveRefresh() {
+        if (!window.liveRefreshPending) return;
+        window.liveRefreshPending = false;
+        if (window.liveSelectedChanged) {
+            window.liveSelectedChanged = false;
+            window.previewRefresh++;
+            window.refreshSelectedStats();
+        }
+        const id = window.refreshCurrentView(true);
+        if (id) window.partialRefresh = id;
+    }
+
+    // Record which tab owns a listing request so an older or background reply
+    // can never overwrite the wrong tab. The newest request for a tab wins.
+    function _requestListing(path, tabId) {
         const target = path || window.currentPath;
-        // The Trash view is merged from every trash location by the backend;
-        // everything else is one real directory.
-        if (target === Protocol.trashLocation) return Backend.listTrash();
-        return Backend.listDir(target);
+        const owner = tabId || window.activeTabId;
+        const id = target === Protocol.trashLocation ? Backend.listTrash() : Backend.listDir(target);
+        window._listingOwners[id] = owner;
+        window._tabListingPending[owner] = id;
+        return id;
+    }
+
+    function tabTitle(path) {
+        if (path === Protocol.trashLocation) return I18n.tr("Trash");
+        if (!path) return I18n.tr("New Tab");
+        const parts = String(path).split("/").filter(part => part !== "");
+        return parts.length > 0 ? parts[parts.length - 1] : "/";
+    }
+
+    function _syncActiveTab() {
+        if (window._switchingTab) return;
+        const next = [];
+        for (let i = 0; i < window.tabs.length; i++) {
+            const tab = window.tabs[i];
+            if (tab.id !== window.activeTabId) {
+                next.push(tab);
+                continue;
+            }
+            next.push(Object.assign({}, tab, {
+                title: window.tabTitle(window.currentPath),
+                path: window.currentPath,
+                history: window.history.slice(),
+                historyIndex: window.historyIndex,
+                files: window.files,
+                searchText: window.searchText,
+                searchBarOpen: window.searchBarOpen,
+                selectedPaths: window.selectedPaths.slice(),
+                selectionAnchor: window.selectionAnchor,
+                searchActive: window.searchActive,
+                searchResults: window.searchResults.slice(),
+                searchRoot: window.searchRoot,
+                searchTruncated: window.searchTruncated,
+                searchContentSkipped: window.searchContentSkipped,
+                searchPending: window.searchPending,
+                searchFilters: Object.assign({}, window.searchFilters)
+            }));
+        }
+        window.tabs = next;
+    }
+
+    function _loadTab(tab) {
+        window._stopSearchDebounce();
+        searchBar.closeFilterPopup();
+        window._switchingTab = true;
+        window.activeTabId = tab.id;
+        window.currentPath = tab.path;
+        window.history = (tab.history && tab.history.length ? tab.history : [tab.path]).slice();
+        window.historyIndex = Math.max(0, Math.min(tab.historyIndex || 0, window.history.length - 1));
+        window.files = tab.files || [];
+        window.searchText = tab.searchText || "";
+        window.searchBarOpen = !!tab.searchBarOpen;
+        window.searchActive = !!tab.searchActive;
+        window.searchResults = (tab.searchResults || []).slice();
+        window.searchRoot = tab.searchRoot || "";
+        window.searchTruncated = !!tab.searchTruncated;
+        window.searchContentSkipped = tab.searchContentSkipped || 0;
+        window.searchPending = !!tab.searchPending;
+        window.searchFilters = Object.assign({}, tab.searchFilters || window.emptySearchFilters());
+        // Restore selection after the search state, so the visibility prune
+        // does not see the previous tab's results against the new selection.
+        window.selectedPaths = (tab.selectedPaths || []).slice();
+        window.selectionAnchor = tab.selectionAnchor || "";
+        window._switchingTab = false;
+        if (!window.searchBarOpen && searchBar.searchField.activeFocus)
+            fileListPane.forceActiveFocus();
+        window._stopLiveRefresh();
+        Backend.cancelThumbnails();
+        Backend.resetThumbnails();
+        window.previewRefresh++;
+        window.refreshListing(tab.path);
+    }
+
+    function newTab(path) {
+        const dest = path || window.currentPath;
+        const seed = dest === window.currentPath ? window.files : [];
+        window._syncActiveTab();
+        const id = window.nextTabId++;
+        const tab = {
+            id: id, title: window.tabTitle(dest), path: dest,
+            history: [dest], historyIndex: 0, files: seed,
+            searchText: "", searchBarOpen: false, selectedPaths: [], selectionAnchor: "",
+            searchActive: false, searchResults: [], searchRoot: "",
+            searchTruncated: false, searchContentSkipped: 0, searchPending: false,
+            searchFilters: window.emptySearchFilters()
+        };
+        window.tabs = window.tabs.concat([tab]);
+        window._loadTab(tab);
+        return id;
+    }
+
+    function selectTab(id) {
+        if (id === window.activeTabId) return;
+        let target = null;
+        for (let i = 0; i < window.tabs.length; i++) {
+            if (window.tabs[i].id === id) target = window.tabs[i];
+        }
+        if (!target) return;
+        window._syncActiveTab();
+        window._loadTab(target);
+    }
+
+    function closeTab(id) {
+        if (window.tabs.length <= 1) return;
+        const index = window.tabs.findIndex(tab => tab.id === id);
+        if (index < 0) return;
+        window._syncActiveTab();
+        const wasActive = id === window.activeTabId;
+        window._cancelSearchForTab(id);
+        const remaining = window.tabs.filter(tab => tab.id !== id);
+        window.tabs = remaining;
+        if (!wasActive) return;
+        window._loadTab(remaining[Math.min(index, remaining.length - 1)]);
+    }
+
+    function moveTab(id, toIndex) {
+        window._syncActiveTab();
+        const from = window.tabs.findIndex(tab => tab.id === id);
+        if (from < 0) return;
+        const target = Math.max(0, Math.min(toIndex, window.tabs.length - 1));
+        if (target === from) return;
+        const next = window.tabs.slice();
+        const moved = next.splice(from, 1)[0];
+        next.splice(target, 0, moved);
+        window.tabs = next;
     }
 
     function chooseLayout(columns) {
@@ -329,7 +783,7 @@ DesignScope {
         }
         window.setNotice(success, false);
         window.clearSelection();
-        const id = window.refreshListing();
+        const id = window.refreshCurrentView();
         if (keepNotice && id) window.partialRefresh = id;
     }
 
@@ -433,10 +887,9 @@ DesignScope {
             // A sibling can succeed even when one item fails. Refresh both
             // the listing and the selection without losing the cause.
             if (!ok && completed) {
-                if (window.atTrash)
-                    window.partialRefresh = Backend.listTrash();
-                else if (["move", "copy", "link"].includes(command))
-                    window.partialRefresh = Backend.listDir(window.currentPath);
+                if (window.searchActive) window.refreshCurrentView(true);
+                else if (window.atTrash || ["move", "copy", "link"].includes(command))
+                    window.partialRefresh = window._requestListing(window.currentPath);
             }
             if (ok && onSuccess) onSuccess({ skipped: skipped, completed: completed });
             if (moved.length) window.pruneClipboard(moved);
@@ -651,10 +1104,8 @@ DesignScope {
                 }
                 window.finishOperation(ok, failed, success);
                 if (!ok && completed) {
-                    if (window.atTrash)
-                        window.partialRefresh = Backend.listTrash();
-                    else
-                        window.partialRefresh = Backend.listDir(window.currentPath);
+                    if (window.searchActive) window.refreshCurrentView(true);
+                    else window.partialRefresh = window._requestListing(window.currentPath);
                 }
             });
     }
@@ -870,7 +1321,7 @@ DesignScope {
         const list = paths && paths.length ? paths.slice()
             : (window.selectedPath ? [window.selectedPath] : []);
         if (!list.length) return;
-        const entry = list.length === 1 ? window.files.find(file => file.path === list[0]) : null;
+        const entry = list.length === 1 ? window.findEntry(list[0]) : null;
         const opts = { atTrash: window.atTrash, originalPath: entry ? entry.originalPath : "" };
         Backend.stat(list, function (stats) {
             const dirs = stats.filter(stat => stat && !stat.error && stat.kind === "dir")
@@ -932,7 +1383,7 @@ DesignScope {
                 const finish = () => {
                     propertiesDialog.permissionsBusy = false;
                     propertiesDialog.permissionsError = firstError;
-                    if (updated.length) window.refreshListing();
+                    if (updated.length) window.refreshCurrentView(true);
                 };
                 if (targetPaths.length === 1 && !firstError && updated.length === 1) {
                     propertiesDialog.updateSummary(Properties.applyPermissionUpdate(
@@ -965,6 +1416,10 @@ DesignScope {
         if (kind === "pin" || kind === "pinCurrent") {
             const target = kind === "pin" ? path : window.currentPath;
             (window.isCompact ? drawerSidebar : placesSidebar).pin(target);
+            return;
+        }
+        if (kind === "openInNewTab") {
+            if (path) window.newTab(path);
             return;
         }
         if (kind === "undo") {
@@ -1080,14 +1535,39 @@ DesignScope {
         });
     }
 
-    function showContextMenu(path, source, x, y) {
+    // Menus are exclusive: a new context menu dismisses any other open menu
+    // so two popups cannot stack or hide the row being right-clicked.
+    function closeOtherMenus() {
         fileMenu.visible = false;
+        viewMenu.close();
+        sizePopup.close();
+        if (fileDetails.columnsOpen) fileDetails.closeColumns();
+        if (searchBar.filterPopupVisible) searchBar.closeFilterPopup();
+    }
+
+    function closeMenusForFilter() {
+        fileMenu.visible = false;
+        viewMenu.close();
+        sizePopup.close();
+        if (fileDetails.columnsOpen) fileDetails.closeColumns();
+        placesSidebar.closeMenus();
+        drawerSidebar.closeMenus();
+    }
+
+    function closeAllMenus() {
+        window.closeOtherMenus();
+        placesSidebar.closeMenus();
+        drawerSidebar.closeMenus();
+    }
+
+    function showContextMenu(path, source, x, y) {
+        window.closeAllMenus();
         if (path && window.selectedPaths.indexOf(path) < 0) {
             window.selectedPaths = [path];
             window.selectionAnchor = path;
         }
         fileMenu.invocation = source.mapToItem(fileListPane, x, y);
-        const entry = path ? window.files.find(file => file.path === path) : null;
+        const entry = path ? window.findEntry(path) : null;
         const rail = window.isCompact ? drawerSidebar : placesSidebar;
         fileMenu.filePath = path;
         fileMenu.selectionCount = window.selectedPaths.length;
@@ -1121,16 +1601,16 @@ DesignScope {
     // A double-click opens a folder in place. A link follows its target: a
     // folder target navigates, anything else goes through the guarded open.
     function activateEntry(path) {
-        const entry = window.files.find(file => file.path === path);
+        const entry = window.findEntry(path);
         if (!entry || !Files.activates(entry.kind)) return;
         if (entry.kind === "dir") {
             window.navigate(path);
             return;
         }
-        const listing = window.files;
+        const listing = window.searchActive ? window.searchResults : window.files;
         Backend.stat([path], function (stats) {
             // The click is stale if the listing changed while the stat ran.
-            if (window.files !== listing) return;
+            if ((window.searchActive ? window.searchResults : window.files) !== listing) return;
             const stat = stats[0] || null;
             if (stat && !stat.error && stat.targetKind === "dir") {
                 window.navigate(path);
@@ -1142,8 +1622,14 @@ DesignScope {
     }
 
     function navigate(path) {
-        if (!path || path === window.currentPath) return;
+        if (!path) return;
+        if (path === window.currentPath) {
+            if (window.searchActive || window.searchBarOpen) window.clearSearch();
+            return;
+        }
+        window._resetSearchState();
         window.searchText = "";
+        window._stopLiveRefresh();
         nav.drawerOpen = false;
         Backend.cancelThumbnails();
         Backend.resetThumbnails();
@@ -1158,7 +1644,9 @@ DesignScope {
         Backend.cancelThumbnails();
         Backend.resetThumbnails();
         window.historyIndex--;
+        window._resetSearchState();
         window.searchText = "";
+        window._stopLiveRefresh();
         window.refreshListing(window.history[window.historyIndex]);
     }
 
@@ -1167,7 +1655,9 @@ DesignScope {
         Backend.cancelThumbnails();
         Backend.resetThumbnails();
         window.historyIndex++;
+        window._resetSearchState();
         window.searchText = "";
+        window._stopLiveRefresh();
         window.refreshListing(window.history[window.historyIndex]);
     }
 
@@ -1198,14 +1688,34 @@ DesignScope {
     Connections {
         target: Backend
         function onListing(id, path, entries) {
-            if (Protocol.isStaleListing(window.lastListingId, id)) return;
+            const owner = window._listingOwners[id];
+            delete window._listingOwners[id];
+            const ownerId = owner !== undefined ? owner : window.activeTabId;
+            if (window._tabListingPending[ownerId] !== id) return;
+            let ownerTab = null;
+            for (let i = 0; i < window.tabs.length; i++) {
+                if (window.tabs[i].id === ownerId) ownerTab = window.tabs[i];
+            }
+            if (!ownerTab) return;
+            const decorated = Files.decorate(entries);
+            if (ownerId !== window.activeTabId) {
+                window.tabs = window.tabs.map(tab => tab.id === ownerId
+                    ? Object.assign({}, tab, {
+                        path: path, title: window.tabTitle(path), files: decorated
+                    })
+                    : tab);
+                if (window.creationRefresh && window.creationRefresh.id === id)
+                    window.creationRefresh = null;
+                return;
+            }
             window.lastListingId = id;
             const samePlace = window.currentPath === path;
-            fileMenu.visible = false;
+            if (!samePlace) fileMenu.visible = false;
             if (!samePlace && createDialog.visible && !createDialog.busy) createDialog.close();
-            window.files = Files.decorate(entries);
+            window.files = decorated;
             window.currentPath = path;
             window.usingBackend = true;
+            window.syncWatch();
             // A good listing retires any stale error so a notice from an
             // earlier failure cannot stick at the bottom of the pane. A
             // listing older than the protected refresh must not clear it.
@@ -1213,17 +1723,39 @@ DesignScope {
                 window.setNotice("", false);
             if (!samePlace) window.clearSelection();
             if (window.creationRefresh && id >= window.creationRefresh.id) {
-                if (id === window.creationRefresh.id && samePlace)
-                    window.showCreated(window.creationRefresh);
+                if (samePlace) window.showCreated(window.creationRefresh);
                 window.creationRefresh = null;
             }
+            window._syncActiveTab();
+        }
+        function onDirChanged(path, names, listing, content) {
+            if (path !== window.watchedPath) return;
+            const base = path === "/" ? "/" : path + "/";
+            if (content && names && names.length > 0) {
+                for (let i = 0; i < names.length; i++) {
+                    const full = base + names[i];
+                    Backend.forgetThumbnailsForPath(full);
+                    if (full === window.selectedPath) window.liveSelectedChanged = true;
+                }
+            }
+            if (listing) {
+                window.liveRefreshPending = true;
+                liveRefreshTimer.restart();
+            }
+        }
+        function onStarted() {
+            window.watchedPath = "";
+            if (window.usingBackend) window.syncWatch();
         }
         function onFailed(code, message, kind) {
             // No failure may put fake rows in the pane. A broken thumbnail,
             // a busy queue or a failed directory read leaves the listing as
             // it is, empty until a real one arrives, and reports only in
             // the notice.
-            if (kind === "thumbnail" || kind === "stat" || kind === "mediaInfo") return;
+            if (kind === "thumbnail" || kind === "stat" || kind === "mediaInfo"
+                || kind === Protocol.kinds.search
+                || kind === Protocol.kinds.watchDir
+                || kind === Protocol.kinds.unwatchDir) return;
             console.warn("ryofiles request failed:", kind, code, message);
             // A backend older than the startPath command must not leave the
             // window dead. Fall back to the default folder and stay quiet;
@@ -1239,6 +1771,13 @@ DesignScope {
             }
             window.setNotice(message || I18n.tr("Operation failed"), true);
         }
+    }
+
+    Timer {
+        id: liveRefreshTimer
+        interval: 150
+        repeat: false
+        onTriggered: window.applyLiveRefresh()
     }
 
     Timer {
@@ -1352,6 +1891,7 @@ DesignScope {
         window.setNotice(window.showHidden
             ? I18n.tr("Hidden files shown")
             : I18n.tr("Hidden files hidden"), false);
+        if (window.searchActive) window.refreshCurrentView(true);
     }
 
     function togglePreviewPane() {
@@ -1362,7 +1902,8 @@ DesignScope {
         Backend.cancelThumbnails();
         Backend.resetThumbnails();
         window.previewRefresh++;
-        window.refreshListing();
+        if (window.searchActive) window.runSearch(window.searchText, window.searchFilters, true);
+        else window.refreshListing();
     }
 
     // Device state is polled while the window is active and refreshed on
@@ -1455,7 +1996,9 @@ DesignScope {
     property int lastListingId: 0
     // Drop selected rows the new filter hides, so the selection count and the
     // confirmation dialogs always describe only what is visible.
-    readonly property var filteredFiles: FileSearch.matches(window.files, window.searchText, window.showHidden)
+    readonly property var filteredFiles: window.searchActive
+        ? window.searchResults
+        : FileSearch.matches(window.files, "", window.showHidden)
     onFilteredFilesChanged: {
         if (fileDrag.active) fileDrag.cancel();
         const kept = Selection.visibleOnly(window.selectedPaths, window.filteredFiles.map(entry => entry.path));
@@ -1495,13 +2038,14 @@ DesignScope {
                 // Inside the pane, SelectionBox and the item under the press
                 // decide whether to replace or extend the selection.
                 const inPane = listingPane.mapFromItem(outsideClickArea, mouse.x, mouse.y);
-                if (!actionGroup.contains(inToolbar) && !listingPane.contains(inPane))
+                const inSearchBar = searchBar.mapFromItem(outsideClickArea, mouse.x, mouse.y);
+                if (!actionGroup.contains(inToolbar) && !listingPane.contains(inPane)
+                    && !searchBar.contains(inSearchBar))
                     window.clearSelection();
                 // OB-030: a press outside a text field ends its edit. The
                 // pane takes focus so a blank click does not leave a caret
                 // behind in the toolbar or the sidebar.
-                const fields = [pathField, placesSidebar.searchField,
-                    drawerSidebar.searchField];
+                const fields = [pathField, searchBar.searchField];
                 for (const field of fields) {
                     const fieldPos = field.mapToItem(outsideClickArea, 0, 0);
                     const insideField = mouse.x >= fieldPos.x
@@ -1616,19 +2160,20 @@ DesignScope {
 
                 Item { width: window.toolbarGroupGap; height: 1 }
 
-                // Action group: sort, view layout, menu.
+                // Action group: search, view layout, menu.
                 Row {
                     id: actionGroup
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: window.fieldGap
                     Plaque {
+                        id: searchButton
+                        objectName: "searchButton"
                         width: window.fieldHeight; height: window.fieldHeight
-                        kind: "quiet"
-                        glyph: "sort"
-                        accessibleName: window.detailsView ? I18n.tr("Reverse sort order")
-                            : window.sortAscending ? I18n.tr("Sort Z to A") : I18n.tr("Sort A to Z")
+                        kind: window.searchBarOpen ? "gold" : "quiet"
+                        glyph: "search"
+                        accessibleName: I18n.tr("Search files")
                         focusPolicy: Qt.NoFocus
-                        onClicked: Config.setSortAscending(!window.sortAscending)
+                        onClicked: window.openSearchBar()
                     }
                     Plaque {
                         width: window.fieldHeight; height: window.fieldHeight
@@ -1694,15 +2239,32 @@ DesignScope {
                             onShowShortcuts: settingsWindow.openTab(3)
                             onShowSettings: settingsWindow.openTab(0)
                             onShowAbout: aboutDialog.open()
+                            onNewTab: window.newTab()
+                            onSearch: window.openSearchBar()
                         }
                     }
                 }
             }
         }
 
+        TabBar {
+            id: tabBar
+            visible: window.tabBarVisible
+            x: fileColumn.x
+            width: fileColumn.width
+            y: window.tabBarTop
+            height: window.tabBarHeight
+            tabs: window.tabs
+            activeTabId: window.activeTabId
+            onTabSelected: id => window.selectTab(id)
+            onTabClosed: id => window.closeTab(id)
+            onNewTabRequested: window.newTab()
+            onTabMoved: (id, toIndex) => window.moveTab(id, toIndex)
+        }
+
         // ── PANES: Places rail | file list ─────────────────────────────
         Row {
-            y: window.fieldHeight + window.toolbarGap
+            y: window.panesTop
             width: parent.width
             height: Math.max(0, parent.height - y)
             spacing: window.sidebarGap
@@ -1713,14 +2275,17 @@ DesignScope {
                 transfer: fileDrag
                 property bool closeOnNavigate: false
                 currentPath: window.currentPath
-                searchText: window.searchText
                 devices: window.devices
                 tasks: window.tasks
                 onNavigate: path => {
                     window.navigate(path);
                     if (closeOnNavigate) nav.drawerOpen = false;
                 }
-                onSearchChanged: text => window.searchText = text
+                onNewTabRequested: path => {
+                    window.newTab(path);
+                    if (closeOnNavigate) nav.drawerOpen = false;
+                }
+                onContextMenuOpened: window.closeOtherMenus()
                 onDismissTask: id => window.dismissTask(id)
                 onClearCompleted: window.clearCompletedTasks()
                 onMountRequested: device => window.mountDevice(device)
@@ -1740,18 +2305,57 @@ DesignScope {
                 }
             }
 
-            CutRect {
-                id: fileListPane
+            Item {
+                id: fileColumn
                 // Follow the rail's animated width directly. A second
                 // animation here would lag and push the right edge past the window.
                 width: Math.max(0, parent.width - nav.width - window.sidebarGap)
                 height: parent.height
-                // Native frame cuts: larger at the head, smaller at the foot.
-                part: "pane"
-                fill: window.planes.pane
-                strokeWidth: 1
-                strokeColor: window.planes.paneStroke
-                focus: true
+
+                SearchBar {
+                    id: searchBar
+                    visible: window.searchBarOpen
+                    width: parent.width
+                    height: window.searchBarOpen ? implicitHeight : 0
+                    query: window.searchText
+                    filters: window.searchFilters
+                    scope: window.searchScope
+                    onQueryEdited: text => {
+                        window.searchText = text;
+                        searchDebounce.restart();
+                    }
+                    onSubmitted: {
+                        searchDebounce.stop();
+                        window.commitSearch();
+                        fileListPane.forceActiveFocus();
+                    }
+                    onCloseRequested: window.clearSearch()
+                    onScopeRequested: scope => {
+                        if (scope === window.searchScope) return;
+                        Config.setSearchScope(scope);
+                        searchDebounce.stop();
+                        window.commitSearch();
+                    }
+                    onFiltersEdited: filters => {
+                        searchDebounce.stop();
+                        window.searchFilters = filters;
+                        window.commitSearch();
+                    }
+                    onFilterOpened: window.closeMenusForFilter()
+                }
+
+                CutRect {
+                    id: fileListPane
+                    objectName: "fileListPane"
+                    width: parent.width
+                    height: Math.max(0, parent.height - y)
+                    y: window.searchBarOpen ? searchBar.height + window.toolbarGap : 0
+                    // Native frame cuts: larger at the head, smaller at the foot.
+                    part: "pane"
+                    fill: window.planes.pane
+                    strokeWidth: 1
+                    strokeColor: window.planes.paneStroke
+                    focus: true
 
                 // Ctrl changes a live in-window drag to a copy. File shortcuts
                 // are window-level so they keep working after a menu or dialog
@@ -1791,7 +2395,8 @@ DesignScope {
                         width: previewPane.visible
                             ? Math.max(0, parent.width - previewPane.width - window.sidebarGap)
                             : parent.width
-                        height: parent.height - window.fileHeaderHeight - window.statusBarHeight - LithicTokens.space.s2
+                        height: parent.height - window.fileHeaderHeight
+                            - window.statusBarHeight - LithicTokens.space.s2
                         clip: true
                         readonly property real filesWidth: Math.max(0, width - scrollRail.width)
 
@@ -1841,10 +2446,14 @@ DesignScope {
                             width: parent.width - 2 * LithicTokens.space.s4
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.Wrap
-                            visible: window.files.length === 0
+                            visible: (window.searchActive ? window.shownFiles.length === 0
+                                    : window.files.length === 0)
                                 && (window.usingBackend || window.notice !== "")
                             text: window.noticeIsError && window.notice !== ""
-                                ? window.notice : I18n.tr("This folder is empty")
+                                ? window.notice
+                                : window.searchActive
+                                    ? (window.searchPending ? I18n.tr("Searching...") : I18n.tr("No matches"))
+                                    : I18n.tr("This folder is empty")
                             typeRole: "body"
                             inkRole: window.noticeIsError ? "jasper" : "fg3"
                         }
@@ -2143,7 +2752,7 @@ DesignScope {
                         onChosen: (command, extension) => window.startOperation(command, fileMenu.filePath, extension)
                     }
                 }
-
+                }
             }
         }
 
@@ -2192,12 +2801,12 @@ DesignScope {
 
     readonly property bool canCreate: window.usingBackend && !window.atTrash
     readonly property bool actionsBlocked: selectionBox.tracking || fileDrag.active || dropMenu.visible
-        || dialogVisible
+        || dialogVisible || searchBar.filterPopupVisible
     readonly property bool dialogVisible: transferDialog.visible || createDialog.visible
         || operationDialog.visible || propertiesDialog.visible || aboutDialog.visible
         || conflictDialog.visible
     readonly property bool textInputActive: pathField.activeFocus
-        || placesSidebar.searchField.activeFocus || drawerSidebar.searchField.activeFocus
+        || searchBar.searchField.activeFocus
     readonly property bool fileShortcutsEnabled: !window.actionsBlocked && !window.textInputActive
         && !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
         && !fileMenu.visible && !nav.drawerOpen
@@ -2289,6 +2898,21 @@ DesignScope {
         onActivated: window.startOperation("createFolder", "")
     }
     Shortcut {
+        sequence: "Ctrl+T"
+        context: Qt.WindowShortcut
+        enabled: !window.actionsBlocked && !window.textInputActive && !viewMenu.visible
+            && !sizePopup.visible && !fileDetails.columnsOpen && !fileMenu.visible && !nav.drawerOpen
+        onActivated: window.newTab()
+    }
+    Shortcut {
+        sequence: "Ctrl+W"
+        context: Qt.WindowShortcut
+        enabled: window.tabs.length > 1 && !window.actionsBlocked && !window.textInputActive
+            && !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
+            && !fileMenu.visible && !nav.drawerOpen
+        onActivated: window.closeTab(window.activeTabId)
+    }
+    Shortcut {
         sequence: "Ctrl+L"
         enabled: !window.actionsBlocked
         context: Qt.WindowShortcut
@@ -2301,15 +2925,13 @@ DesignScope {
         sequence: "Ctrl+F"
         enabled: !window.actionsBlocked
         context: Qt.WindowShortcut
-        onActivated: {
-            // Search now lives in the sidebar head. Open the drawer in Compact
-            // so the field is reachable, then focus it.
-            if (window.isCompact)
-                nav.drawerOpen = true;
-            else
-                nav.collapsed = false;
-            Qt.callLater(() => (window.isCompact ? drawerSidebar : placesSidebar).focusSearch());
-        }
+        onActivated: window.openSearchBar(true)
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+F"
+        context: Qt.WindowShortcut
+        enabled: !window.actionsBlocked
+        onActivated: window.openSearchBar(true)
     }
     Shortcut {
         sequence: "Alt+Left"
@@ -2356,6 +2978,7 @@ DesignScope {
         context: Qt.WindowShortcut
         enabled: !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
             && !dropMenu.visible && !dialogVisible && !createMenu.visible
+            && !searchBar.filterPopupVisible
         onActivated: {
             if (selectionBox.tracking) {
                 selectionBox.cancel();
@@ -2363,6 +2986,14 @@ DesignScope {
             }
             if (fileDrag.active) {
                 fileDrag.cancel();
+                return;
+            }
+            if (searchBar.searchField.activeFocus) {
+                if (searchBar.searchField.text.length > 0) {
+                    searchBar.searchField.clear();
+                } else {
+                    window.clearSearch();
+                }
                 return;
             }
             if (window.textInputActive) {
@@ -2493,7 +3124,7 @@ DesignScope {
                 window.operationHistory = History.push(window.operationHistory,
                     { kind: "create", items: [{ path: createdPath, command: command }] });
             window.creationRefresh = {
-                id: Backend.listDir(window.currentPath), name: name,
+                id: window._requestListing(window.currentPath), name: name,
                 parentPath: parentPath, folder: createDialog.folder
             };
         }

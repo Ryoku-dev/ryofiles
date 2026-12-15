@@ -1556,10 +1556,61 @@ than fit in its visible cap and scrolls; `tests/About.qml` scrolls to the
 last row before clicking it. The maintainer hand-tested the preview pane on
 2026-12-15.
 
+### 2026-12-15, recursive search and live folder refresh
+
+`search` walks the cleaned folder with `filepath.WalkDir`, which does not
+follow symlinks; a symlinked root is resolved with `filepath.EvalSymlinks` for
+the walk while reported paths keep the caller's root, and a root that is not a
+real directory returns the existing `msgCouldNotOpenFolder`. Dot-named entries
+and subtrees are skipped unless `showHidden` is set. Filters are validated
+before the walk: type must be a known search type, sizes and times must be
+non-negative with min <= max and after <= before, and empty criteria return
+the new pinned `msgSearchEmpty`; invalid filters return `msgBadSearch`.
+Results are capped at 500 with a 200,000 visited-entry cap and a `truncated`
+flag so a broad query cannot produce an unbounded reply, and the walk checks
+`ctx.Err()` for cancellation (`errCancelled`). Content search reads only
+regular files through `os.Root.OpenFile` with `O_NOFOLLOW | O_NONBLOCK |
+O_CLOEXEC`, checks `Stat` for a regular file, limits reads to 8 MiB plus one
+byte, rejects binary content by probing the first 8192 bytes for NUL, skips
+larger files and counts them in `contentSkipped`, and never returns or logs
+file contents. `trash:` returns `errBadPath`. `search` is listed in
+`cancelableCommand`. When the cleaned search root is `/` (the Everywhere
+scope), the walk skips the top-level virtual folders `/proc`, `/sys`, `/dev`
+and `/run` so a broad search does not traverse kernel pseudo-files.
+
+`watchDir` and `unwatchDir` use one inotify descriptor per backend with
+`IN_NONBLOCK | IN_CLOEXEC` and a single watch on the cleaned folder, replacing
+the previous watch and closing the descriptor when stopped or on shutdown.
+Events are parsed from the fixed 16-byte headers without unsafe pointers,
+touched names are bounded to 128 per event, and unsolicited `dirChanged`
+lines carry only the watched path, bounded names and two booleans; they are
+written under the existing output mutex so lines cannot interleave with
+replies. `watchDir` refuses `trash:`, non-directories and unreadable paths
+with the new pinned `errWatch` / `msgWatchFailed`. The frontend ignores watch
+failures in the notice, falls back to manual Refresh against an older backend
+(`unknown_command`), and forgets only touched thumbnail entries on change
+events. No file contents are read or sent by the watcher.
+
+Verified: `cd backend && go test -count=1 ./...` (including
+`TestSearchNameRecursive`, `TestSearchTypeFilter`,
+`TestSearchSizeAndDateFilters`, `TestSearchContent`,
+`TestSearchDoesNotFollowSymlinks`, `TestSearchRootSymlink`,
+`TestSearchTruncatedAtLimit`, `TestSearchRejectsBadRequests`,
+`TestSearchCancelled`, `TestSearchThroughHandler`,
+`TestSearchSkipsVirtualDirsAtRoot` and
+`TestDirWatcherReportsChanges`, `TestDirWatcherReplacesWatch`,
+`TestDirWatcherUnwatchStops`, `TestDirWatcherRejectsBadPaths` and
+`TestServeSendsDirChangedEvents`), `go test -race -count=1 ./...`,
+`go vet ./...`, all `node quickshell/lib/*.test.mjs` tests (23 passing),
+every `tests/*.sh` script passing, and `tests/tabs.sh`, `tests/search.sh`,
+`tests/live-refresh.sh` and `tests/settings-and-menu.sh` passing with
+`LITHIC_DESIGN=material`, `adwaita` and `fluent`. Hand-test is pending.
+
 ## Still open after the 2026-11-29 pass
 
-- inotify change events, so a cache entry is invalidated as soon as a file is
-  edited rather than only when its mtime changes on a later request.
+- inotify watches only the folder currently open (not Trash or subfolders);
+  an edit elsewhere invalidates its thumbnail on the next visit or search
+  refresh.
 - a persistent sandboxed decoder worker instead of one process per file,
   which would address the speed concern without weakening isolation.
 - a real independent security review before the app is proposed upstream. The

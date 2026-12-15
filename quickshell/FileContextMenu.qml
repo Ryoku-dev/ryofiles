@@ -99,10 +99,10 @@ FocusScope {
             });
             list.push({ divider: true });
         }
-        list.push(
-            { label: I18n.tr("Open"), action: "open" },
-            { divider: true }
-        );
+        list.push({ label: I18n.tr("Open"), action: "open" });
+        if (fileMenu.isFolder)
+            list.push({ label: I18n.tr("Open in New Tab"), action: "openInNewTab" });
+        list.push({ divider: true });
         if (fileMenu.canCreate && fileMenu.isFolder) {
             list.push(create);
             list.push({ divider: true });

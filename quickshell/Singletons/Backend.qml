@@ -13,7 +13,9 @@ Singleton {
     id: backend
 
     signal listing(id: int, path: string, entries: var)
+    signal dirChanged(string path, var names, bool listing, bool content)
     signal failed(code: string, message: string, kind: string)
+    signal started()
 
     property bool _started: false
     readonly property bool ready: _started && process.running
@@ -70,6 +72,7 @@ Singleton {
             backend._queue = [];
             for (const line of queued)
                 process.write(line + "\n");
+            backend.started();
         }
         onExited: (exitCode, exitStatus) => {
             backend._started = false;
@@ -166,6 +169,34 @@ Singleton {
     // carries the trash location sentinel as its path.
     function listTrash() {
         return backend._send(Protocol.kinds.listTrash, {}, { path: Protocol.trashLocation });
+    }
+
+    // Recursive search in one folder. The backend walks the tree, filters and
+    // caps the reply; the callback receives the validated result object.
+    function search(path, fields, callback, onFailure) {
+        const request = Object.assign({ path: path }, fields);
+        return backend._send(Protocol.kinds.search, request,
+            { callback: callback, onFailure: onFailure });
+    }
+
+    // Watch the folder on screen for changes. The backend keeps one watch and
+    // replaces it on the next call; unsolicited dirChanged lines follow.
+    function watchDir(path, callback, onFailure) {
+        backend._send(Protocol.kinds.watchDir, { path: path },
+            { callback: callback, onFailure: onFailure });
+    }
+
+    function unwatchDir(callback, onFailure) {
+        backend._send(Protocol.kinds.unwatchDir, {},
+            { callback: callback, onFailure: onFailure });
+    }
+
+    // Cancel one running request by id and forget its pending callback. Used
+    // for a superseded or abandoned search; other commands cancel themselves.
+    function cancel(id) {
+        if (!id || !backend._pending[id]) return;
+        delete backend._pending[id];
+        backend._send(Protocol.kinds.cancel, { cancelId: id });
     }
 
     // The folder to open with. The backend picks it from the desktop's own
@@ -348,9 +379,13 @@ Singleton {
     function _dispatch(line) {
         const reply = Protocol.parseLine(line);
         if (!reply) return;
-        // Id 0 is a protocol notice. It has no pending request and must never
-        // retire one by id lookup.
+        // Id 0 is a protocol notice or an unsolicited event. Neither has a
+        // pending request and must never retire one by id lookup.
         if (reply.id === 0) {
+            if (reply.event === "dirChanged") {
+                backend.dirChanged(reply.path, reply.names, reply.listing, reply.content);
+                return;
+            }
             backend.failed(reply.code, reply.error, "protocol");
             return;
         }

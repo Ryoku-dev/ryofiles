@@ -51,6 +51,9 @@ section.
 | v0.29.0 | undo and redo phase 2 | pre-alpha | done |
 | v0.30.0 | copy and move conflicts | pre-alpha | done |
 | v0.31.0 | preview pane | pre-alpha | done |
+| v0.32.0 | folder tabs | pre-alpha | in progress (awaiting hand-test) |
+| v0.33.0 | recursive search | pre-alpha | in progress (awaiting hand-test) |
+| v0.34.0 | live refresh | pre-alpha | in progress (awaiting hand-test) |
 | v1.0.0 | first alpha | alpha | planned |
 | v1.1.0 | beta | beta | planned |
 | v2.0.0 | stable daily driver | release | planned |
@@ -59,6 +62,8 @@ section.
 
 Ryofiles is pre-alpha: private, unreviewed, and tested only by the maintainer.
 Every feature through v0.31.0 is hand-tested and committed on `main`.
+v0.32.0 folder tabs, v0.33.0 recursive search and v0.34.0 live refresh are
+implemented and waiting for the maintainer's hand test.
 v0.15.0's
 package work is done and the maintainer installed and launched the staged tree,
 but its row stays open until the human security review is closed (the checklist
@@ -70,10 +75,12 @@ Shipped in the private branch:
 
 - **Browsing**: real listings, navigation with back/forward and an editable path
   field, Grid/List/Details with seven shared view sizes, sort, hidden files,
-  search, sandboxed thumbnails, three responsive frame classes, Places with
-  custom pins, symlinks drawn as their target icon under a badge, a right-edge
-  scrollbar, 10 px spacing, drag selection and drag-and-drop with
-  Copy/Move/Link.
+  recursive search with a Dolphin-style search bar and name, type, size, date and content filters, live
+  refresh of the open folder through inotify, sandboxed thumbnails, three
+  responsive frame classes, Places with custom pins, symlinks drawn as their
+  target icon under a badge, a right-edge scrollbar, 10 px spacing, drag
+  selection and drag-and-drop with Copy/Move/Link, and folder tabs with
+  per-tab history, search and selection.
 - **Operations**: copy/cut/paste with desktop clipboard and external drops,
   rename, Trash with a merged multi-disk view, Restore from Trash, Empty Trash,
   cross-filesystem move, conflict choices (Skip, Keep Both, Replace to Trash)
@@ -99,10 +106,10 @@ Shipped in the private branch:
 
 Deferred, deliberately, with a reason:
 
-- **Filesystem change events (inotify) and a persistent decoder worker**:
-  backlog. Refresh on navigation is adequate; the persistent decoder worker is
-  the large-image fix, where a sandbox process per file still costs about
-  30 ms.
+- **A persistent decoder worker**: backlog. The open folder refreshes live
+  through inotify, and touched previews are forgotten when a change event
+  arrives; the persistent decoder worker is the large-image fix, where a
+  sandbox process per file still costs about 30 ms.
 - **Prefetch scheduling hardening**: backlog. A stale prefetch generation,
   reserved slots for visible work, optional preemption and a busy retry would
   keep the queue fair while a fast scroll competes with on-screen tiles.
@@ -112,9 +119,8 @@ Deferred, deliberately, with a reason:
   to 4 to 8 MP would cover more photos, but it needs a memory budget and a
   security review of the decoder path. Deferred because it changes security
   behaviour.
-- **Tabs, split view, recursive search and other
-  daily-driver features**: backlog, promoted only after beta. Tabs and split
-  view also stay missing from the three-dot menu.
+- **Split view and other daily-driver features**: backlog, promoted only after
+  beta. Split view stays missing from the three-dot menu.
 - **Reordering custom Places entries**: backlog, unscheduled. Drag a pinned row
   to a new position in Places.
 - **LocalSend integration**: backlog, after v1.0.0. Share selected files with
@@ -216,8 +222,7 @@ Goal: move around the filesystem.
 - double-click a directory to enter it
 - back and forward with a browser-style history
 - location field with a go action (Enter)
-- backend sends an event when the directory changes (not implemented;
-  deferred to inotify, see above)
+- backend sends an event when the directory changes (delivered in v0.34.0)
 
 Done means: navigating a few levels deep and going back works without restarting the app.
 
@@ -776,6 +781,116 @@ EXIF never fails the request, toggling persists across restarts, and
 `tests/preview-pane.sh` pass.
 
 Hand-tested and committed 2026-12-15.
+
+## v0.32.0 folder tabs
+
+Goal: keep several folders open at once without losing each tab's place,
+history, filter or selection.
+
+- `TabBar.qml` draws a horizontal strip of tabs with a New Tab button once a
+  second tab exists; the strip hides again with one tab and the file pane
+  moves down only while it shows
+- the strip lines up with the file list pane, spanning the same left edge and
+  width as the listing, and tabs can be dragged to reorder the strip while the
+  active tab keeps its folder; the strip only rebuilds when tab ids, order or
+  titles change so a listing refresh under a click cannot drop it
+- right-clicking a folder in the file pane, or a place, pinned folder or
+  mounted device in the sidebar, offers Open in New Tab and opens that folder
+  in a new tab; only one context menu is open at a time, and sidebar menus
+  open beside the rows so a right-click on another row switches the menu in
+  one click
+- `MainWindow.qml` keeps each tab's folder, history, listing, search bar state,
+  selection and anchor in `window.tabs`; the active tab's copy stays in the
+  live properties and is written back on every change
+- listings carry the tab that requested them, so a reply for an inactive tab
+  updates that tab's stored listing and can never overwrite the active tab
+- the three-dot menu gains New Tab, Ctrl+T opens a tab in the current folder,
+  Ctrl+W closes the active tab, and Settings lists both shortcuts; the last
+  tab cannot be closed
+- closing an inactive tab keeps the active tab, and closing the active tab
+  switches to its neighbor
+
+Done means: tabs open from the menu and shortcuts, keep separate folders,
+history, search and selection across switches, align with the file list pane,
+reorder by drag, open folders and sidebar places in new tabs from their
+right-click menus, switch between menus in one click, update inactive tabs
+without disturbing the active one, and `tests/tabs.sh` passes across all four
+designs.
+
+Implemented 2026-12-15, awaiting hand-test.
+
+## v0.33.0 recursive search
+
+Goal: find files below the open folder by name, type, size, date and content
+without leaving the window.
+
+- `backend/search.go` adds a cancellable `search` command that walks the open
+  folder with `filepath.WalkDir` without following symlinks, skips dot-named
+  entries unless `showHidden` is set, filters by case-insensitive name
+  substring, type, minimum and maximum size in bytes, modified time range and
+  optional content substring, and caps results at 500 with a visited-entry cap
+  of 200,000 and a `truncated` flag; when the root is `/` (Everywhere), it
+  skips top-level virtual folders (`/proc`, `/sys`, `/dev`, `/run`)
+- content search reads regular files through an `os.Root` with `O_NOFOLLOW`,
+  `O_NONBLOCK` and `O_CLOEXEC`, skips binary files and files over 8 MiB, and
+  reports how many files were skipped for size
+- `SearchResult` entries carry `relative` paths so results show where they sit
+  below the search root; empty criteria return `msgSearchEmpty` and invalid
+  filters return `msgBadSearch`
+- `SearchBar.qml` sits above the file list pane when open and follows
+  Dolphin's search bar: a search field with clear, a filter button and a close
+  button on the first row, and Here / Everywhere scope buttons plus active
+  filter chips on the second; typing is debounced by 500 ms, Enter or Down
+  commits and moves focus to the list, Escape clears the text then closes the
+  bar, and an empty query returns to the folder listing
+- `SearchFilterPopup.qml` collects content, size, type and modified-date
+  filters, validates sizes inline with a pinned reason while keeping the
+  previous filter, and offers Clear filters; `Config.qml` remembers the
+  Here / Everywhere scope
+- the toolbar's sort button becomes a search button, Ctrl+F, Ctrl+Shift+F and
+  Search files in the three-dot menu open the same bar, and Settings lists the
+  shortcuts; `RailHead.qml` and `Sidebar.qml` remove the sidebar search field
+  and move the tree rows up to fill the freed space
+- each tab keeps its own search bar open state, query, filters and results;
+  search is cancellable, reports failures in the notice, and activating a
+  folder result leaves search and navigates to that folder
+
+Done means: name, type, size, date and content filters find nested matches
+with honest truncation and skip counts, invalid input shows a reason and keeps
+the previous filter, clearing returns to the folder listing, Here and
+Everywhere switch roots with the choice remembered, the sidebar rows fill the
+old head space, each tab keeps its search, and `tests/search.sh` passes across
+all four designs.
+
+Implemented 2026-12-15, awaiting hand-test.
+
+## v0.34.0 live refresh
+
+Goal: keep the open folder, preview and search results current when another
+app changes files.
+
+- `backend/watch.go` adds `watchDir` and `unwatchDir` over a single inotify
+  descriptor with `IN_NONBLOCK | IN_CLOEXEC`, watching one cleaned folder for
+  create, delete, move, close-write, modify, attrib, self-delete, self-move,
+  unmount and queue-overflow events
+- changes arrive as unsolicited `dirChanged` lines with id 0, the watched
+  path, up to 128 touched names, and `listing` and `content` flags; output is
+  written under the existing reply mutex so lines never interleave
+- `quickshell/lib/protocol.js` validates the event and the watch replies;
+  `Backend.qml` adds `watchDir`, `unwatchDir`, `dirChanged` and `started`
+- `MainWindow.qml` watches the active local folder, ignores Trash, forgets
+  touched thumbnails, refreshes the selected stats and preview when the
+  selection changed, and debounces listing or search refreshes by 150 ms;
+  navigating away cancels a pending refresh and moves the watch, and a
+  background refresh never clears a notice from an explicit action
+- an older backend that does not know `watchDir` leaves refresh manual
+
+Done means: files created, renamed, deleted and edited outside Ryofiles appear
+in the open folder, preview and selection details without pressing Refresh,
+search results refresh live, Trash is unwatched, navigating moves the watch,
+and `tests/live-refresh.sh` passes across all four designs.
+
+Implemented 2026-12-15, awaiting hand-test.
 
 ## v1.0.0 first alpha
 

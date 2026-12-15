@@ -24,15 +24,59 @@ line failed: a documented limit is not a bug.
 
 - [ ] Double-click a folder to enter it, then use Back and Forward
 - [ ] Ctrl+L, type a path, press Enter
-- [ ] Ctrl+F filters the current folder; Escape clears the filter
-- [ ] A filtered view shows how many of the folder items are visible
-- [ ] Opening another folder or place clears the filter
+- [ ] Ctrl+F opens the search bar above the file list pane and focuses the field; Escape clears the text then closes the bar
+- [ ] The toolbar search button opens the same bar, and the old sort button is gone
+- [ ] Opening another folder or place clears search and closes the bar
 - [ ] Ctrl+H shows hidden files dimmed, and hides them again
 - [ ] Places opens home, Documents, Pictures and Downloads
 - [ ] Devices shows mounted disks and opens one
 - [ ] Right-click blank space pins the open folder; right-click a folder pins that folder
 - [ ] A folder already in Places shows the pin action disabled; right-clicking a pinned row removes it
 - [ ] Pinned rows open the same way as the built-in places
+
+## Search
+
+- [ ] Ctrl+Shift+F, the toolbar search button and **⋮ → Search files** open the search bar above the file list pane with the field focused and Here selected
+- [ ] The sidebar has no search field, and its rows start at the top with no empty head space
+- [ ] Typing waits briefly, then searches the current folder recursively and shows relative names
+- [ ] Enter commits immediately and moves focus to the file list; Down does the same
+- [ ] Clearing the text and pressing Enter restores the folder listing while the bar stays open
+- [ ] The Filter button opens the filter popup; type, minimum and maximum size, modified date and text content narrow the results and show chips
+- [ ] Invalid size input shows a reason and keeps the previous filter; Clear filters removes them
+- [ ] Content search finds matching text in regular files, skips binary and large files, and the status line counts large skipped files
+- [ ] Hidden files and folders appear in results only when Ctrl+H is on
+- [ ] The status line shows the result count and any truncation warning
+- [ ] Here searches the open folder and Everywhere searches from the root, skipping system virtual folders; the scope persists across restarts
+- [ ] Each tab keeps its own search bar state and results across tab switches
+- [ ] Activating a folder result leaves search and opens that folder
+- [ ] The close button hides the bar and restores the folder listing
+- [ ] Search is unavailable in Trash and says so
+
+## Tabs
+
+- [ ] With one tab open there is no tab strip; New Tab in the three-dot menu opens a second tab in the current folder
+- [ ] The tab strip appears with one tab per folder, the active tab is highlighted, and each title names its folder
+- [ ] The tab strip lines up with the file list pane
+- [ ] Dragging a tab to a new position reorders the strip and keeps the active tab's folder
+- [ ] Right-clicking a folder in the file pane offers Open in New Tab and opens it in a new tab
+- [ ] Right-clicking a sidebar place, pinned folder or mounted device offers Open in New Tab and opens it in a new tab
+- [ ] Right-clicking another sidebar item while a menu is open switches the menu in one click, and only one menu is open at a time
+- [ ] Navigating in the second tab leaves the first tab's folder and listing alone
+- [ ] Switching tabs restores each tab's folder, search bar state and selection
+- [ ] Back and Forward follow the active tab's own history
+- [ ] Ctrl+T opens a new tab in the current folder and Ctrl+W closes the active tab; closing the last tab does nothing
+- [ ] Clicking a tab switches to it, clicking its close button closes it, and closing an inactive tab keeps the active tab
+- [ ] Closing the active tab switches to a neighbor and restores its folder
+
+## Live refresh
+
+- [ ] Creating a file in the open folder from another app makes it appear without pressing Refresh
+- [ ] Renaming or deleting a file in the open folder from another app updates the listing
+- [ ] Editing the selected file from another app updates its size and modified details, and an edited image shows fresh pixels
+- [ ] Navigating to another folder moves the watch, and changes in the old folder no longer disturb the new one
+- [ ] An open search refreshes its results when the searched folder changes
+- [ ] Trash is not watched and its listing stays stable until refreshed
+- [ ] Refresh (F5 / Ctrl+R) still reloads on demand
 
 ## Views and sizing
 
@@ -199,7 +243,7 @@ line failed: a documented limit is not a bug.
 
 ## Settings and menu
 
-- [ ] The three-dot menu has Sort, Show hidden files, Refresh, Keyboard shortcuts, Settings, Layout, View size, Preview pane, Undo/Redo and About
+- [ ] The three-dot menu has New Tab, Layout, View size, Sort, Search files, Show hidden files, Refresh, Preview pane, Keyboard shortcuts, Settings, Undo/Redo and About
 - [ ] The long menu scrolls and every row is reachable
 - [ ] Refresh (F5 or Ctrl+R) reloads changes made outside Ryofiles
 - [ ] Ctrl+, opens Settings with a searchable sidebar and pages for View, Thumbnails, Updates and Shortcuts
@@ -207,7 +251,7 @@ line failed: a documented limit is not a bug.
 - [ ] Refreshing one thumbnail and clearing the thumbnail cache both ask for confirmation; Cancel changes nothing, Confirm works and previews reload
 - [ ] Updates shows the auto-update toggle and Check now; the preference persists
 - [ ] View settings for size, sort, hidden files and preview pane persist across a restart
-- [ ] Keyboard shortcuts in Settings match the keys the app actually uses
+- [ ] Keyboard shortcuts in Settings match the keys the app actually uses, including Ctrl+T, Ctrl+W and Ctrl+Shift+F
 
 ## Previews
 
@@ -216,7 +260,7 @@ line failed: a documented limit is not a bug.
 - [ ] A video and a PDF get a preview
 - [ ] A corrupt image leaves the listing intact and shows no preview
 - [ ] Leaving a folder stops its previews
-- [ ] An edited image shows fresh pixels after leaving and returning
+- [ ] An edited image shows fresh pixels after leaving and returning, or right away when edited in the open folder
 
 ## Designs
 

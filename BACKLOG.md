@@ -42,8 +42,6 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 
 ## Navigation
 
-- tabs, with several folders open at once and a New Tab entry in the
-  three-dot menu
 - split view, with a Split View entry in the three-dot menu
 - reorder custom Places entries by dragging them (adding and removing from the
   file pane menu is v0.16.0)
@@ -67,7 +65,6 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 
 ## Search and organisation
 
-- recursive search with filters for name, type, size, date and content
 - saved searches
 - duplicate finder: filter by size first, hash in bounded batches, honour
   cancel, group matches and never delete automatically
@@ -105,7 +102,6 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 
 ## Correctness and safety
 
-- filesystem change events through inotify, with cache invalidation on edit
 - a persistent sandboxed decoder worker for speed
 - chunked reads and lazy models for very large folders
 - accessible names, keyboard focus and screen-reader labels

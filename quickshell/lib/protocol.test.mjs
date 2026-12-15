@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { parseLine, validateListResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
@@ -63,6 +63,38 @@ check("validates entries", () => {
 check("rejects malformed entries", () => {
     for (const result of [null, {}, { entries: {} }, { entries: [{ name: "x" }] }]) {
         assert.equal(validateListResult(result), null);
+    }
+});
+
+check("validates watch results", () => {
+    const watching = validateWatchResult({ path: "/home/clem", watching: true });
+    assert.deepEqual(watching, { path: "/home/clem", watching: true });
+    assert.equal(validateWatchResult({ path: "", watching: false }).watching, false);
+    for (const bad of [null, {}, { path: "/x" }, { watching: true }, { path: "/x", watching: "yes" }]) {
+        assert.equal(validateWatchResult(bad), null);
+    }
+});
+
+check("validates search results", () => {
+    const search = validateSearchResult({
+        path: "/home/clem",
+        entries: [{
+            name: "report.txt", path: "/home/clem/sub/report.txt",
+            kind: "text", relative: "sub/report.txt"
+        }],
+        truncated: true,
+        contentSkipped: 2
+    });
+    assert.equal(search.path, "/home/clem");
+    assert.equal(search.entries.length, 1);
+    assert.equal(search.entries[0].relative, "sub/report.txt");
+    assert.equal(search.entries[0].linkKind, "");
+    assert.equal(search.truncated, true);
+    assert.equal(search.contentSkipped, 2);
+    assert.equal(validateSearchResult({ path: "/x", entries: [] }).truncated, false);
+    assert.equal(validateSearchResult({ path: "/x", entries: [], contentSkipped: -1 }).contentSkipped, 0);
+    for (const bad of [null, {}, { path: "/x" }, { entries: [] }, { path: "/x", entries: [{ name: "x" }] }]) {
+        assert.equal(validateSearchResult(bad), null);
     }
 });
 
@@ -264,6 +296,20 @@ check("accepts only the reserved protocol notice at id zero", () => {
     assert.equal(notice.id, 0);
     assert.equal(notice.code, "request_too_large");
     assert.equal(parseLine('{"id":0,"ok":false,"code":"read_failed","error":"nope"}'), null);
+    assert.equal(parseLine('{"id":0,"event":"dirChanged"}'), null);
+    assert.equal(parseLine('{"id":0,"event":"dirChanged","path":""}'), null);
+    assert.equal(parseLine('{"id":0,"event":"dirChanged","path":"/x","names":[1]}'), null);
+    const changed = parseLine('{"id":0,"event":"dirChanged","path":"/home/clem","names":["a.txt"],"listing":true,"content":true}');
+    assert.equal(changed.id, 0);
+    assert.equal(changed.ok, true);
+    assert.equal(changed.event, "dirChanged");
+    assert.equal(changed.path, "/home/clem");
+    assert.deepEqual(changed.names, ["a.txt"]);
+    assert.equal(changed.listing, true);
+    assert.equal(changed.content, true);
+    const bare = parseLine('{"id":0,"event":"dirChanged","path":"/home/clem","listing":true}');
+    assert.deepEqual(bare.names, []);
+    assert.equal(bare.content, false);
     assert.equal(parseLine('{"id":-1,"ok":true,"result":{}}'), null);
 });
 

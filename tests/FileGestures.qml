@@ -179,12 +179,14 @@ ShellRoot {
                 verify(box.dragging);
                 tryVerify(() => box.view.atYBeginning);
                 compare(main.highlighted.size, 60);
-                main.searchText = "file-01";
+                main.runSearch("file-01", main.searchFilters, false);
                 verify(!box.tracking);
+                tryVerify(() => main.searchActive && !main.searchPending && main.shownFiles.length === 1);
                 tryCompare(rail, "visible", false);
                 compare(box.width, rail.parent.width);
                 mouseRelease(box, box.width / 2, box.height / 2, Qt.LeftButton);
-                compare(main.selectedPaths.length, 1);
+                compare(main.selectedPaths.length, 0);
+                main.pickFile(main.shownFiles[0].path, Qt.NoModifier);
                 compare(main.operationPaths(""), main.visiblePaths());
             }
 

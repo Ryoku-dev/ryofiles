@@ -99,8 +99,77 @@ did not follow all of them.
 
 ## Current state, 2026-12-15
 
+Live refresh, 2026-12-15, hand-tested and committed. `backend/watch.go` adds
+`dirWatcher` with a single inotify watch (`IN_NONBLOCK | IN_CLOEXEC`) over
+create, delete, move, close-write, modify, attrib, self-delete, self-move,
+unmount and queue-overflow events, replacing the previous watch on a new
+`watchDir` and stopping cleanly on `unwatchDir` or shutdown. `serve.go` wraps
+the handler for `watchDir`/`unwatchDir` and emits unsolicited `dirChanged`
+lines (id 0, watched path, up to 128 touched names, `listing` and `content`
+flags) through the reply output mutex. New pinned error `errWatch` /
+`msgWatchFailed`; `trash:` is refused with `errBadPath`. `protocol.js`,
+`Backend.qml` (`watchDir`, `unwatchDir`, `dirChanged`, `started`) and
+`MainWindow.qml` watch the active local folder, forget touched thumbnails,
+refresh selected stats and preview when the selection changed, debounce
+listing or search refreshes by 150 ms, cancel a pending refresh when
+navigating away, move the watch with navigation, and keep notices from being
+cleared by background refreshes. `backend/watch_test.go`,
+`tests/LiveRefresh.qml` and `tests/live-refresh.sh` cover the watcher and UI.
+
+Recursive search, 2026-12-15, hand-tested and committed. `backend/search.go` adds
+the cancellable `search` command walking with `filepath.WalkDir` without
+following symlinks, skipping top-level virtual folders (`/proc`, `/sys`,
+`/dev`, `/run`) when the root is `/`, skipping dot-named entries unless
+`showHidden`, filtering by name substring, type, size range, modified range
+and optional content substring, capping at 500 results and 200,000 visited
+entries with `truncated`, and counting large skipped content files in
+`contentSkipped`. Content reads go through `os.Root.OpenFile` with
+`O_NOFOLLOW`, `O_NONBLOCK` and `O_CLOEXEC`, skip binary files and files over
+8 MiB. `SearchResult` and `Entry.Relative` are in `backend/model.go`; new
+pinned messages `msgSearchEmpty` and `msgBadSearch`. `quickshell/lib/search.js`
+builds and validates requests and exposes `emptyFilters`/`hasFilters`.
+`SearchBar.qml` is the Dolphin-style bar above the file list pane with the
+search field, filter button, close button, Here / Everywhere scope buttons and
+filter chips; `SearchFilterPopup.qml` collects content, size, type and
+modified-date filters with inline validation and Clear filters; `Config.qml`
+persists `searchScope`. The toolbar sort button is replaced by a search
+button, Ctrl+F, Ctrl+Shift+F and `ViewMenu.qml`'s Search files item open the
+bar, and `protocol.js`/`Backend.qml` add `search`/`cancel`. `MainWindow.qml`
+keeps per-tab search bar open state, query, filters and results, debounces
+typing by 500 ms, commits on Enter or Down, clears then closes on Escape,
+shows status counts with truncation and skipped-file notices, and navigates
+to folder results. `RailHead.qml` keeps only the compact-drawer brand and
+collapse-all action, and `Sidebar.qml` drops its search field and starts the
+tree at the top. `SearchDialog.qml` is removed. `backend/search_test.go`,
+`tests/Search.qml`, `tests/search.sh`, `search.test.mjs`, `files.test.mjs`
+and `protocol.test.mjs` cover it. See the 2026-12-15 entry in `SECURITY.md`.
+
+Folder tabs, 2026-12-15, hand-tested and committed. `quickshell/TabBar.qml` draws the
+tab strip once a second tab exists, aligned to the file list pane's left edge
+and width, and adds a New Tab button; tabs reorder by dragging
+with a drop marker, driven by a lightweight `{id, title}` model so snapshots
+replaced by the window never reset the strip's layout under a click. `MainWindow.qml`
+stores each tab's folder, history, listing, search bar state, selection and anchor
+in `window.tabs`, writes the active tab's live properties back on change, and
+routes each listing reply to the tab that requested it so an inactive reply
+never overwrites the active tab. `FileContextMenu.qml` offers Open in New Tab
+for folders and `MainWindow.startOperation` handles it with `newTab(path)`.
+`Sidebar.qml` right-click menus offer Open in New Tab for places, pinned
+folders and mounted devices through `newTabRequested`, wired to `MainWindow`
+for both the inline rail and the compact drawer; both sidebar menus use
+`placementSide: "right"` so they sit beside the rows instead of covering them,
+and `contextMenuOpened` plus `MainWindow.closeAllMenus`/`closeOtherMenus` keep
+only one menu open at a time. `ViewMenu.qml` adds New Tab
+above Layout and keeps the Layout, View size and Sort submenu row offsets
+aligned; `MainWindow` adds Ctrl+T and Ctrl+W (the last tab cannot be closed);
+`SettingsWindow.qml` lists both shortcuts. `tests/Tabs.qml` and `tests/tabs.sh`
+cover the menu entry, per-tab folder, history, search, selection, shortcuts,
+closing, strip alignment, drag reordering and right-click Open in New Tab
+across all four designs; `tests/DeviceMount.qml` covers the mounted device
+menu entry.
+
 v1.0.0 alpha hand-test checklist, 2026-12-15, hand-tested and committed.
-`docs/hand-test-v1.0.0.md` replaces the stale v0.15.0 list with 165 unticked
+`docs/hand-test-v1.0.0.md` replaces the stale v0.15.0 list with 200 unticked
 checks covering install from the package, browse, views and sizing, selection
 and drag, Create New, copy, move, conflicts, Trash, desktop clipboard, Undo
 and Redo, Properties and permissions, devices, preview pane, Settings and
@@ -538,8 +607,8 @@ the same URL and Qt's per-URL image cache kept the old pixels.
 `thumbnailKey` now folds the source mtime nanoseconds into the entry name,
 and `Backend.resetThumbnails()` drops the resolved QML entries on navigate,
 goBack and goForward. Known limit: an edit noticed while staying in one
-folder refreshes only after a navigation; live invalidation is the inotify
-item in `ROADMAP.md`.
+folder refreshes only after a navigation; live invalidation landed later with
+the v0.34.0 live refresh watch.
 
 File operations, 2026-12-03: four reported bugs fixed. Move falls back to
 copy-then-remove on EXDEV, with an fd-pinned removal that never follows
@@ -614,9 +683,8 @@ runs the full suite, sandbox probes included. On NixOS run the tests with
 `go test` there fails on the `/usr/bin` defaults. Only x86_64 is built. See
 the dated SECURITY.md entry.
 
-Open security work: inotify invalidation, a persistent decoder worker for
-speed, the two residuals above, and a human security review before any upstream
-PR.
+Open security work: a persistent decoder worker for speed, the two residuals
+above, and a human security review before any upstream PR.
 v0.8.0 phase 1 added `backend/orphan_test.go` to prove a cancelled decoder
 leaves no children. Phase 2 added a cBPF syscall allowlist in
 `backend/seccomp.go` plus two arch files, passed to bwrap with

@@ -67,6 +67,12 @@ const trashed = decorate([
 ]);
 assert.equal(trashed[0].originalPath, "/home/clem/Documents/a.txt");
 assert.equal(rows[0].originalPath, "");
+const found = decorate([
+    { name: "report.txt", path: "/home/clem/sub/report.txt", kind: "text", relative: "sub/report.txt" }
+]);
+assert.equal(found[0].displayName, "sub/report.txt");
+assert.equal(fileName(found[0]), "sub/report.txt");
+assert.equal(found[0].hidden, false);
 assert.equal(contentOpacity(true), 0.55);
 assert.equal(contentOpacity(false), 1);
 console.log("ok files");

@@ -58,7 +58,18 @@ ShellRoot {
                 });
 
                 const mounted = main.devices.find(device => device.device === "/dev/sdb1");
-                compare(sidebar.deviceMenuItems(mounted).map(entry => entry.action).join(","), "unmount,eject");
+                compare(sidebar.deviceMenuItems(mounted).map(entry => entry.action).join(","), "openInNewTab,unmount,eject");
+                const deviceMenu = findChild(sidebar, "deviceMenu");
+                const deviceMenuItems = findChild(sidebar, "deviceMenuItems");
+                const mountedRow = findChild(main, "deviceRow");
+                verify(deviceMenu !== null && deviceMenuItems !== null && mountedRow !== null);
+                mouseClick(mountedRow, mountedRow.width / 2, mountedRow.height / 2, Qt.RightButton);
+                tryCompare(deviceMenu, "visible", true);
+                compare(deviceMenuItems.items.map(entry => entry.action).join(","), "openInNewTab,unmount,eject");
+                deviceMenuItems.triggered(deviceMenuItems.items.findIndex(entry => entry.action === "openInNewTab"));
+                tryCompare(deviceMenu, "visible", false);
+                tryVerify(() => main.tabs.length === 2);
+                compare(main.currentPath, mountPath);
                 const eject = findChild(main, "deviceEject");
                 verify(eject, "eject icon missing from removable device row");
                 tryVerify(() => eject.visible);

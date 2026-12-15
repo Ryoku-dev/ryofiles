@@ -34,12 +34,23 @@ type Entry struct {
 	Kind         Kind   `json:"kind"`
 	LinkKind     Kind   `json:"linkKind,omitempty"`
 	OriginalPath string `json:"originalPath,omitempty"`
+	Relative     string `json:"relative,omitempty"`
 }
 
 // ListResult is the reply to listDir.
 type ListResult struct {
 	Path    string  `json:"path"`
 	Entries []Entry `json:"entries"`
+}
+
+// SearchResult is the reply to search. Truncated means the result cap or the
+// visited-entry cap stopped the walk; ContentSkipped counts files too large
+// for content search.
+type SearchResult struct {
+	Path           string  `json:"path"`
+	Entries        []Entry `json:"entries"`
+	Truncated      bool    `json:"truncated"`
+	ContentSkipped int     `json:"contentSkipped"`
 }
 
 // FileStat is metadata for one path. Times are Unix seconds so the frontend

@@ -18,6 +18,8 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return PingResult{Pong: true}, nil
 	case "listDir":
 		return listDir(req.Path)
+	case "search":
+		return searchFiles(ctx, req)
 	case "stat":
 		return statPaths(req.Paths)
 	case "folderSize":

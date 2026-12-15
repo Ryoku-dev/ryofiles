@@ -16,9 +16,26 @@ function parseLine(line) {
     }
     if (!value || typeof value !== "object") return null;
     if (!Number.isInteger(value.id) || value.id < 0) return null;
-    // Id 0 is reserved for protocol notices. Accept only the oversized-line
-    // notice, so a forged id cannot retire an unrelated pending callback.
-    if (value.id === 0 && (value.ok !== false || value.code !== codes.requestTooLarge)) return null;
+    // Id 0 is reserved for protocol notices and unsolicited events. Accept
+    // only the known shapes, so a forged id cannot retire a pending callback.
+    if (value.id === 0) {
+        if (value.event === "dirChanged") {
+            if (typeof value.path !== "string" || value.path === "") return null;
+            const names = [];
+            if (Array.isArray(value.names)) {
+                for (var i = 0; i < value.names.length; i++) {
+                    if (typeof value.names[i] !== "string" || value.names[i] === "") return null;
+                    names.push(value.names[i]);
+                }
+            }
+            return {
+                id: 0, ok: true, code: "", error: "", source: "", crossDevice: false,
+                result: null, event: "dirChanged", path: value.path, names: names,
+                listing: value.listing === true, content: value.content === true
+            };
+        }
+        if (value.ok !== false || value.code !== codes.requestTooLarge) return null;
+    }
     if (value.ok !== true
         && (typeof value.code !== "string" || value.code === ""
             || typeof value.error !== "string" || value.error === "")) return null;
@@ -52,6 +69,35 @@ function validateListResult(result) {
         });
     }
     return { path: typeof result.path === "string" ? result.path : "", entries: entries };
+}
+
+// A recursive search result into entries with their relative paths, or null
+// when malformed. Missing optional fields default to false and zero so an
+// older reply shape cannot break the search bar.
+function validateSearchResult(result) {
+    if (!result || !Array.isArray(result.entries)) return null;
+    if (typeof result.path !== "string") return null;
+
+    var entries = [];
+    for (var i = 0; i < result.entries.length; i++) {
+        var entry = result.entries[i];
+        if (!entry || typeof entry.name !== "string" || typeof entry.path !== "string"
+            || typeof entry.kind !== "string") return null;
+        entries.push({
+            name: entry.name, path: entry.path, kind: entry.kind,
+            linkKind: typeof entry.linkKind === "string" ? entry.linkKind : "",
+            originalPath: typeof entry.originalPath === "string" ? entry.originalPath : "",
+            relative: typeof entry.relative === "string" ? entry.relative : ""
+        });
+    }
+    return {
+        path: result.path,
+        entries: entries,
+        truncated: result.truncated === true,
+        contentSkipped: typeof result.contentSkipped === "number"
+            && Number.isInteger(result.contentSkipped) && result.contentSkipped >= 0
+            ? result.contentSkipped : 0
+    };
 }
 
 // A batched stat result into plain rows, or null when malformed.
@@ -195,6 +241,13 @@ function validateStartPathResult(result) {
     return { path: result.path };
 }
 
+// A watchDir or unwatchDir reply reports whether a folder is being watched.
+function validateWatchResult(result) {
+    if (!result || typeof result.path !== "string"
+        || typeof result.watching !== "boolean") return null;
+    return { path: result.path, watching: result.watching };
+}
+
 // A cancel reply must say whether it stopped anything.
 function validateCancelResult(result) {
     if (!result || typeof result.stopped !== "boolean") return null;
@@ -262,6 +315,9 @@ function isStaleListing(lastId, id) {
 var kinds = {
     listDir: "listDir",
     listTrash: "listTrash",
+    search: "search",
+    watchDir: "watchDir",
+    unwatchDir: "unwatchDir",
     stat: "stat",
     folderSize: "folderSize",
     startPath: "startPath",
@@ -282,6 +338,8 @@ var kinds = {
 function validatorFor(kind) {
     if (kind === kinds.listDir) return validateListResult;
     if (kind === kinds.listTrash) return validateListResult;
+    if (kind === kinds.search) return validateSearchResult;
+    if (kind === kinds.watchDir || kind === kinds.unwatchDir) return validateWatchResult;
     if (kind === kinds.stat) return validateStatResult;
     if (kind === kinds.folderSize) return validateFolderSizeResult;
     if (kind === kinds.startPath) return validateStartPathResult;
@@ -301,6 +359,8 @@ if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         parseLine: parseLine,
         validateListResult: validateListResult,
+        validateSearchResult: validateSearchResult,
+        validateWatchResult: validateWatchResult,
         validateStatResult: validateStatResult,
         validateFolderSizeResult: validateFolderSizeResult,
         validateStartPathResult: validateStartPathResult,

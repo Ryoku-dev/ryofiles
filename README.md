@@ -170,7 +170,7 @@ when changing code instead of launching from the app menu.
 | Key | What it does |
 | :--- | :--- |
 | Ctrl+L | Jump to a path |
-| Ctrl+F | Search |
+| Ctrl+F | Open the search bar |
 | Alt+Left / Alt+Right | Back and forward through history |
 | Ctrl+Shift+N | New folder in the open location |
 | F2 | Rename |

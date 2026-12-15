@@ -13,21 +13,35 @@ than fixed ad hoc.
 
 ## Refreshing and outside changes
 
-- Ryofiles does not watch the filesystem for changes. A file created, edited,
-  renamed or deleted by another app appears after you leave and return to the
-  folder, or after Refresh (F5 / Ctrl+R).
-- An edited image gets a fresh preview when you leave the folder and come
-  back. While you stay in the folder, the old preview stays until then.
+- Ryofiles watches the open folder for changes made by other apps through
+  Linux inotify. New, renamed, deleted and edited items refresh the listing,
+  selection details and preview automatically, and an open search re-runs when
+  the searched folder changes. Subfolders are watched only while open, Trash
+  is not watched, and changes that a filesystem does not report through
+  inotify still need Refresh (F5 / Ctrl+R).
+- An edited image in the open folder gets a fresh preview on the next change
+  event. A file edited outside the watched folder, or in Trash, refreshes
+  after you leave and return or press Refresh.
 - Thumbnails and metadata are cached. A very large folder can be slow to
   revisit if its previews were pruned from the 512 MB cache.
 
 ## Navigation and search
 
-- Search filters the current folder by name only, case-insensitively. It does
-  not search subfolders, file contents, types, sizes or dates, and searches
-  cannot be saved. Hidden files follow the Ctrl+H toggle.
-- There are no tabs and no split view. The three-dot menu has no New Tab or
-  Split View entry.
+- Search opens from the toolbar search button, Ctrl+F, Ctrl+Shift+F or Search
+  files in the three-dot menu as a bar above the file list pane. Here searches
+  the open folder and its subfolders; Everywhere searches from the filesystem
+  root and skips top-level virtual folders (/proc, /sys, /dev and /run), and
+  the chosen scope is remembered. Search filters by name, type, size, modified
+  date and text content. It returns at most 500 results and stops after
+  200,000 visited entries, saying the results are incomplete; content search
+  reads regular files up to 8 MiB and skips binary files and larger files,
+  counting the large ones in the status line. Hidden files and folders follow
+  the Ctrl+H toggle. Search is unavailable in Trash, and searches, filters and
+  the search bar's open state belong to the current session and tab; they are
+  not saved across restarts. The sidebar has no search field.
+- There is no split view. The three-dot menu has no Split View entry.
+- Tabs live only for the current session. Their folders, history, search bar
+  state, filters and selection are not saved across restarts.
 - There are no recent or frequent folders, no breadcrumb editing, no
   type-to-search, and no drag reordering of pinned Places entries. Adding and
   removing pins works.
@@ -133,6 +147,5 @@ than fixed ad hoc.
 - Emptying a removable volume's trash when it contains a symlink has not been
   verified against GLib's behaviour. How `gio trash --empty` treats such a
   link is UNVERIFIED.
-- Live filesystem change events (inotify) and the persistent decoder worker
-  are deferred. See `ROADMAP.md` for the full list of deliberate deferrals and
-  their reasons.
+- A persistent decoder worker is deferred. See `ROADMAP.md` for the full list
+  of deliberate deferrals and their reasons.
