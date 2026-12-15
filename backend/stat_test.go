@@ -23,14 +23,14 @@ func TestStatPaths(t *testing.T) {
 	if len(result.Stats) != 2 {
 		t.Fatalf("stats = %d", len(result.Stats))
 	}
-	if result.Stats[0].Size != 5 || result.Stats[0].Error != "" {
+	if result.Stats[0].Size != 5 || result.Stats[0].Error != "" || result.Stats[0].Mode != 0o644 {
 		t.Fatalf("file stat = %+v", result.Stats[0])
 	}
 	if result.Stats[0].Modified <= 0 {
 		t.Fatalf("missing mtime: %+v", result.Stats[0])
 	}
-	if result.Stats[1].Error == "" {
-		t.Fatal("missing path did not report an error")
+	if result.Stats[1].Error == "" || result.Stats[1].Mode != -1 {
+		t.Fatal("missing path did not report an error and mode -1")
 	}
 }
 

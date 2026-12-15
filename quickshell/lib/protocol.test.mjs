@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { parseLine, validateListResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateDevicesResult, validateDeviceActionResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { parseLine, validateListResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
@@ -85,9 +85,16 @@ check("validates stat properties", () => {
     });
     assert.deepEqual(stats.stats[0], {
         path: "/home/clem/notes", kind: "dir", size: 4096, modified: 1700000000,
-        owner: "clem", group: "clem", permissions: "drwxr-xr-x",
+        owner: "clem", group: "clem", permissions: "drwxr-xr-x", mode: -1,
         files: 3, folders: 2, target: "", targetKind: "", error: ""
     });
+    const withMode = validateStatResult({
+        stats: [{
+            path: "/home/clem/notes", kind: "dir", size: 4096, modified: 1700000000,
+            owner: "clem", group: "clem", permissions: "drwxr-xr-x", mode: 0o755
+        }]
+    });
+    assert.equal(withMode.stats[0].mode, 0o755);
 });
 
 check("validates link targets", () => {
@@ -258,4 +265,19 @@ check("validates desktop clipboard replies", () => {
     assert.equal(validateClipboardResult({
         available: true, own: false, hasFiles: true, mode: "bad", paths: ["/tmp/a"]
     }), null);
+});
+
+check("validates permissions update replies", () => {
+    assert.deepEqual(validatePermissionsResult({
+        path: "/home/clem/a.sh", permissions: "-rwxr-xr-x", mode: 0o755
+    }), {
+        path: "/home/clem/a.sh", permissions: "-rwxr-xr-x", mode: 0o755
+    });
+    assert.equal(validatePermissionsResult({
+        path: "/home/clem/a.sh", permissions: "----------", mode: 0
+    }).mode, 0);
+    assert.equal(validatePermissionsResult({
+        path: "/home/clem/a.sh", permissions: "x", mode: 0o4755
+    }), null);
+    assert.equal(validatePermissionsResult({ path: "", permissions: "x", mode: 0o644 }), null);
 });

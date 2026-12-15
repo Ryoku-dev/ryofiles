@@ -70,6 +70,7 @@ function validateStatResult(result) {
             owner: typeof stat.owner === "string" ? stat.owner : "",
             group: typeof stat.group === "string" ? stat.group : "",
             permissions: typeof stat.permissions === "string" ? stat.permissions : "",
+            mode: typeof stat.mode === "number" ? stat.mode : -1,
             files: typeof stat.files === "number" ? stat.files : 0,
             folders: typeof stat.folders === "number" ? stat.folders : 0,
             target: typeof stat.target === "string" ? stat.target : "",
@@ -172,6 +173,18 @@ function validateCancelResult(result) {
     return { stopped: result.stopped };
 }
 
+function validatePermissionsResult(result) {
+    if (!result || typeof result.path !== "string" || result.path === ""
+        || typeof result.permissions !== "string"
+        || typeof result.mode !== "number" || !Number.isInteger(result.mode)
+        || result.mode < 0 || result.mode > 0o777) return null;
+    return {
+        path: result.path,
+        permissions: result.permissions,
+        mode: result.mode
+    };
+}
+
 function validateClipboardStateResult(result) {
     if (!result || typeof result.available !== "boolean") return null;
     return { available: result.available };
@@ -265,6 +278,7 @@ if (typeof module !== "undefined" && module.exports) {
         validateThumbnailResult: validateThumbnailResult,
         validateDevicesResult: validateDevicesResult,
         validateDeviceActionResult: validateDeviceActionResult,
+        validatePermissionsResult: validatePermissionsResult,
         validateClipboardStateResult: validateClipboardStateResult,
         validateClipboardResult: validateClipboardResult,
         kinds: kinds,

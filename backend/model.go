@@ -52,6 +52,7 @@ type FileStat struct {
 	Owner       string `json:"owner"`
 	Group       string `json:"group"`
 	Permissions string `json:"permissions"`
+	Mode        int    `json:"mode"`
 	Files       int    `json:"files"`
 	Folders     int    `json:"folders"`
 	Target      string `json:"target,omitempty"`
@@ -100,6 +101,14 @@ type ThumbnailResult struct {
 // PingResult is the reply to ping.
 type PingResult struct {
 	Pong bool `json:"pong"`
+}
+
+// PermissionsResult is the reply to setPermissions with the resulting mode
+// read back from disk.
+type PermissionsResult struct {
+	Path        string `json:"path"`
+	Permissions string `json:"permissions"`
+	Mode        int    `json:"mode"`
 }
 
 var kindByExtension = map[string]Kind{

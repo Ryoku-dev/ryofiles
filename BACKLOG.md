@@ -139,8 +139,6 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
 
 ## Correctness and safety
 
-- editable basic file and folder permissions in Properties; do not elevate the
-  whole app or change ownership as part of this feature
 - filesystem change events through inotify, with cache invalidation on edit
 - a persistent sandboxed decoder worker for speed
 - chunked reads and lazy models for very large folders

@@ -60,10 +60,85 @@ function mergeSizes(stats, sizes) {
     });
 }
 
-function summarize(paths, stats) {
+function formatOctal(mode) {
+    if (typeof mode !== "number" || mode < 0 || mode > 0o777) return "";
+    return "0" + (mode & 0o777).toString(8).padStart(3, "0");
+}
+
+function hasPermBit(mode, bit) {
+    return typeof mode === "number" && mode >= 0 && ((mode & bit) === bit);
+}
+
+function togglePermBit(mode, bit) {
+    if (typeof mode !== "number" || mode < 0) return -1;
+    return (mode & 0o777) ^ bit;
+}
+
+function permissionsInfo(paths, good, options) {
+    if (!paths.length || !good.length || good.length !== paths.length) {
+        return { editable: false, paths: [], mode: -1, text: "", octal: "", reason: "unavailable" };
+    }
+    if (options && options.atTrash) {
+        return { editable: false, paths: paths.slice(), mode: -1, text: "", octal: "", reason: "trash" };
+    }
+    if (good.some(stat => stat.kind === "link")) {
+        return {
+            editable: false, paths: paths.slice(), mode: -1,
+            text: good.length === 1 ? (good[0].permissions || "") : "Mixed",
+            octal: "", reason: "link"
+        };
+    }
+    if (good.some(stat => typeof stat.mode !== "number" || stat.mode < 0 || stat.mode > 0o777)) {
+        return {
+            editable: false, paths: paths.slice(), mode: -1,
+            text: good.length === 1 ? (good[0].permissions || "") : "",
+            octal: "", reason: "unavailable"
+        };
+    }
+    const firstMode = good[0].mode;
+    const sameMode = good.every(stat => stat.mode === firstMode);
+    if (!sameMode) {
+        return {
+            editable: false, paths: paths.slice(), mode: -1,
+            text: "Mixed", octal: "", reason: "mixed"
+        };
+    }
+    return {
+        editable: true,
+        paths: paths.slice(),
+        mode: firstMode,
+        text: good[0].permissions || "",
+        octal: formatOctal(firstMode),
+        reason: ""
+    };
+}
+
+function applyPermissionUpdate(summary, mode, permissions) {
+    if (!summary) return summary;
+    const nextSections = (summary.sections || []).map(sec => {
+        if (sec.title !== "Ownership") return sec;
+        return Object.assign({}, sec, {
+            rows: (sec.rows || []).map(r => r.label === "Permissions"
+                ? Object.assign({}, r, { value: permissions })
+                : r)
+        });
+    });
+    const prevPerms = summary.permissions || {};
+    return Object.assign({}, summary, {
+        sections: nextSections,
+        permissions: Object.assign({}, prevPerms, {
+            mode: mode,
+            text: permissions,
+            octal: formatOctal(mode)
+        })
+    });
+}
+
+function summarize(paths, stats, options) {
     const list = (paths || []).filter(path => !!path);
     const good = (stats || []).filter(stat => stat && !stat.error);
-    if (!list.length) return { kind: "none", title: "", count: 0, hero: null, sections: [] };
+    if (!list.length) return { kind: "none", title: "", count: 0, hero: null, sections: [], permissions: permissionsInfo([], [], options) };
+    const perms = permissionsInfo(list, good, options);
 
     if (list.length === 1) {
         const stat = good[0] || {};
@@ -81,6 +156,7 @@ function summarize(paths, stats) {
             title: basename(list[0]),
             count: 1,
             hero: { value: stat.size || 0, note: folder ? "recursive" : "on disk" },
+            permissions: perms,
             sections: [
                 section("Identity", "同", identity),
                 section("Ownership", "権", [
@@ -128,6 +204,7 @@ function summarize(paths, stats) {
         title: "",
         count: list.length,
         hero: { value: total, note: "selected" },
+        permissions: perms,
         sections: sections
     };
 }
@@ -135,6 +212,8 @@ function summarize(paths, stats) {
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         basename: basename, dirname: dirname, sharedParent: sharedParent,
-        summarize: summarize, mergeSizes: mergeSizes
+        summarize: summarize, mergeSizes: mergeSizes,
+        formatOctal: formatOctal, hasPermBit: hasPermBit, togglePermBit: togglePermBit,
+        applyPermissionUpdate: applyPermissionUpdate
     };
 }

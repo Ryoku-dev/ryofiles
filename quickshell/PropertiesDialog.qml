@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Ryofiles contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Read-only properties for one item, one folder or a group. The shape comes
-// from the shell's print language: a lead, a title, hairline cards and rows
-// with the value parked on the right. QML only formats what properties.js has
+// Properties for one item, one folder or a group. The chrome (title, Close)
+// comes from the shared Dialog; the body keeps the print-language cards with
+// the value parked on the right. QML only formats what properties.js has
 // already summarised.
 import QtQuick
 import QtQuick.Controls as Controls
@@ -11,13 +11,18 @@ import Lithic
 import Ryoku.Ui.Singletons
 import "Singletons"
 import "lib/files.js" as Files
+import "lib/properties.js" as Properties
 
 Dialog {
     id: dialog
+    objectName: "propertiesDialog"
 
     property var summary: null
+    property bool permissionsBusy: false
+    property string permissionsError: ""
 
     signal closedByUser()
+    signal permissionsRequested(var paths, int mode)
 
     readonly property string displayTitle: {
         if (!dialog.summary) return I18n.tr("Properties");
@@ -25,16 +30,23 @@ Dialog {
             return I18n.tr("%1 items").arg(dialog.summary.count || 0);
         return dialog.summary.title || I18n.tr("Properties");
     }
+    title: I18n.tr("Properties")
     dialogWidth: 540
     padding: Config.viewBase.padding
     bottomPadding: Config.viewBase.padding
     closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
-    actions: []
+    actions: [{ text: I18n.tr("Close"), kind: "gold" }]
     onClosed: dialog.closedByUser()
 
     function openFor(model) {
+        dialog.permissionsBusy = false;
+        dialog.permissionsError = "";
         dialog.summary = model || null;
         dialog.open();
+    }
+
+    function updateSummary(model) {
+        dialog.summary = model || null;
     }
 
     function exact(value) {
@@ -62,46 +74,7 @@ Dialog {
 
     Column {
         width: parent ? parent.width : 0
-        spacing: LithicTokens.space.s1
-
-        Item {
-            width: parent.width
-            height: 36
-
-            Label {
-                anchors.left: parent.left
-                anchors.leftMargin: LithicTokens.space.s4
-                anchors.top: parent.top
-                anchors.topMargin: LithicTokens.space.s1
-                text: I18n.tr("Properties").toUpperCase()
-                typeRole: "proof"
-                inkRole: "fg3"
-                font.family: Lithic.font.mono
-                font.letterSpacing: 2
-            }
-
-            Label {
-                anchors.right: parent.right
-                anchors.rightMargin: LithicTokens.space.s4
-                anchors.top: parent.top
-                anchors.topMargin: 4
-                text: dialog.summary && dialog.summary.kind === "group" ? "選"
-                    : dialog.summary && dialog.summary.kind === "folder" ? "場" : "同"
-                typeRole: "title"
-                inkRole: "fg3"
-                opacity: 0.5
-            }
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.leftMargin: LithicTokens.space.s4
-                anchors.right: parent.right
-                anchors.rightMargin: LithicTokens.space.s4
-                anchors.bottom: parent.bottom
-                height: 1
-                color: Tone.line
-            }
-        }
+        spacing: LithicTokens.space.s2
 
         CutRect {
             width: parent.width
@@ -141,8 +114,6 @@ Dialog {
                 text: dialog.displayTitle
                 typeRole: "title"
                 inkRole: "fg"
-                font.pixelSize: 20
-                font.weight: Font.Medium
                 elide: Text.ElideRight
             }
 
@@ -182,38 +153,176 @@ Dialog {
             }
         }
 
+        // The Access card always shows so the dialog never goes quiet about
+        // permissions: editable items draw the toggles, everything else draws
+        // the reason instead.
         Item {
+            id: accessCard
+            objectName: "permissionsEditor"
             width: parent.width
-            height: 28
+            visible: !!(dialog.summary && dialog.summary.permissions)
+            readonly property var perms: dialog.summary ? dialog.summary.permissions : null
+            readonly property bool editable: !!(perms && perms.editable)
+            readonly property int rowH: 34
+            height: cardBody.height + cardBody.anchors.topMargin + LithicTokens.space.s1
 
-            Item {
-                id: closeButton
+            CutRect {
+                anchors.fill: parent
+                cut: Tone.cardCut
+                fill: "transparent"
+                strokeWidth: 1
+                strokeColor: Tone.cardStroke
+            }
+
+            Column {
+                id: cardBody
+                anchors.left: parent.left
                 anchors.right: parent.right
-                width: 80
-                height: 28
+                anchors.top: parent.top
+                anchors.leftMargin: LithicTokens.space.s4
+                anchors.rightMargin: LithicTokens.space.s4
+                anchors.topMargin: LithicTokens.space.s1
+                spacing: 0
 
-                CutRect {
-                    anchors.fill: parent
-                    cut: Tone.rowCut
-                    fill: closeHover.containsMouse ? Tone.hover : "transparent"
-                    strokeWidth: 1
-                    strokeColor: Tone.cardStroke
+                Item {
+                    width: parent.width
+                    height: 26
+
+                    Label {
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Tone.engraved ? I18n.tr("Access").toUpperCase() : I18n.tr("Access")
+                        typeRole: Tone.engraved ? "proof" : "label"
+                        inkRole: "fg3"
+                        font.family: Tone.engraved ? Lithic.font.mono : Lithic.font.sans
+                        font.letterSpacing: Tone.engraved ? 2 : 0
+                    }
+
+                    Label {
+                        objectName: "permissionsOctal"
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: accessCard.editable && accessCard.perms ? accessCard.perms.octal : ""
+                        typeRole: "proof"
+                        inkRole: "fg2"
+                        font.family: Lithic.font.mono
+                    }
+                }
+
+                Rectangle {
+                    width: parent.width
+                    height: 1
+                    color: Tone.line
+                }
+
+                Item {
+                    id: permissionsRows
+                    objectName: "permissionsRows"
+                    width: parent.width
+                    height: visible ? 3 * accessCard.rowH : 0
+                    visible: accessCard.editable
+
+                    Repeater {
+                        model: [
+                            { key: "owner", label: I18n.tr("Owner"), read: 0o400, write: 0o200, exec: 0o100 },
+                            { key: "group", label: I18n.tr("Group"), read: 0o040, write: 0o020, exec: 0o010 },
+                            { key: "other", label: I18n.tr("Others"), read: 0o004, write: 0o002, exec: 0o001 }
+                        ]
+
+                        Item {
+                            id: permRow
+                            required property var modelData
+                            required property int index
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: accessCard.rowH
+                            y: index * accessCard.rowH
+
+                            Label {
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: permRow.modelData.label
+                                typeRole: "row"
+                                inkRole: "fg3"
+                            }
+
+                            Row {
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: LithicTokens.space.s1
+
+                                Repeater {
+                                    model: [
+                                        { key: "read", label: I18n.tr("Read"), bit: permRow.modelData.read },
+                                        { key: "write", label: I18n.tr("Write"), bit: permRow.modelData.write },
+                                        { key: "exec", label: I18n.tr("Execute"), bit: permRow.modelData.exec }
+                                    ]
+
+                                    Plaque {
+                                        required property var modelData
+                                        readonly property int modeValue: accessCard.perms ? accessCard.perms.mode : -1
+                                        readonly property bool bitOn: Properties.hasPermBit(modeValue, modelData.bit)
+                                        objectName: "perm_" + permRow.modelData.key + "_" + modelData.key
+                                        small: true
+                                        kind: bitOn ? "gold" : "quiet"
+                                        text: modelData.label
+                                        enabled: !dialog.permissionsBusy && modeValue >= 0
+                                        accessibleName: permRow.modelData.label + " " + modelData.label
+                                        Accessible.role: Accessible.CheckBox
+                                        Accessible.checked: bitOn
+                                        onClicked: {
+                                            const next = Properties.togglePermBit(modeValue, modelData.bit);
+                                            if (next >= 0 && accessCard.perms && accessCard.perms.paths.length)
+                                                dialog.permissionsRequested(accessCard.perms.paths, next);
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                visible: permRow.index < 2
+                                height: 1
+                                color: Tone.line
+                                opacity: 0.5
+                            }
+                        }
+                    }
                 }
 
                 Label {
-                    anchors.centerIn: parent
-                    text: I18n.tr("Close")
-                    typeRole: "row"
-                    inkRole: closeHover.containsMouse ? "fg" : "fg2"
-                }
-
-                MouseArea {
-                    id: closeHover
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: dialog.close()
+                    objectName: "permissionsHint"
+                    width: parent.width
+                    visible: !accessCard.editable
+                    topPadding: LithicTokens.space.s2
+                    text: {
+                        const reason = accessCard.perms ? accessCard.perms.reason : "";
+                        if (reason === "link") return I18n.tr("Permissions cannot be edited on a shortcut");
+                        if (reason === "mixed") return I18n.tr("Select items with matching permissions to edit them together");
+                        if (reason === "trash") return I18n.tr("Restore items from Trash to edit permissions");
+                        return I18n.tr("Permissions are not available for this selection");
+                    }
+                    typeRole: "body"
+                    inkRole: "fg3"
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
                 }
             }
+        }
+
+        Label {
+            objectName: "permissionsErrorLabel"
+            width: parent.width
+            leftPadding: LithicTokens.space.s4
+            rightPadding: LithicTokens.space.s4
+            visible: dialog.permissionsError.length > 0
+            text: dialog.permissionsError
+            typeRole: "body"
+            inkRole: "jasper"
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
         }
     }
 }

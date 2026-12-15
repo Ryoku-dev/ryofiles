@@ -71,6 +71,8 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return getClipboardCmd()
 	case "clearClipboard":
 		return clearClipboardCmd()
+	case "setPermissions":
+		return setPermissionsEntry(req.Path, req.Perm)
 	default:
 		return nil, apiError(errUnknownCommand, msgUnknownCommand)
 	}

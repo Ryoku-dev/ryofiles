@@ -1326,6 +1326,36 @@ quickshell/lib/*.test.mjs`, and `tests/device-mount.sh` with fake pinned
 `lsblk`/`udisksctl` helpers. The maintainer hand-tested mounting, unmounting
 and ejecting a real USB drive on 2026-12-15.
 
+### 2026-12-15, editable basic permissions in Properties
+
+`backend/permissions.go` adds `setPermissionsEntry` for regular files and
+folders, accepting only `0..0o777` mode bits without changing ownership or
+elevating privileges. It resolves the parent with `EvalSymlinks`, opens the
+parent with `openat2(..., RESOLVE_NO_SYMLINKS)` and opens the target with
+`openat(..., O_PATH | O_NOFOLLOW | O_CLOEXEC)` so read-protected (`0o000`)
+owned items remain editable while symlinks (`S_IFLNK`) and special files
+(FIFOs, sockets, devices) are refused via `Fstat` without following links.
+`Chmod` runs against `/proc/self/fd/<fd>` while preserving any existing special
+mode bits (`0o7000`), then re-stats the pinned descriptor so the reply carries
+the real mode from disk. `backend/stat.go` reports numeric `Mode` (`-1` on error
+rows), and `quickshell/lib/protocol.js` defaults missing `mode` to `-1` for P3
+compatibility with older backends.
+
+`PropertiesDialog.qml` and `quickshell/lib/properties.js` offer Owner, Group
+and Others Read/Write/Execute toggles on single regular files, folders and
+uniform-mode groups outside Trash, keeping symlinks, Trash items and mixed-mode
+groups read-only with an explanatory hint, and naming errors inline from pinned
+constants (`msgInvalidPerm`, `msgPermSymlink`, `msgPermUnsupported`,
+`msgWriteDenied`, `msgReadOnly`, `msgSourceGone`).
+
+Verified: `cd backend && go test -count=1 ./...` (including
+`TestSetPermissionsFileAndZeroRestore`,
+`TestSetPermissionsDirectoryPreservesSpecialBits`,
+`TestSetPermissionsRejectsSymlinksAndSpecialFiles`,
+`TestSetPermissionsRejectsBadInputs` and `TestSetPermissionsHandleLineZeroMode`),
+`go test -race -count=1 -run "TestSetPermissions|TestStatPaths" ./...`,
+`node` protocol and properties tests, and `tests/permissions-edit.sh`.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify change events, so a cache entry is invalidated as soon as a file is

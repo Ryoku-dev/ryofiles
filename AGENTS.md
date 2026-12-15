@@ -99,6 +99,28 @@ did not follow all of them.
 
 ## Current state, 2026-12-15
 
+Editable basic permissions in Properties, 2026-12-15, hand-tested and committed.
+`backend/permissions.go` adds `setPermissions` using `openat2(RESOLVE_NO_SYMLINKS)`
+and `openat(O_PATH | O_NOFOLLOW)` plus `Chmod` on `/proc/self/fd/<fd>` to edit
+`0o777` access bits on regular files and directories while preserving `0o7000`
+bits, refusing symlinks (`msgPermSymlink`), special files (`msgPermUnsupported`),
+`trash:`, `/` and out-of-range modes (`msgInvalidPerm`), and never changing
+ownership or elevating privileges. `backend/stat.go` and `backend/model.go`
+report `mode` (`-1` on error rows; `protocol.js` defaults missing `mode` to `-1`
+for P3 fallback). `quickshell/lib/properties.js`, `PropertiesDialog.qml` and
+`MainWindow.qml` add interactive Owner/Group/Others Read/Write/Execute toggles
+for files, folders and uniform-mode groups outside Trash, keeping symlinks,
+Trash items and mixed-mode groups read-only with inline hints and errors. The
+Access card always appears in Properties and names the reason when editing is
+unavailable, including a stale backend or errored stats ("Permissions are not
+available for this selection"). PropertiesDialog and PropertiesSection follow
+the shared Dialog chrome (`title`, a gold Close action) and the Tone tokens:
+mono proofs, letter spacing and the kanji gloss are gated on `Tone.engraved`,
+so the round designs get plain label typography instead of engraved ornaments.
+`tests/PermissionsEdit.qml` looks toggles up with a local `deepFind` (QtTest
+`findChild` cannot enter the Popup's contentItem) and waits for the dialog to
+finish hiding between sections.
+
 Device mount and safe eject, 2026-12-15, hand-tested and committed on
 `feature/device-mount-eject`. `backend/devices.go` lists unmounted filesystems
 with a filesystem type on removable drives and secondary disks, keeps mounted

@@ -163,9 +163,10 @@ Deferred, deliberately, with a reason:
   filesystem on the drive and powers it off, and refuses non-removable drives
   or running app work. Devices refresh on focus and every two seconds while the
   window is active.
-- **Editable file permissions**: backlog, unscheduled. Properties currently
-  reports permissions without changing them. Add editing for basic access
-  permissions without elevating the whole app or changing file ownership.
+- **Editable file permissions** is done. Properties lets the user toggle basic
+  Read, Write and Execute permissions (`0o777`) for Owner, Group and Others on
+  files, folders and uniform-mode groups without elevating the app or changing
+  ownership. Symlinks, Trash entries and mixed-mode groups remain read-only.
 - **LocalSend integration**: backlog, after v1.0.0. Share selected files with
   nearby devices and accept incoming files into the current folder through
   LocalSend itself. The Go backend stays network-free, so this needs a separate

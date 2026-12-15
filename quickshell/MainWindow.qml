@@ -615,24 +615,73 @@ DesignScope {
             name, I18n.tr("Rename"), true);
     }
 
+    property var _propertiesFolderSizes: []
+
     function openProperties(paths) {
         const list = paths && paths.length ? paths.slice()
             : (window.selectedPath ? [window.selectedPath] : []);
         if (!list.length) return;
+        const opts = { atTrash: window.atTrash };
         Backend.stat(list, function (stats) {
             const dirs = stats.filter(stat => stat && !stat.error && stat.kind === "dir")
                 .map(stat => stat.path);
             if (!dirs.length) {
-                propertiesDialog.openFor(Properties.summarize(list, stats));
+                window._propertiesFolderSizes = [];
+                propertiesDialog.openFor(Properties.summarize(list, stats, opts));
                 return;
             }
             window.propertiesPending = true;
             Backend.folderSize(dirs, function (sizes) {
                 window.propertiesPending = false;
+                window._propertiesFolderSizes = sizes || [];
                 propertiesDialog.openFor(Properties.summarize(list,
-                    Properties.mergeSizes(stats, sizes)));
+                    Properties.mergeSizes(stats, sizes), opts));
             });
         });
+    }
+
+    function setPermissions(paths, mode) {
+        if (!paths || !paths.length || propertiesDialog.permissionsBusy) return;
+        propertiesDialog.permissionsBusy = true;
+        propertiesDialog.permissionsError = "";
+        const targetPaths = paths.slice();
+        const fieldsList = window.pathFields(targetPaths, { perm: mode });
+        const updated = [];
+        let firstError = "";
+
+        Operations.runBatched(fieldsList, 4,
+            (fields, callback) => Backend.operation("setPermissions", fields, (ok, code, message, result) => {
+                if (ok) {
+                    const parsed = Protocol.validatePermissionsResult(result);
+                    if (parsed) updated.push(parsed);
+                } else if (!firstError) {
+                    firstError = code === "unknown_command"
+                        ? I18n.tr("Update the Ryofiles backend to edit permissions")
+                        : (message || I18n.tr("Operation failed"));
+                }
+                callback(ok, code, message);
+            }),
+            () => {},
+            () => {
+                const finish = () => {
+                    propertiesDialog.permissionsBusy = false;
+                    propertiesDialog.permissionsError = firstError;
+                    if (updated.length) window.refreshListing();
+                };
+                if (targetPaths.length === 1 && !firstError && updated.length === 1) {
+                    propertiesDialog.updateSummary(Properties.applyPermissionUpdate(
+                        propertiesDialog.summary, updated[0].mode, updated[0].permissions));
+                    finish();
+                    return;
+                }
+                Backend.stat(targetPaths, stats => {
+                    const merged = window._propertiesFolderSizes.length
+                        ? Properties.mergeSizes(stats, window._propertiesFolderSizes) : stats;
+                    propertiesDialog.updateSummary(Properties.summarize(targetPaths, merged,
+                        { atTrash: window.atTrash }));
+                    finish();
+                }, () => finish());
+            });
     }
 
     function startOperation(kind, path, extension = "") {
@@ -2131,6 +2180,7 @@ DesignScope {
 
     PropertiesDialog {
         id: propertiesDialog
+        onPermissionsRequested: (paths, mode) => window.setPermissions(paths, mode)
     }
 
     SettingsWindow {

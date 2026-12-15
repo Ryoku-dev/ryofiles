@@ -73,6 +73,7 @@ func TestHandleContextDispatchesEveryCommand(t *testing.T) {
 		{"setClipboard", Request{Cmd: "setClipboard", Mode: "bad"}, false, false},
 		{"getClipboard", Request{Cmd: "getClipboard"}, false, true},
 		{"clearClipboard", Request{Cmd: "clearClipboard"}, false, true},
+		{"setPermissions", Request{Cmd: "setPermissions"}, false, false},
 	}
 	for _, tc := range cases {
 		result, err := HandleContext(context.Background(), tc.req)

@@ -100,6 +100,9 @@ func TestErrorMessageContract(t *testing.T) {
 		msgClipboardTooLarge:    "Clipboard file list is too large",
 		msgClipboardPathLong:    "A clipboard file path is too long",
 		msgClipboardReadFail:    "Could not read files from clipboard",
+		msgInvalidPerm:          "Choose valid access permissions",
+		msgPermSymlink:          "Permissions cannot be edited on a shortcut",
+		msgPermUnsupported:      "Permissions can only be changed on files and folders",
 	}
 	for got, want := range messages {
 		if got != want {

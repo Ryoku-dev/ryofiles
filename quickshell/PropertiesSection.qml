@@ -31,10 +31,10 @@ Item {
         anchors.top: parent.top
         anchors.topMargin: LithicTokens.space.s1
         text: card.section ? I18n.tr(card.section.title) : ""
-        typeRole: "proof"
+        typeRole: Tone.engraved ? "proof" : "label"
         inkRole: "fg3"
-        font.family: Lithic.font.mono
-        font.letterSpacing: 2
+        font.family: Tone.engraved ? Lithic.font.mono : Lithic.font.sans
+        font.letterSpacing: Tone.engraved ? 2 : 0
     }
 
     Label {
@@ -42,6 +42,7 @@ Item {
         anchors.rightMargin: LithicTokens.space.s4
         anchors.top: parent.top
         anchors.topMargin: 2
+        visible: Tone.engraved
         text: card.section ? card.section.gloss : ""
         typeRole: "body"
         inkRole: "fg3"
