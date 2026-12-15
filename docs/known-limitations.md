@@ -36,12 +36,15 @@ than fixed ad hoc.
   200,000 visited entries, saying the results are incomplete; content search
   reads regular files up to 8 MiB and skips binary files and larger files,
   counting the large ones in the status line. Hidden files and folders follow
-  the Ctrl+H toggle. Search is unavailable in Trash, and searches, filters and
-  the search bar's open state belong to the current session and tab; they are
-  not saved across restarts. The sidebar has no search field.
+  the Ctrl+H toggle. Search is unavailable in Trash, and each tab keeps its
+  own search; a restored tab brings back its query, filters and open bar and
+  reruns the search. The sidebar has no search field.
 - There is no split view. The three-dot menu has no Split View entry.
-- Tabs live only for the current session. Their folders, history, search bar
-  state, filters and selection are not saved across restarts.
+- Tabs are saved in `~/.config/ryofiles/session.json` and restored at launch:
+  each tab's folder, back and forward history, search bar state and
+  selection, plus the tab order and the active tab. Search results
+  themselves are not saved — a restored search reruns — and a missing,
+  unreadable or malformed session falls back to opening Home.
 - There are no recent or frequent folders, no breadcrumb editing, no
   type-to-search, and no drag reordering of pinned Places entries. Adding and
   removing pins works.

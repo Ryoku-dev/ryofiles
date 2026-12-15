@@ -622,6 +622,28 @@ time, which is why the README tells testers to re-run `./install.sh` after
 updating. The `staticFiles` block stays only as the sentinel-path fixture the
 backend test guards.
 
+Session restore and home cold start, 2026-12-15: the app remembers the tabs
+it had open. `MainWindow.qml` writes `~/.config/ryofiles/session.json`
+(debounced 500 ms after changes, on window close and at destruction) holding
+each tab's folder, history, index, search bar state, filters and selection,
+the tab order and the active tab. `quickshell/lib/session.js` (pure JS with
+Node tests) validates the file on read: 256 KB max, 64 tabs, 100 history
+entries, 500 selected paths, only absolute paths, `~` forms and the `trash:`
+sentinel, no NUL, text fields capped, filter values normalized against a
+fixed allowlist, duplicate ids reassigned, and any structural failure yields
+null so the app falls back to `startPath`. It also expands `~` against HOME
+so history entries match the backend's resolved paths. A saved session is
+only navigation hints: the backend validates every path again when it lists
+or acts, and a restored search reruns rather than trusting saved results.
+`startPath` now answers home always, so cold boot opens `~` instead of
+Documents and the XDG user-dirs parsing from 2026-12-03 is gone;
+`backend/userdirs.go` is a few lines again. `tests/session.sh` drives three
+launches against one disposable home: cold boot lands on home, a built
+session restores (order, active tab, history, rerun search, per-tab
+selection), and the close-time save is what the third launch reads. Every
+other QML test seeds a session pointing at its scratch Documents folder,
+because the old tests assumed the app starts there.
+
 Thumbnail lifetime: decoded paths now live in `Backend.thumbnails`, a map
 that lasts until the folder changes, instead of in each grid delegate.
 `FileGridItem` reads from that map and `GridView` keeps one screen of tiles

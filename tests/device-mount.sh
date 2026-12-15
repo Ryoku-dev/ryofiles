@@ -10,6 +10,8 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch"/{backend,config,cache,runtime,home/Documents,media/USB,tools}
 chmod 700 "$scratch/runtime"
+mkdir -p "$scratch/config/ryofiles"
+printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"],"historyIndex":0}]}\n' "$scratch/home/Documents" "$scratch/home/Documents" > "$scratch/config/ryofiles/session.json"
 echo unmounted > "$scratch/state"
 
 cat > "$scratch/tools/lsblk" << EOF

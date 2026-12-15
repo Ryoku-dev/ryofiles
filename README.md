@@ -192,6 +192,11 @@ file list pane and tabs can be dragged to reorder. Right-click a folder, a
 sidebar place or a mounted device to open it in a new tab. Sidebar context
 menus open at the pointer.
 
+Tabs and their state are saved when the app closes and restored the next time
+it opens: folders, order, active tab, history, search bar state and
+selection, with an active search rerun on restore. The very first launch —
+or a session file that is missing or unreadable — opens the home folder.
+
 Search opens from the toolbar button, **Ctrl+F**, **Ctrl+Shift+F** or
 **Search files** in the three-dot menu. **Here** searches the open folder and
 its subfolders; **Everywhere** searches from the filesystem root, skipping
@@ -302,6 +307,7 @@ a check-now button arrives with the settings window.
 - `node --test quickshell/lib/*.test.mjs`
 - `tests/file-gestures.sh` runs the app offscreen with QtTest and a disposable home
 - `tests/tabs.sh`, `tests/search.sh` and `tests/live-refresh.sh` cover folder tabs, recursive search and live refresh
+- `tests/session.sh` covers cold boot on the home folder and tabs restoring across launches
 - `tests/file-creation.sh` checks creation, collisions and cancellation in a disposable home
 - `tests/device-mount.sh` checks device mounting and safe eject with fake pinned helpers
 - `reuse lint` checks the repository's copyright and license metadata with the [REUSE tool](https://reuse.software/)

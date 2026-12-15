@@ -54,6 +54,7 @@ section.
 | v0.32.0 | folder tabs | pre-alpha | done |
 | v0.33.0 | recursive search | pre-alpha | done |
 | v0.34.0 | live refresh | pre-alpha | done |
+| v0.35.0 | saved tabs | pre-alpha | in progress (awaiting hand-test) |
 | v1.0.0 | first alpha | alpha | planned |
 | v1.1.0 | beta | beta | planned |
 | v2.0.0 | stable daily driver | release | planned |
@@ -66,6 +67,10 @@ The Material style tokens were refreshed on 2026-12-15 to match Ryoku's
 updated Material style (`667c7ea`), including sidebar icon colour choice,
 the tab hover wash, the sidebar staying under the toolbar with tabs open and
 sidebar context menus opening at the pointer.
+v0.35.0 saved tabs is implemented and waiting for the maintainer's hand
+test: the app writes its open tabs to `session.json`, reopens them with
+their folders, history, search state and selection, and a cold boot opens
+the home folder.
 v0.15.0's
 package work is done and the maintainer installed and launched the staged tree,
 but its row stays open until the human security review is closed (the checklist
@@ -907,6 +912,37 @@ search results refresh live, Trash is unwatched, navigating moves the watch,
 and `tests/live-refresh.sh` passes across all four designs.
 
 Hand-tested and committed 2026-12-15.
+
+## v0.35.0 saved tabs
+
+Goal: reopen Ryofiles where the maintainer left it.
+
+- `quickshell/lib/session.js` (pure JS with Node tests) parses and
+  serializes the saved session: a 256 KB cap, at most 64 tabs, 100 history
+  entries and 500 selected paths per tab, only absolute paths, `~` forms and
+  the `trash:` sentinel, NUL rejected, text fields capped, filter values
+  normalized against a fixed allowlist, duplicate or missing tab ids
+  reassigned, and any structural failure nulls the whole document so the app
+  falls back to home; `~` is expanded against `HOME` so history entries match
+  the backend's resolved paths
+- `MainWindow.qml` writes `~/.config/ryofiles/session.json` with each tab's
+  folder, history and index, search bar state, filters and selection plus
+  the tab order and active tab — debounced 500 ms after changes, on window
+  close and at destruction — and restores it at launch, rerunning an active
+  search and keeping the restored selection instead of trusting saved
+  results; a saved session is navigation hints only, the backend re-checks
+  every path it is asked to list or act on
+- `backend/userdirs.go` `startPath` answers home always, so a cold boot —
+  first launch, or a missing, unreadable or malformed session — opens `~`
+  instead of Documents, and the XDG user-dirs parsing from the v0.31.0-era
+  start-folder fix is gone
+
+Done means: `node --test quickshell/lib/session.test.mjs`, `go test ./...`
+and `tests/session.sh` pass, `tests/session.sh` restores tabs, order,
+active tab, history, rerun search and per-tab selection across launches and
+reads back what the close-time save wrote, every other QML test seeds a
+session pointing at its scratch Documents folder, and the maintainer
+reopens the app on the same tabs after closing it.
 
 ## v1.0.0 first alpha
 

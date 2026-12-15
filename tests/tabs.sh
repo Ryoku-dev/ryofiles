@@ -11,6 +11,8 @@ trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch"/{backend,config,cache,runtime,home/Documents/alpha,home/Documents/beta}
 chmod 700 "$scratch/runtime"
 docs="$scratch/home/Documents"
+mkdir -p "$scratch/config/ryofiles"
+printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"],"historyIndex":0}]}\n' "$docs" "$docs" > "$scratch/config/ryofiles/session.json"
 printf root > "$docs/alpha.txt"
 printf inside > "$docs/alpha/inside.txt"
 printf beta > "$docs/beta/beta.txt"

@@ -1037,6 +1037,26 @@ still run on every hit; entries orphaned by the key change age out under
 the existing LRU and byte caps. `TestEditedSourceGetsNewCacheEntry` was
 demonstrated red against a key with the mtime neutered before it passed.
 
+### 2026-12-15, session restore reads an untrusted file
+
+The app now writes its open tabs (folders, history, search bar state,
+selection, order and active tab) to `~/.config/ryofiles/session.json` and
+restores them at launch. That file is user-writable config and therefore
+untrusted input. `quickshell/lib/session.js` parses it defensively: a
+256 KB size cap, at most 64 tabs and 100 history entries each, only
+absolute paths, `~` forms and the `trash:` sentinel, NUL and non-strings
+rejected, text fields capped, filter values normalized against a fixed
+allowlist, selected paths deduplicated, tab ids reassigned when missing or
+duplicated, and any structural failure nulls the whole document so QML
+falls back to the home folder. Restored paths are navigation hints only:
+every listing and operation goes through the backend's existing path
+validation, so a hand-edited session cannot make the app act on anything
+the backend would not already allow. Writes are atomic
+temp-file-and-rename through Quickshell's FileView. Alongside this, the
+`startPath` command stopped parsing `$XDG_CONFIG_HOME/user-dirs.dirs`
+entirely — it answers the home directory — removing that parser's attack
+surface; the 2026-12-03 entry above stays as the record of what it was.
+
 ### 2026-12-04, the auto-update channel
 
 The app now updates itself from its own GitHub origin. This is the first

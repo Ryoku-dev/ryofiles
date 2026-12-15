@@ -215,6 +215,13 @@ ShellRoot {
                 settingsWin.visible = false;
                 tryCompare(settingsWin, "visible", false);
 
+                // Leave the session on Documents so the verify launch restores
+                // the folder whose files it checks, not the empty folder.
+                main.navigate(here);
+                tryCompare(main, "currentPath", here);
+                tryVerify(() => main.files.length >= 2);
+                main.saveSession();
+
                 console.log("Settings setup passed");
                 Qt.quit();
             }

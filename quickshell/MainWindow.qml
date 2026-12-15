@@ -8,6 +8,7 @@
 import QtQuick
 import QtQuick.Templates as T
 import Quickshell
+import Quickshell.Io
 import Lithic
 import Ryoku.Ui.Singletons
 import "Singletons"
@@ -24,6 +25,7 @@ import "lib/progress.js" as Progress
 import "lib/properties.js" as Properties
 import "lib/protocol.js" as Protocol
 import "lib/prefetch.js" as Prefetch
+import "lib/session.js" as Session
 
 DesignScope {
     id: window
@@ -112,6 +114,9 @@ DesignScope {
     property var ejectTarget: null
     property var mountTarget: null
     readonly property bool windowActive: Window.window ? Window.window.active : false
+    // The attached Window.window only resolves on Items, so keep the root's
+    // window here for the closing handler below.
+    readonly property var appWindow: Window.window
     readonly property string folderId: {
         const parts = String(window.currentPath).split("/").filter(p => p !== "");
         const raw = (parts.length > 0 ? parts[parts.length - 1] : "ryofiles").toUpperCase();
@@ -127,14 +132,14 @@ DesignScope {
         const parts = String(window.currentPath).split("/").filter(p => p !== "");
         return parts.length > 0 ? parts[parts.length - 1] : "Ryofiles";
     }
-    property string currentPath: "~/Documents"
+    property string currentPath: "~"
     readonly property bool atTrash: window.currentPath === Protocol.trashLocation
     // Each tab keeps its own folder, history, listing, filter and selection.
     // The live properties above are the active tab's copy; _syncActiveTab
     // writes them back whenever they change.
     property var tabs: [{
-        id: 1, title: "Documents", path: "~/Documents",
-        history: ["~/Documents"], historyIndex: 0, files: [],
+        id: 1, title: "Home", path: "~",
+        history: ["~"], historyIndex: 0, files: [],
         searchText: "", searchBarOpen: false, selectedPaths: [], selectionAnchor: "",
         searchActive: false, searchResults: [], searchRoot: "",
         searchTruncated: false, searchContentSkipped: 0, searchPending: false,
@@ -142,6 +147,13 @@ DesignScope {
     }]
     property int activeTabId: 1
     property int nextTabId: 2
+    readonly property string homePath: Quickshell.env("HOME") || "~"
+    readonly property string sessionPath: (Quickshell.env("XDG_CONFIG_HOME")
+        || (Quickshell.env("HOME") + "/.config")) + "/ryofiles/session.json"
+    property bool _sessionReady: false
+    property bool _savingSession: false
+    property bool _restoredSession: false
+    property var _restoreSearchPending: ({})
     property var _listingOwners: ({})
     property var _tabListingPending: ({})
     property bool _switchingTab: false
@@ -627,6 +639,7 @@ DesignScope {
             }));
         }
         window.tabs = next;
+        if (!window._savingSession) window.scheduleSessionSave();
     }
 
     function _loadTab(tab) {
@@ -659,6 +672,13 @@ DesignScope {
         Backend.resetThumbnails();
         window.previewRefresh++;
         window.refreshListing(tab.path);
+        if (window._restoreSearchPending[tab.id]) {
+            delete window._restoreSearchPending[tab.id];
+            if (tab.path !== Protocol.trashLocation
+                && (String(tab.searchText || "").trim() !== ""
+                    || FileSearch.hasFilters(tab.searchFilters)))
+                window.runSearch(tab.searchText, tab.searchFilters, true);
+        }
     }
 
     function newTab(path) {
@@ -713,6 +733,7 @@ DesignScope {
         const moved = next.splice(from, 1)[0];
         next.splice(target, 0, moved);
         window.tabs = next;
+        window.scheduleSessionSave();
     }
 
     function chooseLayout(columns) {
@@ -1595,7 +1616,7 @@ DesignScope {
 
     // Navigation history holds exactly the paths the reader visited. A new
     // destination drops the forward part, like a browser's back stack.
-    property var history: ["~/Documents"]
+    property var history: ["~"]
     property int historyIndex: 0
 
     // A double-click opens a folder in place. A link follows its target: a
@@ -1761,7 +1782,10 @@ DesignScope {
             // window dead. Fall back to the default folder and stay quiet;
             // the listing itself reports any real problem.
             if (kind === "startPath") {
-                window.refreshListing(window.currentPath);
+                if (!window._restoredSession) {
+                    window._sessionReady = true;
+                    window.refreshListing(window.currentPath);
+                }
                 return;
             }
             if (kind === Protocol.kinds.setClipboard
@@ -1864,18 +1888,114 @@ DesignScope {
     // already loaded a real listing during startup, the reply must not
     // yank the reader somewhere else.
     function openStartPath(path) {
-        if (!path || window.usingBackend) return;
+        if (!path || window.usingBackend || window._restoredSession) return;
         window.currentPath = path;
         window.history = [path];
         window.historyIndex = 0;
+        window._sessionReady = true;
         window.refreshListing(path);
     }
 
+    // A saved session is a convenience, never a source of truth: the helper
+    // validates every field and the backend re-checks every path on read.
+    function _restoredTab(raw) {
+        return {
+            id: raw.id,
+            title: window.tabTitle(raw.path),
+            path: raw.path,
+            history: raw.history.slice(),
+            historyIndex: raw.historyIndex,
+            files: [],
+            searchText: raw.searchText,
+            searchBarOpen: raw.searchBarOpen,
+            selectedPaths: raw.selectedPaths.slice(),
+            selectionAnchor: raw.selectionAnchor,
+            searchActive: raw.searchActive,
+            searchResults: [],
+            searchRoot: "",
+            searchTruncated: false,
+            searchContentSkipped: 0,
+            searchPending: false,
+            searchFilters: Object.assign({}, raw.searchFilters)
+        };
+    }
+
+    function restoreSession(text) {
+        const saved = Session.parse(text, window.homePath);
+        if (!saved) return false;
+        const tabs = [];
+        let maxId = 0;
+        let active = null;
+        for (let i = 0; i < saved.tabs.length; i++) {
+            const tab = window._restoredTab(saved.tabs[i]);
+            tabs.push(tab);
+            if (tab.id > maxId) maxId = tab.id;
+            if (tab.id === saved.activeTabId) active = tab;
+        }
+        if (!tabs.length) return false;
+        window._restoreSearchPending = ({});
+        for (let i = 0; i < tabs.length; i++) {
+            if (tabs[i].searchActive) window._restoreSearchPending[tabs[i].id] = true;
+        }
+        window._restoredSession = true;
+        window.tabs = tabs;
+        window.activeTabId = saved.activeTabId;
+        window.nextTabId = maxId + 1;
+        window._loadTab(active || tabs[0]);
+        window._sessionReady = true;
+        return true;
+    }
+
+    function scheduleSessionSave() {
+        if (!window._sessionReady || window._savingSession) return;
+        sessionSaveTimer.restart();
+    }
+
+    function saveSession() {
+        if (!window._sessionReady) return;
+        sessionSaveTimer.stop();
+        window._savingSession = true;
+        window._syncActiveTab();
+        window._savingSession = false;
+        sessionSaveTimer.stop();
+        sessionFile.setText(Session.serialize({
+            activeTabId: window.activeTabId,
+            tabs: window.tabs
+        }, window.homePath));
+    }
+
+    FileView {
+        id: sessionFile
+        path: window.sessionPath
+        blockLoading: true
+        blockWrites: true
+        atomicWrites: true
+        printErrors: false
+    }
+
+    Timer {
+        id: sessionSaveTimer
+        interval: 500
+        repeat: false
+        onTriggered: window.saveSession()
+    }
+
+    Connections {
+        target: window.appWindow
+        function onClosing(close) {
+            window.saveSession();
+        }
+    }
+
     Component.onCompleted: {
-        Backend.startPath(path => window.openStartPath(path));
+        if (!window.restoreSession(sessionFile.text()))
+            Backend.startPath(path => window.openStartPath(path));
         window.refreshDevices();
     }
-    Component.onDestruction: Backend.cancelThumbnails()
+    Component.onDestruction: {
+        window.saveSession();
+        Backend.cancelThumbnails();
+    }
     Timer {
         interval: 2000
         repeat: true

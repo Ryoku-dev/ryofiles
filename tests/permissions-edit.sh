@@ -10,6 +10,8 @@ trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch"/{backend,config,cache,runtime,home/Documents/folder}
 chmod 700 "$scratch/runtime"
 docs="$scratch/home/Documents"
+mkdir -p "$scratch/config/ryofiles"
+printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"],"historyIndex":0}]}\n' "$docs" "$docs" > "$scratch/config/ryofiles/session.json"
 printf '#!/bin/sh\n' > "$docs/script.sh"
 chmod 644 "$docs/script.sh"
 chmod 755 "$docs/folder"

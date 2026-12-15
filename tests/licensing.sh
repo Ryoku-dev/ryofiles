@@ -9,6 +9,8 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch"/{config,cache,runtime,home/Documents}
 chmod 700 "$scratch/runtime"
+mkdir -p "$scratch/config/ryofiles"
+printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"],"historyIndex":0}]}\n' "$scratch/home/Documents" "$scratch/home/Documents" > "$scratch/config/ryofiles/session.json"
 touch "$scratch/home/Documents/one"
 ln -s missing "$scratch/home/Documents/two"
 ./package.sh --destdir "$scratch" --prefix /opt/ryofiles

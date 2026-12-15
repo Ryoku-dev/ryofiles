@@ -15,7 +15,8 @@ line failed: a documented limit is not a bug.
 - [ ] `sudo cp -a dist/ryofiles-$(cat VERSION)/usr/. /usr/` installs it
 - [ ] `update-desktop-database` and `gtk-update-icon-cache` run if present
 - [ ] Ryofiles appears in the app menu with its icon
-- [ ] Launching from the menu opens the start folder
+- [ ] Launching from the menu with no saved session opens the home folder
+- [ ] Reopening the app restores the tabs from the last closure
 - [ ] The same build starts from a terminal with `ryofiles`
 - [ ] Auto-update stays quiet: a packaged install never prompts
 - [ ] On NixOS, `./install.sh` builds the flake and the app menu entry launches it
@@ -57,15 +58,18 @@ line failed: a documented limit is not a bug.
 - [ ] With one tab open there is no tab strip; New Tab in the three-dot menu opens a second tab in the current folder
 - [ ] The tab strip appears with one tab per folder, the active tab is highlighted, and each title names its folder
 - [ ] The tab strip lines up with the file list pane
+- [ ] Opening the tab strip moves only the file pane down; the sidebar stays flush under the toolbar
 - [ ] Dragging a tab to a new position reorders the strip and keeps the active tab's folder
 - [ ] Right-clicking a folder in the file pane offers Open in New Tab and opens it in a new tab
-- [ ] Right-clicking a sidebar place, pinned folder or mounted device offers Open in New Tab and opens it in a new tab
-- [ ] Right-clicking another sidebar item while a menu is open switches the menu in one click, and only one menu is open at a time
+- [ ] Right-clicking a sidebar place, pinned folder or mounted device offers Open in New Tab, opens the menu at the pointer and opens the folder in a new tab
+- [ ] Right-clicking another sidebar item outside an open menu switches the menu in one click, and only one menu is open at a time
 - [ ] Navigating in the second tab leaves the first tab's folder and listing alone
 - [ ] Switching tabs restores each tab's folder, search bar state and selection
 - [ ] Back and Forward follow the active tab's own history
 - [ ] Ctrl+T opens a new tab in the current folder and Ctrl+W closes the active tab; closing the last tab does nothing
 - [ ] Clicking a tab switches to it, clicking its close button closes it, and closing an inactive tab keeps the active tab
+- [ ] Closing the app and reopening restores every tab: folders, order, active tab, back and forward history, search bar state and selection
+- [ ] A restored tab with an active search reruns it and keeps the restored selection; a tab whose folder no longer opens shows the notice instead of inventing rows
 - [ ] Closing the active tab switches to a neighbor and restores its folder
 
 ## Live refresh
@@ -266,6 +270,8 @@ line failed: a documented limit is not a bug.
 
 - [ ] With `LITHIC_DESIGN=material`, `adwaita` and `fluent`, the window, sidebar, menus, dialogs and Settings follow the design
 - [ ] Engraved ornaments appear only in Lithic
+- [ ] In Material, sidebar subrow icons stand on the style's shapes with icon-free headers, and Settings → View → Sidebar switches icon colours between the wallpaper accent and fixed category hues
+- [ ] In Material, the tab strip uses the label-width indicator and a rounded hover wash
 
 ## Report
 
