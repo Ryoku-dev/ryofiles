@@ -142,6 +142,7 @@ Item {
             }
 
             Plaque {
+                part: "iconButton"
                 id: filterButton
                 objectName: "searchFilterButton"
                 width: height
@@ -160,6 +161,7 @@ Item {
             }
 
             Plaque {
+                part: "iconButton"
                 id: closeButton
                 objectName: "searchCloseButton"
                 width: height
@@ -177,37 +179,26 @@ Item {
             width: parent.width
             spacing: root.gap
 
-            Plaque {
-                objectName: "searchHereButton"
-                small: true
-                kind: root.scope === "here" ? "gold" : "quiet"
-                text: I18n.tr("Here")
-                accessibleName: I18n.tr("Search here")
-                focusPolicy: Qt.NoFocus
-                onClicked: root.scopeRequested("here")
+            // a connected group of choices, as the style draws them
+            Segmented {
+                id: scopeGroup
+                objectName: "searchScope"
+                model: [I18n.tr("Here"), I18n.tr("Everywhere")]
+                currentIndex: root.scope === "everywhere" ? 1 : 0
+                accessibleName: I18n.tr("Search scope")
+                onActivated: index => root.scopeRequested(index === 0 ? "here" : "everywhere")
             }
 
-            Plaque {
-                objectName: "searchEverywhereButton"
-                small: true
-                kind: root.scope === "everywhere" ? "gold" : "quiet"
-                text: I18n.tr("Everywhere")
-                accessibleName: I18n.tr("Search everywhere")
-                focusPolicy: Qt.NoFocus
-                onClicked: root.scopeRequested("everywhere")
-            }
-
+            // the applied filters as the style's chosen chips: a check joins a pill in Material
             Repeater {
                 model: root.chips
-                delegate: Plaque {
+                delegate: Filters {
                     required property var modelData
                     objectName: "searchChip-" + modelData.key
-                    small: true
-                    kind: "quiet"
-                    text: modelData.label
+                    model: [modelData.label]
+                    currentIndex: 0
                     accessibleName: modelData.label
-                    focusPolicy: Qt.NoFocus
-                    onClicked: {
+                    onActivated: index => {
                         root.filterOpened();
                         filterPopup.open();
                     }

@@ -88,8 +88,9 @@ ShellRoot {
                 datePicker = findChild(filterPopup, "searchDate");
                 sidebar = findChild(main, "ryofilesSidebar");
                 filePane = findChild(main, "fileListPane");
-                hereButton = findChild(main, "searchHereButton");
-                everywhereButton = findChild(main, "searchEverywhereButton");
+                const scope = findChild(main, "searchScope");
+                hereButton = scope ? scope.contentItem.children.find(child => child.text === "Here") : null;
+                everywhereButton = scope ? scope.contentItem.children.find(child => child.text === "Everywhere") : null;
                 viewMenu = findChild(main, "viewMenu");
                 viewMenuItems = findChild(main, "viewMenuItems");
                 verify(searchButton && searchBar && searchField && filterButton

@@ -124,6 +124,7 @@ Item {
     }
 
     Plaque {
+        part: "iconButton"
         id: chooseButton
         anchors.right: parent.right
         width: FrameMetrics.fieldHeight

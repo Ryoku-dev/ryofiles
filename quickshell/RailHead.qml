@@ -18,6 +18,7 @@ Item {
 
     Text {
         id: seal
+        visible: Tone.engraved
         anchors.left: parent.left
         anchors.leftMargin: 2
         anchors.verticalCenter: parent.verticalCenter
@@ -29,19 +30,32 @@ Item {
         renderType: Text.NativeRendering
     }
 
-    Label {
-        anchors.left: seal.right
-        anchors.leftMargin: 8
+    RyokuMark {
+        id: mark
+        visible: !Tone.engraved
+        anchors.left: parent.left
+        anchors.leftMargin: Tone.navInset
         anchors.verticalCenter: parent.verticalCenter
-        text: I18n.tr("RYOFILES")
-        typeRole: "group"
-        inkRole: "fg2"
-        font.capitalization: Font.AllUppercase
-        font.letterSpacing: 1.6
+        width: 20
+        height: 18
+        ink: Lithic.fg
+        accent: Tone.accent
+    }
+
+    Label {
+        anchors.left: Tone.engraved ? seal.right : mark.right
+        anchors.leftMargin: Tone.engraved ? 8 : 10
+        anchors.verticalCenter: parent.verticalCenter
+        text: Tone.engraved ? I18n.tr("RYOFILES") : I18n.tr("Ryofiles")
+        typeRole: Tone.engraved ? "group" : "section"
+        inkRole: Tone.engraved ? "fg2" : "fg"
+        font.capitalization: Tone.engraved ? Font.AllUppercase : Font.MixedCase
+        font.letterSpacing: Tone.engraved ? 1.6 : 0
     }
 
     Plaque {
         id: collapse
+        part: "iconButton"
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         width: Tone.engraved ? 30 : Math.min(40, Math.max(32, Tone.fieldHeight))

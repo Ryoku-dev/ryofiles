@@ -37,8 +37,13 @@ T.AbstractButton {
     // a row outside the tree's travelling mark draws its own while it is the open page
     property bool wash: false
     property bool notch: false
+    // Material's sidebar icon disc, coloured by its category's hue
+    property int hue: 9
 
     readonly property bool _engraved: Tone.engraved
+    readonly property bool _iconDisc: !root._engraved && Tone.segmented && root.glyph !== ""
+    readonly property bool _categoryTone: Config.sidebarIconColours === "category"
+    readonly property var _tone: Lithic.tonal(root.hue)
     // outside the engraved style a row is the style's own sidebar line: the
     // style's height, icon, inset and wash, and no ornament at all
     readonly property real indent: root._engraved ? root.depth * 22 : 0
@@ -160,9 +165,33 @@ T.AbstractButton {
             }
         }
 
+        // Material's subrow icons stand on a still shape, coloured by the style's fixed
+        // category hues or the wallpaper's accent
+        MaterialShape {
+            id: disc
+            visible: root._iconDisc
+            anchors.left: parent.left
+            anchors.leftMargin: root.edge + Tone.navInset
+            anchors.verticalCenter: parent.verticalCenter
+            width: Tone.iconPlaqueSmall
+            height: width
+            shape: [MaterialShape.Cookie9, MaterialShape.Cookie4, MaterialShape.Sunny][((root.hue % 3) + 3) % 3]
+            fill: root._categoryTone ? root._tone.fill : Tone.accent
+            Behavior on fill { ColorAnimation { duration: Tone.quick } }
+
+            Glyph {
+                anchors.centerIn: parent
+                name: root.glyph
+                size: Tone.iconPlaqueIconSmall
+                ink: root._categoryTone ? root._tone.ink : Tone.accentInk
+                filled: root.selected || root.holdsSelection
+                Behavior on ink { ColorAnimation { duration: Tone.quick } }
+            }
+        }
+
         Glyph {
             id: mark
-            visible: root.glyph !== "" && (!root._engraved || root.numeral === "")
+            visible: root.glyph !== "" && (!root._engraved || root.numeral === "") && !root._iconDisc
             anchors.left: parent.left
             anchors.leftMargin: !root._engraved
                 ? root.edge + Tone.navInset + root.subIndent
@@ -201,9 +230,11 @@ T.AbstractButton {
 
         Label {
             id: name
-            anchors.left: number.visible ? number.right : mark.visible ? mark.right : parent.left
+            anchors.left: number.visible ? number.right
+                : disc.visible ? disc.right
+                : mark.visible ? mark.right : parent.left
             anchors.leftMargin: !root._engraved
-                ? (mark.visible ? Tone.navGap : root.edge + Tone.navInset + root.subIndent)
+                ? (disc.visible || mark.visible ? Tone.navGap : root.edge + Tone.navInset + root.subIndent)
                 : number.visible || mark.visible ? 10 : root.indent + 8 + body.lean
             anchors.right: glossLabel.visible ? glossLabel.left : tail.left
             anchors.rightMargin: 6

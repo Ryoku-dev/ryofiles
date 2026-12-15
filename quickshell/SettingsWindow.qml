@@ -137,7 +137,7 @@ FloatingWindow {
 
     readonly property var activeOutline: {
         if (settingsWin.currentTab === 0)
-            return [I18n.tr("Layout"), I18n.tr("Listing"), I18n.tr("Details columns")];
+            return [I18n.tr("Layout"), I18n.tr("Listing"), I18n.tr("Details columns"), I18n.tr("Sidebar")];
         if (settingsWin.currentTab === 3)
             return settingsWin.filteredShortcutGroups.map(g => g.title);
         if (settingsWin.currentTab === 2)
@@ -153,6 +153,7 @@ FloatingWindow {
             { tab: 0, rowId: "view-sort", label: I18n.tr("Sort direction"), crumb: I18n.tr("View · Listing"), kw: "ascending descending order" },
             { tab: 0, rowId: "view-hidden", label: I18n.tr("Show hidden files"), crumb: I18n.tr("View · Listing"), kw: "dotfiles hidden" },
             { tab: 0, rowId: "view-preview", label: I18n.tr("Preview pane"), crumb: I18n.tr("View · Listing"), kw: "sidebar inspector metadata exif dimensions duration" },
+            { tab: 0, rowId: "view-sidebar-icons", label: I18n.tr("Sidebar icon colours"), crumb: I18n.tr("View · Sidebar"), kw: "icons dynamic wallpaper accent tonal category fixed colour color" },
             { tab: 0, rowId: "view-details", label: I18n.tr("Details columns"), crumb: I18n.tr("View · Details columns"), kw: "type size modified owner permissions reset" },
             { tab: 1, rowId: "thumb-refresh", label: I18n.tr("Refresh file preview"), crumb: I18n.tr("Thumbnails · Preview cache"), kw: "thumbnail reload regenerate" },
             { tab: 1, rowId: "thumb-clear", label: I18n.tr("Clear thumbnail cache"), crumb: I18n.tr("Thumbnails · Preview cache"), kw: "delete purge cache" },
@@ -189,6 +190,7 @@ FloatingWindow {
         + (!Config.sortAscending ? 1 : 0)
         + (Config.showHidden ? 1 : 0)
         + (Config.showPreview ? 1 : 0)
+        + (Config.sidebarIconColours !== "wallpaper" ? 1 : 0)
         + (!settingsWin.detailsDefault ? 1 : 0)
 
     function resetViewDefaults() {
@@ -198,6 +200,7 @@ FloatingWindow {
         Config.setSortAscending(true);
         Config.setShowHidden(false);
         Config.setShowPreview(false);
+        Config.setSidebarIconColours("wallpaper");
         if (!settingsWin.detailsDefault)
             settingsWin.toggleDetailColumn("");
     }
@@ -210,19 +213,42 @@ FloatingWindow {
             : I18n.tr("List (%1 columns)").arg(Config.listColumns);
     }
 
+    // the first screen of a page rises in turn on the style's own reveal: each section settles
+    // from below once the page opens, never on scroll and not under reduced motion
+    function revealPage(tab) {
+        if (tab === 0) {
+            secViewLayout.riseReveal.play();
+            secViewListing.riseReveal.play();
+            secViewDetails.riseReveal.play();
+            secViewSidebar.riseReveal.play();
+        } else if (tab === 1) {
+            secThumbnails.riseReveal.play();
+        } else if (tab === 2) {
+            secUpdAuto.riseReveal.play();
+            secUpdVersion.riseReveal.play();
+        } else if (tab === 3) {
+            for (let i = 0; i < shortcutSectionRepeater.count; i++) {
+                const section = shortcutSectionRepeater.itemAt(i);
+                if (section && section.riseReveal)
+                    section.riseReveal.play();
+            }
+        }
+    }
+
     function openTab(index) {
         const target = typeof index === "number" ? Math.max(0, Math.min(3, index)) : 0;
         const switched = settingsWin.currentTab !== target;
+        const opening = !settingsWin.visible;
         settingsWin.currentTab = target;
         settingsWin.currentSection = 0;
         settingsWin.drawerOpen = false;
         settingsWin.thumbnailStatus = "";
         settingsWin.thumbnailStatusError = false;
-        if (switched) {
+        if (switched)
             bodyView.contentY = 0;
-            riseAnim.restart();
-        }
         settingsWin.visible = true;
+        if (switched || opening)
+            settingsWin.revealPage(target);
     }
 
     function flipPage(direction) {
@@ -270,6 +296,7 @@ FloatingWindow {
         case "view-hidden": return rowShowHidden;
         case "view-preview": return rowShowPreview;
         case "view-details": return secViewDetails;
+        case "view-sidebar-icons": return rowSidebarIcons;
         case "thumb-refresh": return rowThumbRefresh;
         case "thumb-clear": return rowThumbClear;
         case "upd-auto": return rowUpdAuto;
@@ -306,7 +333,7 @@ FloatingWindow {
         }
         let items = [];
         if (settingsWin.currentTab === 0)
-            items = [secViewLayout, secViewListing, secViewDetails];
+            items = [secViewLayout, secViewListing, secViewDetails, secViewSidebar];
         else if (settingsWin.currentTab === 2)
             items = [secUpdAuto, secUpdVersion];
         else if (settingsWin.currentTab === 3) {
@@ -540,6 +567,7 @@ FloatingWindow {
             }
 
             Plaque {
+                part: "iconButton"
                 visible: !scope.wide
                 x: 10
                 y: 10
@@ -551,6 +579,7 @@ FloatingWindow {
             }
 
             Plaque {
+                part: "iconButton"
                 id: closeButton
                 objectName: "closeSettings"
                 anchors.right: parent.right
@@ -565,32 +594,10 @@ FloatingWindow {
 
             Item {
                 id: stage
-                property real shift: 0
-                x: stage.shift
                 y: masthead.y + masthead.height
                 width: parent.width
                 height: Math.max(0, (Tone.engraved ? colophon.y : parent.height - 8) - y)
                 clip: true
-
-                ParallelAnimation {
-                    id: riseAnim
-                    NumberAnimation {
-                        target: stage
-                        property: "opacity"
-                        from: 0
-                        to: 1
-                        duration: Tone.move
-                        easing.type: Easing.OutCubic
-                    }
-                    NumberAnimation {
-                        target: stage
-                        property: "shift"
-                        from: Lithic.reduceMotion ? 0 : 14
-                        to: 0
-                        duration: Tone.move + 60
-                        easing.type: Easing.OutCubic
-                    }
-                }
 
                 Item {
                     id: contentArea
@@ -656,8 +663,8 @@ FloatingWindow {
                                         .arg(Config.sortAscending ? I18n.tr("A to Z") : I18n.tr("Z to A"))
                                     gloss: "表示"
                                     facts: [
-                                        { label: I18n.tr("Sections"), value: "03" },
-                                        { label: I18n.tr("Settings"), value: "07" },
+                                        { label: I18n.tr("Sections"), value: "04" },
+                                        { label: I18n.tr("Settings"), value: "08" },
                                         { label: I18n.tr("Changed"), value: "0" + settingsWin.viewChangedCount, lit: settingsWin.viewChangedCount > 0 }
                                     ]
 
@@ -674,10 +681,17 @@ FloatingWindow {
 
                                 Section {
                                     id: secViewLayout
+                                    property var riseReveal: riseViewLayout
                                     width: parent.width
                                     title: I18n.tr("Layout")
                                     ruled: true
-                                    mark: "01 / 03"
+                                    mark: "01 / 04"
+
+                                    Reveal {
+                                        id: riseViewLayout
+                                        item: secViewLayout
+                                        order: 1
+                                    }
 
                                     Slab {
                                         width: parent.width
@@ -742,6 +756,7 @@ FloatingWindow {
                                                 Row {
                                                     spacing: LithicTokens.space.s1
                                                     Plaque {
+                                                        part: "iconButton"
                                                         small: true
                                                         width: height
                                                         kind: "quiet"
@@ -766,6 +781,7 @@ FloatingWindow {
                                                         onMoved: Config.setSizeStep(value)
                                                     }
                                                     Plaque {
+                                                        part: "iconButton"
                                                         small: true
                                                         width: height
                                                         kind: "quiet"
@@ -782,10 +798,17 @@ FloatingWindow {
 
                                 Section {
                                     id: secViewListing
+                                    property var riseReveal: riseViewListing
                                     width: parent.width
                                     title: I18n.tr("Listing")
                                     ruled: true
-                                    mark: "02 / 03"
+                                    mark: "02 / 04"
+
+                                    Reveal {
+                                        id: riseViewListing
+                                        item: secViewListing
+                                        order: 2
+                                    }
 
                                     Slab {
                                         width: parent.width
@@ -854,10 +877,17 @@ FloatingWindow {
 
                                 Section {
                                     id: secViewDetails
+                                    property var riseReveal: riseViewDetails
                                     width: parent.width
                                     title: I18n.tr("Details columns")
                                     ruled: true
-                                    mark: "03 / 03"
+                                    mark: "03 / 04"
+
+                                    Reveal {
+                                        id: riseViewDetails
+                                        item: secViewDetails
+                                        order: 3
+                                    }
 
                                     Slab {
                                         width: parent.width
@@ -902,6 +932,49 @@ FloatingWindow {
                                         }
                                     }
                                 }
+
+                                Section {
+                                    id: secViewSidebar
+                                    property var riseReveal: riseViewSidebar
+                                    width: parent.width
+                                    title: I18n.tr("Sidebar")
+                                    ruled: true
+                                    mark: "04 / 04"
+
+                                    Reveal {
+                                        id: riseViewSidebar
+                                        item: secViewSidebar
+                                        order: 4
+                                    }
+
+                                    Slab {
+                                        width: parent.width
+                                        group: true
+
+                                        Column {
+                                            width: parent.width
+
+                                            SettingRow {
+                                                id: rowSidebarIcons
+                                                width: parent.width
+                                                first: true
+                                                last: true
+                                                title: I18n.tr("Sidebar icon colours")
+                                                detail: I18n.tr("Follow the wallpaper or use Material's fixed category colours")
+                                                changed: Config.sidebarIconColours !== "wallpaper"
+                                                highlighted: settingsWin.highlightRowId === "view-sidebar-icons"
+                                                onResetRequested: Config.setSidebarIconColours("wallpaper")
+
+                                                Segmented {
+                                                    objectName: "settingsSidebarIcons"
+                                                    model: [I18n.tr("Wallpaper"), I18n.tr("Category")]
+                                                    currentIndex: Config.sidebarIconColours === "category" ? 1 : 0
+                                                    onActivated: index => Config.setSidebarIconColours(index === 0 ? "wallpaper" : "category")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
 
                             // ── THUMBNAILS PAGE ──────────────────────────────
@@ -925,10 +998,18 @@ FloatingWindow {
                                 }
 
                                 Section {
+                                    id: secThumbnails
+                                    property var riseReveal: riseThumbnails
                                     width: parent.width
                                     title: I18n.tr("Preview cache")
                                     ruled: true
                                     mark: "01 / 01"
+
+                                    Reveal {
+                                        id: riseThumbnails
+                                        item: secThumbnails
+                                        order: 1
+                                    }
 
                                     Column {
                                         width: parent.width
@@ -1018,10 +1099,17 @@ FloatingWindow {
 
                                 Section {
                                     id: secUpdAuto
+                                    property var riseReveal: riseUpdAuto
                                     width: parent.width
                                     title: I18n.tr("Automatic updates")
                                     ruled: true
                                     mark: "01 / 02"
+
+                                    Reveal {
+                                        id: riseUpdAuto
+                                        item: secUpdAuto
+                                        order: 1
+                                    }
 
                                     Slab {
                                         width: parent.width
@@ -1054,10 +1142,17 @@ FloatingWindow {
 
                                 Section {
                                     id: secUpdVersion
+                                    property var riseReveal: riseUpdVersion
                                     width: parent.width
                                     title: I18n.tr("Ryofiles version")
                                     ruled: true
                                     mark: "02 / 02"
+
+                                    Reveal {
+                                        id: riseUpdVersion
+                                        item: secUpdVersion
+                                        order: 2
+                                    }
 
                                     Slab {
                                         width: parent.width
@@ -1145,12 +1240,19 @@ FloatingWindow {
                                         required property var modelData
                                         required property int index
                                         property var rowMap: ({})
+                                        property var riseReveal: shortcutRise
                                         function rowForId(id) { return rowMap[id] || null; }
 
                                         width: parent.width
                                         title: modelData.title
                                         ruled: true
                                         mark: "0" + (index + 1) + " / 0" + settingsWin.filteredShortcutGroups.length
+
+                                        Reveal {
+                                            id: shortcutRise
+                                            item: shortcutSection
+                                            order: Math.min(index, 8) + 1
+                                        }
 
                                         Slab {
                                             width: parent.width

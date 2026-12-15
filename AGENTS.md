@@ -99,6 +99,36 @@ did not follow all of them.
 
 ## Current state, 2026-12-15
 
+Material style token update, 2026-12-15, hand-tested and committed.
+Ryoku updated the Material style tokens and spec, so `Tone.qml` now reads the
+style's hover and press alphas, tab measure and mark, field heights and
+reveal, spatial, unfold and navigate motion, while the sidebar and Settings
+sidebar keep their previous layout: icons on subrows and none on headers, the
+travelling mark, dividers and `planes.side` background that matches the
+toolbar. The sidebar icons are being ported one piece at a time: Material's
+subrow icons now stand on the style's `MaterialShape` discs with the glyph
+filled when selected (`Sidebar.qml` passes the hue, `TreeRow.qml` draws the
+disc); Settings → View → Sidebar (`Config.sidebarIconColours`, default
+`wallpaper`) chooses between the wallpaper's accent and Material's fixed
+category hues, and the rows and headers stay unchanged. TabBar's hover wash
+uses the rounded `nav` part rather than Material's square `tab` part. `TabBar.qml` uses the
+style's tab height, label-width mark and
+divider, with a state layer instead of a pill. `RyokuBrand.qml` and
+`RailHead.qml` use the mixed-case `RyokuMark` outside Lithic, `RowTooltip.qml`
+drops its custom enter animation, icon-only `Plaque`s across the window take
+`part: "iconButton"`, `FileContextMenu.qml` adds the focus state layer,
+`SidebarToggle.qml` uses the style's state fill, `SearchBar.qml` uses
+`Segmented` for scope and `Filters` for active chips, and `SettingsWindow.qml`
+plays `Reveal` per section once per page open or tab switch. `MainWindow.qml`
+keeps the panes row at `tabBarTop` so the sidebar starts under the toolbar
+while `fileColumn` alone moves down for the open tab strip. `Sidebar.qml`
+anchors its place and device popovers to a zero-size cursor item at the click
+point. `tests/Search.qml`
+finds the scope choices through the `Segmented` control. All 13 `tests/*.sh`
+pass in material dark and light, lithic, adwaita and fluent dark;
+`go test -count=1 ./...`, `go vet ./...` and
+`node --test quickshell/lib/*.test.mjs` pass.
+
 Live refresh, 2026-12-15, hand-tested and committed. `backend/watch.go` adds
 `dirWatcher` with a single inotify watch (`IN_NONBLOCK | IN_CLOEXEC`) over
 create, delete, move, close-write, modify, attrib, self-delete, self-move,

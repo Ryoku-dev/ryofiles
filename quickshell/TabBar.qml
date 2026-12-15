@@ -31,7 +31,7 @@ Item {
     signal newTabRequested()
     signal tabMoved(int id, int toIndex)
 
-    implicitHeight: 34
+    implicitHeight: Tone.tabsHeight
 
     Component.onCompleted: root._syncTabModel()
     onTabsChanged: root._syncTabModel()
@@ -112,6 +112,14 @@ Item {
         return Math.max(0, Math.min(strip.width, contentX - strip.contentX));
     }
 
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: LithicTokens.size.hairline
+        color: Lithic.paint("tabLine")
+    }
+
     ListView {
         id: strip
         objectName: "tabStrip"
@@ -121,7 +129,7 @@ Item {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         orientation: ListView.Horizontal
-        spacing: LithicTokens.space.s1
+        spacing: Tone.segmented ? 0 : LithicTokens.space.s1
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: root.tabModel
@@ -150,37 +158,51 @@ Item {
 
             background: Item {
                 CutRect {
+                    id: plane
                     anchors.fill: parent
                     anchors.bottomMargin: 2
                     part: "nav"
-                    fill: Tone.select
-                    opacity: tab.active ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: Tone.quick } }
-                }
-                CutRect {
-                    anchors.fill: parent
-                    anchors.bottomMargin: 2
-                    part: "nav"
+                    fill: Lithic.stateFill("transparent", label.ink,
+                        tab.hovered || tab.visualFocus, tab.down, tab.visualFocus)
                     pressSource: tab
-                    pressInk: tab.active ? Tone.selectInk : Lithic.fg
-                    fill: tab.down ? Tone.press : Tone.hover
-                    opacity: !tab.active && (tab.hovered || tab.visualFocus || tab.down) ? 1 : 0
-                    Behavior on opacity {
-                        NumberAnimation {
-                            duration: tab.hovered || tab.down ? Tone.quick : Tone.quick * 2
-                            easing.type: Easing.OutCubic
-                        }
+                    pressInk: label.ink
+                    ChiselColorBehavior on fill {
+                        duration: tab.hovered ? Lithic.style.motion.hoverIn : Lithic.style.motion.hoverOut
                     }
                 }
-                Rectangle {
-                    visible: Tone.navBar > 0 && tab.active
-                    anchors.left: parent.left
-                    anchors.leftMargin: Tone.navEdge
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Tone.navBar
-                    height: 16
-                    radius: width / 2
-                    color: Tone.accent
+                FocusRing {
+                    readonly property real out: Lithic.style.look.layer ? 0 : outset
+                    x: -out
+                    y: -out
+                    width: parent.width + out * 2
+                    height: parent.height - 2 + out * 2
+                    keyboardFocusVisible: tab.visualFocus
+                    part: "nav"
+                }
+                // the active tab's indicator: a plane, a short line or a label-wide line, from the style
+                CutRect {
+                    id: indicator
+                    visible: tab.active
+                    readonly property bool _plane: Tone.tabMark === "plane"
+                    readonly property real _width: _plane
+                        ? Math.max(0, parent.width - LithicTokens.space.s1 * 2)
+                        : Tone.tabMark === "label"
+                            ? Math.min(parent.width, Math.max(24, label.implicitWidth))
+                        : Tone.tabMark === "short" ? LithicTokens.space.s4
+                        : parent.width
+                    part: "tabMark"
+                    fill: Lithic.paint("tabMark")
+                    x: _plane ? LithicTokens.space.s1
+                        : Tone.tabMark === "label"
+                            ? Math.max(0, Math.min(parent.width - _width,
+                                label.x + (label.width - _width) / 2))
+                        : (parent.width - _width) / 2
+                    y: _plane ? LithicTokens.space.s1 : parent.height - height
+                    width: _width
+                    height: _plane ? Math.max(0, parent.height - LithicTokens.space.s1 * 2)
+                        : Tone.tabsBlade
+                    ChiselNumberBehavior on x { duration: Lithic.style.motion.spatial }
+                    ChiselNumberBehavior on width { duration: Lithic.style.motion.spatial }
                 }
             }
 
@@ -193,10 +215,14 @@ Item {
                     anchors.rightMargin: 4
                     anchors.verticalCenter: parent.verticalCenter
                     text: tab.modelData.title
-                    typeRole: "caption"
-                    ink: tab.active ? Tone.selectInk : Lithic.fg2
+                    typeRole: "label"
+                    ink: tab.active ? Lithic.paint("tabOnInk")
+                        : tab.hovered || tab.visualFocus ? Lithic.fg2 : Lithic.paint("tabInk")
                     elide: Text.ElideMiddle
                     maximumLineCount: 1
+                    ChiselColorBehavior on ink {
+                        duration: tab.hovered ? Lithic.style.motion.hoverIn : Lithic.style.motion.hoverOut
+                    }
                 }
 
                 Item {
@@ -210,17 +236,17 @@ Item {
 
                     CutRect {
                         anchors.fill: parent
-                        cut: Tone.rowCut
-                        fill: closeHover.containsMouse
-                            ? (tab.active ? Lithic.alpha(Tone.selectInk, 0.14) : Tone.hover)
-                            : "transparent"
+                        part: "iconButton"
+                        fill: Lithic.stateFill("transparent",
+                            tab.active ? Lithic.paint("tabOnInk") : Lithic.fg,
+                            closeHover.containsMouse, closeHover.pressed, false)
                     }
 
                     Glyph {
                         anchors.centerIn: parent
                         name: "close"
                         size: 13
-                        ink: tab.active ? Tone.selectInk : Lithic.fg3
+                        ink: tab.active ? Lithic.paint("tabOnInk") : Lithic.fg3
                     }
 
                     MouseArea {
@@ -284,13 +310,23 @@ Item {
         background: Item {
             CutRect {
                 anchors.fill: parent
-                anchors.bottomMargin: 2
-                part: "nav"
+                part: "iconButton"
+                fill: Lithic.stateFill("transparent", Lithic.fg,
+                    addButton.hovered || addButton.visualFocus, addButton.down, addButton.visualFocus)
                 pressSource: addButton
                 pressInk: Lithic.fg
-                fill: addButton.down ? Tone.press : Tone.hover
-                opacity: addButton.hovered || addButton.visualFocus || addButton.down ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                ChiselColorBehavior on fill {
+                    duration: addButton.hovered ? Lithic.style.motion.hoverIn : Lithic.style.motion.hoverOut
+                }
+            }
+            FocusRing {
+                readonly property real out: Lithic.style.look.layer ? 0 : outset
+                x: -out
+                y: -out
+                width: parent.width + out * 2
+                height: parent.height + out * 2
+                keyboardFocusVisible: addButton.visualFocus
+                part: "iconButton"
             }
         }
 

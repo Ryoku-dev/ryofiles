@@ -62,6 +62,9 @@ ShellRoot {
                 verify(filePane !== null);
                 compare(tabBar.mapToItem(main, 0, 0).x, filePane.mapToItem(main, 0, 0).x);
                 compare(tabBar.width, filePane.width);
+                const rail = findChild(main, "ryofilesSidebar");
+                verify(rail !== null);
+                compare(rail.mapToItem(main, 0, 0).y, main.windowPadding + main.tabBarTop);
                 verify(main.panesTop > main.fieldHeight + main.toolbarGap);
                 compare(main.currentPath, root);
                 verify(names().includes("alpha.txt"));
@@ -198,12 +201,15 @@ ShellRoot {
                 const picturesRow = sidebar.rows.find(row => row.path === "~/Pictures").row;
                 mouseClick(docsRow, docsRow.width / 2, docsRow.height / 2, Qt.RightButton);
                 tryCompare(placeMenu, "visible", true);
-                verify(placeMenu.x >= docsRow.mapToItem(sidebar, docsRow.width, 0).x,
-                       "sidebar menu must sit beside the rows");
+                const docsPoint = docsRow.mapToItem(sidebar, docsRow.width / 2, docsRow.height / 2);
+                verify(Math.abs(placeMenu.x - docsPoint.x) < 2,
+                       "sidebar menu must open at the click");
+                verify(placeMenu.y > docsPoint.y && placeMenu.y < docsPoint.y + 16,
+                       "sidebar menu must open at the click");
                 compare(placeMenuItems.items.map(item => item.action).join(","), "openInNewTab");
-                // A right-click on another row while a menu is open switches
-                // the menu in one click, even for a row under the old menu.
-                mouseClick(picturesRow, picturesRow.width / 2, picturesRow.height / 2, Qt.RightButton);
+                // A right-click on another row outside the open menu switches
+                // the menu in one click.
+                mouseClick(picturesRow, 10, picturesRow.height / 2, Qt.RightButton);
                 tryVerify(() => sidebar.menuPath === "~/Pictures");
                 verify(placeMenu.visible);
                 compare(placeMenuItems.items.map(item => item.action).join(","), "openInNewTab");

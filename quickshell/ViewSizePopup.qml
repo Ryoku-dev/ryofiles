@@ -58,6 +58,7 @@ Popover {
                 spacing: LithicTokens.space.s1
 
                 Plaque {
+                    part: "iconButton"
                     id: smaller
                     small: true
                     width: height
@@ -94,6 +95,7 @@ Popover {
                     }
                 }
                 Plaque {
+                    part: "iconButton"
                     id: larger
                     small: true
                     width: height

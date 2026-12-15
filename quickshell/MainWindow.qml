@@ -174,7 +174,7 @@ DesignScope {
     property bool liveRefreshPending: false
     property bool liveSelectedChanged: false
     readonly property bool tabBarVisible: window.tabs.length > 1
-    readonly property real tabBarHeight: window.tabBarVisible ? 34 : 0
+    readonly property real tabBarHeight: window.tabBarVisible ? Tone.tabsHeight : 0
     readonly property real tabBarTop: window.fieldHeight + window.toolbarGap
     readonly property real panesTop: window.tabBarTop
         + (window.tabBarVisible ? window.tabBarHeight + window.toolbarGap : 0)
@@ -2114,6 +2114,7 @@ DesignScope {
                         color: Tone.guide
                     }
                     Plaque {
+                        part: "iconButton"
                         width: window.fieldHeight; height: window.fieldHeight
                         kind: "quiet"; glyph: "arrow_back"; accessibleName: I18n.tr("Back")
                         focusPolicy: Qt.NoFocus
@@ -2121,6 +2122,7 @@ DesignScope {
                         onClicked: window.goBack()
                     }
                     Plaque {
+                        part: "iconButton"
                         width: window.fieldHeight; height: window.fieldHeight
                         kind: "quiet"; glyph: "arrow_forward"; accessibleName: I18n.tr("Forward")
                         focusPolicy: Qt.NoFocus
@@ -2166,6 +2168,7 @@ DesignScope {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: window.fieldGap
                     Plaque {
+                        part: "iconButton"
                         id: searchButton
                         objectName: "searchButton"
                         width: window.fieldHeight; height: window.fieldHeight
@@ -2176,6 +2179,7 @@ DesignScope {
                         onClicked: window.openSearchBar()
                     }
                     Plaque {
+                        part: "iconButton"
                         width: window.fieldHeight; height: window.fieldHeight
                         kind: "quiet"
                         glyph: Config.layoutGlyph(Config.nextLayout)
@@ -2185,6 +2189,7 @@ DesignScope {
                         onClicked: window.chooseLayout(Config.nextLayout)
                     }
                     Plaque {
+                        part: "iconButton"
                         id: sizeButton
                         width: window.fieldHeight; height: window.fieldHeight
                         kind: "quiet"
@@ -2200,6 +2205,7 @@ DesignScope {
                         }
                     }
                     Plaque {
+                        part: "iconButton"
                         id: emptyTrashButton
                         width: window.fieldHeight; height: window.fieldHeight
                         kind: "quiet"
@@ -2210,6 +2216,7 @@ DesignScope {
                         onClicked: window.startOperation("emptyTrash", "")
                     }
                     Plaque {
+                        part: "iconButton"
                         id: menuButton
                         objectName: "menuButton"
                         width: window.fieldHeight; height: window.fieldHeight
@@ -2263,8 +2270,10 @@ DesignScope {
         }
 
         // ── PANES: Places rail | file list ─────────────────────────────
+        // The rail starts under the toolbar even when the tab strip is open;
+        // only the file column moves down for the tabs.
         Row {
-            y: window.panesTop
+            y: window.tabBarTop
             width: parent.width
             height: Math.max(0, parent.height - y)
             spacing: window.sidebarGap
@@ -2309,8 +2318,9 @@ DesignScope {
                 id: fileColumn
                 // Follow the rail's animated width directly. A second
                 // animation here would lag and push the right edge past the window.
+                y: window.tabBarVisible ? window.tabBarHeight + window.toolbarGap : 0
                 width: Math.max(0, parent.width - nav.width - window.sidebarGap)
-                height: parent.height
+                height: Math.max(0, parent.height - y)
 
                 SearchBar {
                     id: searchBar

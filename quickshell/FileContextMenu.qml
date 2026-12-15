@@ -307,13 +307,19 @@ FocusScope {
                 function applyFill() {
                     // Set the duration before changing fill so the animation
                     // starts with the new state's timing, not the old one's.
-                    fillBehavior.duration = Lithic.duration(hovered
+                    const hover = hovered || expanded;
+                    const ink = row.danger ? Lithic.jasper : Lithic.fg;
+                    fillBehavior.duration = Lithic.duration(hover
                         ? Lithic.style.motion.hoverIn : Lithic.style.motion.hoverOut);
                     if (pressed) {
                         plane.fill = Tone.menuPress;
                         return;
                     }
-                    if (hovered || expanded) {
+                    if (keyboardFocus && Lithic.style.alpha.focusFill > 0) {
+                        plane.fill = Lithic.stateFill(Tone.menuFill, ink, hover, false, true);
+                        return;
+                    }
+                    if (hover) {
                         plane.fill = Tone.menuHover;
                         return;
                     }
@@ -329,6 +335,7 @@ FocusScope {
                 onExpandedChanged: applyFill()
                 onHoveredChanged: applyFill()
                 onPressedChanged: applyFill()
+                onKeyboardFocusChanged: applyFill()
                 onActiveFocusChanged: {
                     if (activeFocus)
                         fileMenu.focusedIndex = index;

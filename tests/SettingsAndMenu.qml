@@ -54,6 +54,7 @@ ShellRoot {
                     compare(Config.autoUpdate, false);
                     compare(Config.listColumns, 3);
                     compare(Config.currentLayout, 3);
+                    compare(Config.sidebarIconColours, "category");
                     verify(main.shownFiles.some(f => f.name === ".secret"));
                     // Z to A order puts photo.png before alpha.txt.
                     const names = main.shownFiles.map(f => f.name);
@@ -141,6 +142,11 @@ ShellRoot {
                 compare(settingsWin.currentTab, 0);
                 Config.chooseLayout(3);
                 Config.setSizeStep(4);
+                compare(Config.sidebarIconColours, "wallpaper");
+                const sidebarIcons = findChild(settingsWin, "settingsSidebarIcons");
+                verify(sidebarIcons);
+                Config.setSidebarIconColours("category");
+                compare(Config.sidebarIconColours, "category");
                 settingsWin.toggleDetailColumn("owner");
                 verify(Config.layout.detailColumns.includes("owner"));
                 settingsWin.toggleDetailColumn("");

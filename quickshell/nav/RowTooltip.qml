@@ -11,7 +11,4 @@ Tooltip {
     property Item holder: null
 
     parent: tip.holder || (tip.anchorItem ? tip.anchorItem.parent : null)
-    enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 120 }
-    }
 }

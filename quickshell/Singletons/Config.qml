@@ -22,6 +22,9 @@ QtObject {
     readonly property bool autoUpdate: layout.autoUpdate
     readonly property string searchScope: layout.searchScope === "everywhere"
         ? "everywhere" : "here"
+    // Material's sidebar icon discs: wallpaper accent or fixed category hues
+    readonly property string sidebarIconColours: layout.sidebarIconColours === "category"
+        ? "category" : "wallpaper"
 
     // Store only the requested layout. The visible count can change as the
     // pane resizes or the icon grows. Grid and Details keep the last List choice.
@@ -37,6 +40,7 @@ QtObject {
         property bool showPreview: false
         property bool autoUpdate: true
         property string searchScope: "here"
+        property string sidebarIconColours: "wallpaper"
         property string detailColumns: "name,type,size,modified"
         property string detailWidths: "{}"
         property string customPlaces: "[]"
@@ -120,5 +124,9 @@ QtObject {
 
     function setSearchScope(scope) {
         layout.searchScope = scope === "everywhere" ? "everywhere" : "here";
+    }
+
+    function setSidebarIconColours(value) {
+        layout.sidebarIconColours = value === "category" ? "category" : "wallpaper";
     }
 }

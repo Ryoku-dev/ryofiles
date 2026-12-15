@@ -41,15 +41,20 @@ Rectangle {
 
     readonly property string homePath: Quickshell.env("HOME") || ""
     property var expandedFolders: ({ "01": true, "02": true, "03": true, "04": true })
-    property Item menuAnchor: null
     property string menuPath: ""
     property bool menuCustom: false
     property var menuDevice: null
 
+    function openMenuAt(row, x, y) {
+        const point = row.mapToItem(sidebar, x, y);
+        menuCursor.x = point.x;
+        menuCursor.y = point.y;
+    }
+
     Component.onCompleted: syncMark()
 
     readonly property var places: [
-        { num: "01", label: I18n.tr("Places"), gloss: "場", folder: true, children: [
+        { num: "01", hue: 8, label: I18n.tr("Places"), gloss: "場", folder: true, children: [
             { label: I18n.tr("Home"), icon: "home", path: "~" },
             { label: I18n.tr("Documents"), icon: "folder_documents", path: "~/Documents" },
             { label: I18n.tr("Pictures"), icon: "image", path: "~/Pictures" },
@@ -57,14 +62,14 @@ Rectangle {
             { label: I18n.tr("Downloads"), icon: "download", path: "~/Downloads" },
             { label: I18n.tr("Trash"), icon: "delete", path: Protocol.trashLocation }
         ] },
-        { num: "02", label: I18n.tr("Remote"), gloss: "網", folder: true, children: [
+        { num: "02", hue: 1, label: I18n.tr("Remote"), gloss: "網", folder: true, children: [
             { label: I18n.tr("Network"), icon: "public", path: "/mnt" }
         ] },
-        { num: "03", label: I18n.tr("Recent"), gloss: "近", folder: true, children: [
+        { num: "03", hue: 3, label: I18n.tr("Recent"), gloss: "近", folder: true, children: [
             { label: I18n.tr("Modified Today"), icon: "today", path: "" },
             { label: I18n.tr("Modified Yesterday"), icon: "history", path: "" }
         ] },
-        { num: "04", label: I18n.tr("Devices"), gloss: "装", folder: true, children: [
+        { num: "04", hue: 4, label: I18n.tr("Devices"), gloss: "装", folder: true, children: [
             { label: "ryoku", icon: "computer", path: "/" },
             { label: I18n.tr("Files"), icon: "storage", path: "/home" },
             { label: I18n.tr("Basic data partition"), icon: "hard_drive", path: "/mnt/storage" }
@@ -401,6 +406,7 @@ Rectangle {
                             required property var modelData
                             width: place.width
                             depth: 1
+                            hue: place.modelData.hue
                             tooltipParent: sidebar
                             objectName: place.modelData.num === "04" && !!modelData.device ? "deviceRow" : ""
                             glyph: Tone.engraved ? "" : sidebar.symbolFor(modelData)
@@ -433,7 +439,7 @@ Rectangle {
                                 if (place.modelData.num === "04" && modelData.device) {
                                     if (sidebar.deviceMenuItems(modelData).length === 0) return;
                                     sidebar.contextMenuOpened();
-                                    sidebar.menuAnchor = placeRow;
+                                    sidebar.openMenuAt(placeRow, x, y);
                                     sidebar.menuDevice = modelData;
                                     if (deviceMenu.opened) deviceMenu.placeAtAnchor();
                                     deviceMenu.open();
@@ -441,7 +447,7 @@ Rectangle {
                                 }
                                 if (!modelData.path) return;
                                 sidebar.contextMenuOpened();
-                                sidebar.menuAnchor = placeRow;
+                                sidebar.openMenuAt(placeRow, x, y);
                                 sidebar.menuPath = modelData.path;
                                 sidebar.menuCustom = !!modelData.custom;
                                 if (placeMenu.opened) placeMenu.placeAtAnchor();
@@ -523,11 +529,16 @@ Rectangle {
         }
     }
 
+    Item {
+        id: menuCursor
+        width: 0
+        height: 0
+    }
+
     Popover {
         id: placeMenu
         objectName: "placeMenu"
-        anchorItem: sidebar.menuAnchor
-        placementSide: "right"
+        anchorItem: menuCursor
         closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
 
         Menu {
@@ -563,8 +574,7 @@ Rectangle {
     Popover {
         id: deviceMenu
         objectName: "deviceMenu"
-        anchorItem: sidebar.menuAnchor
-        placementSide: "right"
+        anchorItem: menuCursor
         closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
 
         Menu {
