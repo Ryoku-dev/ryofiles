@@ -113,6 +113,8 @@ The release hand-test list is in `docs/hand-test-v0.15.0.md`.
 > [!WARNING]
 > Ryofiles is pre-alpha and has not had a human security review. Try it on a
 > machine you can afford to reinstall, and keep backups of anything important.
+> See [known limitations](docs/known-limitations.md) for what it does not do
+> yet.
 
 ### What install.sh does
 
@@ -292,6 +294,7 @@ welcome, but there is no disclosure policy beyond the one written in
 | [`SECURITY.md`](SECURITY.md) | Threat model, hard rules and the dated security log. |
 | [`ROADMAP.md`](ROADMAP.md) | The version plan, current state and deferred work. |
 | [`BACKLOG.md`](BACKLOG.md) | Every planned feature, grouped by area. |
+| [`docs/known-limitations.md`](docs/known-limitations.md) | What Ryofiles does not do yet and where a feature has a deliberate limit. |
 | [`CHANGELOG.md`](CHANGELOG.md) | User-visible changes, newest first. |
 | [`FIXES.md`](FIXES.md) | Each closed bug, with the fix and its proof. |
 | [`OPEN-BUGS.md`](OPEN-BUGS.md) | What is still broken or pending. |

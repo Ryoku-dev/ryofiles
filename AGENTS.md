@@ -99,6 +99,14 @@ did not follow all of them.
 
 ## Current state, 2026-12-15
 
+Known limitations doc, 2026-12-15, hand-tested and committed.
+`docs/known-limitations.md` lists what Ryofiles does not do yet and where a
+feature has a deliberate limit, covering refresh and outside changes,
+navigation and search, file operations and Trash, viewing and previews,
+devices, desktop and updates, and security and privacy. `README.md` links it
+from the pre-alpha warning and the guide table, and `CHANGELOG.md` records it
+under Unreleased.
+
 Preview pane with metadata, 2026-12-15, hand-tested and committed.
 `backend/media.go` adds the `mediaInfo`
 command (`{cmd:"mediaInfo", path}` -> `path`, `width`, `height`, `duration`,

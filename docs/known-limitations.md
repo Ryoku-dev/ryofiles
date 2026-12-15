@@ -1,0 +1,138 @@
+# Ryofiles known limitations
+
+This file lists what Ryofiles does not do yet and where a feature has a
+deliberate limit. It is written for the v1.0.0 first alpha: the feature set is
+frozen at this point and rough edges are expected.
+
+It is not the bug list (that is [`OPEN-BUGS.md`](../OPEN-BUGS.md)) and not the
+plan (that is [`ROADMAP.md`](../ROADMAP.md) and [`BACKLOG.md`](../BACKLOG.md)).
+Some items below are deliberately deferred until after beta; others are rough
+edges planned for beta. If something here surprises you, causes trouble or
+looks like data loss, report it. Findings are triaged into `BACKLOG.md` rather
+than fixed ad hoc.
+
+## Refreshing and outside changes
+
+- Ryofiles does not watch the filesystem for changes. A file created, edited,
+  renamed or deleted by another app appears after you leave and return to the
+  folder, or after Refresh (F5 / Ctrl+R).
+- An edited image gets a fresh preview when you leave the folder and come
+  back. While you stay in the folder, the old preview stays until then.
+- Thumbnails and metadata are cached. A very large folder can be slow to
+  revisit if its previews were pruned from the 512 MB cache.
+
+## Navigation and search
+
+- Search filters the current folder by name only, case-insensitively. It does
+  not search subfolders, file contents, types, sizes or dates, and searches
+  cannot be saved. Hidden files follow the Ctrl+H toggle.
+- There are no tabs and no split view. The three-dot menu has no New Tab or
+  Split View entry.
+- There are no recent or frequent folders, no breadcrumb editing, no
+  type-to-search, and no drag reordering of pinned Places entries. Adding and
+  removing pins works.
+- Network shares such as SMB and NFS are not supported. Only local filesystems
+  and mounted devices appear.
+
+## Files, folders and Trash
+
+- Copy and move conflicts offer Skip, Keep Both (with a chosen or automatic
+  numbered name) and Replace, which moves the existing item to Trash first.
+  Link conflicts still refuse with the existing-name message.
+- Copy and move have no detailed progress dialog with pause and resume. The
+  sidebar work panel shows running work and offers Cancel.
+- There is no bulk rename, duplicate, open-with chooser, middle-click open or
+  session operation history.
+- Undo and Redo live in memory for the current session and are lost when the
+  app closes. They cover renames, same-filesystem moves, Trash and Restore,
+  Create New, Copy, Link and permission edits. Permanent delete, Empty Trash
+  and cross-filesystem moves are never undoable.
+- Permissions editing covers only the basic Owner, Group and Others
+  Read, Write and Execute bits. Ownership and special bits (setuid, setgid,
+  sticky) are preserved but cannot be changed here. Symlinks, Trash entries,
+  `/`, special files and mixed-mode selections stay read-only.
+- Create New offers text, empty, Markdown and CSV files, folders, and blank
+  Word and Excel documents. Word and Excel creation needs a filesystem that
+  supports unnamed temporary files.
+- The merged Trash view covers the home trash and the trash on every mounted
+  filesystem. A trash on unmounted media appears once that media is mounted.
+  Two items with the same name from different trashes show as separate rows.
+- Restore puts an item back under its original name without overwriting. It
+  refuses when the original folder is gone or the Trash record is missing or
+  corrupt. Permanent delete and Empty Trash cannot be undone.
+- There is no archive support (zip or tar browsing, extraction or creation),
+  no tags, ratings or colour labels, no checksum tool, no manifest export, no
+  duplicate finder and no image upscaling.
+- Drops from other apps always ask for confirmation. There is no setting to
+  skip that confirmation yet. Drags out of Ryofiles are copy-only.
+- Copy, cut and paste between Ryofiles and other apps need Wayland
+  data-control (`ext_data_control_v1` or `zwlr_data_control_v1`). When it is
+  unavailable, the clipboard falls back to working inside Ryofiles only.
+
+## Viewing, sorting and previews
+
+- There are seven fixed view sizes. There are no finer zoom levels.
+- List and Grid sort by name, A to Z or Z to A. Details can also sort by its
+  columns. Natural numeric ordering is not implemented, so `item10` can sort
+  before `item2`. There is no grouping.
+- The Details Size column shows file sizes and immediate folder item counts,
+  not recursive folder totals. Recursive totals appear in Properties, the
+  selection footer and the preview pane.
+- The preview pane shows only what the backend can verify. Unknown fields stay
+  empty and are never guessed. Camera and capture date come from JPEG EXIF
+  only. Image dimensions come from Go's in-process decoders for PNG, JPEG,
+  GIF, BMP and static WebP, and from sandboxed `ffprobe` otherwise. Video and
+  audio duration come from sandboxed `ffprobe`. The pane hides in compact
+  windows.
+- In-process still decoding is capped at 64 MiB and 2 megapixels (1 megapixel
+  for JPEG). Larger files and other formats (AVIF, video, PDF, animated WebP)
+  go through the sandboxed decoder. Each of those starts a sandbox process, so
+  large-image previews are slower than Dolphin's. A persistent decoder worker
+  is deferred.
+- On NixOS, PDF previews use `pdftoppm` without a fontconfig configuration in
+  the sandbox, so non-embedded PDF fonts may render incorrectly.
+
+## Devices, desktop and updates
+
+- Mount, unmount and eject use `udisksctl`. System partitions cannot be
+  unmounted or ejected, eject refuses internal drives, and boot, swap,
+  encrypted and kernel volume members are hidden. Unmounted partitions on the
+  disk holding the running system are hidden.
+- There is no default-handler integration through `mimeapps.list`, no
+  Terminal Here action and no drag to the dock.
+- Auto-update works only for a checkout install. Packaged and NixOS installs
+  update through the package manager. The updater refuses non-https remotes,
+  dirty or diverged checkouts, and NixOS installs.
+- The updater's commit-signature gate ships off because project commits are
+  unsigned. It trusts the origin's `main` over TLS and the GitHub account
+  behind it.
+- Only Linux x86_64 is built. The seccomp allowlist does not compile for arm64
+  yet, and the Nix flake builds only `x86_64-linux`.
+- Signed releases are not available yet.
+
+## Security and privacy
+
+- Ryofiles is pre-alpha and has not had an independent human security review.
+  The review packet in
+  [`docs/security-review-v0.15.0.md`](security-review-v0.15.0.md) remains
+  open. Try it on a machine you can afford to reinstall, and keep backups of
+  anything important.
+- The Go backend contains no network code. The only network component is the
+  checkout updater, which is off in packaged installs.
+- There is no locked folder or app-level encryption and no protected vault.
+  Files stay readable by any app running as your user. Both ideas are in the
+  backlog only.
+- Untrusted C decoders run in a bwrap sandbox behind a syscall allowlist.
+  Small stills use Go's memory-safe decoders under fixed caps. There is no
+  unsandboxed C decoder fallback.
+- A few trusted-session helper lookups are not pinned: the launcher chain
+  resolves `ryoku-summon` through `PATH`, and the icon index runs
+  `ryoku-shell icons` through `PATH` from QML. The process-wide
+  `QML_XHR_ALLOW_FILE_READ` flag is kept for Lithic startup and guarded
+  against untrusted QML paths.
+- Emptying a removable volume's trash when it contains a symlink has not been
+  verified against GLib's behaviour. How `gio trash --empty` treats such a
+  link is UNVERIFIED.
+- Live filesystem change events (inotify) and the persistent decoder worker
+  are deferred. See `ROADMAP.md` for the full list of deliberate deferrals and
+  their reasons.
