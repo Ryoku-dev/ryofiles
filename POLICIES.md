@@ -86,8 +86,10 @@ moment in the app's day, so it gets the strictest rules.
 
 - Removals walk pinned directory descriptors (`unlinkat`, `os.Root`), never
   re-resolved path strings, and never follow symlinks.
-- A drop can move originals only after the user chooses Move Here for the
-  same selection in Ryofiles. Transfers across applications offer copy only.
+- A drop can move originals only after the user explicitly chooses Move Here.
+  Drops from another app show the same menu and confirm every source path and
+  destination before running; the drag protocol from other apps is accepted as
+  copy-only, and drags out of Ryofiles offer copy only.
 - Cancellation reports what actually happened. Stopping during a copy
   leaves the source intact and says cancelled; a copy that fully landed
   always proceeds to its removal, because stopping there would silently

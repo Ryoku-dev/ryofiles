@@ -99,3 +99,15 @@ func FuzzPNGMetadata(f *testing.F) {
 		}
 	})
 }
+
+func FuzzParseClipboardPayloads(f *testing.F) {
+	f.Add([]byte("file:///tmp/a%20b.txt\r\n"))
+	f.Add([]byte("copy\nfile:///tmp/a.txt\n"))
+	f.Add([]byte("cut\nfile://localhost/tmp/a/../b\n"))
+	f.Add([]byte("file://host/share\r\n"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		_, _ = parseURIListPayload(data)
+		_, _, _ = parseGnomeCopiedFilesPayload(data)
+		_ = parseKDECutSelection(data)
+	})
+}

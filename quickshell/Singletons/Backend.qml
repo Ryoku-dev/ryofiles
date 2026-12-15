@@ -165,6 +165,21 @@ Singleton {
         backend._send(Protocol.kinds.folderSize, { paths: paths }, { callback: callback });
     }
 
+    function setClipboard(mode, paths, callback, onFailure) {
+        backend._send(Protocol.kinds.setClipboard, { mode: mode, paths: paths },
+            { callback: callback, onFailure: onFailure });
+    }
+
+    function getClipboard(callback, onFailure) {
+        backend._send(Protocol.kinds.getClipboard, {},
+            { callback: callback, onFailure: onFailure });
+    }
+
+    function clearClipboard(callback, onFailure) {
+        backend._send(Protocol.kinds.clearClipboard, {},
+            { callback: callback, onFailure: onFailure });
+    }
+
     // On-demand thumbnail. The cache lives in the backend; this QML map only
     // avoids asking twice for the same path and size in one session.
     function thumbnailKey(path, size) {

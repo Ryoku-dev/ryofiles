@@ -152,6 +152,8 @@ DesignScope {
     // A note, not a security decision. The backend validates every path again
     // when the paste command arrives, so QML only remembers what to ask for.
     property var clipboard: null
+    property bool desktopClipboardFiles: false
+    property bool desktopClipboardOwn: false
     // Session-only undo/redo stack for renames and same-filesystem moves.
     property var operationHistory: History.make()
     property bool undoBusy: false
@@ -344,7 +346,7 @@ DesignScope {
                 if (!ok && completed && ["move", "copy", "link"].includes(command) && !window.atTrash)
                     window.partialRefresh = Backend.listDir(window.currentPath);
                 if (ok && onSuccess) onSuccess();
-                if (moved.length) window.clipboard = Clipboard.prune(window.clipboard, moved);
+                if (moved.length) window.pruneClipboard(moved);
             });
     }
 
@@ -379,7 +381,7 @@ DesignScope {
                 window.undoBusy = false;
                 if (tracked) window.finishTask(taskId, ok);
                 window.operationHistory = History.applyResult(window.operationHistory, direction, succeeded);
-                if (pruned.length) window.clipboard = Clipboard.prune(window.clipboard, pruned);
+                if (pruned.length) window.pruneClipboard(pruned);
 
                 let success = "";
                 if (ok) {
@@ -417,11 +419,52 @@ DesignScope {
     }
 
     function hasClipboard() {
-        return window.clipboard !== null;
+        return window.clipboard !== null || window.desktopClipboardFiles;
+    }
+
+    function publishClipboard() {
+        if (window.clipboard) {
+            Backend.setClipboard(window.clipboard.mode, window.clipboard.paths, res => {
+                window.desktopClipboardOwn = !!(res && res.available);
+                window.desktopClipboardFiles = window.desktopClipboardOwn;
+            });
+        } else if (window.desktopClipboardOwn) {
+            window.desktopClipboardOwn = false;
+            window.desktopClipboardFiles = false;
+            Backend.clearClipboard();
+        }
+    }
+
+    function pruneClipboard(consumed) {
+        const next = consumed === null ? null : Clipboard.prune(window.clipboard, consumed);
+        if (next !== window.clipboard) {
+            window.clipboard = next;
+            window.publishClipboard();
+        }
+    }
+
+    function syncDesktopClipboard(onDone) {
+        Backend.getClipboard(res => {
+            if (!res || !res.available) {
+                window.desktopClipboardOwn = false;
+                window.desktopClipboardFiles = false;
+            } else if (res.own) {
+                window.desktopClipboardOwn = true;
+                window.desktopClipboardFiles = window.clipboard !== null;
+            } else {
+                window.desktopClipboardOwn = false;
+                window.clipboard = null;
+                window.desktopClipboardFiles = !!res.hasFiles;
+            }
+            if (onDone) onDone(res);
+        }, () => {
+            if (onDone) onDone(null);
+        });
     }
 
     function setClipboard(mode, paths) {
         window.clipboard = Clipboard.make(mode, paths);
+        window.publishClipboard();
         if (window.clipboard)
             window.setNotice(I18n.tr(mode === "copy" ? "Copied %1 items" : "Cut %1 items")
                 .arg(window.clipboard.paths.length), false);
@@ -433,16 +476,10 @@ DesignScope {
         return window.operationPaths(path);
     }
 
-    function paste() {
+    function pasteLocal() {
         const item = window.clipboard;
         if (!item || !item.paths.length) {
             window.setNotice(I18n.tr("Nothing to paste"), true);
-            return;
-        }
-        // Pasting into the Trash would place items there with no trash
-        // record, showing up as entries that cannot be trashed or restored.
-        if (window.atTrash) {
-            window.setNotice(I18n.tr("You cannot paste into the Trash"), true);
             return;
         }
         const command = Clipboard.commandFor(item);
@@ -460,7 +497,39 @@ DesignScope {
             }
         }
         window.transferFiles(command, paths, target, () => {
-            if (wasCut && window.clipboard === item) window.clipboard = null;
+            if (wasCut && window.clipboard === item) {
+                window.clipboard = null;
+                window.publishClipboard();
+            }
+        });
+    }
+
+    function paste() {
+        // Pasting into the Trash would place items there with no trash
+        // record, showing up as entries that cannot be trashed or restored.
+        if (window.atTrash) {
+            window.setNotice(I18n.tr("You cannot paste into the Trash"), true);
+            return;
+        }
+        const target = window.currentPath;
+        window.syncDesktopClipboard(res => {
+            if (!res || !res.available || res.own) {
+                window.pasteLocal();
+                return;
+            }
+            if (!res.hasFiles) {
+                window.setNotice(res.error || I18n.tr("Nothing to paste"), true);
+                return;
+            }
+            let paths = res.paths;
+            if (res.mode === "cut") {
+                paths = paths.filter(path => Files.dirname(path) !== target);
+                if (!paths.length) {
+                    window.setNotice(I18n.tr("Those items are already in this folder"), true);
+                    return;
+                }
+            }
+            transferDialog.openFor(paths, target, res.mode || "copy");
         });
     }
 
@@ -678,9 +747,9 @@ DesignScope {
             // Trashed, deleted and renamed items are gone from their old
             // paths, so the clipboard must stop offering them to paste.
             if (command === "emptyTrash")
-                window.clipboard = null;
+                window.pruneClipboard(null);
             else if (command === "trash" || command === "deleteTrashItem" || command === "rename")
-                window.clipboard = Clipboard.prune(window.clipboard, consumed);
+                window.pruneClipboard(consumed);
         });
     }
 
@@ -703,6 +772,12 @@ DesignScope {
         fileMenu.canPinCurrent = window.currentPath.charAt(0) === "/"
             && !rail.hasPlace(window.currentPath);
         fileMenu.visible = true;
+        if (!window.atTrash) {
+            window.syncDesktopClipboard(() => {
+                if (fileMenu.visible && !window.atTrash)
+                    fileMenu.canPaste = window.hasClipboard();
+            });
+        }
     }
 
     // Navigation history holds exactly the paths the reader visited. A new
@@ -820,6 +895,11 @@ DesignScope {
             // the listing itself reports any real problem.
             if (kind === "startPath") {
                 window.refreshListing(window.currentPath);
+                return;
+            }
+            if (kind === Protocol.kinds.setClipboard
+                || kind === Protocol.kinds.getClipboard
+                || kind === Protocol.kinds.clearClipboard) {
                 return;
             }
             window.setNotice(message || I18n.tr("Operation failed"), true);
@@ -1233,34 +1313,14 @@ DesignScope {
                 strokeColor: window.planes.paneStroke
                 focus: true
 
-                // Shortcuts live on the file pane, so typing in the path or
-                // search field keeps its own Ctrl+C for text.
+                // Ctrl changes a live in-window drag to a copy. File shortcuts
+                // are window-level so they keep working after a menu or dialog
+                // closes and focus is no longer on the pane.
                 Keys.onReleased: event => {
                     if (fileDrag.active && event.key === Qt.Key_Control) fileDrag.copy = false;
                 }
                 Keys.onPressed: event => {
-                    if (selectionBox.tracking) return;
-                    if (fileDrag.active) {
-                        if (event.key === Qt.Key_Control) fileDrag.copy = true;
-                        return;
-                    }
-                    if (!(event.modifiers & Qt.ControlModifier)) return;
-                    if (event.key === Qt.Key_C && window.selectedPaths.length) {
-                        window.setClipboard("copy", window.operationPaths(""));
-                        event.accepted = true;
-                    } else if (event.key === Qt.Key_X && window.selectedPaths.length) {
-                        window.setClipboard("cut", window.operationPaths(""));
-                        event.accepted = true;
-                    } else if (event.key === Qt.Key_V && window.hasClipboard()) {
-                        window.paste();
-                        event.accepted = true;
-                    } else if (event.key === Qt.Key_A && window.shownFiles.length > 0) {
-                        window.selectAll();
-                        event.accepted = true;
-                    } else if (event.key === Qt.Key_H) {
-                        window.toggleHiddenFiles();
-                        event.accepted = true;
-                    }
+                    if (fileDrag.active && event.key === Qt.Key_Control) fileDrag.copy = true;
                 }
 
                 // Registration paper under everything, as on the Hub's sheet.
@@ -1678,6 +1738,39 @@ DesignScope {
         || operationDialog.visible || propertiesDialog.visible || aboutDialog.visible
     readonly property bool textInputActive: pathField.activeFocus
         || placesSidebar.searchField.activeFocus || drawerSidebar.searchField.activeFocus
+    readonly property bool fileShortcutsEnabled: !window.actionsBlocked && !window.textInputActive
+        && !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
+        && !fileMenu.visible && !nav.drawerOpen
+    Shortcut {
+        sequence: "Ctrl+C"
+        context: Qt.WindowShortcut
+        enabled: window.fileShortcutsEnabled && window.selectedPaths.length > 0
+        onActivated: window.setClipboard("copy", window.operationPaths(""))
+    }
+    Shortcut {
+        sequence: "Ctrl+X"
+        context: Qt.WindowShortcut
+        enabled: window.fileShortcutsEnabled && window.selectedPaths.length > 0
+        onActivated: window.setClipboard("cut", window.operationPaths(""))
+    }
+    Shortcut {
+        sequence: "Ctrl+V"
+        context: Qt.WindowShortcut
+        enabled: window.fileShortcutsEnabled
+        onActivated: window.paste()
+    }
+    Shortcut {
+        sequence: "Ctrl+A"
+        context: Qt.WindowShortcut
+        enabled: window.fileShortcutsEnabled && window.shownFiles.length > 0
+        onActivated: window.selectAll()
+    }
+    Shortcut {
+        sequence: "Ctrl+H"
+        context: Qt.WindowShortcut
+        enabled: window.fileShortcutsEnabled
+        onActivated: window.toggleHiddenFiles()
+    }
     Shortcut {
         sequence: "Ctrl+Z"
         context: Qt.WindowShortcut
@@ -1813,7 +1906,7 @@ DesignScope {
         currentPath: window.currentPath
         pathsFor: window.dragPaths
         onRefused: message => window.setNotice(message, true)
-        onImported: (paths, folder) => transferDialog.openFor(paths, folder)
+        onImported: (paths, folder, position) => dropMenu.openFor(paths, folder, position, true)
         onRequested: (paths, folder, copy, position) => {
             if (copy) window.transferFiles("copy", paths, folder);
             else dropMenu.openFor(paths, folder, position);
@@ -1824,6 +1917,12 @@ DesignScope {
         id: dropMenu
         parent: window
         onChosen: (command, paths, folder) => {
+            if (dropMenu.external) {
+                // Paths from another app are untrusted MIME data. Confirm them
+                // in the same dialog as pasted files before running the action.
+                transferDialog.openFor(paths, folder, command === "move" ? "cut" : command, "drop");
+                return;
+            }
             const selected = window.operationPaths("");
             if (window.atTrash || selected.length !== paths.length
                 || paths.some((path, i) => path !== selected[i])) {
@@ -1839,9 +1938,27 @@ DesignScope {
         opener: menuButton
     }
 
+    Window.onActiveChanged: if (Window.active) window.syncDesktopClipboard()
+
+    Connections {
+        target: Quickshell
+        function onClipboardTextChanged() {
+            window.syncDesktopClipboard();
+        }
+    }
+
     TransferDialog {
         id: transferDialog
-        onConfirmed: window.transferFiles("copy", sources, destination)
+        onConfirmed: transferMode => {
+            const command = transferMode === "cut" ? "move" : transferMode;
+            const consumedClipboard = transferMode === "cut" && transferDialog.origin === "clipboard";
+            window.transferFiles(command, sources, destination, () => {
+                if (consumedClipboard) {
+                    window.desktopClipboardFiles = false;
+                    Backend.clearClipboard();
+                }
+            });
+        }
     }
 
     CreateDialog {

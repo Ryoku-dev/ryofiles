@@ -148,6 +148,34 @@ function validateCancelResult(result) {
     return { stopped: result.stopped };
 }
 
+function validateClipboardStateResult(result) {
+    if (!result || typeof result.available !== "boolean") return null;
+    return { available: result.available };
+}
+
+function validateClipboardResult(result) {
+    if (!result || typeof result.available !== "boolean"
+        || typeof result.own !== "boolean"
+        || typeof result.hasFiles !== "boolean") return null;
+    var mode = result.mode === "copy" || result.mode === "cut" ? result.mode : "";
+    var paths = [];
+    if (Array.isArray(result.paths)) {
+        for (var i = 0; i < result.paths.length; i++) {
+            if (typeof result.paths[i] !== "string" || result.paths[i] === "") return null;
+            paths.push(result.paths[i]);
+        }
+    }
+    if (result.hasFiles && (!mode || !paths.length)) return null;
+    return {
+        available: result.available,
+        own: result.own,
+        hasFiles: result.hasFiles,
+        mode: mode,
+        paths: paths,
+        error: typeof result.error === "string" ? result.error : ""
+    };
+}
+
 // A JS string counts UTF-16 code units. One unit maps to at most three UTF-8
 // bytes (RFC 3629), so this cap guarantees a line stays below the backend's
 // 64 KiB byte limit without needing a Web API like TextEncoder in QML.
@@ -174,6 +202,9 @@ var kinds = {
     startPath: "startPath",
     thumbnail: "thumbnail",
     devices: "devices",
+    setClipboard: "setClipboard",
+    getClipboard: "getClipboard",
+    clearClipboard: "clearClipboard",
     operation: "operation",
     ping: "ping",
     cancel: "cancel"
@@ -188,6 +219,9 @@ function validatorFor(kind) {
     if (kind === kinds.cancel) return validateCancelResult;
     if (kind === kinds.thumbnail) return validateThumbnailResult;
     if (kind === kinds.devices) return validateDevicesResult;
+    if (kind === kinds.setClipboard) return validateClipboardStateResult;
+    if (kind === kinds.getClipboard) return validateClipboardResult;
+    if (kind === kinds.clearClipboard) return validateClipboardStateResult;
     return null;
 }
 
@@ -202,6 +236,8 @@ if (typeof module !== "undefined" && module.exports) {
         validateCancelResult: validateCancelResult,
         validateThumbnailResult: validateThumbnailResult,
         validateDevicesResult: validateDevicesResult,
+        validateClipboardStateResult: validateClipboardStateResult,
+        validateClipboardResult: validateClipboardResult,
         kinds: kinds,
         codes: codes,
         trashLocation: trashLocation,

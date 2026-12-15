@@ -87,6 +87,10 @@ func TestErrorMessageContract(t *testing.T) {
 		msgBusy:                 "too many requests",
 		msgUnknownCommand:       "unknown command",
 		msgCrossDeviceMove:      "That move crosses filesystems",
+		msgClipboardInvalid:     "Clipboard does not contain valid local files",
+		msgClipboardTooLarge:    "Clipboard file list is too large",
+		msgClipboardPathLong:    "A clipboard file path is too long",
+		msgClipboardReadFail:    "Could not read files from clipboard",
 	}
 	for got, want := range messages {
 		if got != want {

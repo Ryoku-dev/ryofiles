@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { parseLine, validateListResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateDevicesResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { parseLine, validateListResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateDevicesResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
@@ -175,7 +175,10 @@ check("every declared reply kind maps to a validator", () => {
         startPath: validateStartPathResult,
         cancel: validateCancelResult,
         thumbnail: validateThumbnailResult,
-        devices: validateDevicesResult
+        devices: validateDevicesResult,
+        setClipboard: validateClipboardStateResult,
+        getClipboard: validateClipboardResult,
+        clearClipboard: validateClipboardStateResult
     };
     for (const kind of Object.keys(validators))
         assert.equal(validatorFor(kinds[kind]), validators[kind]);
@@ -204,4 +207,23 @@ check("ignores stale listing replies", () => {
     assert.equal(isStaleListing(5, 3), true);
     assert.equal(isStaleListing(3, 5), false);
     assert.equal(isStaleListing(3, undefined), true);
+});
+
+check("validates desktop clipboard replies", () => {
+    assert.deepEqual(validateClipboardStateResult({ available: true }), { available: true });
+    assert.equal(validateClipboardStateResult({}), null);
+    assert.deepEqual(validateClipboardResult({ available: false, own: false, hasFiles: false }), {
+        available: false, own: false, hasFiles: false, mode: "", paths: [], error: ""
+    });
+    assert.deepEqual(validateClipboardResult({
+        available: true, own: false, hasFiles: true, mode: "cut", paths: ["/tmp/a"], error: ""
+    }), {
+        available: true, own: false, hasFiles: true, mode: "cut", paths: ["/tmp/a"], error: ""
+    });
+    assert.equal(validateClipboardResult({
+        available: true, own: false, hasFiles: true, mode: "copy", paths: []
+    }), null);
+    assert.equal(validateClipboardResult({
+        available: true, own: false, hasFiles: true, mode: "bad", paths: ["/tmp/a"]
+    }), null);
 });

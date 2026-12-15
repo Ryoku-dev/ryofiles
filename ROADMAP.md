@@ -130,23 +130,24 @@ Deferred, deliberately, with a reason:
   its icon or thumbnail.
   Drop on a folder or Place to choose Copy Here, Move Here, Link Here or
   Cancel. Hold Ctrl at drop to copy without the menu. Drop one folder on the
-  Places heading to pin it.
-  Desktop transfers are local and copy-only. Tabs, split panes and reordering
-  custom Places remain in the backlog.
+  Places heading to pin it. Drops from another app show the same menu and
+  confirm before running.
+  Transfers are local; drags out of Ryofiles are copy-only. Tabs, split panes
+  and reordering custom Places remain in the backlog.
 - **Context menu creation** is implemented. Right-click blank
   space or a single folder for Create New → Folder or File. File offers
   Text File, Empty File, Word, Excel, Markdown and CSV. Show More opens
   code and configuration presets in the same panel.
   Ctrl+Shift+N targets the open folder.
   Paste remains available with a clipboard.
-- **Undo and redo**: backlog, unscheduled. Offer Undo and Redo in the
-  empty-space, three-dot and item context menus, disabled when unavailable.
-  History stays in memory for the current session. Never present permanent
-  delete or Empty Trash as undoable; Trash undo depends on the planned restore
-  support.
-- **Desktop file clipboard**: backlog, unscheduled. File Copy and Cut work
-  between Ryofiles and other desktop apps, in addition to the in-app clipboard
-  used for navigation between folders and tabs.
+- **Undo and redo (Phase 1)** is done for renames and same-filesystem moves,
+  offered in the three-dot and item menus, disabled when unavailable. History
+  stays in memory for the current session. Never present permanent delete or
+  Empty Trash as undoable; Trash undo depends on the planned restore support.
+- **Desktop file clipboard** is done. File Copy and Cut work between Ryofiles
+  and other desktop apps over Wayland data-control, in addition to the in-app
+  clipboard. Drops from other apps offer the same drop menu and confirm before
+  running; skipping that confirmation from Settings stays backlog.
 - **Mounting removable devices**: backlog, unscheduled. Let the user mount an
   available unmounted device from Devices. Safe eject and live mount-state
   updates are separate backlog items and keep their existing confirmation and
@@ -201,21 +202,20 @@ Deferred, deliberately, with a reason:
 - **Duplicate finder**: backlog, unscheduled. Filter by size first, hash in
   bounded batches, honour cancel and group the matches. Never delete
   automatically.
-- **Three-dot menu and app settings** remain partly open. Extend the menu
-  with New Tab, Split View, Sort, Show Hidden Files, Refresh, Undo, Redo,
-  Settings, Keyboard Shortcuts and About. Settings opens a separate
-  Ryofiles-owned window. It holds view and layout defaults, sort
-  direction, hidden-files choice, thumbnail refresh and cache clear, updates
-  controls, and the shortcut sheet. Creation actions stay in the right-click
-  context menu. Until settings exist, auto-update runs with no in-app control
-  and the only opt-out is `RYOFILES_AUTOUPDATE=0` (maintainer decision,
-  2026-12-04).
-- **Remembered view state**. Extend the saved layout to include the size step,
-  sort direction and Ctrl+H hidden-files choice in private settings.
+- **Three-dot menu and app settings** are implemented except New Tab and Split
+  View, which stay backlog. The menu offers Sort, Show Hidden Files, Refresh,
+  Undo, Redo, Settings, Keyboard Shortcuts and About. Settings opens a separate
+  Ryofiles-owned window holding view and layout defaults, sort direction,
+  hidden-files choice, thumbnail refresh and cache clear, updates controls and
+  the shortcut sheet. Creation actions stay in the right-click context menu.
+  A Settings option to skip the external-drop confirmation is backlog
+  (maintainer decision, 2026-12-15).
+- **Remembered view state** is saved: layout, List column count, Details
+  columns, size step, sort direction and Ctrl+H hidden-files choice.
 - **Copy path and copy as URI**: backlog, unscheduled. Context menu actions
   that put the absolute path or the file URI on the system clipboard.
-- **Thumbnail controls**: backlog, unscheduled. Refresh one file's preview or
-  clear the thumbnail cache from the settings window, both with confirmation.
+- **Thumbnail controls** are done in the Settings window: refresh one preview
+  or clear the thumbnail cache, both with confirmation.
 - **Safe eject**: backlog, unscheduled. Eject a removable device from the
   sidebar after confirming that no work is using it.
 

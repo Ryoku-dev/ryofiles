@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Ryofiles contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-// An incoming desktop copy requires confirmation. Keep every
+// Incoming desktop transfers and drops require confirmation. Keep every
 // source inspectable, even when an external app offers a large group.
 import QtQuick
 import QtQuick.Controls as Controls
@@ -15,32 +15,60 @@ Dialog {
     objectName: "transferDialog"
     property var sources: []
     property string destination: ""
-    signal confirmed()
+    property string mode: "copy"
+    property string origin: "clipboard"
+    signal confirmed(string transferMode)
 
-    function openFor(paths, folder) {
+    function openFor(paths, folder, transferMode = "copy", source = "clipboard") {
         sources = paths;
         destination = folder;
+        mode = transferMode === "cut" || transferMode === "link" ? transferMode : "copy";
+        origin = source;
         open();
     }
 
     dialogWidth: 460
-    title: I18n.tr("Copy into folder")
+    title: dialog.mode === "cut" ? I18n.tr("Move into folder")
+        : dialog.mode === "link" ? I18n.tr("Link into folder") : I18n.tr("Copy into folder")
     closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
     actions: [
         { text: I18n.tr("Cancel"), kind: "quiet" },
-        { text: I18n.tr("Copy"), kind: "gold" }
+        { text: dialog.mode === "cut" ? I18n.tr("Move")
+            : dialog.mode === "link" ? I18n.tr("Link") : I18n.tr("Copy"), kind: "gold" }
     ]
     onActionTriggered: index => {
-        if (index === 1) confirmed();
+        if (index === 1) confirmed(dialog.mode);
     }
     onClosed: {
         sources = [];
         destination = "";
+        mode = "copy";
+        origin = "clipboard";
     }
 
     Column {
         width: parent ? parent.width : 0
         spacing: LithicTokens.space.s2
+        Label {
+            width: parent.width
+            visible: dialog.mode === "cut"
+            text: dialog.origin === "drop"
+                ? I18n.tr("Moving them removes the originals.")
+                : I18n.tr("These items were cut in another app. Moving them removes the originals.")
+            typeRole: "body"
+            inkRole: "fg2"
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+        }
+        Label {
+            width: parent.width
+            visible: dialog.mode === "link"
+            text: I18n.tr("Links point to the originals and stop working if they move.")
+            typeRole: "body"
+            inkRole: "fg2"
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+        }
         Label {
             text: dialog.sources.length === 1 ? I18n.tr("1 item") : I18n.tr("%1 items").arg(dialog.sources.length)
             typeRole: "label"

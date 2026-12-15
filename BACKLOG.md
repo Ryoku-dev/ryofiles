@@ -137,6 +137,8 @@ The rule still applies: a feature lands with a test or a measurement, not a wish
   update with Update now or Later, and `RYOFILES_AUTOUPDATE=0` is the only
   full opt-out (maintainer decision, 2026-12-04)
 - shortcut sheet in that window, listing the keyboard actions
+- an option in Settings to skip the confirmation dialog for drops from other
+  apps (maintainer decision, 2026-12-15)
 - no Ryoku Settings page entry; settings live only in this app
 
 ## Correctness and safety

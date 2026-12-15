@@ -26,6 +26,7 @@ type Request struct {
 	Cmd           string   `json:"cmd"`
 	Path          string   `json:"path,omitempty"`
 	Paths         []string `json:"paths,omitempty"`
+	Mode          string   `json:"mode,omitempty"`
 	Name          string   `json:"name,omitempty"`
 	Target        string   `json:"target,omitempty"`
 	NoCrossDevice bool     `json:"noCrossDevice,omitempty"`

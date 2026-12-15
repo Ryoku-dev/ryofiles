@@ -13,6 +13,7 @@ Controls.Popup {
     objectName: "fileDropMenu"
     property var sources: []
     property string destination: ""
+    property bool external: false
     signal chosen(string command, var paths, string folder)
 
     modal: true
@@ -23,9 +24,10 @@ Controls.Popup {
     background: null
     closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
 
-    function openFor(paths, folder, point) {
+    function openFor(paths, folder, point, fromOtherApp = false) {
         sources = paths;
         destination = folder;
+        external = fromOtherApp;
         x = point.x + width + margins > parent.width ? point.x - width : point.x;
         y = point.y + height + margins > parent.height ? point.y - height : point.y;
         choices.visible = true;
@@ -36,6 +38,7 @@ Controls.Popup {
     onClosed: {
         sources = [];
         destination = "";
+        external = false;
     }
     FileContextMenu {
         id: choices

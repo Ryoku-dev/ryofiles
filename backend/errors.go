@@ -89,4 +89,8 @@ const (
 	msgCannotCheck        = "Cannot check that destination"
 	msgCacheFailed        = "Cannot use the thumbnail cache"
 	msgCrossDeviceMove    = "That move crosses filesystems"
+	msgClipboardInvalid   = "Clipboard does not contain valid local files"
+	msgClipboardTooLarge  = "Clipboard file list is too large"
+	msgClipboardPathLong  = "A clipboard file path is too long"
+	msgClipboardReadFail  = "Could not read files from clipboard"
 )

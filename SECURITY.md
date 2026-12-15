@@ -1215,6 +1215,56 @@ request leaves the address visible. The backend remains offline.
 destination, keyboard navigation, selection and missing-license handling
 in a disposable installation without launching a browser.
 
+### 2026-12-15, desktop file clipboard
+
+`backend/clipboard_wayland.go` connects only to the local Wayland display
+socket (`AF_UNIX`, verifying `XDG_RUNTIME_DIR` ownership and `S_ISSOCK`, with
+zero `net` imports and no external subprocesses) using
+[`ext_data_control_v1`](https://wayland.app/protocols/ext-data-control-v1) or
+`zwlr_data_control_v1`. Outgoing `setClipboard` validates every path through
+`expandTargetPath`, caps lists at 1,024 paths, rejects `trash:`, and offers
+`text/uri-list`, `x-special/gnome-copied-files`,
+`application/x-kde-cutselection`, and `text/plain`.
+
+Incoming `getClipboard` caps MIME offers (64 types, 256 bytes per name),
+receives payloads over an `O_CLOEXEC` pipe with a 1.5 s deadline and 1 MiB cap,
+and validates every URI with the same rules as `drop.js` (local `file:` only,
+empty or `localhost` host, no query/fragment/NUL/`%2F`/`..`, max 4,096 bytes per
+path, max 1,024 unique paths). A single invalid entry rejects the whole offer
+with a pinned message in `backend/errors.go`. Plain-text clipboards are never
+treated as file transfers. External copy and cut offers require confirmation in
+`TransferDialog.qml` with every path sanitized through `Drop.displayPath`, and an
+external cut clears the selection after moving.
+
+Verified: `cd backend && go test -count=1 ./...` (including
+`TestWaylandClipboardSocketpair` and `TestParseDesktopOfferRejectsHostilePayloads`),
+`go test -race -count=1 -run "Test.*Clipboard|TestParseDesktopOffer" ./...`,
+`FuzzParseClipboardPayloads` (10 s), `node` protocol tests,
+`tests/desktop-clipboard.sh`, and a live `wayland-0` probe against `wl-paste`
+and `wl-copy`. Cross-app tests against Dolphin and Nautilus remain pending.
+
+### 2026-12-15, drop menu for other apps and window-level file shortcuts
+
+Incoming desktop drops still accept only `Qt.CopyAction` on the drag protocol,
+so another app never receives a move or link acceptance that could remove its
+originals. After the drop, `drop.js` still parses and validates the local URI
+list with the existing caps and rejects the whole list on any bad entry. The
+validated paths now open `FileDropMenu.qml` at the drop point with Copy Here,
+Move Here, Link Here and Cancel. Choosing an action opens `TransferDialog.qml`
+with origin `drop`, which shows every sanitized source path and the destination
+before the backend runs `copy`, `move` or `link`. An external drop move does
+not clear the desktop clipboard because it did not come from a clipboard cut.
+Outgoing desktop drags remain copy-only. `Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+A`
+and `Ctrl+H` moved from the file pane's `Keys.onPressed` handler to guarded
+window-level `Shortcut` items so focus loss after a menu or dialog no longer
+disables them; text fields, dialogs, menus, drags and selection tracking keep
+the shortcuts disabled.
+
+Verified: `tests/desktop-clipboard.sh` covers shortcuts with root and sidebar
+focus plus external Copy Here, Move Here and Link Here through the drop menu
+and confirmation dialog. `tests/file-gestures.sh`, `cd backend && go test
+-count=1 ./...` and the QML tests pass.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify change events, so a cache entry is invalidated as soon as a file is

@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Ryofiles contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Only a live drag from our own window can move files or pin a folder.
-// Desktop drops offer copy only and always go through a separate confirmation.
+// A live drag from our own window can move files or pin a folder. Drops from
+// other apps open the same drop menu; their drag action stays copy-only on the
+// wire, and the chosen action goes through a confirmation dialog.
 import QtQuick
 import Lithic
 import Ryoku.Ui.Singletons
@@ -50,7 +51,8 @@ DropArea {
                 transfer.refused(reason(result.error));
                 return;
             }
-            transfer.imported(result.paths, folder);
+            transfer.imported(result.paths, folder,
+                area.mapToItem(transfer.parent, event.x, event.y));
         } else if (pin) {
             pinRequested(transfer.paths[0]);
         } else {

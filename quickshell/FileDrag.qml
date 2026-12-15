@@ -13,7 +13,7 @@ Item {
     required property string currentPath
     required property var pathsFor
     signal requested(var paths, string folder, bool copy, point position)
-    signal imported(var paths, string folder)
+    signal imported(var paths, string folder, point position)
     signal refused(string message)
     property Item owner: null
     property var paths: []

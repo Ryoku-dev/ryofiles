@@ -59,6 +59,12 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return struct{}{}, refreshThumbnail(req.Path)
 	case "clearThumbnailCache":
 		return struct{}{}, clearThumbnailCache()
+	case "setClipboard":
+		return setClipboardCmd(req.Mode, req.Paths)
+	case "getClipboard":
+		return getClipboardCmd()
+	case "clearClipboard":
+		return clearClipboardCmd()
 	default:
 		return nil, apiError(errUnknownCommand, msgUnknownCommand)
 	}

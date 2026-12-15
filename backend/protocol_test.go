@@ -43,6 +43,7 @@ func TestErrorResponseCarriesStableCode(t *testing.T) {
 }
 
 func TestHandleContextDispatchesEveryCommand(t *testing.T) {
+	t.Setenv("WAYLAND_DISPLAY", "")
 	useFakeLSBLKJSON(t, sampleLSBLK)
 	cases := []struct {
 		cmd  string
@@ -66,6 +67,9 @@ func TestHandleContextDispatchesEveryCommand(t *testing.T) {
 		{"thumbnail", Request{Cmd: "thumbnail", Path: "a\x00b"}, false, false},
 		{"refreshThumbnail", Request{Cmd: "refreshThumbnail", Path: "a\x00b"}, false, false},
 		{"clearThumbnailCache", Request{Cmd: "clearThumbnailCache"}, false, true},
+		{"setClipboard", Request{Cmd: "setClipboard", Mode: "bad"}, false, false},
+		{"getClipboard", Request{Cmd: "getClipboard"}, false, true},
+		{"clearClipboard", Request{Cmd: "clearClipboard"}, false, true},
 	}
 	for _, tc := range cases {
 		result, err := HandleContext(context.Background(), tc.req)

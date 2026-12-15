@@ -99,6 +99,24 @@ did not follow all of them.
 
 ## Current state, 2026-12-15
 
+Desktop file clipboard, 2026-12-15, hand-tested and committed. `backend/clipboard.go` and
+`backend/clipboard_wayland.go` add `setClipboard`, `getClipboard` and
+`clearClipboard` over Wayland `ext_data_control_v1` / `zwlr_data_control_v1`
+(`AF_UNIX`, zero `net` imports), publishing `text/uri-list`,
+`x-special/gnome-copied-files`, `application/x-kde-cutselection` and `text/plain`
+and parsing incoming local `file://` offers with strict caps and URI checks.
+`quickshell/lib/protocol.js`, `Backend.qml`, `TransferDialog.qml` and
+`MainWindow.qml` sync external clipboard updates, confirm incoming copy/cut
+transfers in `TransferDialog` (with P3 fallback to the in-app clipboard when
+unavailable or on older backends), and prune/clear the desktop selection on
+consume or deletion. Drops from other apps open the same `FileDropMenu` as
+in-app drags (Copy Here, Move Here, Link Here, Cancel) and confirm the sanitized
+source list and destination in `TransferDialog` before running the chosen
+backend operation; drags out of Ryofiles remain copy-only. File shortcuts
+(`Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+A`, `Ctrl+H`) are window-level shortcuts
+guarded away from text fields, dialogs, menus and active drags so focus loss
+does not disable them.
+
 Three-dot menu, remembered view state and Settings window, 2026-12-15,
 hand-tested and committed. `ViewMenu.qml` adds a Sort submenu, Show hidden
 files (`Ctrl+H`), Refresh (`F5` / `Ctrl+R`), Keyboard shortcuts (`Ctrl+/`) and
