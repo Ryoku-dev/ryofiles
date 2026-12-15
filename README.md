@@ -108,7 +108,7 @@ package passes its staging root:
 A packaged install updates through the package manager, so the checkout
 updater stays off. `VERSION` is the single version source, and
 `quickshell/lib/version.test.mjs` fails when `Config.qml` drifts from it.
-The release hand-test list is in `docs/hand-test-v0.15.0.md`.
+The release hand-test list is in `docs/hand-test-v1.0.0.md`.
 
 > [!WARNING]
 > Ryofiles is pre-alpha and has not had a human security review. Try it on a

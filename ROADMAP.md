@@ -62,7 +62,7 @@ Every feature through v0.31.0 is hand-tested and committed on `main`.
 v0.15.0's
 package work is done and the maintainer installed and launched the staged tree,
 but its row stays open until the human security review is closed (the checklist
-in `docs/hand-test-v0.15.0.md` is unticked). `VERSION` still reports 0.13.0
+in `docs/hand-test-v1.0.0.md` is unticked). `VERSION` still reports 0.13.0
 until the maintainer bumps it. `BACKLOG.md` holds the desired features that are
 not yet scheduled into a version.
 

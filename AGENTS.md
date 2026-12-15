@@ -99,6 +99,15 @@ did not follow all of them.
 
 ## Current state, 2026-12-15
 
+v1.0.0 alpha hand-test checklist, 2026-12-15, hand-tested and committed.
+`docs/hand-test-v1.0.0.md` replaces the stale v0.15.0 list with 165 unticked
+checks covering install from the package, browse, views and sizing, selection
+and drag, Create New, copy, move, conflicts, Trash, desktop clipboard, Undo
+and Redo, Properties and permissions, devices, preview pane, Settings and
+menu, previews, designs and the report footer. References in `README.md`,
+`ROADMAP.md` and `AGENTS.md` point to the new file, and `CHANGELOG.md`
+records it under Unreleased.
+
 Known limitations doc, 2026-12-15, hand-tested and committed.
 `docs/known-limitations.md` lists what Ryofiles does not do yet and where a
 feature has a deliberate limit, covering refresh and outside changes,
@@ -395,7 +404,7 @@ entry and launcher keep the singleton lock, pin qs and set
 `RYOFILES_AUTOUPDATE=0`, so packaged installs update through the package
 manager. The maintainer installed the
 staged tree under `/usr` and launched it from there. The hand-test list is
-`docs/hand-test-v0.15.0.md`; the review packet is
+`docs/hand-test-v1.0.0.md`; the review packet is
 `docs/security-review-v0.15.0.md`, and the human review is still open.
 
 View size controls, 2026-12-13, hand-tested and committed. `ViewSizePopup.qml` is a

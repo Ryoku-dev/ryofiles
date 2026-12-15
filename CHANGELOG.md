@@ -1,6 +1,7 @@
 # Changelog: ryoku/apps/
 
 ## Unreleased
+- **v1.0.0 alpha hand-test checklist.** The release checklist now covers the current feature set, including conflicts, preview pane, desktop clipboard, devices, permissions, Trash restore and undo/redo, Settings and the design tokens.
 - **Known limitations are written down.** The new [known limitations](docs/known-limitations.md) guide lists what Ryofiles does not do yet and where a feature has a deliberate limit, so testers can tell a deferred item from a bug before reporting it.
 - **Preview pane with file details.** Turn on Preview pane from the three-dot menu, press Ctrl+I, or use Settings → View → Preview pane. Selecting one item shows its thumbnail or icon, type, size, modified time and folder counts beside the file list, plus image dimensions, video or audio duration and camera and capture date when the file records them. The pane stays off by default, hides in compact windows, and never guesses missing metadata. Preview and metadata requests use the same sandboxed decoders and cancellation as thumbnails.
 - **Conflict choices when copying or moving.** If something with the same name is already in the destination, Ryofiles now asks whether to Skip, Keep Both, or Replace. Keep Both suggests a free numbered name (`name (1).ext`) that you can keep, change to a name you choose, or clear to let Ryofiles number it automatically. Replace moves the existing item to Trash first, never overwrites silently, and only runs after you choose it. Skipped cut items stay in the clipboard.

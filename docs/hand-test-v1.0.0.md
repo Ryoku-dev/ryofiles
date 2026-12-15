@@ -1,0 +1,232 @@
+# Ryofiles v1.0.0 alpha hand test
+
+Run this before the v1.0.0 alpha goes to testers. Date: 2026-12-15. Tick each
+line, note what failed, and keep the notes with the release. Use a scratch
+folder with files you can lose, plus at least one image (a JPEG with EXIF if
+possible), one video, one audio file and one PDF. Devices need a removable
+drive or a secondary disk. Check `docs/known-limitations.md` before marking a
+line failed: a documented limit is not a bug.
+
+## Install from the package
+
+- [ ] `./package.sh` stages a tree under `dist/ryofiles-$(cat VERSION)/usr`
+- [ ] `cmp LICENSE "dist/ryofiles-$(cat VERSION)/usr/share/licenses/ryofiles/LICENSE"` finds no differences
+- [ ] In **⋮ → About Ryofiles**, the version matches `VERSION`. **View license** works offline, **Back** returns to About and **Source code** opens the Ryofiles repository
+- [ ] `sudo cp -a dist/ryofiles-$(cat VERSION)/usr/. /usr/` installs it
+- [ ] `update-desktop-database` and `gtk-update-icon-cache` run if present
+- [ ] Ryofiles appears in the app menu with its icon
+- [ ] Launching from the menu opens the start folder
+- [ ] The same build starts from a terminal with `ryofiles`
+- [ ] Auto-update stays quiet: a packaged install never prompts
+- [ ] On NixOS, `./install.sh` builds the flake and the app menu entry launches it
+
+## Browse
+
+- [ ] Double-click a folder to enter it, then use Back and Forward
+- [ ] Ctrl+L, type a path, press Enter
+- [ ] Ctrl+F filters the current folder; Escape clears the filter
+- [ ] A filtered view shows how many of the folder items are visible
+- [ ] Opening another folder or place clears the filter
+- [ ] Ctrl+H shows hidden files dimmed, and hides them again
+- [ ] Places opens home, Documents, Pictures and Downloads
+- [ ] Devices shows mounted disks and opens one
+- [ ] Right-click blank space pins the open folder; right-click a folder pins that folder
+- [ ] A folder already in Places shows the pin action disabled; right-clicking a pinned row removes it
+- [ ] Pinned rows open the same way as the built-in places
+
+## Views and sizing
+
+- [ ] The layout button cycles List, Grid and Details
+- [ ] Layout offers Grid, List and Details; List offers one, two and three columns
+- [ ] Narrowing the window drops columns without clipping names
+- [ ] Details shows Name, Type, Size and Modified; clicking a heading sorts and clicking again reverses
+- [ ] Dragging a Details divider resizes two columns; the last has none
+- [ ] Dragging a heading moves it; Name stays first
+- [ ] Right-click the Details header or use Layout → Choose columns to add Owner and Permissions
+- [ ] The column chooser stays open across toggles, and Reset columns restores the defaults
+- [ ] Details columns, order and widths persist across a restart
+- [ ] The size button opens a slider, and minus and plus step it
+- [ ] The three-dot menu's View size row opens the same slider
+- [ ] All seven sizes change List, Grid and Details in the same order
+- [ ] Grid names wrap across up to three lines and keep their ending
+- [ ] Grid gaps stay even at the pane edges as the window resizes
+- [ ] Selection and loaded previews survive every size change
+- [ ] Escape closes the size slider and leaves the selection alone
+- [ ] The scrollbar appears when a folder overflows and disappears when everything fits
+- [ ] Dragging the scrollbar or using the wheel over it keeps the selection
+- [ ] Sort A to Z / Z to A persists across a restart
+- [ ] Show hidden files persists across a restart
+
+## Selection and drag
+
+- [ ] Ctrl+click toggles individual items and Shift+click selects a range in List, Grid and Details
+- [ ] Clicking blank space clears the selection
+- [ ] Drag from blank space or a gap to draw a selection box; edges scroll while dragging
+- [ ] Escape cancels a drag box and restores the original selection
+- [ ] Starting a drag box with Ctrl toggles items and with Shift adds them
+- [ ] Dragging a selected item carries the group and shows its icon or thumbnail under the pointer
+- [ ] Dropping on a folder or a Place opens Copy Here, Move Here, Link Here and Cancel
+- [ ] Escape cancels the drop menu
+- [ ] Holding Ctrl while dropping copies without the menu
+- [ ] Dropping one folder on the Places heading pins it
+- [ ] Dragging out of Ryofiles to another app offers local files and stays copy-only
+- [ ] Dropping local files from another app onto a folder, Place or the open pane opens the drop menu, then a confirmation listing paths and destination
+- [ ] Cancelling the external-drop confirmation leaves both sides alone
+- [ ] Trash takes no drops
+- [ ] Linking creates a shortcut without replacing an existing entry; a link clash refuses with the existing-name message
+
+## Create New
+
+- [ ] Right-click blank space and choose Create New → Folder; the dialog selects the base name
+- [ ] Right-click a single folder and choose Create New to create inside it without opening it
+- [ ] Ctrl+Shift+N creates a folder in the open folder
+- [ ] File offers Text File, Empty File, Word, Excel, Markdown and CSV
+- [ ] Show More switches to the extra formats in the same list, and Show Less or reopening returns to the first list
+- [ ] Text, Empty, Markdown, CSV and extra formats create a file with the expected name and extension
+- [ ] Word and Excel create blank documents that open in an office app
+- [ ] An existing name keeps the dialog open with the cause and the draft; edit it and retry
+- [ ] Creation is unavailable in Trash
+
+## Copy
+
+- [ ] Copy one file and paste it into another folder
+- [ ] Copy several files and paste them together
+- [ ] Copy a folder with subfolders
+- [ ] Copy between two disks
+- [ ] Cancel a large copy; nothing half-written remains
+- [ ] A read-only destination names the cause
+- [ ] A full disk names the cause
+
+## Move
+
+- [ ] Cut and paste one file into another folder
+- [ ] Cut and paste a group
+- [ ] Move between two disks; the source is removed only after the copy lands
+- [ ] Cut and paste into the same folder says the items are already there
+- [ ] A failed move leaves the source in place and names the cause
+
+## Conflicts
+
+- [ ] Copying or moving onto an existing name opens the dialog with Skip, Keep Both and Replace
+- [ ] Skip leaves both sides alone, skipped cut items stay in the clipboard, and the notice stays visible after the refresh
+- [ ] Keep Both with the prefilled name creates a numbered copy such as `name (1).ext`
+- [ ] A second clash suggests the next free number
+- [ ] Editing the New name field uses the chosen name; clearing it lets Ryofiles number automatically
+- [ ] An occupied or invalid New name keeps the dialog open with the cause; fixing it succeeds
+- [ ] Closing the conflict dialog skips safely
+- [ ] Multiple clashes are asked one at a time
+- [ ] Replace moves the existing item to Trash first and then places the new item; the old item is recoverable from Trash
+- [ ] Copying or moving an item onto itself is refused instead of trashing the source
+- [ ] Closing the dialog on a cut clash keeps the cut items in the clipboard
+
+## Trash
+
+- [ ] Delete moves selected items to the Trash after confirmation
+- [ ] The Trash view shows items from the home trash and another mounted disk
+- [ ] Properties in Trash shows the original location
+- [ ] Right-click Restore on one item or a group puts it back in its original folder and name without overwriting
+- [ ] Restore explains itself when the original folder is gone or the Trash record is missing or corrupt
+- [ ] Delete in Trash permanently deletes selected items after confirmation
+- [ ] Delete in Trash with nothing selected opens Empty Trash
+- [ ] Empty Trash asks first, then removes everything
+- [ ] Permanent delete asks first and names the file
+- [ ] A trashed item disappears from the clipboard, and pasting into Trash is refused
+
+## Desktop clipboard
+
+- [ ] Copy or Cut in Ryofiles, then Paste in another Wayland app, receives the files
+- [ ] Copying or cutting files in another app and pasting in Ryofiles opens the confirmation dialog with paths and destination before copying or moving
+- [ ] A plain-text or image clipboard is ignored when pasting into Ryofiles
+- [ ] File shortcuts still work after a menu or dialog closes, or while the sidebar is focused
+- [ ] Text fields keep their own editing shortcuts: Ctrl+C in the path field copies text, not files
+- [ ] With Wayland data-control unavailable, the clipboard falls back to working inside Ryofiles
+
+## Undo and Redo
+
+- [ ] Ctrl+Z undoes and Ctrl+Shift+Z redoes; the menus show descriptive labels and disable unavailable actions
+- [ ] Undo and Redo work for Rename and same-filesystem Move
+- [ ] Undo Trash puts an item back in Trash; Redo Trash trashes it again
+- [ ] Undo Restore and Redo Restore update the Trash path and listing
+- [ ] Undo Create moves the created item to Trash; Redo Create recreates it with the same type and name
+- [ ] Undo Copy and Undo Link move the created item to Trash; Redo recreates it from the original source
+- [ ] Undo and Redo Permissions restore and reapply the previous and new mode, and Properties shows it
+- [ ] Permanent delete and Empty Trash are never offered as undoable
+- [ ] Undo or Redo of a cross-device move is refused with a plain message
+- [ ] Undo Create keeps copy sources in the clipboard and prunes only the trashed created path
+- [ ] Closing and reopening the app clears the session history
+
+## Properties and permissions
+
+- [ ] Alt+Enter opens Properties for one file
+- [ ] A folder shows its direct file and subfolder counts
+- [ ] A group shows count, total size and shared parent
+- [ ] Owner and permissions show for one file
+- [ ] A mixed group says so where owner or permissions differ
+- [ ] Recursive folder size appears only where the dialog promises it
+- [ ] A symlink shows its Target row
+- [ ] The Access card always appears, and toggles Owner, Group and Others Read, Write and Execute for a file, a folder and a uniform-mode group
+- [ ] A toggle changes the mode on disk and preserves special bits; ownership is never changed
+- [ ] A symlink, a Trash item and a mixed-mode group stay read-only and name the reason inline
+- [ ] An error from the backend shows its cause inside Properties
+
+## Devices
+
+- [ ] An unmounted filesystem on a removable drive or secondary disk shows under Devices with its size and a mount icon
+- [ ] Clicking the mount icon mounts it and opens it; clicking the unmounted row opens a mount prompt, and Confirm mounts and opens
+- [ ] A mounted user filesystem shows an unmount icon; clicking it unmounts and navigates away when it is the open mount
+- [ ] A removable drive shows an eject icon; clicking it asks for confirmation
+- [ ] Confirm eject unmounts every filesystem on the drive and powers it off
+- [ ] A system partition such as root cannot be unmounted or ejected, and says why
+- [ ] Unmount and eject refuse while a Ryofiles task is running
+- [ ] Hovering a mount, unmount or eject icon names the action
+- [ ] Boot, swap, encrypted, kernel volume members and unmounted partitions on the operating-system disk stay hidden
+- [ ] The device list refreshes when returning to the window and while the window is active
+
+## Preview pane
+
+- [ ] The three-dot menu's Preview pane entry and Ctrl+I toggle the pane; it starts off by default
+- [ ] The pane choice persists across a restart
+- [ ] Settings → View → Listing → Preview pane reflects the same toggle, and the shortcut is listed in Settings
+- [ ] Selecting a PNG or JPEG shows its thumbnail, type, dimensions, size and modified time
+- [ ] A JPEG with EXIF also shows camera and capture date
+- [ ] Selecting a video or audio file shows duration
+- [ ] Selecting a folder shows recursive size and item counts
+- [ ] Selecting a text file invents no media rows; unknown metadata shows placeholders
+- [ ] Selecting multiple items shows the selection count; an empty selection shows a placeholder
+- [ ] Changing the selection or closing the pane cancels the old request and never shows stale metadata
+- [ ] A compact window hides the pane; widening restores it
+- [ ] Showing the pane narrows the listing without clipping names
+
+## Settings and menu
+
+- [ ] The three-dot menu has Sort, Show hidden files, Refresh, Keyboard shortcuts, Settings, Layout, View size, Preview pane, Undo/Redo and About
+- [ ] The long menu scrolls and every row is reachable
+- [ ] Refresh (F5 or Ctrl+R) reloads changes made outside Ryofiles
+- [ ] Ctrl+, opens Settings with a searchable sidebar and pages for View, Thumbnails, Updates and Shortcuts
+- [ ] Searching in Settings filters the sidebar and pages; the Shortcuts page also filters
+- [ ] Refreshing one thumbnail and clearing the thumbnail cache both ask for confirmation; Cancel changes nothing, Confirm works and previews reload
+- [ ] Updates shows the auto-update toggle and Check now; the preference persists
+- [ ] View settings for size, sort, hidden files and preview pane persist across a restart
+- [ ] Keyboard shortcuts in Settings match the keys the app actually uses
+
+## Previews
+
+- [ ] An image folder fills in previews without freezing the window
+- [ ] Scrolling fast never leaves a tile without its preview
+- [ ] A video and a PDF get a preview
+- [ ] A corrupt image leaves the listing intact and shows no preview
+- [ ] Leaving a folder stops its previews
+- [ ] An edited image shows fresh pixels after leaving and returning
+
+## Designs
+
+- [ ] With `LITHIC_DESIGN=material`, `adwaita` and `fluent`, the window, sidebar, menus, dialogs and Settings follow the design
+- [ ] Engraved ornaments appear only in Lithic
+
+## Report
+
+- Version: `cat VERSION`
+- Machine and session:
+- Failed lines, with the exact steps:
+- Anything the app said that was wrong or unclear:
+- Known limitations that surprised you or blocked a task:
