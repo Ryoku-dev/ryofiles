@@ -1864,7 +1864,7 @@ DesignScope {
         if (code === "no_runtime_dir") return I18n.tr("The update helper has no runtime directory to report through");
         if (code === "bad_install") return I18n.tr("Update failed: this install is incomplete. Reinstall from the release tarball");
         if (code === "helper_missing") return I18n.tr("The update helper is missing. Reinstall from the release tarball");
-        if (code === "network") return I18n.tr("The update check could not reach GitHub");
+        if (code === "network") return I18n.tr("Could not reach GitHub for Ryofiles updates");
         if (code === "bad_release") return I18n.tr("Update failed: the latest release is missing its download or checksum");
         if (code === "checksum") return I18n.tr("Update failed: the download did not match its checksum. Nothing was changed");
         if (code === "unpack") return I18n.tr("Update failed: the release could not be unpacked. Nothing was changed");

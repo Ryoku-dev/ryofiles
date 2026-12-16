@@ -99,6 +99,13 @@ did not follow all of them.
 
 ## Current state, 2026-12-16
 
+v0.36.1 updater feedback candidate. Settings shows the cause of failed checks
+and installations, clears the stale Ready status, and offers Retry update for
+retryable install failures. The existing package install stays in place if
+the download fails. The maintainer confirmed the version and source checkout
+message in the running app. The retry regression passed with a local helper
+fixture. The release and live in-app upgrade are pending.
+
 Release tarball and in-app updates, 2026-12-16, both package hand-tests
 passed; the v0.36.0 archive installed in a scratch home, launched, and showed
 the bumped version. The release PR and tag are pending.

@@ -39,6 +39,7 @@ FloatingWindow {
 
     readonly property bool canRefreshOne: settingsWin.selectedCount === 1
         && settingsWin.selectedPath !== ""
+    readonly property bool canApplyUpdate: Updater.updateAvailable || Updater.canRetryApply
     readonly property var detailColumns: Details.columns(Config.layout.detailColumns)
     readonly property var detailTitles: ({
         type: I18n.tr("Type"),
@@ -402,6 +403,11 @@ FloatingWindow {
             return I18n.tr("Downloading and installing the update...");
         if (Updater.checking)
             return I18n.tr("Checking GitHub for a newer release...");
+        if (Updater.hasError) {
+            return settingsWin.updateNoticeFor
+                ? settingsWin.updateNoticeFor(Updater.lastCheckCode)
+                : I18n.tr("The update failed");
+        }
         if (Updater.updateAvailable) {
             return Updater.remoteVersion !== ""
                 ? I18n.tr("Version %1 is ready to install").arg(Updater.remoteVersion)
@@ -409,12 +415,19 @@ FloatingWindow {
         }
         if (Updater.lastCheckState === "up_to_date")
             return I18n.tr("Ryofiles is up to date");
-        if (Updater.lastCheckState === "error") {
-            return settingsWin.updateNoticeFor
-                ? settingsWin.updateNoticeFor(Updater.lastCheckCode)
-                : I18n.tr("The update check failed");
-        }
         return I18n.tr("Check GitHub for a newer release");
+    }
+
+    function updateStatusBadge() {
+        if (Updater.applying)
+            return I18n.tr("Updating");
+        if (Updater.checking)
+            return I18n.tr("Checking");
+        if (Updater.hasError)
+            return I18n.tr("Failed");
+        if (Updater.updateAvailable)
+            return I18n.tr("Ready");
+        return Updater.lastCheckState === "up_to_date" ? I18n.tr("Current") : I18n.tr("Unknown");
     }
 
     title: I18n.tr("Ryofiles Settings")
@@ -1092,7 +1105,7 @@ FloatingWindow {
                                     facts: [
                                         { label: I18n.tr("Version"), value: Config.version },
                                         { label: I18n.tr("Auto-check"), value: Updater.optedOut ? I18n.tr("Opted out") : Config.autoUpdate ? I18n.tr("On") : I18n.tr("Off") },
-                                        { label: I18n.tr("Status"), value: Updater.updateAvailable ? I18n.tr("Ready") : Updater.lastCheckState === "error" ? I18n.tr("Unknown") : I18n.tr("Current"), lit: Updater.updateAvailable }
+                                        { label: I18n.tr("Status"), value: settingsWin.updateStatusBadge(), lit: Updater.updateAvailable && !Updater.applying && !Updater.checking }
                                     ]
                                 }
 
@@ -1171,15 +1184,16 @@ FloatingWindow {
                                             Plaque {
                                                 objectName: "updateActionButton"
                                                 small: true
-                                                glyph: Updater.updateAvailable ? "system_update" : "refresh"
+                                                glyph: settingsWin.canApplyUpdate ? "system_update" : "refresh"
                                                 text: Updater.applying ? I18n.tr("Updating...")
                                                     : Updater.checking ? I18n.tr("Checking...")
+                                                    : Updater.canRetryApply ? I18n.tr("Retry update")
                                                     : Updater.updateAvailable ? I18n.tr("Update now")
                                                     : I18n.tr("Check for updates")
-                                                kind: Updater.updateAvailable ? "gold" : "tonal"
+                                                kind: settingsWin.canApplyUpdate ? "gold" : "tonal"
                                                 enabled: !Updater.optedOut && !Updater.applying && !Updater.checking
                                                 onClicked: {
-                                                    if (Updater.updateAvailable)
+                                                    if (settingsWin.canApplyUpdate)
                                                         settingsWin.applyUpdateRequested();
                                                     else
                                                         Updater.checkNow();

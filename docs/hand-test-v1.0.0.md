@@ -30,6 +30,7 @@ line failed: a documented limit is not a bug.
 - [ ] On the next release, Settings → Updates shows the new version and **Update now** replaces the tree and reloads the window
 - [ ] After an update, About reports the new version and the backend restarts
 - [ ] With the network off, the update check fails with a sentence and leaves the running copy alone
+- [ ] On v0.36.1 or later with an update available, go offline before clicking **Update now**. Settings reports the failure and offers **Retry update**. About still shows the original version. Reconnect and retry, then check that About shows the new version and the saved tabs reopen.
 
 ## Browse
 
