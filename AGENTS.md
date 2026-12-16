@@ -101,7 +101,10 @@ did not follow all of them.
 
 Release tarball and in-app updates, 2026-12-16, both package hand-tests
 passed; the v0.36.0 archive installed in a scratch home, launched, and showed
-the bumped version. The release PR and tag are pending.
+the bumped version. PR #12 merged and GitHub published `v0.36.0` as the first
+public pre-alpha. The downloaded archive passed its published SHA-256 check.
+The README now links to both assets and shows which launcher to use when an
+older Ryoku system package is already installed.
 `package.sh --tarball` stages one `ryofiles-<version>/` tree (launcher, lock
 helper, QML, backend, updater, `VERSION`, licenses, icon, `install.sh`) and
 writes `dist/ryofiles-<version>-<arch>.tar.gz` plus `.sha256`;
@@ -112,7 +115,7 @@ launcher exports `RYOFILES_INSTALL_ROOT` and no longer forces
 tests on pull requests and version pushes to `main`; only the main push can
 publish `v<VERSION>` with both assets. Every 0.x release is marked as a
 GitHub pre-release and titled
-`Ryofiles <version> (pre-alpha)`; `v0.36.0` is the intended first release.
+`Ryofiles <version> (pre-alpha)`.
 Both CI jobs use the pinned Ubuntu 24.04 LTS runner so the sandbox test and
 release build share a stable environment. Isolation now passes there, but the
 FFmpeg and FFprobe media tests found the read-only sandbox lacked
@@ -124,8 +127,8 @@ resolved the library error but both media tests still exited 159 (`SIGSYS`).
 The failure-only trace on `a92a600` identified `mlock` in both tools. The
 filter now returns `ENOSYS` for that call without granting memory locking.
 Local backend, race, isolation, and media tests pass, and the maintainer
-confirmed the preview works with a fresh screen recording. CI verification
-of this filter change is pending.
+confirmed the preview works with a fresh screen recording. CI passed on PR
+#12 and on `main`.
 The same CI run reported surviving processes after the teardown test cancelled
 on a command-line match. The test now waits for the child to signal from
 inside the sandbox. Early cancellation during Bubblewrap startup is tracked
@@ -154,8 +157,8 @@ by a root process. `Updater.qml` polls every
 30 minutes, tracks `remoteVersion`, and reloads the shell after a successful
 swap; `MainWindow.qml` and `SettingsWindow.qml` use version wording.
 `quickshell/lib/update.js` validates the envelopes and `update.test.mjs`
-covers them. The update flow cannot be tested end to end until the workflow is
-on main and a first release exists. Backend and updater Go tests, `go vet`,
+covers them. An end-to-end upgrade from an older updater-enabled tarball
+remains to be hand-tested. Backend and updater Go tests, `go vet`,
 the Node tests, `./package.sh --tarball`, a real-archive unpack check, a
 scratch-home `install.sh` run and all 14 `tests/*.sh` scripts pass.
 `tests/licensing.sh` now removes the app's copied `LICENSE` for the missing

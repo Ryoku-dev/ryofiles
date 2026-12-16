@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Make the pre-alpha install easier to follow.** The README links to the tarball and checksum and shows how to launch it alongside an older Ryoku package.
 - **Keep FHS sandbox decoder libraries available.** The sandbox exposes `/etc/alternatives` read-only so distro-provided library links resolve inside the decoder sandbox.
 - **Handle a media decoder startup check.** The sandbox returns an error when FFmpeg or FFprobe asks to lock memory, so the tool can handle the refusal.
 - **Check cleanup after the sandbox starts.** The teardown test waits for the forked child to signal that it is running before cancelling it.
