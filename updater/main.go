@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -36,8 +37,7 @@ func emit(value any, fail *failure) {
 
 // main is a tiny dispatcher: check and apply do the work, status and ack
 // move the state handshake. apply is meant to be launched detached by the
-// frontend, because a successful fast-forward reloads the very QML that
-// spawned it; every failure it can hit is recorded in the state file.
+// frontend, because a successful swap reloads the very QML that spawned it.
 func main() {
 	if len(os.Args) != 2 {
 		fmt.Fprintln(os.Stderr, "usage: ryofiles-updater {check|apply|status|ack}")
@@ -56,20 +56,15 @@ func main() {
 		emit(struct{}{}, nil)
 		return
 	}
-	repo, err := repoRoot()
-	if err != nil {
-		emit(nil, &failure{codeBadUsage, err.Error()})
-		os.Exit(1)
-	}
 	switch command {
 	case "check":
-		result, fail := runCheck(repo)
+		result, fail := runCheck(context.Background())
 		emit(result, fail)
 		if fail != nil {
 			os.Exit(1)
 		}
 	case "apply":
-		result, fail := runApply(repo)
+		result, fail := runApply(context.Background())
 		emit(result, fail)
 		if fail != nil {
 			os.Exit(1)

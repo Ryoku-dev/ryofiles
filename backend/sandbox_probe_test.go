@@ -34,3 +34,30 @@ func sandboxProbe(t *testing.T, dir, content, program string, args []string) (st
 	output, runErr := cmd.CombinedOutput()
 	return string(output), runErr
 }
+
+// sandboxCommandOutput captures a decoder's stderr for an integration-test
+// failure. Production deliberately discards decoder output because it can
+// contain untrusted file data or paths.
+func sandboxCommandOutput(t *testing.T, tool string, args []string, source string) (string, error) {
+	t.Helper()
+	out := t.TempDir()
+	cmd, err := sandboxCommand(context.Background(), tool, args, source, out)
+	if err != nil {
+		return "", err
+	}
+	// A KILL_PROCESS seccomp action hides si_syscall from strace. Only the
+	// failure-only CI rerun opts into TRAP; ordinary tests retain production's
+	// kill action. TRAP still blocks the syscall but exposes its number.
+	if os.Getenv("RYOFILES_SECCOMP_DIAGNOSTIC") == "1" {
+		diagnosticFilter, err := seccompFilterFileWithDefault(seccompTrap)
+		if err != nil {
+			closeSandboxExtras(cmd)
+			return "", err
+		}
+		cmd.ExtraFiles[0].Close()
+		cmd.ExtraFiles[0] = diagnosticFilter
+	}
+	defer closeSandboxExtras(cmd)
+	output, runErr := cmd.CombinedOutput()
+	return string(output), runErr
+}

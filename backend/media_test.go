@@ -136,7 +136,13 @@ func TestMediaInfoProbesVideoAndAudio(t *testing.T) {
 		t.Fatal(apiErr)
 	}
 	if info.Width != 160 || info.Height != 90 {
-		t.Fatalf("video dimensions = %dx%d, want 160x90", info.Width, info.Height)
+		args := []string{
+			"-v", "error", "-print_format", "json",
+			"-show_entries", "format=duration:stream=codec_type,width,height,duration",
+			"-o", "/out/meta.json", "/in",
+		}
+		output, probeErr := sandboxCommandOutput(t, "ffprobe", args, video)
+		t.Fatalf("video dimensions = %dx%d, want 160x90; ffprobe: %v\n%s", info.Width, info.Height, probeErr, output)
 	}
 	if info.Duration < 1.5 || info.Duration > 2.5 {
 		t.Fatalf("video duration = %v, want about 2", info.Duration)

@@ -604,7 +604,9 @@ func TestThumbnailGeneratesFromVideoAndCaches(t *testing.T) {
 
 	result, apiErr := thumbnailFor(source, 64)
 	if apiErr != nil {
-		t.Fatal(apiErr)
+		args, _ := sandboxArgs("ffmpeg", 64, 0)
+		output, renderErr := sandboxCommandOutput(t, "ffmpeg", args, source)
+		t.Fatalf("%v; ffmpeg: %v\n%s", apiErr, renderErr, output)
 	}
 	again, apiErr := thumbnailFor(source, 64)
 	if apiErr != nil || again.File != result.File {

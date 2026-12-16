@@ -44,6 +44,9 @@ func TestErrorResponseCarriesStableCode(t *testing.T) {
 
 func TestHandleContextDispatchesEveryCommand(t *testing.T) {
 	t.Setenv("WAYLAND_DISPLAY", "")
+	// The Nix build sandbox has an unwritable HOME; the cache command must
+	// still have somewhere to work.
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	useFakeLSBLKJSON(t, sampleLSBLK)
 	cases := []struct {
 		cmd  string

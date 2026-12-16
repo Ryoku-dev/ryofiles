@@ -1,8 +1,9 @@
 # Ryofiles known limitations
 
 This file lists what Ryofiles does not do yet and where a feature has a
-deliberate limit. It is written for the v1.0.0 first alpha: the feature set is
-frozen at this point and rough edges are expected.
+deliberate limit. It is written for the 0.x pre-alpha series. The intended
+first public pre-alpha package is v0.36.0; features can still change and rough
+edges are expected.
 
 It is not the bug list (that is [`OPEN-BUGS.md`](../OPEN-BUGS.md)) and not the
 plan (that is [`ROADMAP.md`](../ROADMAP.md) and [`BACKLOG.md`](../BACKLOG.md)).
@@ -57,7 +58,8 @@ than fixed ad hoc.
   numbered name) and Replace, which moves the existing item to Trash first.
   Link conflicts still refuse with the existing-name message.
 - Copy and move have no detailed progress dialog with pause and resume. The
-  sidebar work panel shows running work and offers Cancel.
+  sidebar work panel shows running work and lets you dismiss finished rows; a
+  running copy or move cannot be cancelled yet.
 - There is no bulk rename, duplicate, open-with chooser, middle-click open or
   session operation history.
 - Undo and Redo live in memory for the current session and are lost when the
@@ -117,15 +119,19 @@ than fixed ad hoc.
   disk holding the running system are hidden.
 - There is no default-handler integration through `mimeapps.list`, no
   Terminal Here action and no drag to the dock.
-- Auto-update works only for a checkout install. Packaged and NixOS installs
-  update through the package manager. The updater refuses non-https remotes,
-  dirty or diverged checkouts, and NixOS installs.
-- The updater's commit-signature gate ships off because project commits are
-  unsigned. It trusts the origin's `main` over TLS and the GitHub account
-  behind it.
+- Once a release is published, auto-update follows the newest GitHub release,
+  including the pre-releases used for every 0.x version. It works only for a
+  release tarball install under your own home or data directory. Source
+  checkouts, NixOS and distro
+  packages under `/usr` do not update themselves; the checkout, the flake and
+  the package manager own those. A system copy, a tree owned by another
+  account and a folder your account cannot write are refused rather than
+  guessed at.
+- The updater trusts GitHub releases through the repository's account. The
+  published `.sha256` catches a damaged or partial download, not a
+  compromised release, and signed releases are not available yet.
 - Only Linux x86_64 is built. The seccomp allowlist does not compile for arm64
   yet, and the Nix flake builds only `x86_64-linux`.
-- Signed releases are not available yet.
 
 ## Security and privacy
 
@@ -135,7 +141,9 @@ than fixed ad hoc.
   open. Try it on a machine you can afford to reinstall, and keep backups of
   anything important.
 - The Go backend contains no network code. The only network component is the
-  checkout updater, which is off in packaged installs.
+  release updater, which is active only in a tarball install; a source
+  checkout, NixOS and a distro package refuse it. The Nix package still ships
+  the helper so it can name the reason.
 - There is no locked folder or app-level encryption and no protected vault.
   Files stay readable by any app running as your user. Both ideas are in the
   backlog only.
@@ -150,5 +158,3 @@ than fixed ad hoc.
 - Emptying a removable volume's trash when it contains a symlink has not been
   verified against GLib's behaviour. How `gio trash --empty` treats such a
   link is UNVERIFIED.
-- A persistent decoder worker is deferred. See `ROADMAP.md` for the full list
-  of deliberate deferrals and their reasons.

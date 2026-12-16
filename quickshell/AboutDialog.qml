@@ -29,7 +29,7 @@ Dialog {
             spacing: LithicTokens.space.s2
             Label {
                 objectName: "aboutVersion"
-                text: I18n.tr("Version %1").arg(Config.version)
+                text: I18n.tr("Version %1 (pre-alpha)").arg(Config.version)
                 typeRole: "label"
                 inkRole: "fg2"
             }

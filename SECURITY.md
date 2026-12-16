@@ -11,11 +11,12 @@ can destroy data. The one thing the desktop must never do is break here.
 
 ## Reporting a vulnerability
 
-Supported version: the current private `0.x` line on the `ryofiles-app`
-branch. Older commits are not supported.
+Supported version: the current `0.x` pre-alpha line on the `main` branch.
+Once the first package is published, use the latest pre-alpha release for
+testing. Older commits are not supported.
 
-Report problems privately to the maintainer. Do not open a public issue while
-the app is private. Include what you saw, what you expected, the version and
+Report problems privately to the maintainer. Include what you saw, what you
+expected, the version and
 the exact steps or command that showed it. Confirmed problems are fixed before
 the app is proposed upstream. There is no published response time yet.
 
@@ -1626,6 +1627,140 @@ every `tests/*.sh` script passing, and `tests/tabs.sh`, `tests/search.sh`,
 `tests/live-refresh.sh` and `tests/settings-and-menu.sh` passing with
 `LITHIC_DESIGN=material`, `adwaita` and `fluent`. Hand-test is pending.
 
+### 2026-12-16, FHS sandbox resolves packaged library alternatives
+
+Ubuntu's FFmpeg and FFprobe depend on `libblas.so.3`, whose system link resolves
+through `/etc/alternatives`. The FHS sandbox now bind-mounts that directory
+read-only, so trusted system library links resolve while the decoder still
+gets no writable host paths. The Nix sandbox continues to expose only its
+declared store closure. `TestFHSAlternativesAreReadOnly` guards the mount mode.
+Verified with `cd backend && go test -count=1 ./...`,
+`go test -race -count=1 ./...`, `go vet ./...` and
+`go test -count=1 -run '^TestSandboxIsolation$' -v ./...` on the local system.
+The Ubuntu CI run on `7abffbc` confirmed the missing library link; the fix is
+now hand-tested through `./run.sh`; the maintainer reports the video check
+passed, and the app log showed no media errors. CI on `c473df0` resolves the
+library but FFmpeg and FFprobe still exit with `SIGSYS` (159). The allowlist
+has not been widened without knowing the exact syscall. The first strace rerun
+could only report a kill because the production filter uses `KILL_PROCESS`.
+The failure-only rerun sets `RYOFILES_SECCOMP_DIAGNOSTIC=1`, so the test helper
+swaps that one filter's default action to `TRAP`. It still blocks the syscall
+but exposes `si_syscall` to strace. Ordinary tests and the production filter
+remain `KILL_PROCESS`; `TestSeccompDiagnosticFilterTrapsUnlistedCalls` guards
+both actions. Verified locally with the full backend suite, race suite,
+`go vet` and `TestSandboxIsolation`. CI also reported a surviving child in
+`TestSandboxTeardownKillsDescendants`; the focused test passes locally. Both CI
+findings need a rerun. The teardown assertion now prints matching process
+command lines on failure to show what survived.
+
+### 2026-12-16, refuse the media decoder memory-lock request
+
+The failure-only trace on `a92a600` reports `mlock` for both FFmpeg and
+FFprobe. The filter returns `ENOSYS` for `mlock`, as it already does for a
+library's NUMA probe. The kernel still does not execute the call. The policy
+test checks that `mlock` yields the specified error and that `mlock2` and
+`mlockall` still terminate the decoder. Other unlisted calls still use the
+default kill action. Local backend and race suites, `go vet`, isolation,
+video metadata and thumbnails passed. The maintainer hand-tested the preview
+with a fresh screen recording. CI confirmation on the affected runner is
+pending.
+
+### 2026-12-16, confirm the sandbox child started before testing teardown
+
+The CI run on `a92a600` also reported surviving Bubblewrap and shell processes.
+The startup check could match the launcher itself because it carried the
+probe marker in its arguments. Both the real and the control probe now wait
+for a file written by the forked child before cancellation. This checks
+teardown of an initialized sandbox. Cancellation during Bubblewrap startup
+remains open (OB-037). Local backend and race suites and the isolation probe
+passed. The teardown and control checks passed 20 consecutive runs.
+
+### 2026-12-16, release tarball install and checksum-verified updates
+
+Release packaging builds `ryofiles-<VERSION>-x86_64.tar.gz` plus a `.sha256`.
+`package.sh --tarball` stages the launcher, lock helper, QML, backend, updater,
+`VERSION`, licenses and icon under one `ryofiles-<VERSION>/` directory, and
+`packaging/install.sh` copies that to `~/.local/share/ryofiles` with two
+renames, links `~/.local/bin/ryofiles` and writes the desktop entry. The
+launcher exports `RYOFILES_INSTALL_ROOT` and no longer forces
+`RYOFILES_AUTOUPDATE=0`. Pull requests run the Go and Node tests with a
+read-only token. A push to `main` that changes `VERSION` runs the same tests,
+then publishes a draft release only after both assets upload
+(`.github/workflows/release.yml`); the release job alone receives write access
+and skips when the tag already exists. Every 0.x release is marked as a GitHub
+pre-release and titled
+`Ryofiles <version> (pre-alpha)`; the intended first one is `v0.36.0`, and
+`v1.0.0` would be the first normal release.
+
+The updater was rewritten from git fast-forward to release download. It is
+the only network code and stays out of the backend. Gates:
+
+- `https` only, GitHub hosts only (`api.github.com`, `github.com`,
+  `objects.githubusercontent.com`, `release-assets.githubusercontent.com`),
+  port 443 with every redirect re-checked and at most five hops; API 20 s and
+  1 MiB, checksum 8 KiB, archive 256 MiB and 5 min. The JSON answer is read
+  with the standard decoder and never executes.
+- the tag must be `vMAJOR.MINOR.PATCH`; a draft is refused, while a
+  pre-release is accepted because every 0.x release is one. The updater reads
+  the release list and picks the highest version, since GitHub's
+  `/releases/latest` hides pre-releases. Non-version tags are skipped. The
+  asset names must match `ryofiles-<version>-<arch>.tar.gz` and its
+  `.sha256`; the checksum must be 64 hex digits, name the archive, and match
+  both the downloaded byte count and SHA-256. A mismatch changes nothing.
+- extraction accepts only regular files and empty directories: no links,
+  devices, absolute names, `..` or NUL, one `ryofiles-<version>/` top
+  directory, at most 12,000 entries, 512 MiB of file data and 528 MiB total
+  decompressed input including metadata and padding, `O_EXCL` writes and fixed
+  0644/0755 modes from the entry kind rather than the header's.
+- the staged tree must carry `bin/ryofiles`, `VERSION`,
+  `quickshell/shell.qml`, the backend and the updater, executable where
+  needed, and its `VERSION` must equal the release. Only then are two renames
+  performed; the old tree stays whole until the new one answers and is
+  restored on any failure.
+- `RYOFILES_INSTALL_ROOT` or the updater's own standard-layout position must
+  name a real release tree; a source checkout reports `source_build`. The tree
+  must also sit strictly inside the running user's home or data directory and
+  be owned by that user, so a distro package's `/usr` reports
+  `system_install` instead of being renamed away, even by a root process. NixOS
+  (`/etc/NIXOS`) is refused, and a parent directory without write permission
+  reports `not_writable` instead of attempting a swap.
+- the apply lock and the 0600 state file stay in `$XDG_RUNTIME_DIR`; apply is
+  detached and the surviving frontend acknowledges the handshake. The window
+  polls every 30 minutes (GitHub's anonymous API allows 60 requests an hour),
+  waits for running operations, and calls `Quickshell.reload(true)` after a
+  successful swap so the new QML runs.
+
+The old commit-signature gate and `RYOFILES_UPDATER_REQUIRE_SIGNATURES` are
+gone with git mode. Trust is now the GitHub release account over TLS; the
+checksum covers corruption, not a malicious release.
+
+The archive cap also covers decompressed metadata and trailing data, and a
+directory header with a payload is refused before extraction can discard it.
+This closes paths around the regular-file byte counter through PAX records,
+archive padding or a directory member. `TestDirectoryDataInArchiveIsRefused`
+and `TestUnpackBoundsTotalDecompressedArchive` cover the malformed directory
+and expanded-size cap.
+
+Verified: `gofmt -w updater/unpack.go updater/updater_test.go`, `cd updater &&
+go test -count=1 ./...` (local HTTP release fixture,
+checksum mismatch, traversal archive, symlink and data-bearing directory
+archives, missing asset, injected swap failure, lock, URL gate, per-user tree
+guard, newest pre-release choice, draft skipping and version ordering),
+`go vet ./...`, `gofmt`, `node quickshell/lib/update.test.mjs`,
+`./package.sh --tarball`, unpacking that real archive with the updater's
+extractor and `verifyTree`, and `install.sh` into a scratch `HOME` and
+`XDG_DATA_HOME` (tree, launcher symlink and desktop entry). The maintainer
+hand-tested the 0.13.0 archive checksum, install, launch and folder browsing,
+then hand-tested the 0.36.0 archive checksum, scratch install, launch and
+version display. The live release update still needs a published first tag.
+The workflow permission change was checked with `git diff --check`; its
+pull-request run is pending publication of this branch.
+
+Residuals: the release account can still publish code that runs as the user;
+the checksum is hosted beside the archive; the release build is neither
+reproducible nor signed; and the download-plus-swap path is not exercised
+against a real GitHub release until the first tag is published.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);
@@ -1647,10 +1782,9 @@ every `tests/*.sh` script passing, and `tests/tabs.sh`, `tests/search.sh`,
 - `gio trash --empty` was not exercised against a removable volume's
   `.Trash-uid` holding a symlink, the CVE-2026-111802 class, because the test
   would empty the real Trash. How GLib treats such a link is UNVERIFIED.
-- the auto-updater trusts the origin's `main` over TLS and the GitHub
-  account behind it; the implemented commit-signature gate is off by
-  default while project commits are unsigned, and it has no GPG fixture
-  test.
+- the auto-updater trusts the GitHub release account over TLS; the published
+  `.sha256` catches corruption or a partial download but not a malicious
+  release, and releases are not signed or reproducible.
 - the seccomp allowlist does not compile for arm64, because its shared list
   names x86_64-only syscalls. The flake builds only `x86_64-linux` until the
   arch split is fixed.

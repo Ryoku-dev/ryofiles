@@ -54,6 +54,21 @@ let
       '';
   qs = lib.getExe qsWrapper;
 
+  # The updater is a separate Go module. NixOS refuses to update through it
+  # because the flake owns updates, but shipping it lets Settings name that
+  # reason instead of reporting a missing helper.
+  updater = buildGoModule {
+    pname = "ryofiles-updater";
+    version = lib.strings.trim (builtins.readFile ../VERSION);
+    src = ../updater;
+    vendorHash = null;
+    env.CGO_ENABLED = 0;
+    ldflags = [
+      "-s"
+      "-w"
+    ];
+  };
+
   # Everything the two decoders load at run time, and nothing else.
   decoderClosure = closureInfo {
     rootPaths = [
@@ -120,6 +135,7 @@ buildGoModule {
       ../ryofiles.desktop
       ../run.sh
       ../third_party/go/LICENSE
+      ../updater
     ];
   };
   modRoot = "backend";
@@ -173,6 +189,11 @@ buildGoModule {
     # Backend.qml runs the binary beside the quickshell directory.
     mv $out/bin/ryofiles-backend $share/backend/ryofiles-backend
     cp -r ../quickshell $share/quickshell
+    # Updater.qml runs the helper beside the backend. The helper refuses to
+    # update a NixOS install, but it has to be present to say so.
+    install -Dm755 ${updater}/bin/ryofiles-updater \
+      $share/updater/ryofiles-updater
+    install -Dm644 ../VERSION $share/VERSION
 
     install -Dm755 ../ryoku-ryofiles-lock $out/libexec/ryoku-ryofiles-lock
     substituteInPlace $out/libexec/ryoku-ryofiles-lock \
