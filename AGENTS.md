@@ -119,8 +119,10 @@ FFmpeg and FFprobe media tests found the read-only sandbox lacked
 `/etc/alternatives`, required by Ubuntu's `libblas.so.3` dependency. The FHS
 sandbox now binds that directory read-only; local full and race tests, `go vet`
 and the focused isolation probe pass. The maintainer ran `./run.sh` and reports
-the video check passed, with no media errors in the app log. The PR has not
-rerun against this fix yet.
+the video check passed, with no media errors in the app log. CI on `c473df0`
+resolved the library error but both media tests still exited 159 (`SIGSYS`).
+The workflow now captures the failing syscall in a failure-only trace; rerun
+pending.
 `VERSION` and `Config.qml` read `0.36.0`; the built
 `dist/ryofiles-0.36.0-x86_64.tar.gz` checksum, scratch install, launch and
 version display passed. The maintainer also checked and browsed the 0.13.0

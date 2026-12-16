@@ -1639,8 +1639,10 @@ Verified with `cd backend && go test -count=1 ./...`,
 `go test -count=1 -run '^TestSandboxIsolation$' -v ./...` on the local system.
 The Ubuntu CI run on `7abffbc` confirmed the missing library link; the fix is
 now hand-tested through `./run.sh`; the maintainer reports the video check
-passed, and the app log showed no media errors. CI has not rerun against the
-fix yet.
+passed, and the app log showed no media errors. CI on `c473df0` resolves the
+library but FFmpeg and FFprobe still exit with `SIGSYS` (159). The allowlist
+has not been widened without knowing the exact syscall. The failure-only CI
+trace now captures the signal's syscall number; its rerun is pending.
 
 ### 2026-12-16, release tarball install and checksum-verified updates
 

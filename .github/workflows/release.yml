@@ -35,7 +35,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            bubblewrap ffmpeg poppler-utils udisks2 libglib2.0-bin \
+            bubblewrap ffmpeg poppler-utils strace udisks2 libglib2.0-bin \
             shared-mime-info
           # Ubuntu 24.04 restricts unprivileged user namespaces. The sandbox
           # tests use bwrap for real, so lift it for this throwaway runner.
@@ -44,6 +44,18 @@ jobs:
         run: |
           (cd backend && go test -count=1 ./...)
           (cd updater && go test -count=1 ./...)
+      - name: Trace seccomp-killed media decoders
+        if: failure()
+        run: |
+          trace_file="${RUNNER_TEMP}/ryofiles-sigsys.trace"
+          (cd backend && strace -f -qq -e trace=none -e signal=SIGSYS \
+            -o "$trace_file" go test -count=1 \
+            -run 'TestMediaInfoProbesVideoAndAudio|TestThumbnailGeneratesFromVideoAndCaches' ./...) || true
+          if [ -f "$trace_file" ]; then
+            cat "$trace_file"
+          else
+            echo "strace did not produce a trace"
+          fi
       - name: JavaScript tests
         run: |
           for test in quickshell/lib/*.test.mjs; do
