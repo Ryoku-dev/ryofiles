@@ -211,10 +211,6 @@ DesignScope {
     // An update waits for running operations to finish before applying, so
     // the shell reload it triggers never interrupts a copy in flight.
     property bool updatePending: false
-    // "Later" on the update prompt snoozes it for this launch only; the next
-    // launch asks again, so an update can never be stranded. Temporary shape
-    // until the settings window grows a proper updates section.
-    property bool updateDismissed: false
     readonly property bool updateBusy: createDialog.busy || window.tasks.some(task => !task.finished)
     property int nextTaskId: 1
     property int nowMs: Date.now()
@@ -1535,10 +1531,6 @@ DesignScope {
 
     function submitOperation(text) {
         const command = window.operationKind;
-        if (command === "applyUpdate") {
-            window.acceptUpdate();
-            return;
-        }
         const result = window.operationResult(command, window.pendingPaths, text);
         if (!result) {
             console.warn("Unknown confirmed operation", command);
@@ -1827,37 +1819,31 @@ DesignScope {
 
     Connections {
         target: Updater
-        function onUpdateReady(remote) {
+        function onUpdateReady(version) {
             if (window.updateNoticed || Updater.applying || !Config.autoUpdate)
                 return;
             window.updateNoticed = true;
-            window.setNotice(I18n.tr("Update available. Open Settings to update"), false);
+            window.setNotice(version !== ""
+                ? I18n.tr("Update %1 is available. Open Settings to update").arg(version)
+                : I18n.tr("A new version is available. Open Settings to update"), false);
         }
         function onSettled(state, code, to) {
             if (state === "done") {
-                // An update that touched no QML did not reload the shell, so
-                // the backend child may still be the pre-update process.
-                // Bounce it once onto the swapped binary either way.
+                // The swapped tree may carry a new backend, and the shell has
+                // to reload to run the new QML. Bounce the backend first so
+                // even a failed reload leaves the new binary in charge.
                 Backend.restart();
                 window.setNotice(to !== ""
                     ? I18n.tr("Updated to %1").arg(to)
                     : I18n.tr("Already up to date"), false);
+                Updater.reload();
                 return;
             }
-            // A failed update said why once; do not re-ask this session.
-            window.updateDismissed = true;
             window.setNotice(window.updateNotice(code), true);
         }
         function onUnavailable(code) {
             console.warn("ryofiles auto-update unavailable:", code);
         }
-    }
-
-    function offerUpdate() {
-        window.operationKind = "applyUpdate";
-        operationDialog.openFor(I18n.tr("Update available"),
-            I18n.tr("A new version of Ryofiles is ready. Updating rebuilds the app, reloads this window and restarts the backend, which resets your place in the app. Update now?"),
-            "", I18n.tr("Update now"), false, I18n.tr("Later"));
     }
 
     function acceptUpdate() {
@@ -1871,13 +1857,18 @@ DesignScope {
 
     // POLICIES.md P1: every skipped or failed update names its cause.
     function updateNotice(code) {
-        if (code === "dirty_tree") return I18n.tr("Update skipped: the checkout has uncommitted changes");
-        if (code === "diverged") return I18n.tr("Update skipped: the checkout has diverged from the repository");
-        if (code === "build_failed") return I18n.tr("Update failed: the new version did not build. Nothing was changed");
-        if (code === "merge_failed") return I18n.tr("Update failed: the new version did not land. Nothing was changed");
-        if (code === "network") return I18n.tr("The update check could not reach the repository");
+        if (code === "source_build") return I18n.tr("This is a source checkout, so it cannot update itself. Reinstall from the release tarball for in-app updates");
         if (code === "nixos") return I18n.tr("Auto-update is unavailable on NixOS. Rebuild the flake to update");
-        if (code === "unsigned_commits") return I18n.tr("Update skipped: the new commits are not signed");
+        if (code === "system_install") return I18n.tr("This copy belongs to the system or another account. Update it through your package manager or reinstall from the release tarball");
+        if (code === "not_writable") return I18n.tr("Update failed: the install folder is not writable by your account");
+        if (code === "no_runtime_dir") return I18n.tr("The update helper has no runtime directory to report through");
+        if (code === "bad_install") return I18n.tr("Update failed: this install is incomplete. Reinstall from the release tarball");
+        if (code === "helper_missing") return I18n.tr("The update helper is missing. Reinstall from the release tarball");
+        if (code === "network") return I18n.tr("The update check could not reach GitHub");
+        if (code === "bad_release") return I18n.tr("Update failed: the latest release is missing its download or checksum");
+        if (code === "checksum") return I18n.tr("Update failed: the download did not match its checksum. Nothing was changed");
+        if (code === "unpack") return I18n.tr("Update failed: the release could not be unpacked. Nothing was changed");
+        if (code === "install_failed") return I18n.tr("Update failed: the new version could not be installed. The previous version is still in place");
         if (code === "busy") return I18n.tr("An update is already running");
         if (code === "apply_timeout") return I18n.tr("The update did not report back in time");
         return I18n.tr("The update failed");
@@ -3264,12 +3255,6 @@ DesignScope {
         id: operationDialog
         objectName: "operationDialog"
         onConfirmed: text => window.submitOperation(text)
-        onDismissed: {
-            // "Later" on the update prompt snoozes it for this launch; every
-            // other dialog's cancel already means nothing but close.
-            if (window.operationKind === "applyUpdate")
-                window.updateDismissed = true;
-        }
     }
 
     PropertiesDialog {

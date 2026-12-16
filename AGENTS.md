@@ -97,7 +97,54 @@ did not follow all of them.
   changelog entry, and verify it on a running system before proposing it.
 - Do not push until the maintainer says to.
 
-## Current state, 2026-12-15
+## Current state, 2026-12-16
+
+Release tarball and in-app updates, 2026-12-16, package hand-test passed;
+the v0.36.0 archive still needs its own version check.
+`package.sh --tarball` stages one `ryofiles-<version>/` tree (launcher, lock
+helper, QML, backend, updater, `VERSION`, licenses, icon, `install.sh`) and
+writes `dist/ryofiles-<version>-<arch>.tar.gz` plus `.sha256`;
+`packaging/install.sh` installs to `${XDG_DATA_HOME:-~/.local/share}/ryofiles`,
+links `~/.local/bin/ryofiles` and writes the desktop entry and icon. The
+launcher exports `RYOFILES_INSTALL_ROOT` and no longer forces
+`RYOFILES_AUTOUPDATE=0`. `.github/workflows/release.yml` runs the Go and Node
+tests and publishes `v<VERSION>` with both assets when the tag is absent,
+marked as a GitHub pre-release for every 0.x version and titled
+`Ryofiles <version> (pre-alpha)`; `v0.36.0` is the intended first release after
+the maintainer hand-tests the bumped archive. The maintainer checked the
+0.13.0 tarball checksum, installed it into a scratch home, and confirmed the
+packaged shell opened and browsed after standard place folders were added.
+The system Quickshell warning about Qt 6.12.0 vs 6.12.1 is from the installed
+Quickshell build, not a Ryofiles package failure. The updater
+reads the release list and picks the highest version, because GitHub's
+`/releases/latest` hides pre-releases. `scripts/release.sh` bumps `VERSION`
+and `Config.qml`. The updater is rewritten
+from git fast-forward to release mode: `updater/release.go`, `download.go`,
+`unpack.go`, `swap.go`, `version.go` and `layout.go` replace the git and build
+files, allow only https GitHub hosts, compare `vX.Y.Z`, verify size and
+  SHA-256, reject links, traversal, data-bearing directories and extra top
+  directories, cap the expanded archive at 528 MiB, verify the staged layout
+  and `VERSION`, and swap the whole install with two renames and rollback.
+  New codes are `source_build`, `nixos`, `system_install`,
+`not_writable`, `no_runtime_dir`, `bad_install`, `network`, `bad_release`,
+`checksum`, `unpack`, `install_failed`, `busy` and `bad_usage`. The swap is
+refused unless the tree sits inside the running user's home or data directory
+and is owned by them, so a distro package's `/usr` is never renamed away, even
+by a root process. `Updater.qml` polls every
+30 minutes, tracks `remoteVersion`, and reloads the shell after a successful
+swap; `MainWindow.qml` and `SettingsWindow.qml` use version wording.
+`quickshell/lib/update.js` validates the envelopes and `update.test.mjs`
+covers them. The update flow cannot be tested end to end until the workflow is
+on main and a first release exists. Backend and updater Go tests, `go vet`,
+the Node tests, `./package.sh --tarball`, a real-archive unpack check, a
+scratch-home `install.sh` run and all 14 `tests/*.sh` scripts pass.
+`tests/licensing.sh` now removes the app's copied `LICENSE` for the missing
+state, because the package ships a copy instead of a symlink so an update
+archive never needs links.
+Ryoku-dev's separate experimental package is currently `v0.13.0.r89`, built
+from fork commit `5f29cee` with Go modules for Ryoku's package build. A release
+on `clem612/ryofiles` does not update that system package; the Ryoku-dev fork
+and package need a separate sync and release after testing.
 
 Material style token update, 2026-12-15, hand-tested and committed.
 Ryoku updated the Material style tokens and spec, so `Tone.qml` now reads the

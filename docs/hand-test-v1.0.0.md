@@ -18,8 +18,18 @@ line failed: a documented limit is not a bug.
 - [ ] Launching from the menu with no saved session opens the home folder
 - [ ] Reopening the app restores the tabs from the last closure
 - [ ] The same build starts from a terminal with `ryofiles`
-- [ ] Auto-update stays quiet: a packaged install never prompts
+- [ ] Auto-update stays quiet and names the system copy in Settings → Updates: a `/usr` install updates through the package manager
 - [ ] On NixOS, `./install.sh` builds the flake and the app menu entry launches it
+
+### Release tarball and in-app update
+
+- [ ] `./package.sh --tarball` writes `dist/ryofiles-$(cat VERSION)-x86_64.tar.gz` and its `.sha256`
+- [ ] `sha256sum -c` passes beside the archive
+- [ ] Unpack it in a scratch home and run `./install.sh`; it installs under `~/.local/share/ryofiles`, links `~/.local/bin/ryofiles` and writes the app-menu entry
+- [ ] Launching the installed copy opens Ryofiles, and About reports the tarball version
+- [ ] On the next release, Settings → Updates shows the new version and **Update now** replaces the tree and reloads the window
+- [ ] After an update, About reports the new version and the backend restarts
+- [ ] With the network off, the update check fails with a sentence and leaves the running copy alone
 
 ## Browse
 

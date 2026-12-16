@@ -8,7 +8,7 @@
 
 A private-first file manager for Ryoku, drawn in the desktop's live design
 language. A Quickshell frontend over a small Go backend. Pre-alpha, public so
-it can be security reviewed, and not packaged yet.
+it can be security reviewed, with a self-updating tarball release planned.
 
 [![Status](https://img.shields.io/badge/status-pre--alpha-E2342A?style=for-the-badge)](#install)
 [![License: GPLv3 only](https://img.shields.io/badge/license-GPLv3_only-E2342A?style=for-the-badge)](LICENSE)
@@ -43,8 +43,8 @@ fallback drawing. Nothing is overwritten by default, Delete goes to Trash, and
 destructive actions ask first.
 
 It is a one-user, local app. The code is public while it is pre-alpha so the
-security design can be reviewed. It is still unreviewed and nothing is packaged
-yet, so treat it as a project to try and to pick apart, not a daily driver.
+security design can be reviewed. It is still unreviewed, so treat it as a
+project to try and to pick apart, not a daily driver.
 
 ## The interface
 
@@ -82,7 +82,38 @@ yet, so treat it as a project to try and to pick apart, not a daily driver.
 
 ## Install
 
-Open a terminal and run these one at a time:
+### Release tarball (recommended)
+
+Once the first release is published, download the latest
+`ryofiles-<version>-x86_64.tar.gz` from
+[Releases](https://github.com/clem612/ryofiles/releases), then open a
+terminal and run these one at a time:
+
+1. `tar xf ryofiles-<version>-x86_64.tar.gz`
+2. `cd ryofiles-<version>`
+3. `./install.sh`
+4. Open your app menu and search for **Ryofiles**.
+
+That is the whole install, and the machine needs no Go or Node toolchain.
+Everything lives in `~/.local/share/ryofiles`, with `~/.local/bin/ryofiles` as
+the launcher and a desktop entry beside your other apps. New releases show up
+in Settings → Updates and install in place, so this is the last manual step.
+
+Ryofiles is pre-alpha, so every 0.x release is published as a GitHub
+pre-release. The intended first one is `v0.36.0`, after the maintainer
+hand-tests the package and bumps `VERSION`. The tarball install follows newer
+pre-releases and is the easiest way to keep every installed copy on the same
+available version. Updates are offered in Settings and installed with one
+click; the app does not install them silently.
+
+The tarball installer copies the new tree beside the old one and swaps it in
+with two renames, the same way the in-app updater does. Running it again on a
+newer tarball, or over an older install, is safe: settings, session, cache and
+Trash live outside the app tree and stay put.
+
+### From a source checkout
+
+For development, clone the repository and run the checkout installer:
 
 1. `git clone https://github.com/clem612/ryofiles.git`
 2. `cd ryofiles`
@@ -91,41 +122,47 @@ Open a terminal and run these one at a time:
    prints, then run `./install.sh` again.
 5. Open your app menu and search for **Ryofiles**.
 
-That is the whole install. The desktop entry points at the folder you cloned.
+The checkout installer:
+
+- checks for Quickshell, Go, `gio` and `flock`, and prints the exact install
+  command if one is missing
+- builds `backend/ryofiles-backend` and `updater/ryofiles-updater` from this
+  checkout (on NixOS it builds the flake package instead). The app-menu entry
+  runs those built binaries, so re-run `./install.sh` after pulling changes; a
+  stale binary would otherwise be paired with the newer UI
+- writes a desktop entry with absolute paths to this clone and links the
+  singleton lock helper into `~/.local/bin`
+
+A checkout does not update itself: it has no release tree to swap. The tarball
+install is the one that does.
 
 ### Package build
 
 `./package.sh` builds a relocatable tree under
 `dist/ryofiles-$(cat VERSION)/usr` without writing outside the checkout. It
-holds the launcher, the lock helper, the QML, the backend, the desktop entry
-and the icon, so the target machine needs no Go or Node toolchain. A distro
-package passes its staging root:
+holds the launcher, the lock helper, the QML, the backend, the updater,
+`VERSION`, the desktop entry and the icon, so the target machine needs no Go
+or Node toolchain. A distro package passes its staging root:
 
 ```sh
 ./package.sh --destdir "$pkgdir" --prefix /usr
 ```
 
-A packaged install updates through the package manager, so the checkout
-updater stays off. `VERSION` is the single version source, and
-`quickshell/lib/version.test.mjs` fails when `Config.qml` drifts from it.
-The release hand-test list is in `docs/hand-test-v1.0.0.md`.
+A distro install under `/usr` reports that the copy belongs to the system, so
+the in-app updater stays out of the package manager's way.
+
+`./package.sh --tarball` builds the release archive and its `.sha256` under
+`dist/`. Pushing a commit that bumps `VERSION` makes CI test the tree, build
+that tarball and publish `v<version>` on GitHub. `scripts/release.sh` updates
+`VERSION` and `Config.qml` together for the bump. `VERSION` is the single
+version source, and `quickshell/lib/version.test.mjs` fails when `Config.qml`
+drifts from it. The release hand-test list is in `docs/hand-test-v1.0.0.md`.
 
 > [!WARNING]
 > Ryofiles is pre-alpha and has not had a human security review. Try it on a
 > machine you can afford to reinstall, and keep backups of anything important.
 > See [known limitations](docs/known-limitations.md) for what it does not do
 > yet.
-
-### What install.sh does
-
-- checks for Quickshell, Go, `gio` and `flock`, and prints the exact install
-  command if one is missing
-- builds `backend/ryofiles-backend` from this checkout (on NixOS it builds
-  the flake package instead). The app-menu entry runs that built binary, so
-  re-run `./install.sh` after updating the checkout; a stale binary would
-  otherwise be paired with the newer UI
-- writes a desktop entry with absolute paths to this clone and links the
-  singleton lock helper into `~/.local/bin`
 
 ## NixOS
 
@@ -134,11 +171,12 @@ instead. It links the build to `.nix-ryofiles` in this checkout and points the
 app menu entry at it. Run `./install.sh` again after pulling changes. The
 flake builds the backend with every helper tool pinned to its Nix store path,
 and the launcher uses Ryoku's QML modules (Lithic, Ryoku.Ui) from the Ryoku
-flake.
+flake. The flake owns updates on NixOS; the in-app updater refuses to run
+there.
 
 | Platform | How it runs |
 | :--- | :--- |
-| Arch and CachyOS | `./install.sh` builds the backend from this checkout |
+| Arch and CachyOS | the release tarball, or `./install.sh` for a checkout |
 | NixOS | `./install.sh` builds the flake and links `.nix-ryofiles` |
 
 - Install for the app menu: `./install.sh`
@@ -281,30 +319,41 @@ visible columns, order and widths. **Reset columns** restores the defaults.
 
 ## Auto-update
 
-While the app runs it watches the checkout's GitHub origin about once a
-minute. When a new commit lands on `main` and the checkout is clean, a
-prompt asks what to do. **Update now** builds the new version in a scratch
-worktree, swaps both binaries atomically, fast-forwards, live-reloads the
-window and restarts the backend; a running copy or move finishes first.
-**Later** closes the prompt, and it asks again at the next launch, so an
-update can never be lost. Any failure changes nothing, and the notice names
-the cause. The prompt is the temporary shape; a proper updates section with
-a check-now button arrives with the settings window.
+A release tarball install checks GitHub about every half hour. The check
+follows the newest published release, including the pre-alpha pre-releases
+used for every 0.x version, so every tarball install is offered the same
+version. When a newer release exists, the window says so, and Settings →
+Updates shows the version with an **Update now** button. Installing is one
+click because the swap reloads the app.
 
-- Turn it off for one run: `RYOFILES_AUTOUPDATE=0 ./run.sh`
-- Require a good signature on every incoming commit:
-  `RYOFILES_UPDATER_REQUIRE_SIGNATURES=1` (git must trust the signing key)
-- The updater refuses non-https remotes, dirty or diverged checkouts, and
-  NixOS installs, where the flake owns updates
-- The menu launcher needs no extra step after an auto-update: it runs this
-  same checkout. Re-run `./install.sh` only when `run.sh` or `install.sh`
-  themselves changed.
+Updating waits for running copies and moves to finish, downloads the release
+tarball, checks its size and SHA-256 against the published `.sha256`, unpacks
+it into a staging folder beside the install, swaps the whole tree with two
+renames and reloads the window. The previous tree stays in place until the new
+one is verified, so a failed download, checksum or swap changes nothing and
+the notice names the cause. The app itself never talks to the network: a small
+updater helper does, and the Go backend keeps its no-network rule.
+
+- Turn it off for one run:
+  `RYOFILES_AUTOUPDATE=0 ~/.local/bin/ryofiles`
+- The updater refuses NixOS, source checkouts, incomplete installs, trees
+  outside your home directory and folders your account cannot write. A distro
+  package under `/usr` belongs to the package manager, and the app says so
+  instead of trying.
+- Release assets are `ryofiles-<version>-x86_64.tar.gz` and its `.sha256`.
+- Every 0.x release is a GitHub pre-release; `v1.0.0` would be the first
+  normal release.
+- A release is trusted through the GitHub account that publishes it. The
+  checksum catches a damaged or partial download, not a compromised release,
+  and there are no signed releases yet.
 
 ## Checks
 
 - `cd backend && go test ./...` (on NixOS, `nix build` runs the suite with
   the pinned tools, or use the dev shell command above)
+- `cd updater && go test ./...`
 - `node --test quickshell/lib/*.test.mjs`
+- `./package.sh --tarball` builds the release archive and checksum under `dist/`
 - `tests/file-gestures.sh` runs the app offscreen with QtTest and a disposable home
 - `tests/tabs.sh`, `tests/search.sh` and `tests/live-refresh.sh` cover folder tabs, recursive search and live refresh
 - `tests/session.sh` covers cold boot on the home folder and tabs restoring across launches
@@ -336,8 +385,11 @@ welcome, but there is no disclosure policy beyond the one written in
 | [`OPEN-BUGS.md`](OPEN-BUGS.md) | What is still broken or pending. |
 | [`quickshell/`](quickshell/) | The Quickshell frontend and pure JS helpers. |
 | [`backend/`](backend/) | The Go backend, line-delimited JSON over stdin and stdout. |
+| [`updater/`](updater/) | The release updater: check, download, verify and swap. |
+| `package.sh`, `packaging/install.sh` | Release tarball build and end-user install. |
+| `.github/workflows/release.yml`, `scripts/release.sh` | CI release and the version bump helper. |
 | `flake.nix`, `nix/` | NixOS package, dev shell and checks. |
-| `run.sh`, `install.sh` | Private run and launcher install. |
+| `run.sh`, `install.sh` | Private run and checkout launcher install. |
 | [`agents/`](agents/) | The role contracts used while developing the app. |
 
 ## License

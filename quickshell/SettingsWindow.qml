@@ -15,7 +15,6 @@ import "Singletons"
 import "settings"
 import "lib/details.js" as Details
 import "lib/files.js" as Files
-import "lib/update.js" as Update
 
 FloatingWindow {
     id: settingsWin
@@ -400,13 +399,13 @@ FloatingWindow {
         if (Updater.optedOut)
             return I18n.tr("Auto-update is disabled for this launch by RYOFILES_AUTOUPDATE=0");
         if (Updater.applying)
-            return I18n.tr("Building and applying the update...");
+            return I18n.tr("Downloading and installing the update...");
         if (Updater.checking)
-            return I18n.tr("Checking the repository for updates...");
+            return I18n.tr("Checking GitHub for a newer release...");
         if (Updater.updateAvailable) {
-            const sha = Update.shortSha(Updater.remoteSha);
-            return sha ? I18n.tr("Update %1 is ready to install").arg(sha)
-                       : I18n.tr("A new version of Ryofiles is ready to install");
+            return Updater.remoteVersion !== ""
+                ? I18n.tr("Version %1 is ready to install").arg(Updater.remoteVersion)
+                : I18n.tr("A new version of Ryofiles is ready to install");
         }
         if (Updater.lastCheckState === "up_to_date")
             return I18n.tr("Ryofiles is up to date");
@@ -415,7 +414,7 @@ FloatingWindow {
                 ? settingsWin.updateNoticeFor(Updater.lastCheckCode)
                 : I18n.tr("The update check failed");
         }
-        return I18n.tr("Check the repository for newer commits");
+        return I18n.tr("Check GitHub for a newer release");
     }
 
     title: I18n.tr("Ryofiles Settings")
@@ -1087,13 +1086,13 @@ FloatingWindow {
                                 SettingsPageHeader {
                                     width: parent.width
                                     title: I18n.tr("Updates")
-                                    lead: I18n.tr("Keep Ryofiles up to date with newer commits from the repository.")
+                                    lead: I18n.tr("Keep Ryofiles up to date with the latest release.")
                                     stateLine: settingsWin.updateStatusText()
                                     gloss: "更新"
                                     facts: [
                                         { label: I18n.tr("Version"), value: Config.version },
                                         { label: I18n.tr("Auto-check"), value: Updater.optedOut ? I18n.tr("Opted out") : Config.autoUpdate ? I18n.tr("On") : I18n.tr("Off") },
-                                        { label: I18n.tr("Status"), value: Updater.updateAvailable ? I18n.tr("Ready") : I18n.tr("Current"), lit: Updater.updateAvailable }
+                                        { label: I18n.tr("Status"), value: Updater.updateAvailable ? I18n.tr("Ready") : Updater.lastCheckState === "error" ? I18n.tr("Unknown") : I18n.tr("Current"), lit: Updater.updateAvailable }
                                     ]
                                 }
 
@@ -1123,7 +1122,7 @@ FloatingWindow {
                                             title: I18n.tr("Automatic update checks")
                                             detail: Updater.optedOut
                                                 ? I18n.tr("Disabled for this launch by RYOFILES_AUTOUPDATE=0")
-                                                : I18n.tr("Poll the repository in the background for new commits")
+                                                : I18n.tr("Poll GitHub in the background for new releases")
                                             changed: !Updater.optedOut && !Config.autoUpdate
                                             highlighted: settingsWin.highlightRowId === "upd-auto"
                                             activatable: !Updater.optedOut

@@ -1,20 +1,28 @@
 # ryofiles roadmap
 
-Versioned, private-first until v1.0.0. The rule is the same one Ryoku uses: **it lands with a test or it does not land.** Every version leaves the app runnable.
+Versioned, maintainer-led through pre-alpha. A pre-alpha package may be public
+for review, but it is not ready for everyday use. The rule is the same one
+Ryoku uses: **it lands with a test or it does not land.** Every version leaves
+the app runnable.
 
-Versions are `vMAJOR.MINOR.PATCH`. While private, all versions are `0.x`. `v1.0.0` is the first alpha offered outside the private branch as an optional standalone package, not a PR into Ryoku. `v1.1.0` is beta and `v2.0.0` is the stable daily-driver release.
+Versions are `vMAJOR.MINOR.PATCH`. While in pre-alpha, versions are `0.x`.
+`v1.0.0` is the alpha milestone for wider testing as an optional standalone
+package, not a PR into Ryoku. `v1.1.0` is beta and `v2.0.0` is the stable
+daily-driver release.
 
 ## Status
 
-Stage is a plain-language label, not a version. Pre-alpha means private, still
-changing, and tested only by the maintainer. Alpha means the first version
-offered outside the private branch, with rough edges expected. Beta means real
-users are daily-driving it and fixes matter more than features. Release means
-it ships as its own optional add-on, like Ryotunes.
+Stage is a plain-language label, not a version. Pre-alpha means still changing,
+not ready for everyday use, and offered for review. Alpha means the first
+milestone for wider testing, with rough edges expected. Beta means real users
+are daily-driving it and fixes matter more than features. Release means it
+ships as its own optional add-on, like Ryotunes.
 
-Version numbers in the table are roadmap labels, not releases: there are no git
-tags, `VERSION` still reports 0.13.0, and `CHANGELOG.md` has one `Unreleased`
-section.
+Version numbers in the table are roadmap labels, and the table runs ahead of
+`VERSION`, which still reports 0.13.0. The intended first public package is
+`v0.36.0`, after the maintainer hand-tests the release build and bumps
+`VERSION`. CI will publish that version as a GitHub pre-release, clearly titled
+pre-alpha; it is not the v1.0.0 alpha.
 
 | Version | Name | Stage | Status |
 |---|---|---|---|
@@ -55,13 +63,17 @@ section.
 | v0.33.0 | recursive search | pre-alpha | done |
 | v0.34.0 | live refresh | pre-alpha | done |
 | v0.35.0 | saved tabs | pre-alpha | in progress (awaiting hand-test) |
+| v0.36.0 | release tarball and in-app updates | pre-alpha | in progress (awaiting hand-test) |
 | v1.0.0 | first alpha | alpha | planned |
 | v1.1.0 | beta | beta | planned |
 | v2.0.0 | stable daily driver | release | planned |
 
 ## Current state
 
-Ryofiles is pre-alpha: private, unreviewed, and tested only by the maintainer.
+Ryofiles is pre-alpha and has not had an independent security review. The
+planned `v0.36.0` package is for experimental Ryoku-dev testing and review, not
+everyday use. Until that package is hand-tested and published, only the
+maintainer has tested the pending release work.
 Every feature through v0.34.0 is hand-tested and committed on `main`.
 The Material style tokens were refreshed on 2026-12-15 to match Ryoku's
 updated Material style (`667c7ea`), including sidebar icon colour choice,
@@ -71,6 +83,12 @@ v0.35.0 saved tabs is implemented and waiting for the maintainer's hand
 test: the app writes its open tabs to `session.json`, reopens them with
 their folders, history, search state and selection, and a cold boot opens
 the home folder.
+v0.36.0 packaging is implemented and also waiting for a hand test:
+`./package.sh --tarball` builds `dist/ryofiles-<version>-x86_64.tar.gz` and
+its checksum, CI publishes both when a pushed commit bumps `VERSION`, and a
+tarball install checks GitHub, verifies the checksum and swaps the whole
+tree in place. The intended first tag is `v0.36.0`; bump `VERSION` only after
+the release tarball has passed the maintainer's hand-test.
 v0.15.0's
 package work is done and the maintainer installed and launched the staged tree,
 but its row stays open until the human security review is closed (the checklist
@@ -433,9 +451,11 @@ Goal: make Ryofiles installable as its own optional add-on.
   guard fails when the two drift, while `nix/package.nix` and `package.sh`
   read `VERSION` directly
 - `./package.sh` stages a DESTDIR tree with the launcher, lock helper, QML,
-  backend, desktop entry and icon; the target needs no build tools
-- the packaged launcher keeps the singleton lock and leaves the checkout
-  updater off, because updates come from the package manager
+  backend, updater, `VERSION`, desktop entry and icon; the target needs no
+  build tools
+- the packaged launcher keeps the singleton lock and exports its install
+  root, so a tarball install can update itself while a distro package under
+  `/usr` reports that the folder is not writable
 - a dated hand-test guide covers install, copy, move, trash, properties and
   sizing
 - README, SECURITY, ROADMAP and BACKLOG are current
@@ -943,6 +963,38 @@ active tab, history, rerun search and per-tab selection across launches and
 reads back what the close-time save wrote, every other QML test seeds a
 session pointing at its scratch Documents folder, and the maintainer
 reopens the app on the same tabs after closing it.
+
+## v0.36.0 release tarball and in-app updates
+
+Goal: install and update Ryofiles without a git checkout or a compiler.
+
+- `./package.sh --tarball` builds
+  `dist/ryofiles-<version>-x86_64.tar.gz` from one `ryofiles-<version>/`
+  directory holding the launcher, lock helper, QML, backend, updater,
+  `VERSION`, licenses and icon, plus a `.sha256`
+- `packaging/install.sh`, shipped as `install.sh` in the archive, copies the
+  tree to `${XDG_DATA_HOME:-~/.local/share}/ryofiles` with two renames, links
+  `~/.local/bin/ryofiles` and writes the desktop entry and icon
+- `.github/workflows/release.yml` runs the Go and Node tests on a push to
+  `main`, then publishes the tarball and checksum as `v<VERSION>` when that
+  release does not exist yet; the release stays a draft until both assets
+  are attached
+- `scripts/release.sh` updates `VERSION` and `Config.qml` together and can
+  commit and push the bump
+- the updater reads GitHub's latest release, compares versions, downloads
+  the tarball and `.sha256` through https GitHub hosts only, verifies the
+  size and SHA-256, unpacked only regular files and directories, checks the
+  staged layout and version, then swaps the whole install tree with two
+  renames and rollback
+- the window polls every 30 minutes, waits for running operations, shows the
+  remote version in Settings, and reloads the shell onto the new QML after
+  a successful swap
+- source checkouts, NixOS and distro packages under `/usr` do not self-update
+
+Done means: a tarball install updates itself from a published release, a
+failed download or swap leaves the previous tree running and names the
+cause, and the maintainer hand-tests both a first install and one in-app
+update.
 
 ## v1.0.0 first alpha
 
