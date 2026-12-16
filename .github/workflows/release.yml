@@ -48,7 +48,7 @@ jobs:
         if: failure()
         run: |
           trace_file="${RUNNER_TEMP}/ryofiles-sigsys.trace"
-          (cd backend && strace -f -qq -e trace=none -e signal=SIGSYS \
+          (cd backend && RYOFILES_SECCOMP_DIAGNOSTIC=1 strace -f -qq -e trace=none -e signal=SIGSYS \
             -o "$trace_file" go test -count=1 \
             -run 'TestMediaInfoProbesVideoAndAudio|TestThumbnailGeneratesFromVideoAndCaches' ./...) || true
           if [ -f "$trace_file" ]; then

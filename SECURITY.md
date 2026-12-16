@@ -1641,8 +1641,17 @@ The Ubuntu CI run on `7abffbc` confirmed the missing library link; the fix is
 now hand-tested through `./run.sh`; the maintainer reports the video check
 passed, and the app log showed no media errors. CI on `c473df0` resolves the
 library but FFmpeg and FFprobe still exit with `SIGSYS` (159). The allowlist
-has not been widened without knowing the exact syscall. The failure-only CI
-trace now captures the signal's syscall number; its rerun is pending.
+has not been widened without knowing the exact syscall. The first strace rerun
+could only report a kill because the production filter uses `KILL_PROCESS`.
+The failure-only rerun sets `RYOFILES_SECCOMP_DIAGNOSTIC=1`, so the test helper
+swaps that one filter's default action to `TRAP`. It still blocks the syscall
+but exposes `si_syscall` to strace. Ordinary tests and the production filter
+remain `KILL_PROCESS`; `TestSeccompDiagnosticFilterTrapsUnlistedCalls` guards
+both actions. Verified locally with the full backend suite, race suite,
+`go vet` and `TestSandboxIsolation`. CI also reported a surviving child in
+`TestSandboxTeardownKillsDescendants`; the focused test passes locally. Both CI
+findings need a rerun. The teardown assertion now prints matching process
+command lines on failure to show what survived.
 
 ### 2026-12-16, release tarball install and checksum-verified updates
 

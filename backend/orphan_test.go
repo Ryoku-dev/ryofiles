@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -21,6 +22,11 @@ func orphanMarker() string {
 func processWithMarker(marker string) bool {
 	output, err := exec.Command("pgrep", "-f", marker).Output()
 	return err == nil && len(output) > 0
+}
+
+func processDetailsWithMarker(marker string) string {
+	output, _ := exec.Command("pgrep", "-af", marker).CombinedOutput()
+	return strings.TrimSpace(string(output))
 }
 
 func waitForProcess(marker string, want bool, limit time.Duration) bool {
@@ -95,6 +101,6 @@ func TestSandboxTeardownKillsDescendants(t *testing.T) {
 		t.Logf("sandbox exited after cancel: %v", err)
 	}
 	if !waitForProcess(marker, false, 5*time.Second) {
-		t.Fatal("a sandboxed child survived cancellation")
+		t.Fatalf("a sandboxed child survived cancellation; matching processes:\n%s", processDetailsWithMarker(marker))
 	}
 }

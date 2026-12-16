@@ -121,8 +121,15 @@ sandbox now binds that directory read-only; local full and race tests, `go vet`
 and the focused isolation probe pass. The maintainer ran `./run.sh` and reports
 the video check passed, with no media errors in the app log. CI on `c473df0`
 resolved the library error but both media tests still exited 159 (`SIGSYS`).
-The workflow now captures the failing syscall in a failure-only trace; rerun
-pending.
+The first trace only reported a killed process because the filter uses
+`KILL_PROCESS`. The failure-only trace now sets
+`RYOFILES_SECCOMP_DIAGNOSTIC=1`, making the test helper use `TRAP` for unlisted
+calls so strace can report the denied syscall; the syscall remains blocked.
+Ordinary tests and the production filter still use `KILL_PROCESS`. That run
+also reported `TestSandboxTeardownKillsDescendants` with a surviving child;
+the focused test passes locally, so the CI-only failure needs another look.
+That assertion now prints matching process command lines if it fails again.
+The diagnostic rerun is pending.
 `VERSION` and `Config.qml` read `0.36.0`; the built
 `dist/ryofiles-0.36.0-x86_64.tar.gz` checksum, scratch install, launch and
 version display passed. The maintainer also checked and browsed the 0.13.0

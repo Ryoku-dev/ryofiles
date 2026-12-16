@@ -71,6 +71,23 @@ func TestSeccompAllowlist(t *testing.T) {
 	}
 }
 
+func TestSeccompDiagnosticFilterTrapsUnlistedCalls(t *testing.T) {
+	program := seccompFilterWithDefault(seccompTrap)
+	if got := evalFilter(program, uint32(unix.SYS_READ), 0); got != seccompAllow {
+		t.Errorf("diagnostic filter changed allowed read: %#x", got)
+	}
+	if got := evalFilter(program, uint32(unix.SYS_SOCKET), 0); got != seccompTrap {
+		t.Errorf("diagnostic filter action = %#x, want SIGSYS trap", got)
+	}
+	if got := evalFilter(seccompFilter(), uint32(unix.SYS_SOCKET), 0); got != seccompKill {
+		t.Errorf("production filter action = %#x, want kill", got)
+	}
+	serialized := decodeFilter(seccompFilterBytesWithDefault(seccompTrap))
+	if got := evalFilter(serialized, uint32(unix.SYS_SOCKET), 0); got != seccompTrap {
+		t.Errorf("serialized diagnostic filter action = %#x, want SIGSYS trap", got)
+	}
+}
+
 func TestSeccompTerminalFilter(t *testing.T) {
 	program := decodeFilter(seccompTerminalFilter())
 	if got := evalFilter(program, uint32(unix.SYS_IOCTL), 0x5412); got != seccompKill {

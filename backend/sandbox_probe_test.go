@@ -45,6 +45,18 @@ func sandboxCommandOutput(t *testing.T, tool string, args []string, source strin
 	if err != nil {
 		return "", err
 	}
+	// A KILL_PROCESS seccomp action hides si_syscall from strace. Only the
+	// failure-only CI rerun opts into TRAP; ordinary tests retain production's
+	// kill action. TRAP still blocks the syscall but exposes its number.
+	if os.Getenv("RYOFILES_SECCOMP_DIAGNOSTIC") == "1" {
+		diagnosticFilter, err := seccompFilterFileWithDefault(seccompTrap)
+		if err != nil {
+			closeSandboxExtras(cmd)
+			return "", err
+		}
+		cmd.ExtraFiles[0].Close()
+		cmd.ExtraFiles[0] = diagnosticFilter
+	}
 	defer closeSandboxExtras(cmd)
 	output, runErr := cmd.CombinedOutput()
 	return string(output), runErr
