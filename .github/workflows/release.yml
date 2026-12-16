@@ -8,13 +8,15 @@
 name: Release
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
     paths:
       - VERSION
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
@@ -49,8 +51,11 @@ jobs:
           done
 
   release:
+    if: github.event_name == 'push'
     needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
