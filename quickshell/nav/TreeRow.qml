@@ -43,7 +43,7 @@ T.AbstractButton {
     readonly property bool _engraved: Tone.engraved
     readonly property bool _iconDisc: !root._engraved && Tone.segmented && root.glyph !== ""
     readonly property bool _categoryTone: Config.sidebarIconColours === "category"
-    readonly property var _tone: Lithic.tonal(root.hue)
+    readonly property var _tone: Tone.categoryTone(root.hue)
     // outside the engraved style a row is the style's own sidebar line: the
     // style's height, icon, inset and wash, and no ornament at all
     readonly property real indent: root._engraved ? root.depth * 22 : 0
@@ -167,7 +167,7 @@ T.AbstractButton {
 
         // Material's subrow icons stand on a still shape, coloured by the style's fixed
         // category hues or the wallpaper's accent
-        MaterialShape {
+        CutRect {
             id: disc
             visible: root._iconDisc
             anchors.left: parent.left
@@ -175,7 +175,7 @@ T.AbstractButton {
             anchors.verticalCenter: parent.verticalCenter
             width: Tone.iconPlaqueSmall
             height: width
-            shape: [MaterialShape.Cookie9, MaterialShape.Cookie4, MaterialShape.Sunny][((root.hue % 3) + 3) % 3]
+            part: "iconButton"
             fill: root._categoryTone ? root._tone.fill : Tone.accent
             Behavior on fill { ColorAnimation { duration: Tone.quick } }
 

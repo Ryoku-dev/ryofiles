@@ -133,6 +133,16 @@ Singleton {
     readonly property color scrollThumbColor: Lithic.paint("thumb")
     readonly property color scrollThumbActive: Lithic.paint("thumbActive")
 
+    // Newer Lithic builds expose fixed tonal categories. Keep the sidebar's
+    // category option usable with older builds through their semantic palette.
+    function categoryTone(hue) {
+        if (typeof Lithic.tonal === "function") return Lithic.tonal(hue);
+        const fills = [Lithic.amber, Lithic.jasper, Lithic.gold];
+        const index = ((hue % fills.length) + fills.length) % fills.length;
+        const fill = fills[index];
+        return { fill: fill, ink: Lithic.inkOn(fill) };
+    }
+
     // quick, interruptible feedback; a new target cuts into a running move. Lithic keeps the
     // sheet's own pace; the round designs move at their style's
     readonly property int quick: Lithic.duration(engraved ? 120 : _style.motion.hoverIn)
