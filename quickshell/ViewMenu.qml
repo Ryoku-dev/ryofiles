@@ -65,7 +65,7 @@ Popover {
         }, {
             label: I18n.tr("View size"),
             glyph: arrow,
-            shortcut: Config.sizeSummary,
+            shortcut: "Ctrl+Scroll · " + Config.sizeSummary,
             submenuIndex: 1
         }, {
             label: I18n.tr("Sort"),

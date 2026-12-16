@@ -82,6 +82,11 @@ FloatingWindow {
             { id: "sc-search-files", label: I18n.tr("Search files"), keys: "Ctrl+Shift+F", kw: "recursive find filter" },
             { id: "sc-new-tab", label: I18n.tr("New tab"), keys: "Ctrl+T", kw: "tab folder" },
             { id: "sc-close-tab", label: I18n.tr("Close tab"), keys: "Ctrl+W", kw: "tab folder" },
+            { id: "sc-next-tab", label: I18n.tr("Next folder tab"), keys: "Ctrl+Tab", kw: "cycle" },
+            { id: "sc-previous-tab", label: I18n.tr("Previous folder tab"), keys: "Ctrl+Shift+Tab", kw: "cycle" },
+            { id: "sc-next-settings-page", label: I18n.tr("Next Settings page"), keys: "Ctrl+Tab", kw: "cycle" },
+            { id: "sc-previous-settings-page", label: I18n.tr("Previous Settings page"), keys: "Ctrl+Shift+Tab", kw: "cycle" },
+            { id: "sc-settings-search", label: I18n.tr("Focus Settings search"), keys: "Ctrl+F / Ctrl+K / /", kw: "filter find" },
             { id: "sc-refresh", label: I18n.tr("Refresh folder"), keys: "F5 / Ctrl+R", kw: "reload" }
         ]
     }, {
@@ -89,9 +94,10 @@ FloatingWindow {
         title: I18n.tr("Selection and view"),
         items: [
             { id: "sc-hidden", label: I18n.tr("Show or hide hidden files"), keys: "Ctrl+H", kw: "dotfiles" },
+            { id: "sc-size", label: I18n.tr("Increase or decrease item size"), keys: "Ctrl+Scroll up / Ctrl+Scroll down", kw: "zoom larger smaller view" },
             { id: "sc-preview", label: I18n.tr("Show or hide the preview pane"), keys: "Ctrl+I", kw: "info inspector metadata exif dimensions duration" },
             { id: "sc-all", label: I18n.tr("Select all visible items"), keys: "Ctrl+A", kw: "selection" },
-            { id: "sc-clear", label: I18n.tr("Clear selection or close overlay"), keys: "Escape", kw: "cancel deselect" },
+            { id: "sc-clear", label: I18n.tr("Dismiss, clear selection, or close Settings"), keys: "Escape", kw: "cancel deselect" },
             { id: "sc-shortcuts", label: I18n.tr("Open Keyboard shortcuts"), keys: "Ctrl+/", kw: "help keys" },
             { id: "sc-settings", label: I18n.tr("Open Settings"), keys: "Ctrl+,", kw: "preferences" }
         ]
@@ -104,8 +110,8 @@ FloatingWindow {
             { id: "sc-copy", label: I18n.tr("Copy"), keys: "Ctrl+C", kw: "clipboard" },
             { id: "sc-cut", label: I18n.tr("Cut"), keys: "Ctrl+X", kw: "move clipboard" },
             { id: "sc-paste", label: I18n.tr("Paste"), keys: "Ctrl+V", kw: "clipboard" },
-            { id: "sc-undo", label: I18n.tr("Undo rename or move"), keys: "Ctrl+Z", kw: "history" },
-            { id: "sc-redo", label: I18n.tr("Redo rename or move"), keys: "Ctrl+Shift+Z", kw: "history" },
+            { id: "sc-undo", label: I18n.tr("Undo last supported action"), keys: "Ctrl+Z", kw: "history" },
+            { id: "sc-redo", label: I18n.tr("Redo last undone action"), keys: "Ctrl+Shift+Z", kw: "history" },
             { id: "sc-trash", label: I18n.tr("Move to Trash; in Trash, delete or empty Trash"), keys: "Delete", kw: "remove empty permanently" },
             { id: "sc-props", label: I18n.tr("Properties"), keys: "Alt+Enter", kw: "info metadata" }
         ]

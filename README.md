@@ -207,21 +207,28 @@ when changing code instead of launching from the app menu.
 
 | Key | What it does |
 | :--- | :--- |
-| Ctrl+L | Jump to a path |
-| Ctrl+F | Open the search bar |
-| Ctrl+Shift+F | Search files (opens the search bar) |
-| Ctrl+T / Ctrl+W | Open a new tab / close the active tab |
+| Ctrl+L | Focus the path field |
 | Alt+Left / Alt+Right | Back and forward through history |
+| Ctrl+T / Ctrl+W | Open a new folder tab / close the active tab |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous folder tab |
+| Ctrl+F | Open file search; focus Settings search when Settings is open |
+| Ctrl+Shift+F | Search files |
 | F5 / Ctrl+R | Refresh the open folder |
-| Ctrl+Shift+N | New folder in the open location |
-| F2 | Rename |
-| Delete | Move to Trash |
-| Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
+| Ctrl+H | Show or hide hidden files |
 | Ctrl+I | Show or hide the preview pane |
+| Ctrl+Scroll up / Ctrl+Scroll down | Increase / decrease item size |
+| Ctrl+A | Select all visible items |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |
+| Ctrl+Shift+N | New folder in the open location |
+| F2 | Rename the selected item |
+| Alt+Enter | Open Properties |
+| Delete | Move to Trash; in Trash, delete selected items or empty Trash |
+| Ctrl+Z / Ctrl+Shift+Z | Undo / redo the last supported action |
 | Ctrl+/ | Keyboard shortcuts |
 | Ctrl+, | Settings |
-| Escape | Dismiss |
-| Ctrl+H | Show or hide dot-prefixed files |
+| Escape | Dismiss, clear selection, or close Settings |
+| In Settings: Ctrl+K / / | Focus Settings search |
+| In Settings: Ctrl+Tab / Ctrl+Shift+Tab | Next / previous Settings page |
 
 Folder tabs open from **New Tab** in the three-dot menu or **Ctrl+T** and
 appear once a second tab exists. Each tab keeps its own folder, back and

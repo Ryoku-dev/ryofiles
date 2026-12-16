@@ -105,6 +105,16 @@ retryable install failures. The existing package install stays in place if
 the download fails. The maintainer confirmed the version and source checkout
 message in the running app. The retry regression passed with a local helper
 fixture. The release and live in-app upgrade are pending.
+Shortcut polish on `feature/shortcut-polish`, based on
+`fix/update-failure-feedback` at `df8f031`, hand-tested by the maintainer.
+Ctrl+scroll in the file listing changes the shared item size, and Ctrl+Tab /
+Ctrl+Shift+Tab switch folder tabs. The Settings shortcut guide includes the
+Settings search and page shortcuts and describes the expanded undo/redo
+history. README and the v1.0.0 hand-test checklist were updated. The sidebar
+startup compatibility fix falls back to Lithic's semantic colours when the
+installed build lacks `Lithic.tonal`; the maintainer relaunched and confirmed
+the TypeError is gone. Both changes are committed locally on the feature
+branch and have not been pushed.
 
 Release tarball and in-app updates, 2026-12-16, both package hand-tests
 passed; the v0.36.0 archive installed in a scratch home, launched, and showed
@@ -273,7 +283,7 @@ across all four designs; `tests/DeviceMount.qml` covers the mounted device
 menu entry.
 
 v1.0.0 alpha hand-test checklist, 2026-12-15, hand-tested and committed.
-`docs/hand-test-v1.0.0.md` replaces the stale v0.15.0 list with 200 unticked
+`docs/hand-test-v1.0.0.md` replaces the stale v0.15.0 list with 204 unticked
 checks covering install from the package, browse, views and sizing, selection
 and drag, Create New, copy, move, conflicts, Trash, desktop clipboard, Undo
 and Redo, Properties and permissions, devices, preview pane, Settings and

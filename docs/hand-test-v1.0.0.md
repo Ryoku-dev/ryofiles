@@ -106,6 +106,8 @@ line failed: a documented limit is not a bug.
 - [ ] Details columns, order and widths persist across a restart
 - [ ] The size button opens a slider, and minus and plus step it
 - [ ] The three-dot menu's View size row opens the same slider
+- [ ] Ctrl+scroll up and down changes item size one step in List, Grid and Details; ordinary scrolling still scrolls the folder
+- [ ] Ctrl+scroll stops at the smallest and largest item sizes
 - [ ] All seven sizes change List, Grid and Details in the same order
 - [ ] Grid names wrap across up to three lines and keep their ending
 - [ ] Grid gaps stay even at the pane edges as the window resizes
@@ -262,6 +264,8 @@ line failed: a documented limit is not a bug.
 - [ ] The long menu scrolls and every row is reachable
 - [ ] Refresh (F5 or Ctrl+R) reloads changes made outside Ryofiles
 - [ ] Ctrl+, opens Settings with a searchable sidebar and pages for View, Thumbnails, Updates and Shortcuts
+- [ ] Ctrl+Tab and Ctrl+Shift+Tab switch folder tabs, and cycle Settings pages while Settings is open
+- [ ] Ctrl+K or / focuses Settings search; Ctrl+F focuses it while Settings is open
 - [ ] Searching in Settings filters the sidebar and pages; the Shortcuts page also filters
 - [ ] Refreshing one thumbnail and clearing the thumbnail cache both ask for confirmation; Cancel changes nothing, Confirm works and previews reload
 - [ ] Updates shows the auto-update toggle and Check now; the preference persists

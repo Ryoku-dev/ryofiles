@@ -706,6 +706,14 @@ DesignScope {
         window._loadTab(target);
     }
 
+    function stepTab(direction) {
+        if (window.tabs.length < 2) return;
+        const index = window.tabs.findIndex(tab => tab.id === window.activeTabId);
+        if (index < 0) return;
+        const next = (index + direction + window.tabs.length) % window.tabs.length;
+        window.selectTab(window.tabs[next].id);
+    }
+
     function closeTab(id) {
         if (window.tabs.length <= 1) return;
         const index = window.tabs.findIndex(tab => tab.id === id);
@@ -2520,6 +2528,34 @@ DesignScope {
                             - window.statusBarHeight - LithicTokens.space.s2
                         clip: true
                         readonly property real filesWidth: Math.max(0, width - scrollRail.width)
+                        property real sizeWheelRemainder: 0
+
+                        function applySizeWheelDelta(delta, threshold) {
+                            const direction = delta > 0 ? 1 : -1;
+                            if (sizeWheelRemainder !== 0
+                                    && Math.sign(sizeWheelRemainder) !== direction)
+                                sizeWheelRemainder = 0;
+                            sizeWheelRemainder += delta;
+                            const steps = Math.floor(Math.abs(sizeWheelRemainder) / threshold);
+                            if (steps < 1) return;
+                            sizeWheelRemainder -= direction * steps * threshold;
+                            Config.setSizeStep(Config.sizeStep + direction * steps);
+                        }
+
+                        WheelHandler {
+                            target: null
+                            enabled: window.fileShortcutsEnabled
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            acceptedModifiers: Qt.ControlModifier
+                            onEnabledChanged: if (!enabled) listingPane.sizeWheelRemainder = 0
+                            onWheel: event => {
+                                const angle = event.angleDelta.y;
+                                const delta = angle !== 0 ? angle : event.pixelDelta.y;
+                                if (delta === 0) return;
+                                listingPane.applySizeWheelDelta(delta, angle !== 0 ? 120 : 48);
+                                event.accepted = true;
+                            }
+                        }
 
                         // Measure with the whole pane first. Reserving the bar can
                         // itself wrap a row, which must not keep the bar visible.
@@ -3032,6 +3068,18 @@ DesignScope {
             && !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
             && !fileMenu.visible && !nav.drawerOpen
         onActivated: window.closeTab(window.activeTabId)
+    }
+    Shortcut {
+        sequence: "Ctrl+Tab"
+        context: Qt.WindowShortcut
+        enabled: window.tabs.length > 1 && window.fileShortcutsEnabled
+        onActivated: window.stepTab(1)
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+Tab"
+        context: Qt.WindowShortcut
+        enabled: window.tabs.length > 1 && window.fileShortcutsEnabled
+        onActivated: window.stepTab(-1)
     }
     Shortcut {
         sequence: "Ctrl+L"
