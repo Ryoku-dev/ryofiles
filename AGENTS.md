@@ -113,6 +113,8 @@ tests on pull requests and version pushes to `main`; only the main push can
 publish `v<VERSION>` with both assets. Every 0.x release is marked as a
 GitHub pre-release and titled
 `Ryofiles <version> (pre-alpha)`; `v0.36.0` is the intended first release.
+Both CI jobs use the pinned Ubuntu 24.04 LTS runner so the sandbox test and
+release build share a stable environment.
 `VERSION` and `Config.qml` read `0.36.0`; the built
 `dist/ryofiles-0.36.0-x86_64.tar.gz` checksum, scratch install, launch and
 version display passed. The maintainer also checked and browsed the 0.13.0
