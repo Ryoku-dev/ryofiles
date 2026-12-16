@@ -129,6 +129,7 @@ buildGoModule {
       ../NOTICE
       ../VERSION
       ../assets/ryofiles.png
+      ../assets/icons
       ../backend
       ../quickshell
       ../ryoku-ryofiles-lock
@@ -201,6 +202,7 @@ buildGoModule {
 
     install -Dm644 ../assets/ryofiles.png \
       $out/share/icons/hicolor/256x256/apps/ryofiles.png
+    install -Dm644 -t $out/share/icons/hicolor/scalable/apps ../assets/icons/ryofiles-ink-*.svg
     licenses=$out/share/licenses/ryofiles
     install -Dm644 -t "$licenses" ../LICENSE ../NOTICE
     install -m644 ../third_party/go/LICENSE "$licenses/LICENSE-Go"

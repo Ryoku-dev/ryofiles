@@ -18,11 +18,9 @@ milestone for wider testing, with rough edges expected. Beta means real users
 are daily-driving it and fixes matter more than features. Release means it
 ships as its own optional add-on, like Ryotunes.
 
-Version numbers in the table are roadmap labels, and the table runs ahead of
-`VERSION`, which still reports 0.13.0. The intended first public package is
-`v0.36.0`, after the maintainer hand-tests the release build and bumps
-`VERSION`. CI will publish that version as a GitHub pre-release, clearly titled
-pre-alpha; it is not the v1.0.0 alpha.
+The table includes future milestones. `VERSION` identifies the current build.
+`v0.36.0` was the first public pre-alpha. Development continues on `unstable`,
+where version bumps produce numeric tags and GitHub pre-releases.
 
 | Version | Name | Stage | Status |
 |---|---|---|---|
@@ -63,17 +61,18 @@ pre-alpha; it is not the v1.0.0 alpha.
 | v0.33.0 | recursive search | pre-alpha | done |
 | v0.34.0 | live refresh | pre-alpha | done |
 | v0.35.0 | saved tabs | pre-alpha | in progress (awaiting hand-test) |
-| v0.36.0 | release tarball and in-app updates | pre-alpha | in progress (awaiting hand-test) |
+| v0.36.0 | release tarball and in-app updates | pre-alpha | published, manual upgrade check open |
+| v0.36.1 | update feedback, Lithic compatibility, shortcuts and Ink icons | pre-alpha | testing |
 | v1.0.0 | first alpha | alpha | planned |
 | v1.1.0 | beta | beta | planned |
 | v2.0.0 | stable daily driver | release | planned |
 
 ## Current state
 
-Ryofiles is pre-alpha and has not had an independent security review. The
-planned `v0.36.0` package is for experimental Ryoku-dev testing and review, not
-everyday use. Until that package is hand-tested and published, only the
-maintainer has tested the pending release work.
+Ryofiles is pre-alpha and has not had an independent security review.
+Public builds are for experimental testing. `main` is frozen at `v0.36.0`
+until a stable promotion is ready. A stable release requires its own
+publishing process and an updater that excludes pre-releases.
 Every feature through v0.34.0 is hand-tested and committed on `main`.
 The Material style tokens were refreshed on 2026-12-15 to match Ryoku's
 updated Material style (`667c7ea`), including sidebar icon colour choice,
@@ -83,18 +82,12 @@ v0.35.0 saved tabs is implemented and waiting for the maintainer's hand
 test: the app writes its open tabs to `session.json`, reopens them with
 their folders, history, search state and selection, and a cold boot opens
 the home folder.
-v0.36.0 packaging is implemented and also waiting for a hand test:
-`./package.sh --tarball` builds `dist/ryofiles-<version>-x86_64.tar.gz` and
-its checksum, CI publishes both when a pushed commit bumps `VERSION`, and a
-tarball install checks GitHub, verifies the checksum and swaps the whole
-tree in place. The intended first tag is `v0.36.0`; bump `VERSION` only after
-the release tarball has passed the maintainer's hand-test.
-v0.15.0's
-package work is done and the maintainer installed and launched the staged tree,
-but its row stays open until the human security review is closed (the checklist
-in `docs/hand-test-v1.0.0.md` is unticked). `VERSION` still reports 0.13.0
-until the maintainer bumps it. `BACKLOG.md` holds the desired features that are
-not yet scheduled into a version.
+The maintainer tested the v0.36.0 archive checksum, scratch install and
+launch. The v0.36.1 release gives tarball users a real upgrade to test in
+**Settings → Updates**. On older Lithic versions where v0.36.0 cannot open,
+install the new archive directly. The v0.15.0 security review and the
+manual checklist in `docs/hand-test-v1.0.0.md` remain open. `BACKLOG.md`
+holds unscheduled work.
 
 Shipped in the private branch:
 
@@ -975,15 +968,14 @@ Goal: install and update Ryofiles without a git checkout or a compiler.
 - `packaging/install.sh`, shipped as `install.sh` in the archive, copies the
   tree to `${XDG_DATA_HOME:-~/.local/share}/ryofiles` with two renames, links
   `~/.local/bin/ryofiles` and writes the desktop entry and icon
-- `.github/workflows/release.yml` runs the Go and Node tests on a push to
-  `main`, then publishes the tarball and checksum as `v<VERSION>` when that
-  release does not exist yet; the release stays a draft until both assets
-  are attached
+- `.github/workflows/release.yml` checks PRs into `unstable` and `main`.
+  A version bump merged into `unstable` runs the checks again and publishes
+  `v<VERSION>` as a pre-release once the tarball and checksum are attached
 - `scripts/release.sh` updates `VERSION` and `Config.qml` together and can
-  commit and push the bump
-- the updater reads GitHub's latest release, compares versions, downloads
+  push the bump to a topic branch for review
+- the updater selects the highest published numeric release and downloads
   the tarball and `.sha256` through https GitHub hosts only, verifies the
-  size and SHA-256, unpacked only regular files and directories, checks the
+  size and SHA-256, unpacks only regular files and directories, checks the
   staged layout and version, then swaps the whole install tree with two
   renames and rollback
 - the window polls every 30 minutes, waits for running operations, shows the

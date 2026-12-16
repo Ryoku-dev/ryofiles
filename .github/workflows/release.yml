@@ -34,7 +34,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             bubblewrap ffmpeg poppler-utils strace udisks2 libglib2.0-bin \
-            shared-mime-info
+            shared-mime-info jq
           # Ubuntu 24.04 restricts unprivileged user namespaces. The sandbox
           # tests use bwrap for real, so lift it for this throwaway runner.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
@@ -59,6 +59,10 @@ jobs:
           for test in quickshell/lib/*.test.mjs; do
             node "$test"
           done
+      - name: Check the release helper and desktop icons
+        run: |
+          tests/release.sh
+          tests/app-icon.sh
 
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/unstable' && !github.event.created && !github.event.deleted
@@ -79,7 +83,7 @@ jobs:
         id: version
         run: |
           version="$(cat VERSION)"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          [[ "$version" =~ ^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]] || exit 1
           echo "version=$version" >> "$GITHUB_OUTPUT"
           case "$version" in
             0.*) stage=pre-alpha ;;

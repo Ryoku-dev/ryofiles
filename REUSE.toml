@@ -22,8 +22,14 @@ path = "docs/media/*.png"
 SPDX-FileCopyrightText = "2026 Ryofiles contributors"
 SPDX-License-Identifier = "GPL-3.0-only"
 
-# The README and the app icon use the Ryoku mark.
+# Original Ryofiles folder artwork and its PNG fallback.
 [[annotations]]
-path = ["assets/logo-mark-v2.png", "assets/ryofiles.png"]
+path = ["assets/icons/ryofiles-ink-*.svg", "assets/ryofiles.png"]
+SPDX-FileCopyrightText = "2026 Ryofiles contributors"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+# The README uses the Ryoku mark.
+[[annotations]]
+path = "assets/logo-mark-v2.png"
 SPDX-FileCopyrightText = "Ryoku contributors"
 SPDX-License-Identifier = "GPL-3.0-only"

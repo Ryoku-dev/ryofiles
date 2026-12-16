@@ -7,8 +7,9 @@
 **力と美のために** · *For the sake of power and beauty.*
 
 A private-first file manager for Ryoku, drawn in the desktop's live design
-language. A Quickshell frontend over a small Go backend. Pre-alpha, public so
-it can be security reviewed, with a self-updating tarball release planned.
+language. A Quickshell frontend over a small Go backend. The public
+[pre-alpha builds](https://github.com/clem612/ryofiles/releases) are for
+testing and security review only.
 
 [![Status](https://img.shields.io/badge/status-pre--alpha-E2342A?style=for-the-badge)](#install)
 [![License: GPLv3 only](https://img.shields.io/badge/license-GPLv3_only-E2342A?style=for-the-badge)](LICENSE)
@@ -84,32 +85,34 @@ project to try and to pick apart, not a daily driver.
 
 ### Release tarball (recommended)
 
-Once the first release is published, download the latest
-`ryofiles-<version>-x86_64.tar.gz` from
-[Releases](https://github.com/clem612/ryofiles/releases), then open a
-terminal and run these one at a time:
+Already running the **0.36.0 tarball**? Open **Settings → Updates**, click
+**Check for updates**, then **Update now**. If the old window fails to
+open on your version of Lithic, install the new tarball directly.
 
-1. `tar xf ryofiles-<version>-x86_64.tar.gz`
-2. `cd ryofiles-<version>`
-3. `./install.sh`
-4. Open your app menu and search for **Ryofiles**.
+To install **v0.36.1 pre-alpha** on x86_64 Ryoku, close Ryofiles and save the
+[tarball](https://github.com/clem612/ryofiles/releases/download/v0.36.1/ryofiles-0.36.1-x86_64.tar.gz)
+and its [SHA-256 checksum](https://github.com/clem612/ryofiles/releases/download/v0.36.1/ryofiles-0.36.1-x86_64.tar.gz.sha256)
+to the same folder. Open a terminal there and run the following commands.
 
-That is the whole install, and the machine needs no Go or Node toolchain.
-Everything lives in `~/.local/share/ryofiles`, with `~/.local/bin/ryofiles` as
-the launcher and a desktop entry beside your other apps. New releases show up
-in Settings → Updates and install in place, so this is the last manual step.
+```sh
+sha256sum -c ryofiles-0.36.1-x86_64.tar.gz.sha256 &&
+tar -xf ryofiles-0.36.1-x86_64.tar.gz &&
+cd ryofiles-0.36.1 &&
+./install.sh
+```
 
-Ryofiles is pre-alpha, so every 0.x release is published as a GitHub
-pre-release. The intended first one is `v0.36.0`, after the maintainer
-hand-tests the package and bumps `VERSION`. The tarball install follows newer
-pre-releases and is the easiest way to keep every installed copy on the same
-available version. Updates are offered in Settings and installed with one
-click; the app does not install them silently.
+Open **Ryofiles** from the app menu or run `~/.local/bin/ryofiles` to launch
+this copy directly. The installer runs as your user and needs no Go or Node
+toolchain. If you already have Ryoku's experimental 0.13 package, the tarball
+installs a separate copy under your home folder. Run the launcher above to
+select that copy. Ryoku's system package gets its updates through the package
+manager.
 
-The tarball installer copies the new tree beside the old one and swaps it in
-with two renames, the same way the in-app updater does. Running it again on a
-newer tarball, or over an older install, is safe: settings, session, cache and
-Trash live outside the app tree and stay put.
+After the tarball install, use **Settings → Updates** to check for newer
+[releases](https://github.com/clem612/ryofiles/releases) and choose **Update now**
+when one is available. The updater includes GitHub pre-releases. To install
+the new desktop icon after an in-app upgrade, run the new tarball installer
+once. See [Ryoku Ink folder icon](#ryoku-ink-folder-icon) for live switching.
 
 ### From a source checkout
 
@@ -136,6 +139,30 @@ The checkout installer:
 A checkout does not update itself: it has no release tree to swap. The tarball
 install is the one that does.
 
+### Ryoku Ink folder icon
+
+The dock and app menu use one **Ryofiles** entry. The folder has a transparent
+background and keeps the same orange tab and dark pocket in all four styles.
+
+<p>
+  <img src="assets/icons/ryofiles-ink-lithic.svg" width="64" alt="Lithic folder" />
+  <img src="assets/icons/ryofiles-ink-material.svg" width="64" alt="Material folder" />
+  <img src="assets/icons/ryofiles-ink-adwaita.svg" width="64" alt="Adwaita folder" />
+  <img src="assets/icons/ryofiles-ink-fluent.svg" width="64" alt="Fluent folder" />
+</p>
+
+To follow **Ryoku Settings → Appearance → Style** even while the app is
+closed, run `./install.sh --adaptive-icon` from the checkout or unpacked
+tarball. Pin Ryofiles once in **Stage Editor → Dock**. Switching between
+Lithic, Material, Adwaita and Fluent keeps that pin.
+
+The optional watch needs `jq` and a systemd user session. It checks the
+style at login and when Ryoku saves settings. To keep the current folder
+and stop watching, run `systemctl --user disable --now ryofiles-icon.path`.
+A plain `./install.sh` picks the current style once, falling back to Lithic
+if the setting or `jq` is unavailable. An in-app upgrade leaves your launcher
+and watch preference alone.
+
 ### Package build
 
 `./package.sh` builds a relocatable tree under
@@ -152,11 +179,24 @@ A distro install under `/usr` reports that the copy belongs to the system, so
 the in-app updater stays out of the package manager's way.
 
 `./package.sh --tarball` builds the release archive and its `.sha256` under
-`dist/`. Pushing a commit that bumps `VERSION` makes CI test the tree, build
-that tarball and publish `v<version>` on GitHub. `scripts/release.sh` updates
-`VERSION` and `Config.qml` together for the bump. `VERSION` is the single
-version source, and `quickshell/lib/version.test.mjs` fails when `Config.qml`
-drifts from it. The release hand-test list is in `docs/hand-test-v1.0.0.md`.
+`dist/`. Use the [hand-test checklist](docs/hand-test-v1.0.0.md) before a release.
+
+### Branches and testing releases
+
+- **`unstable`** is the default development branch. Start short-lived branches
+  here and open pull requests back into it. Ordinary merges run checks and
+  leave the published version alone.
+- **`main`** is frozen at the first pre-alpha, `v0.36.0`. It is reserved for a
+  future stable release. There is no stable build yet.
+- **`vX.Y.Z`** identifies the exact commit used to build a release. Every
+  release from `unstable` is a GitHub pre-release.
+
+For maintainers, `./scripts/release.sh 0.36.2` is an example of preparing the
+next version locally. It updates `VERSION` and `Config.qml` together. With
+`--push` on a clean, up-to-date `unstable`, the helper creates and pushes a
+release branch. On a topic branch it pushes that branch. Review the changes
+and merge the version bump into `unstable` when ready. After the tests pass,
+GitHub publishes the tag, tarball and checksum.
 
 > [!WARNING]
 > Ryofiles is pre-alpha and has not had a human security review. Try it on a
@@ -207,21 +247,28 @@ when changing code instead of launching from the app menu.
 
 | Key | What it does |
 | :--- | :--- |
-| Ctrl+L | Jump to a path |
-| Ctrl+F | Open the search bar |
-| Ctrl+Shift+F | Search files (opens the search bar) |
-| Ctrl+T / Ctrl+W | Open a new tab / close the active tab |
+| Ctrl+L | Focus the path field |
 | Alt+Left / Alt+Right | Back and forward through history |
+| Ctrl+T / Ctrl+W | Open a new folder tab / close the active tab |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous folder tab |
+| Ctrl+F | Open file search; focus Settings search when Settings is open |
+| Ctrl+Shift+F | Search files |
 | F5 / Ctrl+R | Refresh the open folder |
-| Ctrl+Shift+N | New folder in the open location |
-| F2 | Rename |
-| Delete | Move to Trash |
-| Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
+| Ctrl+H | Show or hide hidden files |
 | Ctrl+I | Show or hide the preview pane |
+| Ctrl+Scroll up / Ctrl+Scroll down | Increase / decrease item size |
+| Ctrl+A | Select all visible items |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |
+| Ctrl+Shift+N | New folder in the open location |
+| F2 | Rename the selected item |
+| Alt+Enter | Open Properties |
+| Delete | Move to Trash; in Trash, delete selected items or empty Trash |
+| Ctrl+Z / Ctrl+Shift+Z | Undo / redo the last supported action |
 | Ctrl+/ | Keyboard shortcuts |
 | Ctrl+, | Settings |
-| Escape | Dismiss |
-| Ctrl+H | Show or hide dot-prefixed files |
+| Escape | Dismiss, clear selection, or close Settings |
+| In Settings: Ctrl+K / / | Focus Settings search |
+| In Settings: Ctrl+Tab / Ctrl+Shift+Tab | Next / previous Settings page |
 
 Folder tabs open from **New Tab** in the three-dot menu or **Ctrl+T** and
 appear once a second tab exists. Each tab keeps its own folder, back and
@@ -341,8 +388,8 @@ updater helper does, and the Go backend keeps its no-network rule.
   package under `/usr` belongs to the package manager, and the app says so
   instead of trying.
 - Release assets are `ryofiles-<version>-x86_64.tar.gz` and its `.sha256`.
-- Every 0.x release is a GitHub pre-release; `v1.0.0` would be the first
-  normal release.
+- The updater offers the highest published numeric version, including
+  pre-releases. All builds from `unstable` are for testing only.
 - A release is trusted through the GitHub account that publishes it. The
   checksum catches a damaged or partial download, not a compromised release,
   and there are no signed releases yet.
@@ -354,6 +401,8 @@ updater helper does, and the Go backend keeps its no-network rule.
 - `cd updater && go test ./...`
 - `node --test quickshell/lib/*.test.mjs`
 - `./package.sh --tarball` builds the release archive and checksum under `dist/`
+- `tests/release.sh` tests version bumps against a disposable local Git remote
+- `tests/app-icon.sh` checks the four folder icons and launcher handling with `jq` in a disposable directory
 - `tests/file-gestures.sh` runs the app offscreen with QtTest and a disposable home
 - `tests/tabs.sh`, `tests/search.sh` and `tests/live-refresh.sh` cover folder tabs, recursive search and live refresh
 - `tests/session.sh` covers cold boot on the home folder and tabs restoring across launches

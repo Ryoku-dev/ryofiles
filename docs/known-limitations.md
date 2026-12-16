@@ -1,9 +1,8 @@
 # Ryofiles known limitations
 
 This file lists what Ryofiles does not do yet and where a feature has a
-deliberate limit. It is written for the 0.x pre-alpha series. The intended
-first public pre-alpha package is v0.36.0; features can still change and rough
-edges are expected.
+deliberate limit. The 0.x pre-alpha series is for testing and review.
+Development takes place on `unstable`. There is no stable build yet.
 
 It is not the bug list (that is [`OPEN-BUGS.md`](../OPEN-BUGS.md)) and not the
 plan (that is [`ROADMAP.md`](../ROADMAP.md) and [`BACKLOG.md`](../BACKLOG.md)).
@@ -119,8 +118,11 @@ than fixed ad hoc.
   disk holding the running system are hidden.
 - There is no default-handler integration through `mimeapps.list`, no
   Terminal Here action and no drag to the dock.
-- Once a release is published, auto-update follows the newest GitHub release,
-  including the pre-releases used for every 0.x version. It works only for a
+- Live folder icons need a per-user launcher, `jq` and the optional
+  `./install.sh --adaptive-icon` systemd user watch. System packages use
+  the static icon. An in-app upgrade alone leaves an older launcher unchanged.
+- The updater follows the highest published numeric version, including
+  GitHub pre-releases. There is no stable-only channel yet. It works only for a
   release tarball install under your own home or data directory. Source
   checkouts, NixOS and distro
   packages under `/usr` do not update themselves; the checkout, the flake and

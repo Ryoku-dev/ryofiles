@@ -9,6 +9,7 @@
 // itself. Removing the flag drops the palette to black, so it stays, guarded
 // by lib/trusted-qml.test.mjs.
 //@ pragma Env QML_XHR_ALLOW_FILE_READ=1
+//@ pragma AppId ryofiles
 
 import QtQuick
 import Quickshell

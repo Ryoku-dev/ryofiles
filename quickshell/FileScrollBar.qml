@@ -27,6 +27,7 @@ T.ScrollBar {
     WheelHandler {
         target: null
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        acceptedModifiers: Qt.NoModifier
         onWheel: event => {
             const list = bar.view;
             const delta = event.pixelDelta.y || event.angleDelta.y / 120 * 2 * FrameMetrics.fieldHeight;

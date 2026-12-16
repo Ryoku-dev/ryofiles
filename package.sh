@@ -110,6 +110,11 @@ fi
 
 install -m644 "$here/assets/ryofiles.png" \
     "$out/share/icons/hicolor/256x256/apps/ryofiles.png"
+install -Dm644 -t "$out/share/icons/hicolor/scalable/apps" "$here"/assets/icons/ryofiles-ink-*.svg
+if [ "$tarball" -eq 1 ]; then
+    install -Dm755 -t "$out/share/ryofiles/icons" "$here"/packaging/icons/{install.sh,ryofiles-icon}
+    install -m644 -t "$out/share/ryofiles/icons" "$here"/packaging/icons/ryofiles-icon.{path,service}
+fi
 licenses="$out/share/licenses/ryofiles"
 install -Dm644 -t "$licenses" "$here/LICENSE" "$here/NOTICE"
 install -m644 "$here/third_party/go/LICENSE" "$licenses/LICENSE-Go"

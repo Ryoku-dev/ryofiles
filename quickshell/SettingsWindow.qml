@@ -39,6 +39,7 @@ FloatingWindow {
 
     readonly property bool canRefreshOne: settingsWin.selectedCount === 1
         && settingsWin.selectedPath !== ""
+    readonly property bool canApplyUpdate: Updater.updateAvailable || Updater.canRetryApply
     readonly property var detailColumns: Details.columns(Config.layout.detailColumns)
     readonly property var detailTitles: ({
         type: I18n.tr("Type"),
@@ -81,6 +82,11 @@ FloatingWindow {
             { id: "sc-search-files", label: I18n.tr("Search files"), keys: "Ctrl+Shift+F", kw: "recursive find filter" },
             { id: "sc-new-tab", label: I18n.tr("New tab"), keys: "Ctrl+T", kw: "tab folder" },
             { id: "sc-close-tab", label: I18n.tr("Close tab"), keys: "Ctrl+W", kw: "tab folder" },
+            { id: "sc-next-tab", label: I18n.tr("Next folder tab"), keys: "Ctrl+Tab", kw: "cycle" },
+            { id: "sc-previous-tab", label: I18n.tr("Previous folder tab"), keys: "Ctrl+Shift+Tab", kw: "cycle" },
+            { id: "sc-next-settings-page", label: I18n.tr("Next Settings page"), keys: "Ctrl+Tab", kw: "cycle" },
+            { id: "sc-previous-settings-page", label: I18n.tr("Previous Settings page"), keys: "Ctrl+Shift+Tab", kw: "cycle" },
+            { id: "sc-settings-search", label: I18n.tr("Focus Settings search"), keys: "Ctrl+F / Ctrl+K / /", kw: "filter find" },
             { id: "sc-refresh", label: I18n.tr("Refresh folder"), keys: "F5 / Ctrl+R", kw: "reload" }
         ]
     }, {
@@ -88,9 +94,10 @@ FloatingWindow {
         title: I18n.tr("Selection and view"),
         items: [
             { id: "sc-hidden", label: I18n.tr("Show or hide hidden files"), keys: "Ctrl+H", kw: "dotfiles" },
+            { id: "sc-size", label: I18n.tr("Increase or decrease item size"), keys: "Ctrl+Scroll up / Ctrl+Scroll down", kw: "zoom larger smaller view" },
             { id: "sc-preview", label: I18n.tr("Show or hide the preview pane"), keys: "Ctrl+I", kw: "info inspector metadata exif dimensions duration" },
             { id: "sc-all", label: I18n.tr("Select all visible items"), keys: "Ctrl+A", kw: "selection" },
-            { id: "sc-clear", label: I18n.tr("Clear selection or close overlay"), keys: "Escape", kw: "cancel deselect" },
+            { id: "sc-clear", label: I18n.tr("Dismiss, clear selection, or close Settings"), keys: "Escape", kw: "cancel deselect" },
             { id: "sc-shortcuts", label: I18n.tr("Open Keyboard shortcuts"), keys: "Ctrl+/", kw: "help keys" },
             { id: "sc-settings", label: I18n.tr("Open Settings"), keys: "Ctrl+,", kw: "preferences" }
         ]
@@ -103,8 +110,8 @@ FloatingWindow {
             { id: "sc-copy", label: I18n.tr("Copy"), keys: "Ctrl+C", kw: "clipboard" },
             { id: "sc-cut", label: I18n.tr("Cut"), keys: "Ctrl+X", kw: "move clipboard" },
             { id: "sc-paste", label: I18n.tr("Paste"), keys: "Ctrl+V", kw: "clipboard" },
-            { id: "sc-undo", label: I18n.tr("Undo rename or move"), keys: "Ctrl+Z", kw: "history" },
-            { id: "sc-redo", label: I18n.tr("Redo rename or move"), keys: "Ctrl+Shift+Z", kw: "history" },
+            { id: "sc-undo", label: I18n.tr("Undo last supported action"), keys: "Ctrl+Z", kw: "history" },
+            { id: "sc-redo", label: I18n.tr("Redo last undone action"), keys: "Ctrl+Shift+Z", kw: "history" },
             { id: "sc-trash", label: I18n.tr("Move to Trash; in Trash, delete or empty Trash"), keys: "Delete", kw: "remove empty permanently" },
             { id: "sc-props", label: I18n.tr("Properties"), keys: "Alt+Enter", kw: "info metadata" }
         ]
@@ -402,6 +409,11 @@ FloatingWindow {
             return I18n.tr("Downloading and installing the update...");
         if (Updater.checking)
             return I18n.tr("Checking GitHub for a newer release...");
+        if (Updater.hasError) {
+            return settingsWin.updateNoticeFor
+                ? settingsWin.updateNoticeFor(Updater.lastCheckCode)
+                : I18n.tr("The update failed");
+        }
         if (Updater.updateAvailable) {
             return Updater.remoteVersion !== ""
                 ? I18n.tr("Version %1 is ready to install").arg(Updater.remoteVersion)
@@ -409,12 +421,19 @@ FloatingWindow {
         }
         if (Updater.lastCheckState === "up_to_date")
             return I18n.tr("Ryofiles is up to date");
-        if (Updater.lastCheckState === "error") {
-            return settingsWin.updateNoticeFor
-                ? settingsWin.updateNoticeFor(Updater.lastCheckCode)
-                : I18n.tr("The update check failed");
-        }
         return I18n.tr("Check GitHub for a newer release");
+    }
+
+    function updateStatusBadge() {
+        if (Updater.applying)
+            return I18n.tr("Updating");
+        if (Updater.checking)
+            return I18n.tr("Checking");
+        if (Updater.hasError)
+            return I18n.tr("Failed");
+        if (Updater.updateAvailable)
+            return I18n.tr("Ready");
+        return Updater.lastCheckState === "up_to_date" ? I18n.tr("Current") : I18n.tr("Unknown");
     }
 
     title: I18n.tr("Ryofiles Settings")
@@ -1092,7 +1111,7 @@ FloatingWindow {
                                     facts: [
                                         { label: I18n.tr("Version"), value: Config.version },
                                         { label: I18n.tr("Auto-check"), value: Updater.optedOut ? I18n.tr("Opted out") : Config.autoUpdate ? I18n.tr("On") : I18n.tr("Off") },
-                                        { label: I18n.tr("Status"), value: Updater.updateAvailable ? I18n.tr("Ready") : Updater.lastCheckState === "error" ? I18n.tr("Unknown") : I18n.tr("Current"), lit: Updater.updateAvailable }
+                                        { label: I18n.tr("Status"), value: settingsWin.updateStatusBadge(), lit: Updater.updateAvailable && !Updater.applying && !Updater.checking }
                                     ]
                                 }
 
@@ -1171,15 +1190,16 @@ FloatingWindow {
                                             Plaque {
                                                 objectName: "updateActionButton"
                                                 small: true
-                                                glyph: Updater.updateAvailable ? "system_update" : "refresh"
+                                                glyph: settingsWin.canApplyUpdate ? "system_update" : "refresh"
                                                 text: Updater.applying ? I18n.tr("Updating...")
                                                     : Updater.checking ? I18n.tr("Checking...")
+                                                    : Updater.canRetryApply ? I18n.tr("Retry update")
                                                     : Updater.updateAvailable ? I18n.tr("Update now")
                                                     : I18n.tr("Check for updates")
-                                                kind: Updater.updateAvailable ? "gold" : "tonal"
+                                                kind: settingsWin.canApplyUpdate ? "gold" : "tonal"
                                                 enabled: !Updater.optedOut && !Updater.applying && !Updater.checking
                                                 onClicked: {
-                                                    if (Updater.updateAvailable)
+                                                    if (settingsWin.canApplyUpdate)
                                                         settingsWin.applyUpdateRequested();
                                                     else
                                                         Updater.checkNow();

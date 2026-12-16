@@ -20,6 +20,8 @@ line failed: a documented limit is not a bug.
 - [ ] The same build starts from a terminal with `ryofiles`
 - [ ] Auto-update stays quiet and names the system copy in Settings → Updates: a `/usr` install updates through the package manager
 - [ ] On NixOS, `./install.sh` builds the flake and the app menu entry launches it
+- [ ] Install with `./install.sh --adaptive-icon` in a Ryoku user session, pin Ryofiles and close it. Switch through Lithic, Material, Adwaita and Fluent in Settings → Appearance → Style. The pin and app menu show the matching transparent folder
+- [ ] Open the pin and check that the window uses the same dock slot. Close it, run `systemctl --user disable --now ryofiles-icon.path` and check that the folder now stays fixed when switching styles
 
 ### Release tarball and in-app update
 
@@ -30,6 +32,7 @@ line failed: a documented limit is not a bug.
 - [ ] On the next release, Settings → Updates shows the new version and **Update now** replaces the tree and reloads the window
 - [ ] After an update, About reports the new version and the backend restarts
 - [ ] With the network off, the update check fails with a sentence and leaves the running copy alone
+- [ ] On v0.36.1 or later with an update available, go offline before clicking **Update now**. Settings reports the failure and offers **Retry update**. About still shows the original version. Reconnect and retry, then check that About shows the new version and the saved tabs reopen.
 
 ## Browse
 
@@ -105,6 +108,8 @@ line failed: a documented limit is not a bug.
 - [ ] Details columns, order and widths persist across a restart
 - [ ] The size button opens a slider, and minus and plus step it
 - [ ] The three-dot menu's View size row opens the same slider
+- [ ] Ctrl+scroll up and down changes item size one step in List, Grid and Details; ordinary scrolling still scrolls the folder
+- [ ] Ctrl+scroll stops at the smallest and largest item sizes
 - [ ] All seven sizes change List, Grid and Details in the same order
 - [ ] Grid names wrap across up to three lines and keep their ending
 - [ ] Grid gaps stay even at the pane edges as the window resizes
@@ -162,6 +167,15 @@ line failed: a documented limit is not a bug.
 - [ ] Move between two disks; the source is removed only after the copy lands
 - [ ] Cut and paste into the same folder says the items are already there
 - [ ] A failed move leaves the source in place and names the cause
+
+### Interrupted moves between filesystems
+
+Use a large test file on one filesystem and a disposable destination on
+another. Record the source file's SHA-256 with `sha256sum` before each attempt.
+Use a fresh destination name so it is clear which file this move created.
+
+- [ ] Move to a test volume with some free space but too little for the file. The move reports that the destination ran out of space, the source stays at its original path with the same SHA-256, and no partial file remains at the destination.
+- [ ] Disconnect a spare destination drive or test volume while the copy phase is still running. The move reports that it failed, and the source stays at its original path with the same SHA-256. Reconnect the destination and check that Ryofiles has left no incomplete file under the requested name. Record any leftovers, or mark destination cleanup unverified if the volume cannot be read.
 
 ## Conflicts
 
@@ -261,6 +275,8 @@ line failed: a documented limit is not a bug.
 - [ ] The long menu scrolls and every row is reachable
 - [ ] Refresh (F5 or Ctrl+R) reloads changes made outside Ryofiles
 - [ ] Ctrl+, opens Settings with a searchable sidebar and pages for View, Thumbnails, Updates and Shortcuts
+- [ ] Ctrl+Tab and Ctrl+Shift+Tab switch folder tabs, and cycle Settings pages while Settings is open
+- [ ] Ctrl+K or / focuses Settings search; Ctrl+F focuses it while Settings is open
 - [ ] Searching in Settings filters the sidebar and pages; the Shortcuts page also filters
 - [ ] Refreshing one thumbnail and clearing the thumbnail cache both ask for confirmation; Cancel changes nothing, Confirm works and previews reload
 - [ ] Updates shows the auto-update toggle and Check now; the preference persists

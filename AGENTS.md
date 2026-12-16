@@ -13,7 +13,7 @@ work without asking the user to retell the history.
 Ryofiles is a private-first file manager for Ryoku. It is a Quickshell frontend
 in `quickshell/` over a Go backend in `backend/`, which speaks line-delimited
 JSON over stdin and stdout. This standalone repo at
-`/home/clem/Projects/ryofiles-app`, branch `main`, is the source of truth. It is
+`/home/clem/Projects/ryofiles-app`, branch `unstable`, is the source of truth. It is
 mirrored at `https://github.com/clem612/ryofiles`. Push only when the maintainer
 asks.
 
@@ -93,15 +93,76 @@ did not follow all of them.
 - Never use `--no-verify`. All hooks must pass. This includes no em-dash in
   staged text, valid shell syntax, no duplicated QML property or handler,
   gofmt on added Go lines, and the delivery check.
-- Work on a branch off `main`, keep it to one focused change with its
+- Work on a branch off `unstable`, keep it to one focused change with its
   changelog entry, and verify it on a running system before proposing it.
 - Do not push until the maintainer says to.
 
 ## Current state, 2026-12-16
 
+`unstable` is the default branch and the target for development PRs. GitHub
+requires a passing `test` check on an up-to-date branch. The protected
+`main` is read-only at `bbc710e` (`v0.36.0`, the first public pre-alpha).
+There is no stable release. Recheck live branch and tag state before release
+work since this handoff is a snapshot.
+
+Only a change to `VERSION` on `unstable` publishes a pre-release. The tag
+stays numeric so existing tarball installs can find it. From `unstable`,
+`scripts/release.sh VERSION --push` creates and pushes a release branch for
+review. Before a stable promotion, separate the update channels, verify the
+stable updater excludes pre-releases, and review the workflow on the target
+branch before unlocking `main`.
+
+PR #13 targets `unstable` for `v0.36.1`. It brings together the updater, the
+shortcut and Lithic fixes, the Ink icons, and both documentation branches.
+The two Go suites, 24 JS tests, 16 shell checks and workflow lint passed
+locally. A disposable Quickshell test of the packaged UI exercised Ctrl+scroll
+and tab cycling in light and dark modes for all four styles. The published
+`v0.36.0` UI fails to load `MaterialShape` on this machine. Its updater can
+still check releases. Users unable to start it can reinstall from the new
+tarball.
+
+The maintainer chose the four transparent Ink folders in
+`assets/icons/`. The window sets `AppId ryofiles` to match its desktop entry.
+The user installers select the current folder once. `--adaptive-icon` opts
+into a systemd user path watch that also works while the app is closed.
+The local desktop uses that watch and one pin. Its existing launch command
+still points at the maintainer's original checkout.
+At the maintainer's request the old gray user SVG was removed. The plain
+`ryofiles.svg` name now links to the selected Ink folder. The helper only
+retargets links to the four known files and preserves custom artwork.
+
+The packaged window launched with Wayland app ID `ryofiles` under headless
+Weston. One isolated Quickshell session picked up all four icon names on
+settings changes. The real launcher also followed Material to Lithic.
+The adaptive launcher is installed separately from the update tree.
+
+Updater feedback in v0.36.1. Settings shows the cause of failed checks
+and installations, clears the stale Ready status, and offers Retry update for
+retryable install failures. The existing package install stays in place if
+the download fails. The maintainer confirmed the version and source checkout
+message in the running app. The retry regression passed with a local helper
+fixture.
+Shortcut polish on `feature/shortcut-polish`, based on
+`fix/update-failure-feedback` at `df8f031`, hand-tested by the maintainer.
+Ctrl+scroll in the file listing changes the shared item size, and Ctrl+Tab /
+Ctrl+Shift+Tab switch folder tabs. The Settings shortcut guide includes the
+Settings search and page shortcuts and describes the expanded undo/redo
+history. README and the v1.0.0 hand-test checklist were updated. The sidebar
+startup compatibility fix falls back to Lithic's semantic colours when the
+installed build lacks `Lithic.tonal`; the maintainer relaunched and confirmed
+the TypeError is gone. The shortcut commit is `35842af`.
+
+Move failure hand tests, 2026-12-16. `docs/hand-test-v1.0.0.md` now covers a
+destination that runs out of space and one that disconnects during the copy
+phase of a move between filesystems. Both cases use a disposable destination
+and verify the original by SHA-256. The cases are pending execution.
+
 Release tarball and in-app updates, 2026-12-16, both package hand-tests
 passed; the v0.36.0 archive installed in a scratch home, launched, and showed
-the bumped version. The release PR and tag are pending.
+the bumped version. PR #12 merged and GitHub published `v0.36.0` as the first
+public pre-alpha. The downloaded archive passed its published SHA-256 check.
+The README now links to both assets and shows which launcher to use when an
+older Ryoku system package is already installed.
 `package.sh --tarball` stages one `ryofiles-<version>/` tree (launcher, lock
 helper, QML, backend, updater, `VERSION`, licenses, icon, `install.sh`) and
 writes `dist/ryofiles-<version>-<arch>.tar.gz` plus `.sha256`;
@@ -109,10 +170,9 @@ writes `dist/ryofiles-<version>-<arch>.tar.gz` plus `.sha256`;
 links `~/.local/bin/ryofiles` and writes the desktop entry and icon. The
 launcher exports `RYOFILES_INSTALL_ROOT` and no longer forces
 `RYOFILES_AUTOUPDATE=0`. `.github/workflows/release.yml` runs Go and Node
-tests on pull requests and version pushes to `main`; only the main push can
-publish `v<VERSION>` with both assets. Every 0.x release is marked as a
-GitHub pre-release and titled
-`Ryofiles <version> (pre-alpha)`; `v0.36.0` is the intended first release.
+tests on PRs into both branches and version changes on `unstable`. Every
+testing build is a GitHub pre-release, titled `Ryofiles <version> (pre-alpha)`
+for the 0.x series.
 Both CI jobs use the pinned Ubuntu 24.04 LTS runner so the sandbox test and
 release build share a stable environment. Isolation now passes there, but the
 FFmpeg and FFprobe media tests found the read-only sandbox lacked
@@ -124,13 +184,13 @@ resolved the library error but both media tests still exited 159 (`SIGSYS`).
 The failure-only trace on `a92a600` identified `mlock` in both tools. The
 filter now returns `ENOSYS` for that call without granting memory locking.
 Local backend, race, isolation, and media tests pass, and the maintainer
-confirmed the preview works with a fresh screen recording. CI verification
-of this filter change is pending.
+confirmed the preview works with a fresh screen recording. CI passed on
+`c59612a` in PR #12 and on `main`.
 The same CI run reported surviving processes after the teardown test cancelled
 on a command-line match. The test now waits for the child to signal from
 inside the sandbox. Early cancellation during Bubblewrap startup is tracked
 as OB-037.
-`VERSION` and `Config.qml` read `0.36.0`; the built
+At that release `VERSION` and `Config.qml` read `0.36.0`. The built
 `dist/ryofiles-0.36.0-x86_64.tar.gz` checksum, scratch install, launch and
 version display passed. The maintainer also checked and browsed the 0.13.0
 tarball in a scratch home after standard place folders were added.
@@ -154,8 +214,8 @@ by a root process. `Updater.qml` polls every
 30 minutes, tracks `remoteVersion`, and reloads the shell after a successful
 swap; `MainWindow.qml` and `SettingsWindow.qml` use version wording.
 `quickshell/lib/update.js` validates the envelopes and `update.test.mjs`
-covers them. The update flow cannot be tested end to end until the workflow is
-on main and a first release exists. Backend and updater Go tests, `go vet`,
+covers them. An end-to-end upgrade from an older updater-enabled tarball
+remains to be hand-tested. Backend and updater Go tests, `go vet`,
 the Node tests, `./package.sh --tarball`, a real-archive unpack check, a
 scratch-home `install.sh` run and all 14 `tests/*.sh` scripts pass.
 `tests/licensing.sh` now removes the app's copied `LICENSE` for the missing
@@ -266,7 +326,7 @@ across all four designs; `tests/DeviceMount.qml` covers the mounted device
 menu entry.
 
 v1.0.0 alpha hand-test checklist, 2026-12-15, hand-tested and committed.
-`docs/hand-test-v1.0.0.md` replaces the stale v0.15.0 list with 200 unticked
+`docs/hand-test-v1.0.0.md` replaces the stale v0.15.0 list with 204 unticked
 checks covering install from the package, browse, views and sizing, selection
 and drag, Create New, copy, move, conflicts, Trash, desktop clipboard, Undo
 and Redo, Properties and permissions, devices, preview pane, Settings and

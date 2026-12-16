@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
+[Unit]
+Description=Match the Ryofiles folder icon to Ryoku
+# Ryoku saves other preferences to the same file, sometimes in bursts.
+StartLimitIntervalSec=10s
+StartLimitBurst=60
+
+[Service]
+Type=oneshot
+NoNewPrivileges=yes
+ExecStartPre=sleep 0.25
+ExecStart=%h/.local/libexec/ryofiles-icon

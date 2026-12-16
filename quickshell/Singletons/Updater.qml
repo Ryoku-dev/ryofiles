@@ -33,6 +33,8 @@ Singleton {
     readonly property bool optedOut: Quickshell.env("RYOFILES_AUTOUPDATE") === "0"
     readonly property bool applying: _applying
     readonly property bool checking: checkProc.running
+    readonly property bool hasError: lastCheckState === "error" || lastCheckState === "apply_failed"
+    readonly property bool canRetryApply: lastCheckState === "apply_failed" && !Update.isPermanent(lastCheckCode)
     property bool autoUpdateEnabled: true
     property bool updateAvailable: false
     property string remoteVersion: ""
@@ -86,9 +88,7 @@ Singleton {
         repeat: false
         running: updater._applying
         onTriggered: {
-            updater._applying = false;
-            updater.lastCheckState = "error";
-            updater.lastCheckCode = "apply_timeout";
+            updater._recordApplyFailure("apply_timeout");
             // Drop a stale staged record so the next launch does not wait on
             // a helper that is already gone.
             ackProc.running = true;
@@ -234,8 +234,7 @@ Singleton {
                 updater.updateReady(result.remote);
             return;
         }
-        updater.lastCheckCode = envelope.code || "failed";
-        updater.lastCheckState = "error";
+        updater._recordCheckFailure(envelope.code || "failed");
         if (Update.isPermanent(envelope.code)) {
             updater._stopped = true;
             updater.unavailable(envelope.code);
@@ -258,26 +257,40 @@ Singleton {
         updater._applying = false;
         ackProc.running = true;
         if (state.state === "done") {
-            updater.updateAvailable = false;
-            updater.remoteVersion = "";
+            updater._clearOffer();
             updater.lastCheckState = "up_to_date";
             updater.lastCheckCode = "";
         } else if (state.state === "failed") {
-            updater._cooldownUntil = Date.now() + 600000;
-            updater.lastCheckState = "error";
-            updater.lastCheckCode = state.code || "failed";
+            updater._recordApplyFailure(state.code || "failed");
         }
         updater.settled(state.state, state.code, state.to);
+    }
+
+    function _clearOffer() {
+        updater.updateAvailable = false;
+        updater.remoteVersion = "";
+    }
+
+    function _recordCheckFailure(code) {
+        updater._clearOffer();
+        updater.lastCheckState = "error";
+        updater.lastCheckCode = code;
+    }
+
+    function _recordApplyFailure(code) {
+        updater._applying = false;
+        updater._clearOffer();
+        updater._cooldownUntil = Date.now() + 600000;
+        updater.lastCheckState = "apply_failed";
+        updater.lastCheckCode = code;
     }
 
     // A helper that answers nothing three polls in a row is missing or
     // broken; stop knocking and say why once.
     function _helperFailed() {
         updater._helperFailures++;
-        if (updater.lastCheckState === "checking") {
-            updater.lastCheckCode = "helper_missing";
-            updater.lastCheckState = "error";
-        }
+        if (updater.lastCheckState === "checking" || updater.updateAvailable)
+            updater._recordCheckFailure("helper_missing");
         if (updater._helperFailures >= 3 && !updater._stopped) {
             updater._stopped = true;
             updater.unavailable("helper_missing");
