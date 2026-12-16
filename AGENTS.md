@@ -99,6 +99,37 @@ did not follow all of them.
 
 ## Current state, 2026-12-16
 
+The local `unstable` branch starts at `bbc710e`, the same commit as protected
+`main` and the published `v0.36.0` pre-alpha. There is no stable release.
+On GitHub, PR #13 still targets `main` and changes `VERSION` to `0.36.1`.
+The current workflow only checks PRs into `main` and publishes on version
+changes there. No remote branch, PR target or release setting changed.
+The proposed split would put development and testing on `unstable` and
+reserve future promotions to `main` for stable releases.
+
+The local `fix/app-dock-icon` checkout now includes the shortcut commit
+`35842af`, the tested Lithic fix `203da70` and the uncommitted Ryoku Ink
+icon work. The combined tarball passed checksum and contents checks, both
+Go suites, 24 JS tests and all 15 shell checks. A disposable Quickshell
+test of the packaged UI exercised Ctrl+scroll and tab cycling in light
+and dark modes for all four styles. The older `main` still fails to load
+`MaterialShape` on this machine. Keep the compatibility dependency when
+integrating. The maintainer chose the four transparent Ink folders in
+`assets/icons/`. The window sets `AppId ryofiles` to match its desktop entry.
+The user installers select the current folder once. `--adaptive-icon` opts
+into a systemd user path watch that also works while the app is closed.
+The local desktop uses that watch and one pin. Its existing launch command
+still points at the maintainer's original checkout.
+At the maintainer's request the old gray user SVG was removed. The plain
+`ryofiles.svg` name now links to the selected Ink folder. The helper only
+retargets links to the four known files and preserves custom artwork.
+
+The packaged window launched with Wayland app ID `ryofiles` under headless
+Weston. One isolated Quickshell session picked up all four icon names on
+settings changes. The real launcher also followed Material to Lithic.
+Backend, updater, Node, icon and license tests passed. The icon changes
+remain uncommitted until the maintainer confirms the dock visually.
+
 v0.36.1 updater feedback candidate. Settings shows the cause of failed checks
 and installations, clears the stale Ready status, and offers Retry update for
 retryable install failures. The existing package install stays in place if
@@ -113,12 +144,11 @@ Settings search and page shortcuts and describes the expanded undo/redo
 history. README and the v1.0.0 hand-test checklist were updated. The sidebar
 startup compatibility fix falls back to Lithic's semantic colours when the
 installed build lacks `Lithic.tonal`; the maintainer relaunched and confirmed
-the TypeError is gone. Both changes are committed locally on the feature
-branch and have not been pushed.
+the TypeError is gone. The feature branch is on GitHub at `35842af`.
 
 Release tarball and in-app updates, 2026-12-16, both package hand-tests
 passed; the v0.36.0 archive installed in a scratch home, launched, and showed
-the bumped version. The release PR and tag are pending.
+the bumped version. PR #12 merged and the pre-alpha is tagged `v0.36.0`.
 `package.sh --tarball` stages one `ryofiles-<version>/` tree (launcher, lock
 helper, QML, backend, updater, `VERSION`, licenses, icon, `install.sh`) and
 writes `dist/ryofiles-<version>-<arch>.tar.gz` plus `.sha256`;
@@ -129,7 +159,7 @@ launcher exports `RYOFILES_INSTALL_ROOT` and no longer forces
 tests on pull requests and version pushes to `main`; only the main push can
 publish `v<VERSION>` with both assets. Every 0.x release is marked as a
 GitHub pre-release and titled
-`Ryofiles <version> (pre-alpha)`; `v0.36.0` is the intended first release.
+`Ryofiles <version> (pre-alpha)`. The first release was `v0.36.0`.
 Both CI jobs use the pinned Ubuntu 24.04 LTS runner so the sandbox test and
 release build share a stable environment. Isolation now passes there, but the
 FFmpeg and FFprobe media tests found the read-only sandbox lacked
@@ -141,13 +171,13 @@ resolved the library error but both media tests still exited 159 (`SIGSYS`).
 The failure-only trace on `a92a600` identified `mlock` in both tools. The
 filter now returns `ENOSYS` for that call without granting memory locking.
 Local backend, race, isolation, and media tests pass, and the maintainer
-confirmed the preview works with a fresh screen recording. CI verification
-of this filter change is pending.
+confirmed the preview works with a fresh screen recording. CI passed
+on `c59612a` before PR #12 merged.
 The same CI run reported surviving processes after the teardown test cancelled
 on a command-line match. The test now waits for the child to signal from
 inside the sandbox. Early cancellation during Bubblewrap startup is tracked
 as OB-037.
-`VERSION` and `Config.qml` read `0.36.0`; the built
+At that release `VERSION` and `Config.qml` read `0.36.0`. The built
 `dist/ryofiles-0.36.0-x86_64.tar.gz` checksum, scratch install, launch and
 version display passed. The maintainer also checked and browsed the 0.13.0
 tarball in a scratch home after standard place folders were added.
@@ -171,8 +201,8 @@ by a root process. `Updater.qml` polls every
 30 minutes, tracks `remoteVersion`, and reloads the shell after a successful
 swap; `MainWindow.qml` and `SettingsWindow.qml` use version wording.
 `quickshell/lib/update.js` validates the envelopes and `update.test.mjs`
-covers them. The update flow cannot be tested end to end until the workflow is
-on main and a first release exists. Backend and updater Go tests, `go vet`,
+covers them. The live upgrade test needs an installed `v0.36.0` tarball
+and a newer published release. Backend and updater Go tests, `go vet`,
 the Node tests, `./package.sh --tarball`, a real-archive unpack check, a
 scratch-home `install.sh` run and all 14 `tests/*.sh` scripts pass.
 `tests/licensing.sh` now removes the app's copied `LICENSE` for the missing

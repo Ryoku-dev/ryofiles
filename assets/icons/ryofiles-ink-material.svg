@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="256" height="256">
+  <title>Ryofiles · Material</title>
+  <path fill="#f25b2b" d="M6 35c0-13 7-20 20-20h15c18 0 16 15 35 15h26c13 0 20 7 20 20v38H6z"/>
+  <rect x="15" y="43" width="98" height="47" rx="8" fill="#fff3df"/>
+  <path fill="#514541" d="M6 78c0-13 8-20 20-20h23c19 0 17-13 36-13h17c13 0 20 7 20 20v26c0 14-8 22-22 22H28C14 113 6 105 6 91z"/>
+  <path fill="#ff9367" d="M88 91l2-3q2.5-4 7-4h6c3.5 0 5 2.5 3 5l-2 3q-2.5 4-7 4h-6c-3.5 0-5-2.5-3-5z"/>
+</svg>

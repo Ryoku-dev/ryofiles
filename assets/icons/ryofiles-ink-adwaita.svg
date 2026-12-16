@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="256" height="256">
+  <title>Ryofiles · Adwaita</title>
+  <defs>
+    <linearGradient id="back" x2="0" y2="1">
+      <stop stop-color="#ff8450"/><stop offset=".55" stop-color="#d64317"/><stop offset="1" stop-color="#a7250e"/>
+    </linearGradient>
+    <linearGradient id="rim">
+      <stop stop-color="#211c1b"/><stop offset=".1" stop-color="#322e2d"/><stop offset=".9" stop-color="#322e2d"/><stop offset="1" stop-color="#211c1b"/>
+    </linearGradient>
+    <linearGradient id="front" x2="0" y2="1">
+      <stop stop-color="#68615f"/><stop offset="1" stop-color="#484241"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#back)" d="M8 26a10 10 0 0 1 10-10h28c8 0 12 12 20 12h44a10 10 0 0 1 10 10v60H8z"/>
+  <path fill="none" stroke="#fff" stroke-opacity=".26" stroke-width="2" d="M9 26a9 9 0 0 1 9-9h28c8 0 12 12 20 12h44a9 9 0 0 1 9 9"/>
+  <rect x="16" y="41" width="96" height="46" rx="5" fill="#e4c5a7"/>
+  <rect x="16" y="44" width="96" height="46" rx="5" fill="#fff3e1"/>
+  <path fill="url(#rim)" d="M6 72h116v29a11 11 0 0 1-11 11H17a11 11 0 0 1-11-11z"/>
+  <path fill="url(#front)" d="M6 69c0-6 4-10 10-10h38c8 0 14-11 22-11h36c6 0 10 4 10 10v38c0 7-4 11-11 11H17c-7 0-11-4-11-11z"/>
+  <path fill="none" stroke="#fff" stroke-width="2" stroke-opacity=".52" d="M7 69c0-5.5 3.5-9 9-9h38c8 0 14-11 22-11h36c5.5 0 9 3.5 9 9"/>
+  <path fill="#fff" fill-opacity=".55" d="M89 93l5-8h12l-5 8z"/>
+  <path fill="#ff7643" d="M89 92l5-8h12l-5 8z"/>
+</svg>

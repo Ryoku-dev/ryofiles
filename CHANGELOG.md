@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Give Ryofiles its own folder in the dock.** The window, dock pin and app menu share the same folder. Install with `--adaptive-icon` to follow Lithic, Material, Adwaita and Fluent with four transparent Ryoku Ink folders, even while Ryofiles is closed.
 - **Show why an update failed in Settings.** A failed check clears the old offer. A failed install shows its cause and offers Retry update when the failure can be retried.
 - **Keep sidebar icons working with older Lithic builds.** The icon disc uses Lithic's icon button surface; category colours use the available semantic palette when tonal categories are unavailable.
 - **Change item size with Ctrl+scroll and switch folder tabs by keyboard.** Ctrl+scroll up or down changes the shared List, Grid and Details size; the View menu shows the shortcut and current size. Ctrl+Tab and Ctrl+Shift+Tab move between folder tabs. Settings lists these shortcuts, its search and page shortcuts, and the full undo and redo coverage.

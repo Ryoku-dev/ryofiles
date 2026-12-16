@@ -14,6 +14,11 @@
 # a newer tarball replaces the tree the same way the in-app updater does.
 set -euo pipefail
 
+if [[ $# -gt 1 || ( $# -eq 1 && $1 != --adaptive-icon ) ]]; then
+    echo "usage: ./install.sh [--adaptive-icon]" >&2
+    exit 2
+fi
+
 here="$(cd "$(dirname "$(readlink -f -- "$0")")" && pwd)"
 version_file="$here/share/ryofiles/VERSION"
 if [ ! -x "$here/bin/ryofiles" ] || [ ! -f "$version_file" ]; then
@@ -41,6 +46,18 @@ install -d "$data" "$stage"
 cp -a "$here/bin" "$here/share" "$stage/"
 if [ ! -x "$stage/bin/ryofiles" ] || [ ! -f "$stage/share/ryofiles/VERSION" ]; then
     echo "The release directory is incomplete; nothing was installed." >&2
+    exit 1
+fi
+for asset in "$stage"/share/icons/hicolor/256x256/apps/ryofiles.png \
+             "$stage"/share/icons/hicolor/scalable/apps/ryofiles-ink-{lithic,material,adwaita,fluent}.svg \
+             "$stage"/share/ryofiles/icons/{install.sh,ryofiles-icon,ryofiles-icon.path,ryofiles-icon.service}; do
+    if [[ ! -f $asset || -L $asset || ! -s $asset ]]; then
+        echo "The release is missing Ryofiles icon files. Nothing was installed." >&2
+        exit 1
+    fi
+done
+if [[ ! -x $stage/share/ryofiles/icons/install.sh || ! -x $stage/share/ryofiles/icons/ryofiles-icon ]]; then
+    echo "The Ryofiles icon installer is not executable. Nothing was installed." >&2
     exit 1
 fi
 
@@ -83,6 +100,7 @@ chmod 644 "$apps/ryofiles.desktop"
 
 install -Dm644 "$here/share/icons/hicolor/256x256/apps/ryofiles.png" \
     "$data/icons/hicolor/256x256/apps/ryofiles.png"
+"$target/share/ryofiles/icons/install.sh" "$target/share/icons/hicolor/scalable/apps" "$@"
 
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$apps" >/dev/null 2>&1 || true

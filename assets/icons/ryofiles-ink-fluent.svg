@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="256" height="256">
+  <title>Ryofiles · Fluent</title>
+  <defs>
+    <linearGradient id="tab" x1=".25" y1="0" x2=".55" y2=".58">
+      <stop stop-color="#ff8d43"/><stop offset=".52" stop-color="#f85222"/><stop offset="1" stop-color="#b5260b"/>
+    </linearGradient>
+    <linearGradient id="sheet" x2=".1" y2="1">
+      <stop stop-color="#fff9e9"/><stop offset=".65" stop-color="#ffd799"/>
+    </linearGradient>
+    <linearGradient id="lip" x1=".25" y1=".05" x2=".6" y2="1">
+      <stop stop-color="#70696a"/><stop offset=".5" stop-color="#4c4545"/><stop offset="1" stop-color="#242122"/>
+    </linearGradient>
+    <linearGradient id="fold" x1=".23" y1=".2" x2=".85" y2=".96">
+      <stop stop-color="#bfb7b1"/><stop offset=".43" stop-color="#807770"/><stop offset="1" stop-color="#524948"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#tab)" d="M7 26q0-11 11-11h26c11 0 12 13 23 13h43q11 0 11 11v59H7z"/>
+  <path fill="#a44312" fill-opacity=".38" d="M14 50q0-9 9-9h82q9 0 9 9v45H14z"/>
+  <rect x="15" y="42" width="98" height="42" rx="8" fill="url(#sheet)"/>
+  <path fill="url(#lip)" d="M6 70q0-11 11-11h33c12 0 16-12 28-12h44v55q0 11-11 11H17q-11 0-11-11z"/>
+  <path stroke="#ccc0b9" stroke-opacity=".65" stroke-width="1.6" fill="none" d="M7 70q0-10 10-10h33c12 0 16-12 28-12h43"/>
+  <path fill="#211818" fill-opacity=".3" d="m62 113 28-43c8-12 22-15 32-23v55q0 11-11 11z"/>
+  <path fill="url(#fold)" d="m68 113 25-42c8-13 21-11 29-24v55q0 11-11 11z"/>
+  <path stroke="#fff" stroke-opacity=".44" fill="none" stroke-width="1.35" d="m69 112 24.5-41c7.5-12.5 20.5-10.5 28-23"/>
+  <path fill="#ff8047" d="m89 94 5-8h12l-5 8z"/>
+</svg>

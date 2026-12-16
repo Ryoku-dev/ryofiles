@@ -20,6 +20,8 @@ line failed: a documented limit is not a bug.
 - [ ] The same build starts from a terminal with `ryofiles`
 - [ ] Auto-update stays quiet and names the system copy in Settings → Updates: a `/usr` install updates through the package manager
 - [ ] On NixOS, `./install.sh` builds the flake and the app menu entry launches it
+- [ ] Install with `./install.sh --adaptive-icon` in a Ryoku user session, pin Ryofiles and close it. Switch through Lithic, Material, Adwaita and Fluent in Settings → Appearance → Style. The pin and app menu show the matching transparent folder
+- [ ] Open the pin and check that the window uses the same dock slot. Close it, run `systemctl --user disable --now ryofiles-icon.path` and check that the folder now stays fixed when switching styles
 
 ### Release tarball and in-app update
 

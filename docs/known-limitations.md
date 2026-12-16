@@ -119,6 +119,9 @@ than fixed ad hoc.
   disk holding the running system are hidden.
 - There is no default-handler integration through `mimeapps.list`, no
   Terminal Here action and no drag to the dock.
+- Live folder icons need a per-user launcher, `jq` and the optional
+  `./install.sh --adaptive-icon` systemd user watch. System packages use
+  the static icon. An in-app upgrade alone leaves an older launcher unchanged.
 - Once a release is published, auto-update follows the newest GitHub release,
   including the pre-releases used for every 0.x version. It works only for a
   release tarball install under your own home or data directory. Source

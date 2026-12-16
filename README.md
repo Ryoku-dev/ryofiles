@@ -136,6 +136,30 @@ The checkout installer:
 A checkout does not update itself: it has no release tree to swap. The tarball
 install is the one that does.
 
+### Ryoku Ink folder icon
+
+The dock and app menu use one **Ryofiles** entry. The folder has a transparent
+background and keeps the same orange tab and dark pocket in all four styles.
+
+<p>
+  <img src="assets/icons/ryofiles-ink-lithic.svg" width="64" alt="Lithic folder" />
+  <img src="assets/icons/ryofiles-ink-material.svg" width="64" alt="Material folder" />
+  <img src="assets/icons/ryofiles-ink-adwaita.svg" width="64" alt="Adwaita folder" />
+  <img src="assets/icons/ryofiles-ink-fluent.svg" width="64" alt="Fluent folder" />
+</p>
+
+To follow **Ryoku Settings → Appearance → Style** even while the app is
+closed, run `./install.sh --adaptive-icon` from the checkout or unpacked
+tarball. Pin Ryofiles once in **Stage Editor → Dock**. Switching between
+Lithic, Material, Adwaita and Fluent keeps that pin.
+
+The optional watch needs `jq` and a systemd user session. It checks the
+style at login and when Ryoku saves settings. To keep the current folder
+and stop watching, run `systemctl --user disable --now ryofiles-icon.path`.
+A plain `./install.sh` picks the current style once, falling back to Lithic
+if the setting or `jq` is unavailable. An in-app upgrade leaves your launcher
+and watch preference alone.
+
 ### Package build
 
 `./package.sh` builds a relocatable tree under
@@ -361,6 +385,7 @@ updater helper does, and the Go backend keeps its no-network rule.
 - `cd updater && go test ./...`
 - `node --test quickshell/lib/*.test.mjs`
 - `./package.sh --tarball` builds the release archive and checksum under `dist/`
+- `tests/app-icon.sh` checks the four folder icons and launcher handling with `jq` in a disposable directory
 - `tests/file-gestures.sh` runs the app offscreen with QtTest and a disposable home
 - `tests/tabs.sh`, `tests/search.sh` and `tests/live-refresh.sh` cover folder tabs, recursive search and live refresh
 - `tests/session.sh` covers cold boot on the home folder and tabs restoring across launches

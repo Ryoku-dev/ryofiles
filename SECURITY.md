@@ -1761,6 +1761,38 @@ the checksum is hosted beside the archive; the release build is neither
 reproducible nor signed; and the download-plus-swap path is not exercised
 against a real GitHub release until the first tag is published.
 
+### 2026-12-16, optional desktop icon watch
+
+The default per-user install copies four local SVGs and picks the current
+design once. Only `./install.sh --adaptive-icon` enables a
+[systemd user path unit](https://www.freedesktop.org/software/systemd/man/latest/systemd.path.html).
+It starts a short-lived helper at login and on changes to
+`ryoku/shell.json`. The installer checks the user manager's directories
+before enabling it. The helper runs as the user with `NoNewPrivileges` and
+uses the session's trusted tools. It reads just the design choice through
+`jq`. Only four fixed names can reach the icon path and substitution.
+
+The helper skips missing, symlinked or non-owned launchers, custom icons
+and missing artwork. It replaces only the known
+[`Icon` key](https://specifications.freedesktop.org/desktop-entry/latest/recognized-keys.html)
+in the main group of the user's `ryofiles.desktop` by atomic rename.
+For direct app ID lookups the helper also creates a relative
+`ryofiles.svg` link in the user's icon directory. It only replaces a link
+to one of the four known filenames. A regular file or unrelated link at
+that location is preserved. No links are added to the release archive.
+The [Quickshell AppId](https://quickshell.org/docs/v0.3.0/guide/advanced/#appid)
+stays `ryofiles` across style changes. The user's launcher,
+icons, helper and units live outside the in-app update tree. The watch does
+not write Ryoku settings, start Ryofiles or contact the network.
+
+`tests/app-icon.sh`, `tests/licensing.sh`, `./package.sh --tarball`,
+`systemd-analyze --user verify ryofiles-icon.path ryofiles-icon.service`,
+`go test -count=1 ./...` in both Go modules and
+`node --test quickshell/lib/*.test.mjs` passed. A scratch install with a
+missing SVG failed before swapping trees. The complete archive passed
+`sha256sum -c` and launched under headless Weston. A local Quickshell
+probe saw all four desktop entry changes through a disposable path watch.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);
