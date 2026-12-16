@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Check interrupted moves between filesystems.** The alpha hand-test checklist covers a full destination and a disconnect during the move, and uses a checksum to verify that the original stays intact.
 - **Keep FHS sandbox decoder libraries available.** The sandbox exposes `/etc/alternatives` read-only so distro-provided library links resolve inside the decoder sandbox.
 - **Handle a media decoder startup check.** The sandbox returns an error when FFmpeg or FFprobe asks to lock memory, so the tool can handle the refusal.
 - **Check cleanup after the sandbox starts.** The teardown test waits for the forked child to signal that it is running before cancelling it.

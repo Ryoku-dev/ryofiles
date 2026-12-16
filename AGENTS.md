@@ -99,6 +99,11 @@ did not follow all of them.
 
 ## Current state, 2026-12-16
 
+Move failure hand tests, 2026-12-16. `docs/hand-test-v1.0.0.md` now covers a
+destination that runs out of space and one that disconnects during the copy
+phase of a move between filesystems. Both cases use a disposable destination
+and verify the original by SHA-256. The cases are pending execution.
+
 Release tarball and in-app updates, 2026-12-16, both package hand-tests
 passed; the v0.36.0 archive installed in a scratch home, launched, and showed
 the bumped version. The release PR and tag are pending.
