@@ -2,14 +2,14 @@
 # SPDX-FileCopyrightText: 2026 Ryofiles contributors
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Bump the single version source for a release. Pushing the resulting commit
-# makes .github/workflows/release.yml build and publish the tarball.
+# Prepare a testing release. Merging the version bump into unstable
+# makes .github/workflows/release.yml publish the pre-release tarball.
 #
-#   ./scripts/release.sh 0.36.0
-#   ./scripts/release.sh 0.36.0 --push
+#   ./scripts/release.sh 0.36.2
+#   ./scripts/release.sh 0.36.2 --push
 #
-# Without --push the files change and the commands to commit are printed; the
-# script never commits or pushes on its own.
+# Without --push only the files change. With --push, start a release branch
+# when on unstable or continue on the current topic branch.
 set -euo pipefail
 
 script="$(readlink -f -- "$0")"
@@ -29,8 +29,14 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+if ! [[ "$version" =~ ^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]]; then
     echo "version must be MAJOR.MINOR.PATCH, got: $version" >&2
+    exit 1
+fi
+
+branch="$(git -C "$root" branch --show-current)"
+if [[ -z "$branch" || "$branch" = main ]]; then
+    echo "Start a testing release from unstable or a topic branch based on it." >&2
     exit 1
 fi
 
@@ -49,6 +55,11 @@ if [ -n "$(git -C "$root" status --porcelain)" ]; then
     exit 1
 fi
 
+if [[ "$branch" = unstable && "$push" = 1 ]]; then
+    branch="release/v$version"
+    git -C "$root" switch -c "$branch"
+fi
+
 printf '%s\n' "$version" > "$root/VERSION"
 sed -i "s/readonly property string version: \"[0-9][0-9.]*\"/readonly property string version: \"$version\"/" \
     "$root/quickshell/Singletons/Config.qml"
@@ -56,13 +67,16 @@ node "$root/quickshell/lib/version.test.mjs"
 
 echo "Ryofiles $current -> $version."
 echo "On a NixOS install, ./install.sh rebuilds the flake package."
-echo "Commit and push to publish:"
-echo "  git add VERSION quickshell/Singletons/Config.qml CHANGELOG.md"
-echo "  git commit -m \"[release] ryofiles: bump to $version\""
-echo "  git push"
-
 if [ "$push" -eq 1 ]; then
     git -C "$root" add VERSION quickshell/Singletons/Config.qml CHANGELOG.md
     git -C "$root" commit -m "[release] ryofiles: bump to $version"
-    git -C "$root" push
+    git -C "$root" push --set-upstream origin "HEAD:refs/heads/$branch"
+else
+    if [[ "$branch" = unstable ]]; then
+        echo "  git switch -c release/v$version"
+    fi
+    echo "  git add VERSION quickshell/Singletons/Config.qml CHANGELOG.md"
+    echo "  git commit -m \"[release] ryofiles: bump to $version\""
+    echo "  git push --set-upstream origin HEAD"
 fi
+echo "Open a pull request into unstable. Merging it publishes v$version as a pre-release once the tests pass."

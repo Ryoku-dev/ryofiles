@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Prepare version bumps on a release branch.** Running `./scripts/release.sh VERSION --push` from `unstable` pushes a separate branch for review. The helper refuses to bump the frozen `main` branch.
+
 - **Give Ryofiles its own folder in the dock.** The window, dock pin and app menu share the same folder. Install with `--adaptive-icon` to follow Lithic, Material, Adwaita and Fluent with four transparent Ryoku Ink folders, even while Ryofiles is closed.
 - **Show why an update failed in Settings.** A failed check clears the old offer. A failed install shows its cause and offers Retry update when the failure can be retried.
 - **Keep sidebar icons working with older Lithic builds.** The icon disc uses Lithic's icon button surface; category colours use the available semantic palette when tonal categories are unavailable.
