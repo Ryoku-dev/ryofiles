@@ -115,8 +115,12 @@ GitHub pre-release and titled
 `Ryofiles <version> (pre-alpha)`; `v0.36.0` is the intended first release.
 Both CI jobs use the pinned Ubuntu 24.04 LTS runner so the sandbox test and
 release build share a stable environment. Isolation now passes there, but the
-FFmpeg and FFprobe media tests fail; those test failures print captured decoder
-output to identify why.
+FFmpeg and FFprobe media tests found the read-only sandbox lacked
+`/etc/alternatives`, required by Ubuntu's `libblas.so.3` dependency. The FHS
+sandbox now binds that directory read-only; local full and race tests, `go vet`
+and the focused isolation probe pass. The maintainer ran `./run.sh` and reports
+the video check passed, with no media errors in the app log. The PR has not
+rerun against this fix yet.
 `VERSION` and `Config.qml` read `0.36.0`; the built
 `dist/ryofiles-0.36.0-x86_64.tar.gz` checksum, scratch install, launch and
 version display passed. The maintainer also checked and browsed the 0.13.0

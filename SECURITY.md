@@ -1627,6 +1627,21 @@ every `tests/*.sh` script passing, and `tests/tabs.sh`, `tests/search.sh`,
 `tests/live-refresh.sh` and `tests/settings-and-menu.sh` passing with
 `LITHIC_DESIGN=material`, `adwaita` and `fluent`. Hand-test is pending.
 
+### 2026-12-16, FHS sandbox resolves packaged library alternatives
+
+Ubuntu's FFmpeg and FFprobe depend on `libblas.so.3`, whose system link resolves
+through `/etc/alternatives`. The FHS sandbox now bind-mounts that directory
+read-only, so trusted system library links resolve while the decoder still
+gets no writable host paths. The Nix sandbox continues to expose only its
+declared store closure. `TestFHSAlternativesAreReadOnly` guards the mount mode.
+Verified with `cd backend && go test -count=1 ./...`,
+`go test -race -count=1 ./...`, `go vet ./...` and
+`go test -count=1 -run '^TestSandboxIsolation$' -v ./...` on the local system.
+The Ubuntu CI run on `7abffbc` confirmed the missing library link; the fix is
+now hand-tested through `./run.sh`; the maintainer reports the video check
+passed, and the app log showed no media errors. CI has not rerun against the
+fix yet.
+
 ### 2026-12-16, release tarball install and checksum-verified updates
 
 Release packaging builds `ryofiles-<VERSION>-x86_64.tar.gz` plus a `.sha256`.
