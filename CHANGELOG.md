@@ -4,6 +4,7 @@
 
 - **Keep FHS sandbox decoder libraries available.** The sandbox exposes `/etc/alternatives` read-only so distro-provided library links resolve inside the decoder sandbox.
 - **Handle a media decoder startup check.** The sandbox returns an error when FFmpeg or FFprobe asks to lock memory, so the tool can handle the refusal.
+- **Check cleanup after the sandbox starts.** The teardown test waits for the forked child to signal that it is running before cancelling it.
 - **Keep sandbox CI reproducible.** The sandbox integration tests and release build use the same pinned Linux runner. On media-test failure, CI reruns with a test-only SIGSYS trap so strace can report the denied syscall while still blocking it. A sandbox teardown failure reports the matching child process command line.
 
 ## 0.36.0 pre-alpha (2026-12-16)

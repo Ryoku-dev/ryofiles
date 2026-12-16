@@ -1665,6 +1665,16 @@ video metadata and thumbnails passed. The maintainer hand-tested the preview
 with a fresh screen recording. CI confirmation on the affected runner is
 pending.
 
+### 2026-12-16, confirm the sandbox child started before testing teardown
+
+The CI run on `a92a600` also reported surviving Bubblewrap and shell processes.
+The startup check could match the launcher itself because it carried the
+probe marker in its arguments. Both the real and the control probe now wait
+for a file written by the forked child before cancellation. This checks
+teardown of an initialized sandbox. Cancellation during Bubblewrap startup
+remains open (OB-037). Local backend and race suites and the isolation probe
+passed. The teardown and control checks passed 20 consecutive runs.
+
 ### 2026-12-16, release tarball install and checksum-verified updates
 
 Release packaging builds `ryofiles-<VERSION>-x86_64.tar.gz` plus a `.sha256`.

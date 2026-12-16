@@ -126,6 +126,10 @@ filter now returns `ENOSYS` for that call without granting memory locking.
 Local backend, race, isolation, and media tests pass, and the maintainer
 confirmed the preview works with a fresh screen recording. CI verification
 of this filter change is pending.
+The same CI run reported surviving processes after the teardown test cancelled
+on a command-line match. The test now waits for the child to signal from
+inside the sandbox. Early cancellation during Bubblewrap startup is tracked
+as OB-037.
 `VERSION` and `Config.qml` read `0.36.0`; the built
 `dist/ryofiles-0.36.0-x86_64.tar.gz` checksum, scratch install, launch and
 version display passed. The maintainer also checked and browsed the 0.13.0

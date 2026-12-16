@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +13,10 @@ import (
 	"testing"
 	"time"
 )
+
+// Only the forked child signals readiness. The launcher also has the marker
+// in its argv, so pgrep cannot establish that the child has started.
+const orphanProbeScript = `bash -c ': > "$1" || exit; exec -a "$0" sleep 20' "$1" "$2" & wait`
 
 func orphanMarker() string {
 	return "ryofiles-orphan-probe-" + strconv.FormatInt(time.Now().UnixNano(), 10)
@@ -29,15 +32,31 @@ func processDetailsWithMarker(marker string) string {
 	return strings.TrimSpace(string(output))
 }
 
-func waitForProcess(marker string, want bool, limit time.Duration) bool {
+func waitForProbeExit(marker string, limit time.Duration) bool {
 	deadline := time.Now().Add(limit)
 	for time.Now().Before(deadline) {
-		if processWithMarker(marker) == want {
+		if !processWithMarker(marker) {
 			return true
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	return processWithMarker(marker) == want
+	return !processWithMarker(marker)
+}
+
+func waitForOrphanChild(t *testing.T, readyPath string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(readyPath); err == nil {
+			return
+		} else if !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("probe child never signaled readiness")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 // TestOrphanDetectorWorks proves the check itself can see a surviving child.
@@ -45,17 +64,16 @@ func waitForProcess(marker string, want bool, limit time.Duration) bool {
 // detector never worked.
 func TestOrphanDetectorWorks(t *testing.T) {
 	marker := orphanMarker()
+	ready := filepath.Join(t.TempDir(), "ready")
 	ctx, cancel := context.WithCancel(context.Background())
-	script := fmt.Sprintf("bash -c 'sleep 20; true' %s & sleep 20\n", marker)
-	cmd := exec.CommandContext(ctx, testBash, "-c", script)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, testBash, "-c", orphanProbeScript, "orphan-probe", marker, ready)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	defer exec.Command("pkill", "-f", marker).Run()
 
-	if !waitForProcess(marker, true, 5*time.Second) {
-		t.Fatal("probe child never started")
-	}
+	waitForOrphanChild(t, ready)
 	cancel()
 	cmd.Wait()
 	if !processWithMarker(marker) {
@@ -64,7 +82,8 @@ func TestOrphanDetectorWorks(t *testing.T) {
 }
 
 // TestSandboxTeardownKillsDescendants runs a forking process through the exact
-// sandbox a decoder uses, cancels it, and checks that no child survives.
+// sandbox a decoder uses, cancels it once the child is running, and checks
+// that no child survives.
 // This is what --die-with-parent and the PID namespace are there for.
 func TestSandboxTeardownKillsDescendants(t *testing.T) {
 	if err := sandboxReady("ffmpeg"); err != nil {
@@ -79,10 +98,10 @@ func TestSandboxTeardownKillsDescendants(t *testing.T) {
 		t.Fatal(err)
 	}
 	marker := orphanMarker()
-	script := fmt.Sprintf("bash -c 'sleep 20; true' %s & sleep 20\n", marker)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	program, args := bashProbe("-c", script)
+	defer cancel()
+	program, args := bashProbe("-c", orphanProbeScript, "orphan-probe", marker, "/out/ready")
 	cmd, err := sandboxProcess(ctx, program, args, source, out)
 	if err != nil {
 		t.Fatal(err)
@@ -93,14 +112,12 @@ func TestSandboxTeardownKillsDescendants(t *testing.T) {
 	}
 	defer exec.Command("pkill", "-f", marker).Run()
 
-	if !waitForProcess(marker, true, 5*time.Second) {
-		t.Fatal("child did not start inside the sandbox")
-	}
+	waitForOrphanChild(t, filepath.Join(out, "ready"))
 	cancel()
 	if err := cmd.Wait(); err != nil {
 		t.Logf("sandbox exited after cancel: %v", err)
 	}
-	if !waitForProcess(marker, false, 5*time.Second) {
+	if !waitForProbeExit(marker, 5*time.Second) {
 		t.Fatalf("a sandboxed child survived cancellation; matching processes:\n%s", processDetailsWithMarker(marker))
 	}
 }
