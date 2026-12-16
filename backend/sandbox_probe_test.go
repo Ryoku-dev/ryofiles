@@ -34,3 +34,18 @@ func sandboxProbe(t *testing.T, dir, content, program string, args []string) (st
 	output, runErr := cmd.CombinedOutput()
 	return string(output), runErr
 }
+
+// sandboxCommandOutput captures a decoder's stderr for an integration-test
+// failure. Production deliberately discards decoder output because it can
+// contain untrusted file data or paths.
+func sandboxCommandOutput(t *testing.T, tool string, args []string, source string) (string, error) {
+	t.Helper()
+	out := t.TempDir()
+	cmd, err := sandboxCommand(context.Background(), tool, args, source, out)
+	if err != nil {
+		return "", err
+	}
+	defer closeSandboxExtras(cmd)
+	output, runErr := cmd.CombinedOutput()
+	return string(output), runErr
+}

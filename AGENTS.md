@@ -114,7 +114,9 @@ publish `v<VERSION>` with both assets. Every 0.x release is marked as a
 GitHub pre-release and titled
 `Ryofiles <version> (pre-alpha)`; `v0.36.0` is the intended first release.
 Both CI jobs use the pinned Ubuntu 24.04 LTS runner so the sandbox test and
-release build share a stable environment.
+release build share a stable environment. Isolation now passes there, but the
+FFmpeg and FFprobe media tests fail; those test failures print captured decoder
+output to identify why.
 `VERSION` and `Config.qml` read `0.36.0`; the built
 `dist/ryofiles-0.36.0-x86_64.tar.gz` checksum, scratch install, launch and
 version display passed. The maintainer also checked and browsed the 0.13.0
