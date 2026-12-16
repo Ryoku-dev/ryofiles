@@ -84,32 +84,30 @@ project to try and to pick apart, not a daily driver.
 
 ### Release tarball (recommended)
 
-Once the first release is published, download the latest
-`ryofiles-<version>-x86_64.tar.gz` from
-[Releases](https://github.com/clem612/ryofiles/releases), then open a
-terminal and run these one at a time:
+To install **v0.36.0 pre-alpha** on x86_64 Ryoku, close Ryofiles and save the
+[tarball](https://github.com/clem612/ryofiles/releases/download/v0.36.0/ryofiles-0.36.0-x86_64.tar.gz)
+and its [SHA-256 checksum](https://github.com/clem612/ryofiles/releases/download/v0.36.0/ryofiles-0.36.0-x86_64.tar.gz.sha256)
+to the same folder. Open a terminal in that folder and paste this block:
 
-1. `tar xf ryofiles-<version>-x86_64.tar.gz`
-2. `cd ryofiles-<version>`
-3. `./install.sh`
-4. Open your app menu and search for **Ryofiles**.
+```sh
+sha256sum -c ryofiles-0.36.0-x86_64.tar.gz.sha256 &&
+tar -xf ryofiles-0.36.0-x86_64.tar.gz &&
+cd ryofiles-0.36.0 &&
+./install.sh
+```
 
-That is the whole install, and the machine needs no Go or Node toolchain.
-Everything lives in `~/.local/share/ryofiles`, with `~/.local/bin/ryofiles` as
-the launcher and a desktop entry beside your other apps. New releases show up
-in Settings → Updates and install in place, so this is the last manual step.
+Open **Ryofiles** from the app menu or run `~/.local/bin/ryofiles` to launch
+this copy directly. The installer runs as your user and needs no Go or Node
+toolchain. If you already have Ryoku's experimental 0.13 package, the tarball
+installs a separate copy under your home folder. Run the launcher above to
+select that copy. Ryoku's system package gets its updates through the package
+manager.
 
-Ryofiles is pre-alpha, so every 0.x release is published as a GitHub
-pre-release. The intended first one is `v0.36.0`, after the maintainer
-hand-tests the package and bumps `VERSION`. The tarball install follows newer
-pre-releases and is the easiest way to keep every installed copy on the same
-available version. Updates are offered in Settings and installed with one
-click; the app does not install them silently.
-
-The tarball installer copies the new tree beside the old one and swaps it in
-with two renames, the same way the in-app updater does. Running it again on a
-newer tarball, or over an older install, is safe: settings, session, cache and
-Trash live outside the app tree and stay put.
+After the tarball install, use **Settings → Updates** to check for newer
+[releases](https://github.com/clem612/ryofiles/releases) and choose **Update now**
+when one is available. Version 0.36.0 is the first public pre-alpha. To test
+upgrading to it from inside the app, start with an older test tarball that
+already includes the release updater.
 
 ### From a source checkout
 
