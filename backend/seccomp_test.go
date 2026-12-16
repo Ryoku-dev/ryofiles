@@ -113,11 +113,12 @@ func TestSeccompFilterIsSmallEnough(t *testing.T) {
 	}
 }
 
-func TestSeccompRefusesMempolicyWithoutKilling(t *testing.T) {
+func TestSeccompRefusesStartupProbesWithoutKilling(t *testing.T) {
 	program := seccompFilter()
-	got := evalFilter(program, uint32(unix.SYS_GET_MEMPOLICY), 0)
-	if got != seccompErrno|uint32(unix.ENOSYS) {
-		t.Fatalf("get_mempolicy action = %#x, want ENOSYS errno", got)
+	for _, number := range []int{unix.SYS_GET_MEMPOLICY, unix.SYS_MLOCK} {
+		if got := evalFilter(program, uint32(number), 0); got != seccompErrno|uint32(unix.ENOSYS) {
+			t.Errorf("syscall %d action = %#x, want ENOSYS errno", number, got)
+		}
 	}
 	for _, number := range seccompRefusedSyscalls() {
 		for _, allowed := range seccompSyscalls() {
@@ -126,7 +127,7 @@ func TestSeccompRefusesMempolicyWithoutKilling(t *testing.T) {
 			}
 		}
 	}
-	for _, killed := range []int{unix.SYS_SET_MEMPOLICY, unix.SYS_MBIND, unix.SYS_SOCKET} {
+	for _, killed := range []int{unix.SYS_SET_MEMPOLICY, unix.SYS_MBIND, unix.SYS_MLOCK2, unix.SYS_MLOCKALL, unix.SYS_SOCKET} {
 		if got := evalFilter(program, uint32(killed), 0); got != seccompKill {
 			t.Errorf("syscall %d action = %#x, want kill", killed, got)
 		}

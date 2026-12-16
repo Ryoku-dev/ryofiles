@@ -144,8 +144,10 @@ func commonSeccompSyscalls() []int {
 // fails with ENOSYS, as on a kernel built without the feature.
 //   - get_mempolicy: libnuma's init reads the NUMA policy. Nix's ffmpeg links
 //     libnuma through x265, and on ENOSYS libnuma reports NUMA unavailable.
+//   - mlock: the packaged FFmpeg and FFprobe on Ubuntu 24.04 request locked
+//     memory during startup. Return ENOSYS without locking any memory.
 func seccompRefusedSyscalls() []int {
-	return []int{unix.SYS_GET_MEMPOLICY}
+	return []int{unix.SYS_GET_MEMPOLICY, unix.SYS_MLOCK}
 }
 
 // seccompTerminalFilter is a second, independent filter. Both filters must

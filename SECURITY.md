@@ -1653,6 +1653,18 @@ both actions. Verified locally with the full backend suite, race suite,
 findings need a rerun. The teardown assertion now prints matching process
 command lines on failure to show what survived.
 
+### 2026-12-16, refuse the media decoder memory-lock request
+
+The failure-only trace on `a92a600` reports `mlock` for both FFmpeg and
+FFprobe. The filter returns `ENOSYS` for `mlock`, as it already does for a
+library's NUMA probe. The kernel still does not execute the call. The policy
+test checks that `mlock` yields the specified error and that `mlock2` and
+`mlockall` still terminate the decoder. Other unlisted calls still use the
+default kill action. Local backend and race suites, `go vet`, isolation,
+video metadata and thumbnails passed. The maintainer hand-tested the preview
+with a fresh screen recording. CI confirmation on the affected runner is
+pending.
+
 ### 2026-12-16, release tarball install and checksum-verified updates
 
 Release packaging builds `ryofiles-<VERSION>-x86_64.tar.gz` plus a `.sha256`.
