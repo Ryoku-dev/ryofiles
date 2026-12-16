@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Publish testing builds from `unstable`.** Pull requests into both branches run the tests. A version bump on `unstable` publishes a GitHub pre-release after the checks pass. Stable promotion stays separate.
 - **Keep FHS sandbox decoder libraries available.** The sandbox exposes `/etc/alternatives` read-only so distro-provided library links resolve inside the decoder sandbox.
 - **Handle a media decoder startup check.** The sandbox returns an error when FFmpeg or FFprobe asks to lock memory, so the tool can handle the refusal.
 - **Check cleanup after the sandbox starts.** The teardown test waits for the forked child to signal that it is running before cancelling it.
