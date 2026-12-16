@@ -168,6 +168,15 @@ line failed: a documented limit is not a bug.
 - [ ] Cut and paste into the same folder says the items are already there
 - [ ] A failed move leaves the source in place and names the cause
 
+### Interrupted moves between filesystems
+
+Use a large test file on one filesystem and a disposable destination on
+another. Record the source file's SHA-256 with `sha256sum` before each attempt.
+Use a fresh destination name so it is clear which file this move created.
+
+- [ ] Move to a test volume with some free space but too little for the file. The move reports that the destination ran out of space, the source stays at its original path with the same SHA-256, and no partial file remains at the destination.
+- [ ] Disconnect a spare destination drive or test volume while the copy phase is still running. The move reports that it failed, and the source stays at its original path with the same SHA-256. Reconnect the destination and check that Ryofiles has left no incomplete file under the requested name. Record any leftovers, or mark destination cleanup unverified if the volume cannot be read.
+
 ## Conflicts
 
 - [ ] Copying or moving onto an existing name opens the dialog with Skip, Keep Both and Replace
