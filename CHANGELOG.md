@@ -8,6 +8,7 @@
 - **Change item size with Ctrl+scroll and switch folder tabs by keyboard.** Ctrl+scroll up or down changes the shared List, Grid and Details size; the View menu shows the shortcut and current size. Ctrl+Tab and Ctrl+Shift+Tab move between folder tabs. Settings lists these shortcuts, its search and page shortcuts, and the full undo and redo coverage.
 - **Check interrupted moves between filesystems.** The alpha hand-test checklist covers a full destination and a disconnect during the move, and uses a checksum to verify that the original stays intact.
 - **Make the pre-alpha install easier to follow.** The README links to the tarball and checksum and shows how to launch it alongside an older Ryoku package.
+- **Publish testing builds from `unstable`.** Pull requests into both branches run the tests. A version bump on `unstable` publishes a GitHub pre-release after the checks pass. Stable promotion stays separate.
 - **Keep FHS sandbox decoder libraries available.** The sandbox exposes `/etc/alternatives` read-only so distro-provided library links resolve inside the decoder sandbox.
 - **Handle a media decoder startup check.** The sandbox returns an error when FFmpeg or FFprobe asks to lock memory, so the tool can handle the refusal.
 - **Check cleanup after the sandbox starts.** The teardown test waits for the forked child to signal that it is running before cancelling it.
