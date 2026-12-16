@@ -99,21 +99,24 @@ did not follow all of them.
 
 ## Current state, 2026-12-16
 
-Release tarball and in-app updates, 2026-12-16, package hand-test passed;
-the v0.36.0 archive still needs its own version check.
+Release tarball and in-app updates, 2026-12-16, both package hand-tests
+passed; the v0.36.0 archive installed in a scratch home, launched, and showed
+the bumped version. The release PR and tag are pending.
 `package.sh --tarball` stages one `ryofiles-<version>/` tree (launcher, lock
 helper, QML, backend, updater, `VERSION`, licenses, icon, `install.sh`) and
 writes `dist/ryofiles-<version>-<arch>.tar.gz` plus `.sha256`;
 `packaging/install.sh` installs to `${XDG_DATA_HOME:-~/.local/share}/ryofiles`,
 links `~/.local/bin/ryofiles` and writes the desktop entry and icon. The
 launcher exports `RYOFILES_INSTALL_ROOT` and no longer forces
-`RYOFILES_AUTOUPDATE=0`. `.github/workflows/release.yml` runs the Go and Node
-tests and publishes `v<VERSION>` with both assets when the tag is absent,
-marked as a GitHub pre-release for every 0.x version and titled
-`Ryofiles <version> (pre-alpha)`; `v0.36.0` is the intended first release after
-the maintainer hand-tests the bumped archive. The maintainer checked the
-0.13.0 tarball checksum, installed it into a scratch home, and confirmed the
-packaged shell opened and browsed after standard place folders were added.
+`RYOFILES_AUTOUPDATE=0`. `.github/workflows/release.yml` runs Go and Node
+tests on pull requests and version pushes to `main`; only the main push can
+publish `v<VERSION>` with both assets. Every 0.x release is marked as a
+GitHub pre-release and titled
+`Ryofiles <version> (pre-alpha)`; `v0.36.0` is the intended first release.
+`VERSION` and `Config.qml` read `0.36.0`; the built
+`dist/ryofiles-0.36.0-x86_64.tar.gz` checksum, scratch install, launch and
+version display passed. The maintainer also checked and browsed the 0.13.0
+tarball in a scratch home after standard place folders were added.
 The system Quickshell warning about Qt 6.12.0 vs 6.12.1 is from the installed
 Quickshell build, not a Ryofiles package failure. The updater
 reads the release list and picks the highest version, because GitHub's
@@ -122,10 +125,10 @@ and `Config.qml`. The updater is rewritten
 from git fast-forward to release mode: `updater/release.go`, `download.go`,
 `unpack.go`, `swap.go`, `version.go` and `layout.go` replace the git and build
 files, allow only https GitHub hosts, compare `vX.Y.Z`, verify size and
-  SHA-256, reject links, traversal, data-bearing directories and extra top
-  directories, cap the expanded archive at 528 MiB, verify the staged layout
-  and `VERSION`, and swap the whole install with two renames and rollback.
-  New codes are `source_build`, `nixos`, `system_install`,
+SHA-256, reject links, traversal, data-bearing directories and extra top
+directories, cap the expanded archive at 528 MiB, verify the staged layout
+and `VERSION`, and swap the whole install with two renames and rollback. New
+codes are `source_build`, `nixos`, `system_install`,
 `not_writable`, `no_runtime_dir`, `bad_install`, `network`, `bad_release`,
 `checksum`, `unpack`, `install_failed`, `busy` and `bad_usage`. The swap is
 refused unless the tree sits inside the running user's home or data directory

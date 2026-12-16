@@ -1635,10 +1635,12 @@ Release packaging builds `ryofiles-<VERSION>-x86_64.tar.gz` plus a `.sha256`.
 `packaging/install.sh` copies that to `~/.local/share/ryofiles` with two
 renames, links `~/.local/bin/ryofiles` and writes the desktop entry. The
 launcher exports `RYOFILES_INSTALL_ROOT` and no longer forces
-`RYOFILES_AUTOUPDATE=0`. Pushing a commit that bumps `VERSION` runs the Go and
-Node tests and publishes a draft release only after both assets upload, then
-publishes it (`.github/workflows/release.yml`); it skips when the tag already
-exists. Every 0.x release is marked as a GitHub pre-release and titled
+`RYOFILES_AUTOUPDATE=0`. Pull requests run the Go and Node tests with a
+read-only token. A push to `main` that changes `VERSION` runs the same tests,
+then publishes a draft release only after both assets upload
+(`.github/workflows/release.yml`); the release job alone receives write access
+and skips when the tag already exists. Every 0.x release is marked as a GitHub
+pre-release and titled
 `Ryofiles <version> (pre-alpha)`; the intended first one is `v0.36.0`, and
 `v1.0.0` would be the first normal release.
 
@@ -1700,8 +1702,11 @@ guard, newest pre-release choice, draft skipping and version ordering),
 `./package.sh --tarball`, unpacking that real archive with the updater's
 extractor and `verifyTree`, and `install.sh` into a scratch `HOME` and
 `XDG_DATA_HOME` (tree, launcher symlink and desktop entry). The maintainer
-hand-tested the 0.13.0 archive checksum, install, launch and folder browsing;
-the bumped archive and live release update still need testing.
+hand-tested the 0.13.0 archive checksum, install, launch and folder browsing,
+then hand-tested the 0.36.0 archive checksum, scratch install, launch and
+version display. The live release update still needs a published first tag.
+The workflow permission change was checked with `git diff --check`; its
+pull-request run is pending publication of this branch.
 
 Residuals: the release account can still publish code that runs as the user;
 the checksum is hosted beside the archive; the release build is neither

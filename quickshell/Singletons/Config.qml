@@ -9,7 +9,7 @@ import "../lib/viewsize.js" as ViewSize
 import "../lib/places.js" as Places
 
 QtObject {
-    readonly property string version: "0.13.0"
+    readonly property string version: "0.36.0"
 
     readonly property string viewSize: ViewSize.modes.indexOf(layout.viewSize) >= 0
         ? layout.viewSize : "normal"
