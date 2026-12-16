@@ -7,8 +7,9 @@
 **力と美のために** · *For the sake of power and beauty.*
 
 A private-first file manager for Ryoku, drawn in the desktop's live design
-language. A Quickshell frontend over a small Go backend. Pre-alpha, public so
-it can be security reviewed, with a self-updating tarball release planned.
+language. A Quickshell frontend over a small Go backend. The public
+[pre-alpha builds](https://github.com/clem612/ryofiles/releases) are for
+testing and security review only.
 
 [![Status](https://img.shields.io/badge/status-pre--alpha-E2342A?style=for-the-badge)](#install)
 [![License: GPLv3 only](https://img.shields.io/badge/license-GPLv3_only-E2342A?style=for-the-badge)](LICENSE)
@@ -84,15 +85,19 @@ project to try and to pick apart, not a daily driver.
 
 ### Release tarball (recommended)
 
-To install **v0.36.0 pre-alpha** on x86_64 Ryoku, close Ryofiles and save the
-[tarball](https://github.com/clem612/ryofiles/releases/download/v0.36.0/ryofiles-0.36.0-x86_64.tar.gz)
-and its [SHA-256 checksum](https://github.com/clem612/ryofiles/releases/download/v0.36.0/ryofiles-0.36.0-x86_64.tar.gz.sha256)
-to the same folder. Open a terminal in that folder and paste this block:
+Already running the **0.36.0 tarball**? Open **Settings → Updates**, click
+**Check for updates**, then **Update now**. If the old window fails to
+open on your version of Lithic, install the new tarball directly.
+
+To install **v0.36.1 pre-alpha** on x86_64 Ryoku, close Ryofiles and save the
+[tarball](https://github.com/clem612/ryofiles/releases/download/v0.36.1/ryofiles-0.36.1-x86_64.tar.gz)
+and its [SHA-256 checksum](https://github.com/clem612/ryofiles/releases/download/v0.36.1/ryofiles-0.36.1-x86_64.tar.gz.sha256)
+to the same folder. Open a terminal there and run the following commands.
 
 ```sh
-sha256sum -c ryofiles-0.36.0-x86_64.tar.gz.sha256 &&
-tar -xf ryofiles-0.36.0-x86_64.tar.gz &&
-cd ryofiles-0.36.0 &&
+sha256sum -c ryofiles-0.36.1-x86_64.tar.gz.sha256 &&
+tar -xf ryofiles-0.36.1-x86_64.tar.gz &&
+cd ryofiles-0.36.1 &&
 ./install.sh
 ```
 
@@ -105,9 +110,9 @@ manager.
 
 After the tarball install, use **Settings → Updates** to check for newer
 [releases](https://github.com/clem612/ryofiles/releases) and choose **Update now**
-when one is available. Version 0.36.0 is the first public pre-alpha. To test
-upgrading to it from inside the app, start with an older test tarball that
-already includes the release updater.
+when one is available. The updater includes GitHub pre-releases. To install
+the new desktop icon after an in-app upgrade, run the new tarball installer
+once. See [Ryoku Ink folder icon](#ryoku-ink-folder-icon) for live switching.
 
 ### From a source checkout
 
@@ -174,11 +179,24 @@ A distro install under `/usr` reports that the copy belongs to the system, so
 the in-app updater stays out of the package manager's way.
 
 `./package.sh --tarball` builds the release archive and its `.sha256` under
-`dist/`. Pushing a commit that bumps `VERSION` makes CI test the tree, build
-that tarball and publish `v<version>` on GitHub. `scripts/release.sh` updates
-`VERSION` and `Config.qml` together for the bump. `VERSION` is the single
-version source, and `quickshell/lib/version.test.mjs` fails when `Config.qml`
-drifts from it. The release hand-test list is in `docs/hand-test-v1.0.0.md`.
+`dist/`. Use the [hand-test checklist](docs/hand-test-v1.0.0.md) before a release.
+
+### Branches and testing releases
+
+- **`unstable`** is the default development branch. Start short-lived branches
+  here and open pull requests back into it. Ordinary merges run checks and
+  leave the published version alone.
+- **`main`** is frozen at the first pre-alpha, `v0.36.0`. It is reserved for a
+  future stable release. There is no stable build yet.
+- **`vX.Y.Z`** identifies the exact commit used to build a release. Every
+  release from `unstable` is a GitHub pre-release.
+
+For maintainers, `./scripts/release.sh 0.36.2` is an example of preparing the
+next version locally. It updates `VERSION` and `Config.qml` together. With
+`--push` on a clean, up-to-date `unstable`, the helper creates and pushes a
+release branch. On a topic branch it pushes that branch. Review the changes
+and merge the version bump into `unstable` when ready. After the tests pass,
+GitHub publishes the tag, tarball and checksum.
 
 > [!WARNING]
 > Ryofiles is pre-alpha and has not had a human security review. Try it on a
@@ -370,8 +388,8 @@ updater helper does, and the Go backend keeps its no-network rule.
   package under `/usr` belongs to the package manager, and the app says so
   instead of trying.
 - Release assets are `ryofiles-<version>-x86_64.tar.gz` and its `.sha256`.
-- Every 0.x release is a GitHub pre-release; `v1.0.0` would be the first
-  normal release.
+- The updater offers the highest published numeric version, including
+  pre-releases. All builds from `unstable` are for testing only.
 - A release is trusted through the GitHub account that publishes it. The
   checksum catches a damaged or partial download, not a compromised release,
   and there are no signed releases yet.
@@ -383,6 +401,7 @@ updater helper does, and the Go backend keeps its no-network rule.
 - `cd updater && go test ./...`
 - `node --test quickshell/lib/*.test.mjs`
 - `./package.sh --tarball` builds the release archive and checksum under `dist/`
+- `tests/release.sh` tests version bumps against a disposable local Git remote
 - `tests/app-icon.sh` checks the four folder icons and launcher handling with `jq` in a disposable directory
 - `tests/file-gestures.sh` runs the app offscreen with QtTest and a disposable home
 - `tests/tabs.sh`, `tests/search.sh` and `tests/live-refresh.sh` cover folder tabs, recursive search and live refresh

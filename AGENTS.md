@@ -13,7 +13,7 @@ work without asking the user to retell the history.
 Ryofiles is a private-first file manager for Ryoku. It is a Quickshell frontend
 in `quickshell/` over a Go backend in `backend/`, which speaks line-delimited
 JSON over stdin and stdout. This standalone repo at
-`/home/clem/Projects/ryofiles-app`, branch `main`, is the source of truth. It is
+`/home/clem/Projects/ryofiles-app`, branch `unstable`, is the source of truth. It is
 mirrored at `https://github.com/clem612/ryofiles`. Push only when the maintainer
 asks.
 
@@ -93,28 +93,35 @@ did not follow all of them.
 - Never use `--no-verify`. All hooks must pass. This includes no em-dash in
   staged text, valid shell syntax, no duplicated QML property or handler,
   gofmt on added Go lines, and the delivery check.
-- Work on a branch off `main`, keep it to one focused change with its
+- Work on a branch off `unstable`, keep it to one focused change with its
   changelog entry, and verify it on a running system before proposing it.
 - Do not push until the maintainer says to.
 
 ## Current state, 2026-12-16
 
-The local `unstable` branch starts at `bbc710e`, the same commit as protected
-`main` and the published `v0.36.0` pre-alpha. There is no stable release.
-On GitHub, PR #13 still targets `main` and changes `VERSION` to `0.36.1`.
-The current workflow only checks PRs into `main` and publishes on version
-changes there. No remote branch, PR target or release setting changed.
-The proposed split would put development and testing on `unstable` and
-reserve future promotions to `main` for stable releases.
+`unstable` is the default branch and the target for development PRs. GitHub
+requires a passing `test` check on an up-to-date branch. The protected
+`main` is read-only at `bbc710e` (`v0.36.0`, the first public pre-alpha).
+There is no stable release. Recheck live branch and tag state before release
+work since this handoff is a snapshot.
 
-The local `fix/app-dock-icon` checkout now includes the shortcut commit
-`35842af`, the tested Lithic fix `203da70` and the uncommitted Ryoku Ink
-icon work. The combined tarball passed checksum and contents checks, both
-Go suites, 24 JS tests and all 15 shell checks. A disposable Quickshell
-test of the packaged UI exercised Ctrl+scroll and tab cycling in light
-and dark modes for all four styles. The older `main` still fails to load
-`MaterialShape` on this machine. Keep the compatibility dependency when
-integrating. The maintainer chose the four transparent Ink folders in
+Only a change to `VERSION` on `unstable` publishes a pre-release. The tag
+stays numeric so existing tarball installs can find it. From `unstable`,
+`scripts/release.sh VERSION --push` creates and pushes a release branch for
+review. Before a stable promotion, separate the update channels, verify the
+stable updater excludes pre-releases, and review the workflow on the target
+branch before unlocking `main`.
+
+PR #13 targets `unstable` for `v0.36.1`. It brings together the updater, the
+shortcut and Lithic fixes, the Ink icons, and both documentation branches.
+The two Go suites, 24 JS tests, 16 shell checks and workflow lint passed
+locally. A disposable Quickshell test of the packaged UI exercised Ctrl+scroll
+and tab cycling in light and dark modes for all four styles. The published
+`v0.36.0` UI fails to load `MaterialShape` on this machine. Its updater can
+still check releases. Users unable to start it can reinstall from the new
+tarball.
+
+The maintainer chose the four transparent Ink folders in
 `assets/icons/`. The window sets `AppId ryofiles` to match its desktop entry.
 The user installers select the current folder once. `--adaptive-icon` opts
 into a systemd user path watch that also works while the app is closed.
@@ -127,15 +134,14 @@ retargets links to the four known files and preserves custom artwork.
 The packaged window launched with Wayland app ID `ryofiles` under headless
 Weston. One isolated Quickshell session picked up all four icon names on
 settings changes. The real launcher also followed Material to Lithic.
-Backend, updater, Node, icon and license tests passed. The icon changes
-remain uncommitted until the maintainer confirms the dock visually.
+The adaptive launcher is installed separately from the update tree.
 
-v0.36.1 updater feedback candidate. Settings shows the cause of failed checks
+Updater feedback in v0.36.1. Settings shows the cause of failed checks
 and installations, clears the stale Ready status, and offers Retry update for
 retryable install failures. The existing package install stays in place if
 the download fails. The maintainer confirmed the version and source checkout
 message in the running app. The retry regression passed with a local helper
-fixture. The release and live in-app upgrade are pending.
+fixture.
 Shortcut polish on `feature/shortcut-polish`, based on
 `fix/update-failure-feedback` at `df8f031`, hand-tested by the maintainer.
 Ctrl+scroll in the file listing changes the shared item size, and Ctrl+Tab /
@@ -144,7 +150,7 @@ Settings search and page shortcuts and describes the expanded undo/redo
 history. README and the v1.0.0 hand-test checklist were updated. The sidebar
 startup compatibility fix falls back to Lithic's semantic colours when the
 installed build lacks `Lithic.tonal`; the maintainer relaunched and confirmed
-the TypeError is gone. The feature branch is on GitHub at `35842af`.
+the TypeError is gone. The shortcut commit is `35842af`.
 
 Move failure hand tests, 2026-12-16. `docs/hand-test-v1.0.0.md` now covers a
 destination that runs out of space and one that disconnects during the copy
@@ -164,10 +170,9 @@ writes `dist/ryofiles-<version>-<arch>.tar.gz` plus `.sha256`;
 links `~/.local/bin/ryofiles` and writes the desktop entry and icon. The
 launcher exports `RYOFILES_INSTALL_ROOT` and no longer forces
 `RYOFILES_AUTOUPDATE=0`. `.github/workflows/release.yml` runs Go and Node
-tests on pull requests and version pushes to `main`; only the main push can
-publish `v<VERSION>` with both assets. Every 0.x release is marked as a
-GitHub pre-release and titled
-`Ryofiles <version> (pre-alpha)`.
+tests on PRs into both branches and version changes on `unstable`. Every
+testing build is a GitHub pre-release, titled `Ryofiles <version> (pre-alpha)`
+for the 0.x series.
 Both CI jobs use the pinned Ubuntu 24.04 LTS runner so the sandbox test and
 release build share a stable environment. Isolation now passes there, but the
 FFmpeg and FFprobe media tests found the read-only sandbox lacked

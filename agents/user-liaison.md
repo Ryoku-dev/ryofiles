@@ -25,7 +25,7 @@ Rules:
 - One logical change per commit, with an entry in `ryoku/apps/CHANGELOG.md`
   under `## Unreleased` when the app changes. User-visible changes add a
   `Note: New|Fixed|Removed: ...` trailer in plain language.
-- Before any PR: branch off the current development branch (`unstable-dev`),
+- Before any PR, branch off the current development branch (`unstable`),
   keep the change focused, verify it on a running system, and describe what
   changed and how it was tested. Do not push to `main` or squash release
   commits. Wait for the maintainer before pushing.

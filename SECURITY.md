@@ -11,9 +11,8 @@ can destroy data. The one thing the desktop must never do is break here.
 
 ## Reporting a vulnerability
 
-Supported version: the current `0.x` pre-alpha line on the `main` branch.
-Once the first package is published, use the latest pre-alpha release for
-testing. Older commits are not supported.
+Use the latest published `0.x` pre-alpha for testing. Fixes land on
+`unstable`. The frozen `main` branch holds a historical pre-alpha.
 
 Report problems privately to the maintainer. Include what you saw, what you
 expected, the version and
@@ -1792,6 +1791,21 @@ not write Ryoku settings, start Ryofiles or contact the network.
 missing SVG failed before swapping trees. The complete archive passed
 `sha256sum -c` and launched under headless Weston. A local Quickshell
 probe saw all four desktop entry changes through a disposable path watch.
+
+### 2026-12-16 Testing releases from unstable
+
+GitHub locks `main` at `bbc710e`. The default branch, `unstable`, requires a
+pull request and a passing, up-to-date `test` check. A version change there
+can publish a pre-release only after testing. Pull request jobs keep
+read-only repository permissions. The publishing job refuses to reuse a tag
+or draft for a different commit and keeps new releases in draft until both
+assets are attached.
+
+`actionlint .github/workflows/release.yml` and `tests/release.sh` passed.
+The latter used a disposable local remote to verify branch selection, version
+validation and that the helper never pushed to either protected branch.
+The updater still accepts numeric pre-releases. A separate stable update
+channel is needed before stable promotion.
 
 ## Still open after the 2026-11-29 pass
 
