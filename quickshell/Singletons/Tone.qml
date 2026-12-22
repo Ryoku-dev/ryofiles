@@ -19,10 +19,10 @@ Singleton {
     readonly property bool engraved: _style.look.engraved
     // how the style builds its lists: ruled, segmented, boxed or cards
     readonly property string rows: _style.look.rows
-
+    // Material's rows are segmented; its tab strip closes up
+    readonly property bool segmented: _style.look.rows === "segmented"
     // the planes of the style in use, from the library
     readonly property var _planes: Lithic.planes()
-
     readonly property color side: _planes.side
     readonly property color pane: _planes.pane
     readonly property color paneStroke: _planes.paneStroke
@@ -31,11 +31,11 @@ Singleton {
     readonly property color line: Lithic.alpha(Lithic.fg, Lithic.dark ? 0.08 : 0.1)
     readonly property color guide: Lithic.alpha(Lithic.fg, Lithic.dark ? 0.16 : 0.2)
     readonly property color guideLit: Lithic.alpha(Lithic.fg, Lithic.dark ? 0.36 : 0.42)
+    // the round designs take their state layers from the style (Material: 0.08, 0.10)
     readonly property color hover: engraved ? Lithic.alpha(Lithic.fg, Lithic.dark ? 0.06 : 0.07)
-        : Lithic.alpha(Lithic.fg, _style.alpha.hoverFill)
+        : Lithic.alpha(Lithic.fg, _style.alpha.hoverPlane)
     readonly property color press: engraved ? Lithic.alpha(Lithic.fg, Lithic.dark ? 0.1 : 0.12)
-        : Lithic.alpha(Lithic.fg, _style.alpha.pressFill > 0
-            ? _style.alpha.pressFill : _style.alpha.hoverFill)
+        : Lithic.alpha(Lithic.fg, _style.alpha.pressRow)
     readonly property color accent: Lithic.sel
     readonly property color focus: Lithic.paint("focus")
 
@@ -93,6 +93,9 @@ Singleton {
     readonly property int navSubIndent: engraved ? 0 : 8
     readonly property int navGap: _style.size.navGap
     readonly property int navBar: _style.size.navBar
+    // Material's sidebar icon discs
+    readonly property int iconPlaqueSmall: _style.size.iconPlaqueSmall
+    readonly property int iconPlaqueIconSmall: _style.size.iconPlaqueIconSmall
     // how far a nav line stands from the edge of the tree
     readonly property int navEdge: engraved ? 4 : 8
     // where a nav line's words start, level with the end of its mark
@@ -106,6 +109,10 @@ Singleton {
     readonly property int searchHeight: engraved ? 36 : _style.size.searchHeight
     // the file header is the Hub's plain title bar outside the engraved style
     readonly property int topBarHeight: 48
+    // the folder tab strip follows the style's tab measure and indicator
+    readonly property int tabsHeight: _style.size.tabsHeight
+    readonly property int tabsBlade: _style.size.tabsBlade
+    readonly property string tabMark: _style.look.tabMark
 
     // the floating planes and the scroll rail, from the style's own parts
     readonly property color menuFill: Lithic.paint("menu")
@@ -126,11 +133,21 @@ Singleton {
     readonly property color scrollThumbColor: Lithic.paint("thumb")
     readonly property color scrollThumbActive: Lithic.paint("thumbActive")
 
+    // Newer Lithic builds expose fixed tonal categories. Keep the sidebar's
+    // category option usable with older builds through their semantic palette.
+    function categoryTone(hue) {
+        if (typeof Lithic.tonal === "function") return Lithic.tonal(hue);
+        const fills = [Lithic.amber, Lithic.jasper, Lithic.gold];
+        const index = ((hue % fills.length) + fills.length) % fills.length;
+        const fill = fills[index];
+        return { fill: fill, ink: Lithic.inkOn(fill) };
+    }
+
     // quick, interruptible feedback; a new target cuts into a running move. Lithic keeps the
     // sheet's own pace; the round designs move at their style's
     readonly property int quick: Lithic.duration(engraved ? 120 : _style.motion.hoverIn)
     readonly property int move: Lithic.duration(engraved ? 240 : _style.motion.spatial)
     readonly property int unfold: Lithic.duration(engraved ? 260 : _style.motion.unfold)
-    readonly property int slow: Lithic.duration(200)
+    readonly property int slow: Lithic.duration(engraved ? 200 : _style.motion.navigate)
     readonly property int stagger: Lithic.reduceMotion ? 0 : 18
 }

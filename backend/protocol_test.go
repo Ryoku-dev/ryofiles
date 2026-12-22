@@ -44,6 +44,9 @@ func TestErrorResponseCarriesStableCode(t *testing.T) {
 
 func TestHandleContextDispatchesEveryCommand(t *testing.T) {
 	t.Setenv("WAYLAND_DISPLAY", "")
+	// The Nix build sandbox has an unwritable HOME; the cache command must
+	// still have somewhere to work.
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	useFakeLSBLKJSON(t, sampleLSBLK)
 	cases := []struct {
 		cmd  string
@@ -55,6 +58,9 @@ func TestHandleContextDispatchesEveryCommand(t *testing.T) {
 		{"listDir", Request{Cmd: "listDir", Path: "a\x00b"}, false, false},
 		{"stat", Request{Cmd: "stat"}, false, false},
 		{"devices", Request{Cmd: "devices"}, false, true},
+		{"mountDevice", Request{Cmd: "mountDevice"}, false, false},
+		{"unmountDevice", Request{Cmd: "unmountDevice"}, false, false},
+		{"ejectDevice", Request{Cmd: "ejectDevice"}, false, false},
 		{"rename", Request{Cmd: "rename"}, false, false},
 		{"createFile", Request{Cmd: "createFile"}, false, false},
 		{"createDocument", Request{Cmd: "createDocument"}, false, false},
@@ -70,6 +76,7 @@ func TestHandleContextDispatchesEveryCommand(t *testing.T) {
 		{"setClipboard", Request{Cmd: "setClipboard", Mode: "bad"}, false, false},
 		{"getClipboard", Request{Cmd: "getClipboard"}, false, true},
 		{"clearClipboard", Request{Cmd: "clearClipboard"}, false, true},
+		{"setPermissions", Request{Cmd: "setPermissions"}, false, false},
 	}
 	for _, tc := range cases {
 		result, err := HandleContext(context.Background(), tc.req)

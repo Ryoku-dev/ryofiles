@@ -11,11 +11,11 @@ can destroy data. The one thing the desktop must never do is break here.
 
 ## Reporting a vulnerability
 
-Supported version: the current private `0.x` line on the `ryofiles-app`
-branch. Older commits are not supported.
+Use the latest published `0.x` pre-alpha for testing. Fixes land on
+`unstable`. The frozen `main` branch holds a historical pre-alpha.
 
-Report problems privately to the maintainer. Do not open a public issue while
-the app is private. Include what you saw, what you expected, the version and
+Report problems privately to the maintainer. Include what you saw, what you
+expected, the version and
 the exact steps or command that showed it. Confirmed problems are fixed before
 the app is proposed upstream. There is no published response time yet.
 
@@ -1037,6 +1037,26 @@ still run on every hit; entries orphaned by the key change age out under
 the existing LRU and byte caps. `TestEditedSourceGetsNewCacheEntry` was
 demonstrated red against a key with the mtime neutered before it passed.
 
+### 2026-12-15, session restore reads an untrusted file
+
+The app now writes its open tabs (folders, history, search bar state,
+selection, order and active tab) to `~/.config/ryofiles/session.json` and
+restores them at launch. That file is user-writable config and therefore
+untrusted input. `quickshell/lib/session.js` parses it defensively: a
+256 KB size cap, at most 64 tabs and 100 history entries each, only
+absolute paths, `~` forms and the `trash:` sentinel, NUL and non-strings
+rejected, text fields capped, filter values normalized against a fixed
+allowlist, selected paths deduplicated, tab ids reassigned when missing or
+duplicated, and any structural failure nulls the whole document so QML
+falls back to the home folder. Restored paths are navigation hints only:
+every listing and operation goes through the backend's existing path
+validation, so a hand-edited session cannot make the app act on anything
+the backend would not already allow. Writes are atomic
+temp-file-and-rename through Quickshell's FileView. Alongside this, the
+`startPath` command stopped parsing `$XDG_CONFIG_HOME/user-dirs.dirs`
+entirely — it answers the home directory — removing that parser's attack
+surface; the 2026-12-03 entry above stays as the record of what it was.
+
 ### 2026-12-04, the auto-update channel
 
 The app now updates itself from its own GitHub origin. This is the first
@@ -1265,10 +1285,533 @@ focus plus external Copy Here, Move Here and Link Here through the drop menu
 and confirmation dialog. `tests/file-gestures.sh`, `cd backend && go test
 -count=1 ./...` and the QML tests pass.
 
+### 2026-12-15, device mount and safe eject
+
+`backend/devices.go` lists unmounted filesystems with a non-empty `FSTYPE` on
+removable drives and secondary disks, keeps mounted system partitions visible
+(such as the Ryoku root partition, which opens at `/`), and reports `mounted`
+and `removable` flags. It hides boot mounts and EFI/BIOS boot and swap
+partition types (`PARTTYPE` GUIDs and MBR codes), kernel volume filesystems
+(`swap`, `crypto_LUKS`, `linux_raid_member`, `LVM2_member`) and unmounted
+partitions on the disk that hosts the operating system. `MOUNTPOINTS` is used
+when available so a btrfs partition carrying `/` opens at `/` instead of at a
+package-cache or log mount. Mount and eject reject nodes that are not in the
+listed device set, so hidden boot and system-disk leftover partitions cannot
+be acted on through the protocol.
+`backend/device_actions.go` adds `mountDevice`, `unmountDevice` and
+`ejectDevice`, all over the pinned `/usr/bin/udisksctl` binary (`udisksctlBin`
+in `backend/tools.go`, also pinned in `nix/package.nix`). The helper is
+invoked with fixed argv arrays and no shell, is checked as a regular
+non-group/world writable file, and has a 15 s deadline. Request device paths
+must be a direct `/dev/<validDeviceName>` node that appears in the current
+`lsblk` tree. Mount refuses non-mountable filesystems. Unmount refuses
+unmounted targets, hidden nodes and system partitions (the root, boot, home
+and package subvolumes), so the installed system cannot be detached through
+this command. Eject refuses non-removable drives (checked against the parent
+drive's `RM`/`HOTPLUG`), unmounts every mounted filesystem on the drive
+including hidden boot partitions, then powers off the drive node.
+`mountDevice`, `unmountDevice` and `ejectDevice` return the refreshed device
+list; `Sidebar.qml` keeps the running-system partition first, shows each
+device's size, and draws mount, unmount and eject icons with hover tooltips
+(`nav/RowTooltip.qml`). The mount icon mounts directly while clicking an
+unmounted row opens a confirmation prompt; the device menu offers Mount,
+Unmount or Eject based on the `mounted`, `unmountable` and `removable` flags.
+Eject asks for confirmation in `MainWindow.qml`, and both Unmount and Eject are
+blocked while Ryofiles has running tasks. `protocol.js` keeps P3 fallback for
+older backends by inferring
+`mounted` from `path` and defaulting `removable` and `unmountable` to false, so
+no device actions are offered against an old binary. Device state refreshes on
+window focus and every two seconds while active.
+
+Primary documentation checked: udisksctl(1) for udisks 2.12.0 (Debian manpage)
+documents `mount --block-device`, `unmount --block-device`,
+`power-off --block-device`, `--no-user-interaction`, mount printing the mount
+point, and power-off ensuring no process is using the drive; lsblk(8) documents
+`MOUNTPOINT`, `FSTYPE`, and JSON `children[]`, and the local `lsblk --list-columns`
+and JSON probe confirm `MOUNTPOINTS`, `PARTTYPE`, `RM` and `HOTPLUG`.
+
+Verified: `cd backend && go test -count=1 ./...` (including
+`TestDevicesHideBootPartitionsOnRemovableDrives`,
+`TestDevicesShowSystemPartitionAndKeepSecondaryStorage`,
+`TestMountDeviceSuccess`, `TestMountDeviceRejectsBadTargets`,
+`TestMountAndEjectRejectHiddenSystemDevices`,
+`TestMountedSystemPartitionOpensAtRoot`,
+`TestUnmountDeviceSuccess`, `TestUnmountDeviceRefusesSystemAndHiddenTargets`,
+`TestUnmountDeviceRejectsBadTargets`, `TestUnmountDeviceHelperFailure`,
+`TestEjectDeviceUnmountsAllThenPowersOffDrive`,
+`TestEjectDeviceUnmountsHiddenBootPartitionToo`,
+`TestEjectDeviceRefusesNonRemovableDrive` and
+`TestEjectDeviceStopsWhenUnmountFails`), `node --test
+quickshell/lib/*.test.mjs`, and `tests/device-mount.sh` with fake pinned
+`lsblk`/`udisksctl` helpers. The maintainer hand-tested mounting, unmounting
+and ejecting a real USB drive on 2026-12-15.
+
+### 2026-12-15, editable basic permissions in Properties
+
+`backend/permissions.go` adds `setPermissionsEntry` for regular files and
+folders, accepting only `0..0o777` mode bits without changing ownership or
+elevating privileges. It resolves the parent with `EvalSymlinks`, opens the
+parent with `openat2(..., RESOLVE_NO_SYMLINKS)` and opens the target with
+`openat(..., O_PATH | O_NOFOLLOW | O_CLOEXEC)` so read-protected (`0o000`)
+owned items remain editable while symlinks (`S_IFLNK`) and special files
+(FIFOs, sockets, devices) are refused via `Fstat` without following links.
+`Chmod` runs against `/proc/self/fd/<fd>` while preserving any existing special
+mode bits (`0o7000`), then re-stats the pinned descriptor so the reply carries
+the real mode from disk. `backend/stat.go` reports numeric `Mode` (`-1` on error
+rows), and `quickshell/lib/protocol.js` defaults missing `mode` to `-1` for P3
+compatibility with older backends.
+
+`PropertiesDialog.qml` and `quickshell/lib/properties.js` offer Owner, Group
+and Others Read/Write/Execute toggles on single regular files, folders and
+uniform-mode groups outside Trash, keeping symlinks, Trash items and mixed-mode
+groups read-only with an explanatory hint, and naming errors inline from pinned
+constants (`msgInvalidPerm`, `msgPermSymlink`, `msgPermUnsupported`,
+`msgWriteDenied`, `msgReadOnly`, `msgSourceGone`).
+
+Verified: `cd backend && go test -count=1 ./...` (including
+`TestSetPermissionsFileAndZeroRestore`,
+`TestSetPermissionsDirectoryPreservesSpecialBits`,
+`TestSetPermissionsRejectsSymlinksAndSpecialFiles`,
+`TestSetPermissionsRejectsBadInputs` and `TestSetPermissionsHandleLineZeroMode`),
+`go test -race -count=1 -run "TestSetPermissions|TestStatPaths" ./...`,
+`node` protocol and properties tests, and `tests/permissions-edit.sh`.
+
+### 2026-12-15, Trash restore and Trash undo
+
+`backend/trash_info.go` adds a bounded, symlink-safe reader for freedesktop
+`.trashinfo` records. The info directory must be a real directory and is
+opened through `openat2(RESOLVE_NO_SYMLINKS)` after `EvalSymlinks`; each record
+is opened with `O_NOFOLLOW | O_NONBLOCK`, checked with `Fstat` to be a regular
+file, and read with a 64 KiB cap. Parsing requires `[Trash Info]` as the first
+line, uses the first `Path=` key, decodes strict percent escapes, rejects NUL,
+`..` components, the root directory and invalid relative values, resolves
+relative paths from the parent of the Trash directory as the spec defines, and
+rejects original paths inside any enumerated Trash directory. `listTrash`
+reports `originalPath` only when the record is valid; a symlinked or corrupt
+record leaves Restore disabled. `backend/trash_restore.go` adds
+`restoreTrashItem`, which validates the requested path is a direct child of a
+matched Trash root, pins the info directory, Trash files root and destination
+parent as real directories, requires the original folder to exist as a real
+directory (not a symlink), refuses an occupied original name with `msgExists`,
+and moves the item with `renameat2(RENAME_NOREPLACE)` or the existing bounded
+copy-then-remove fallback on `EXDEV`. It never overwrites and removes the
+matching `.trashinfo` record through the pinned info descriptor after the move.
+`trashEntry` now snapshots Trash entries before calling `gio trash` and returns
+the new item path whose record names the original path; `deleteTrashItem`
+removes the matching top-level `.trashinfo` record with `unlinkat` on the
+pinned info directory. New pinned failures are `errTrashInfo` / `msgTrashInfo`
+and `msgRestoreFolder`. `history.js`, `MainWindow.qml`, `FileContextMenu.qml`,
+`protocol.js`, `files.js`, `properties.js` and `progress.js` add Restore, the
+original-location row, Undo/Redo Trash and Undo/Redo Restore, while permanent
+delete and Empty Trash remain not undoable.
+
+Primary documentation checked: the freedesktop Desktop Trash Can
+Specification (`https://specifications.freedesktop.org/trash/latest/`)
+documents the `[Trash Info]` first line, `Path` as an absolute path or a path
+relative to the directory holding the Trash directory without `..`,
+URL-style escaping, and first-key-wins parsing. A local `gio trash` probe in a
+scratch `HOME` wrote an absolute percent-encoded `Path` and a
+`DeletionDate`. The spec says implementations SHOULD support absolute paths
+only in the home trash; restore accepts absolute `Path` values on enumerated
+mount roots as well, because those roots already pass the owner and mode 0700
+gates and the destination still has the real-folder and no-overwrite checks.
+
+Verified: `cd backend && go test -count=1 ./...` (including
+`TestParseTrashInfoReadsEscapedPath`,
+`TestParseTrashInfoResolvesRelativePath`,
+`TestParseTrashInfoRejectsBadRecords`, `TestListTrashReportsOriginalPath`,
+`TestListTrashRefusesSymlinkedInfoRecord`,
+`TestRestoreTrashItemMovesBackAndRemovesRecord`,
+`TestRestoreTrashItemUsesRecordedNameNotTrashName`,
+`TestRestoreTrashItemRestoresFolder`,
+`TestRestoreTrashItemRefusesExistingDestination`,
+`TestRestoreTrashItemRefusesMissingFolder`,
+`TestRestoreTrashItemRefusesSymlinkFolder`,
+`TestRestoreTrashItemRefusesInvalidOrMissingRecord`,
+`TestRestoreTrashItemRefusesSymlinkedRecord`,
+`TestRestoreTrashItemRefusesSymlinkedInfoDir`,
+`TestRestoreTrashItemRefusesOutsideAndNestedPaths`,
+`TestRestoreTrashItemInMountRoot`,
+`TestRestoreTrashItemHonoursCancellation`,
+`TestRestoreTrashItemFallsBackAcrossDevices`,
+`TestTrashEntryReturnsNewTrashPath` and
+`TestHandleContextDispatchesRestoreTrashItem`), `go vet ./...`, all
+`node quickshell/lib/*.test.mjs` tests, and `tests/undo-redo.sh`. The
+maintainer hand-tested Restore, Trash undo/redo and Restore undo/redo on
+2026-12-15.
+
+### 2026-12-15, Undo and Redo Phase 2
+
+This change adds no backend commands and no new path or file handling. The
+frontend history in `quickshell/lib/history.js` adds create, copy, link and
+permissions entries, validated per kind when pushed and when results move
+between stacks. Undo of Create New, Copy or Link calls the existing `trash`
+command on the created path, so undo moves the item to Trash and never
+deletes permanently; redo re-runs the original validated `createFile`,
+`createFolder`, `createDocument`, `copy` or `link` command, which still
+refuses overwrites and checks its destination. Undo and redo of a permission
+edit call the existing `setPermissions` command with the previous or new
+`0o777` mode; the backend still validates the range, pins the parent and leaf
+without following symlinks, refuses links and special files, preserves
+`0o7000` bits and never changes ownership. History stays in memory for the
+session and is not written to disk. Clipboard pruning on undo removes only the
+trashed created path, so a copy source remains available for paste. Permanent
+delete and Empty Trash are not recorded in history and stay not undoable.
+Older backends keep their existing `unknown_command` messages for create,
+copy, link and permissions.
+
+Verified: all `node quickshell/lib/*.test.mjs` tests (including the new
+create, copy, link and permissions cases in `history.test.mjs`),
+`tests/undo-redo.sh`, `tests/file-creation.sh`,
+`tests/permissions-edit.sh` and `cd backend && go test -count=1 ./...`. The
+maintainer hand-tested Undo/Redo Create, Copy, Link and permission edits on
+2026-12-15.
+
+### 2026-12-15, Delete key in Trash
+
+The Delete shortcut now follows the Trash context instead of sending a Trash
+path back to `trash`. In Trash, Delete with selected items calls the existing
+`deleteTrashItem` confirmation and permanently deletes only the visible
+selection; Delete with nothing selected opens the existing Empty Trash
+confirmation. Outside Trash it still calls the existing confirmed `trash`
+action. The shortcut uses `fileShortcutsEnabled` so text fields, menus and
+dialogs keep their own Delete handling and cannot trigger Empty Trash or a
+permanent delete while focused. No backend command or path handling changed;
+both destructive actions still require confirmation and are never recorded in
+Undo/Redo history. Verified with `tests/undo-redo.sh`, including selected
+permanent delete and Empty Trash from the Delete shortcut. The maintainer
+hand-tested the Delete shortcut in Trash on 2026-12-15.
+
+### 2026-12-15, copy and move conflict choices
+
+`Request` adds `conflict` with `skip`, `keep-both` and `replace`; the empty
+default keeps the existing no-overwrite refusal. `name` is reused as the
+requested keep-both name: it is only accepted with `keep-both` (other choices
+return `msgBadConflict`), validated with `validNewName` (no separators, dot
+names, NUL or names over `NAME_MAX` bytes), and checked free inside the pinned
+`os.Root`; an occupied name is refused with `msgExists` and never auto-renamed
+or overwritten. An empty name keeps the automatic numbering. `backend/operations.go`
+resolves the occupied name inside the pinned destination `os.Root`, never by a
+reopened path string. Skip returns an empty path without touching either side.
+Keep Both chooses the first free `name (n).ext` through `root.Lstat`, trims the
+base on a UTF-8 boundary to stay within `NAME_MAX`, and still creates through
+`O_EXCL` / `Mkdir` / `Symlink` or `renameat2(RENAME_NOREPLACE)`, retrying the
+next free name if a racing writer takes an auto-numbered choice (an explicit
+name reports `msgExists` instead). Replace is only
+reachable with an explicit `replace` value from the conflict dialog: it first
+moves the existing destination to Trash through the existing `trashEntry`
+(`gio trash` with fixed argv and no shell), verifies the name is gone, then
+places the new item with the same no-replace guards. If Trash fails, the
+destination and source are untouched. Replacing an item onto itself is refused
+before Trash (`msgSameItem`), so a source can never be trashed by its own
+copy or move. Link conflicts keep the existing refusal. New pinned messages:
+`msgBadConflict`, `msgNoFreeName` and `msgSameItem`. `ConflictDialog.qml`
+offers Skip, Keep Both and Replace (danger), shows an editable New name field
+for Keep Both prefilled with the free numbered suggestion (or left empty for
+automatic naming), and closing it skips. An occupied or invalid name keeps the
+same dialog open with the pinned cause. The frontend
+queues multiple clashes one at a time, keeps skipped cut items in the
+clipboard, and records keep-both and replace outcomes in Undo/Redo; undo of a
+replace removes the new item while the replaced original stays recoverable in
+Trash.
+
+Verified: `cd backend && go test -count=1 ./...` (including the new
+`TestConflictChoiceValidation`, `TestCopyConflictDefaultStillRefuses`,
+`TestCopyConflictSkip`, `TestCopyConflictKeepBoth`,
+`TestMoveConflictSkipAndKeepBoth`, `TestReplaceTrashesExistingDestination`,
+`TestReplaceRefusesSameItem`, `TestReplaceKeepsDestinationWhenTrashFails`,
+`TestHandlerConflictSkipResult`, `TestKeepBothCustomNameCopy`,
+`TestKeepBothCustomNameFolder`, `TestKeepBothCustomNameMove`,
+`TestHandlerConflictChosenName` and `TestKeepBothName`), `go test -race
+-count=1 ./...`, `go vet ./...`, all `node quickshell/lib/*.test.mjs` tests,
+and `tests/conflict.sh`, `tests/file-gestures.sh`,
+`tests/desktop-clipboard.sh`, `tests/undo-redo.sh`, `tests/file-creation.sh`,
+`tests/permissions-edit.sh`, `tests/settings-and-menu.sh`,
+`tests/device-mount.sh` and `tests/licensing.sh`. The maintainer hand-tested
+conflict choices, including chosen and automatic keep-both names, on
+2026-12-15.
+
+### 2026-12-15, preview pane and media metadata
+
+`mediaInfo` reads metadata for one path through the existing `expandPath` and
+`os.Stat` checks and `openSource` (O_NONBLOCK regular-file check); a missing or
+invalid path returns pinned `msgBadSource`, and cancellation returns
+`cancelled`. Directories and non-media files succeed with zero fields, and
+decoder failures leave unknown fields at zero rather than failing the request,
+so the UI never invents metadata. Still image dimensions use the existing
+in-process Go decoders (`probeStill`) under the existing caps. JPEG EXIF
+extends `backend/exif.go` with bounded IFD reads: offset and count are checked
+against the segment, ASCII strings are capped at `exifMaxString = 160` bytes,
+offsets must be `>= 8` and fit inside the buffer, NUL terminates the value,
+and control and line-separator runes are replaced; Make, Model, DateTime,
+DateTimeOriginal and DateTimeDigitized are parsed, with malformed fields
+leaving empty values and orientation 1 without failing. Video and audio
+duration, and image dimensions Go cannot probe, use `ffprobe` through
+`sandboxCommand` in the same bwrap sandbox as other decoders, with fixed argv
+(`-v error -print_format json -show_entries ... -o /out/meta.json /in`), no
+shell, a 15 s `thumbnailTimeout` context, a sandbox slot, and output read
+through `readRendered` under the existing bounds; there is no unsandboxed
+fallback. `ffprobeBin` is pinned in `backend/tools.go` and `decoderPath` allows
+`ffprobe`; `nix/package.nix` pins it from `ffmpeg-headless` without changing
+the sandbox closure. Dimensions and durations are clamped to
+`mediaMaxDimension = 1 << 20` and one leap year, and durations are rounded to
+milliseconds. The `mediaInfo` request runs in the general worker pool, not the
+thumbnail queue, and is listed in `cancelableCommand` so changing selection or
+closing the pane cancels it. No new error codes or messages were added.
+
+Verified: `cd backend && go test -count=1 ./...` (including
+`TestMediaInfoStillImage`, `TestMediaInfoJPEGExif`,
+`TestMediaInfoPlainAndDirectoryAndMissing`,
+`TestMediaInfoCorruptMediaHasNoInventedFields`,
+`TestMediaInfoProbesVideoAndAudio`, `TestMediaInfoHandler`,
+`TestSanitizeDuration`, `TestExifInfoParsesFields`,
+`TestExifInfoRefusesBadStringOffsets` and `TestCleanExifText`), `go vet ./...`,
+all `node quickshell/lib/*.test.mjs` tests including `preview.test.mjs` and
+the `mediaInfo` protocol cases, `tests/preview-pane.sh` (repeated runs),
+`tests/settings-and-menu.sh`, `tests/licensing.sh`, `tests/conflict.sh`,
+`tests/file-gestures.sh`, `tests/undo-redo.sh`, `tests/file-creation.sh`,
+`tests/permissions-edit.sh`, `tests/desktop-clipboard.sh`,
+`tests/device-mount.sh`. The View menu now has more rows
+than fit in its visible cap and scrolls; `tests/About.qml` scrolls to the
+last row before clicking it. The maintainer hand-tested the preview pane on
+2026-12-15.
+
+### 2026-12-15, recursive search and live folder refresh
+
+`search` walks the cleaned folder with `filepath.WalkDir`, which does not
+follow symlinks; a symlinked root is resolved with `filepath.EvalSymlinks` for
+the walk while reported paths keep the caller's root, and a root that is not a
+real directory returns the existing `msgCouldNotOpenFolder`. Dot-named entries
+and subtrees are skipped unless `showHidden` is set. Filters are validated
+before the walk: type must be a known search type, sizes and times must be
+non-negative with min <= max and after <= before, and empty criteria return
+the new pinned `msgSearchEmpty`; invalid filters return `msgBadSearch`.
+Results are capped at 500 with a 200,000 visited-entry cap and a `truncated`
+flag so a broad query cannot produce an unbounded reply, and the walk checks
+`ctx.Err()` for cancellation (`errCancelled`). Content search reads only
+regular files through `os.Root.OpenFile` with `O_NOFOLLOW | O_NONBLOCK |
+O_CLOEXEC`, checks `Stat` for a regular file, limits reads to 8 MiB plus one
+byte, rejects binary content by probing the first 8192 bytes for NUL, skips
+larger files and counts them in `contentSkipped`, and never returns or logs
+file contents. `trash:` returns `errBadPath`. `search` is listed in
+`cancelableCommand`. When the cleaned search root is `/` (the Everywhere
+scope), the walk skips the top-level virtual folders `/proc`, `/sys`, `/dev`
+and `/run` so a broad search does not traverse kernel pseudo-files.
+
+`watchDir` and `unwatchDir` use one inotify descriptor per backend with
+`IN_NONBLOCK | IN_CLOEXEC` and a single watch on the cleaned folder, replacing
+the previous watch and closing the descriptor when stopped or on shutdown.
+Events are parsed from the fixed 16-byte headers without unsafe pointers,
+touched names are bounded to 128 per event, and unsolicited `dirChanged`
+lines carry only the watched path, bounded names and two booleans; they are
+written under the existing output mutex so lines cannot interleave with
+replies. `watchDir` refuses `trash:`, non-directories and unreadable paths
+with the new pinned `errWatch` / `msgWatchFailed`. The frontend ignores watch
+failures in the notice, falls back to manual Refresh against an older backend
+(`unknown_command`), and forgets only touched thumbnail entries on change
+events. No file contents are read or sent by the watcher.
+
+Verified: `cd backend && go test -count=1 ./...` (including
+`TestSearchNameRecursive`, `TestSearchTypeFilter`,
+`TestSearchSizeAndDateFilters`, `TestSearchContent`,
+`TestSearchDoesNotFollowSymlinks`, `TestSearchRootSymlink`,
+`TestSearchTruncatedAtLimit`, `TestSearchRejectsBadRequests`,
+`TestSearchCancelled`, `TestSearchThroughHandler`,
+`TestSearchSkipsVirtualDirsAtRoot` and
+`TestDirWatcherReportsChanges`, `TestDirWatcherReplacesWatch`,
+`TestDirWatcherUnwatchStops`, `TestDirWatcherRejectsBadPaths` and
+`TestServeSendsDirChangedEvents`), `go test -race -count=1 ./...`,
+`go vet ./...`, all `node quickshell/lib/*.test.mjs` tests (23 passing),
+every `tests/*.sh` script passing, and `tests/tabs.sh`, `tests/search.sh`,
+`tests/live-refresh.sh` and `tests/settings-and-menu.sh` passing with
+`LITHIC_DESIGN=material`, `adwaita` and `fluent`. Hand-test is pending.
+
+### 2026-12-16, FHS sandbox resolves packaged library alternatives
+
+Ubuntu's FFmpeg and FFprobe depend on `libblas.so.3`, whose system link resolves
+through `/etc/alternatives`. The FHS sandbox now bind-mounts that directory
+read-only, so trusted system library links resolve while the decoder still
+gets no writable host paths. The Nix sandbox continues to expose only its
+declared store closure. `TestFHSAlternativesAreReadOnly` guards the mount mode.
+Verified with `cd backend && go test -count=1 ./...`,
+`go test -race -count=1 ./...`, `go vet ./...` and
+`go test -count=1 -run '^TestSandboxIsolation$' -v ./...` on the local system.
+The Ubuntu CI run on `7abffbc` confirmed the missing library link; the fix is
+now hand-tested through `./run.sh`; the maintainer reports the video check
+passed, and the app log showed no media errors. CI on `c473df0` resolves the
+library but FFmpeg and FFprobe still exit with `SIGSYS` (159). The allowlist
+has not been widened without knowing the exact syscall. The first strace rerun
+could only report a kill because the production filter uses `KILL_PROCESS`.
+The failure-only rerun sets `RYOFILES_SECCOMP_DIAGNOSTIC=1`, so the test helper
+swaps that one filter's default action to `TRAP`. It still blocks the syscall
+but exposes `si_syscall` to strace. Ordinary tests and the production filter
+remain `KILL_PROCESS`; `TestSeccompDiagnosticFilterTrapsUnlistedCalls` guards
+both actions. Verified locally with the full backend suite, race suite,
+`go vet` and `TestSandboxIsolation`. CI also reported a surviving child in
+`TestSandboxTeardownKillsDescendants`; the focused test passes locally. Both CI
+findings need a rerun. The teardown assertion now prints matching process
+command lines on failure to show what survived.
+
+### 2026-12-16, refuse the media decoder memory-lock request
+
+The failure-only trace on `a92a600` reports `mlock` for both FFmpeg and
+FFprobe. The filter returns `ENOSYS` for `mlock`, as it already does for a
+library's NUMA probe. The kernel still does not execute the call. The policy
+test checks that `mlock` yields the specified error and that `mlock2` and
+`mlockall` still terminate the decoder. Other unlisted calls still use the
+default kill action. Local backend and race suites, `go vet`, isolation,
+video metadata and thumbnails passed. The maintainer hand-tested the preview
+with a fresh screen recording. CI confirmation on the affected runner is
+pending.
+
+### 2026-12-16, confirm the sandbox child started before testing teardown
+
+The CI run on `a92a600` also reported surviving Bubblewrap and shell processes.
+The startup check could match the launcher itself because it carried the
+probe marker in its arguments. Both the real and the control probe now wait
+for a file written by the forked child before cancellation. This checks
+teardown of an initialized sandbox. Cancellation during Bubblewrap startup
+remains open (OB-037). Local backend and race suites and the isolation probe
+passed. The teardown and control checks passed 20 consecutive runs.
+
+### 2026-12-16, release tarball install and checksum-verified updates
+
+Release packaging builds `ryofiles-<VERSION>-x86_64.tar.gz` plus a `.sha256`.
+`package.sh --tarball` stages the launcher, lock helper, QML, backend, updater,
+`VERSION`, licenses and icon under one `ryofiles-<VERSION>/` directory, and
+`packaging/install.sh` copies that to `~/.local/share/ryofiles` with two
+renames, links `~/.local/bin/ryofiles` and writes the desktop entry. The
+launcher exports `RYOFILES_INSTALL_ROOT` and no longer forces
+`RYOFILES_AUTOUPDATE=0`. Pull requests run the Go and Node tests with a
+read-only token. A push to `main` that changes `VERSION` runs the same tests,
+then publishes a draft release only after both assets upload
+(`.github/workflows/release.yml`); the release job alone receives write access
+and skips when the tag already exists. Every 0.x release is marked as a GitHub
+pre-release and titled
+`Ryofiles <version> (pre-alpha)`; the intended first one is `v0.36.0`, and
+`v1.0.0` would be the first normal release.
+
+The updater was rewritten from git fast-forward to release download. It is
+the only network code and stays out of the backend. Gates:
+
+- `https` only, GitHub hosts only (`api.github.com`, `github.com`,
+  `objects.githubusercontent.com`, `release-assets.githubusercontent.com`),
+  port 443 with every redirect re-checked and at most five hops; API 20 s and
+  1 MiB, checksum 8 KiB, archive 256 MiB and 5 min. The JSON answer is read
+  with the standard decoder and never executes.
+- the tag must be `vMAJOR.MINOR.PATCH`; a draft is refused, while a
+  pre-release is accepted because every 0.x release is one. The updater reads
+  the release list and picks the highest version, since GitHub's
+  `/releases/latest` hides pre-releases. Non-version tags are skipped. The
+  asset names must match `ryofiles-<version>-<arch>.tar.gz` and its
+  `.sha256`; the checksum must be 64 hex digits, name the archive, and match
+  both the downloaded byte count and SHA-256. A mismatch changes nothing.
+- extraction accepts only regular files and empty directories: no links,
+  devices, absolute names, `..` or NUL, one `ryofiles-<version>/` top
+  directory, at most 12,000 entries, 512 MiB of file data and 528 MiB total
+  decompressed input including metadata and padding, `O_EXCL` writes and fixed
+  0644/0755 modes from the entry kind rather than the header's.
+- the staged tree must carry `bin/ryofiles`, `VERSION`,
+  `quickshell/shell.qml`, the backend and the updater, executable where
+  needed, and its `VERSION` must equal the release. Only then are two renames
+  performed; the old tree stays whole until the new one answers and is
+  restored on any failure.
+- `RYOFILES_INSTALL_ROOT` or the updater's own standard-layout position must
+  name a real release tree; a source checkout reports `source_build`. The tree
+  must also sit strictly inside the running user's home or data directory and
+  be owned by that user, so a distro package's `/usr` reports
+  `system_install` instead of being renamed away, even by a root process. NixOS
+  (`/etc/NIXOS`) is refused, and a parent directory without write permission
+  reports `not_writable` instead of attempting a swap.
+- the apply lock and the 0600 state file stay in `$XDG_RUNTIME_DIR`; apply is
+  detached and the surviving frontend acknowledges the handshake. The window
+  polls every 30 minutes (GitHub's anonymous API allows 60 requests an hour),
+  waits for running operations, and calls `Quickshell.reload(true)` after a
+  successful swap so the new QML runs.
+
+The old commit-signature gate and `RYOFILES_UPDATER_REQUIRE_SIGNATURES` are
+gone with git mode. Trust is now the GitHub release account over TLS; the
+checksum covers corruption, not a malicious release.
+
+The archive cap also covers decompressed metadata and trailing data, and a
+directory header with a payload is refused before extraction can discard it.
+This closes paths around the regular-file byte counter through PAX records,
+archive padding or a directory member. `TestDirectoryDataInArchiveIsRefused`
+and `TestUnpackBoundsTotalDecompressedArchive` cover the malformed directory
+and expanded-size cap.
+
+Verified: `gofmt -w updater/unpack.go updater/updater_test.go`, `cd updater &&
+go test -count=1 ./...` (local HTTP release fixture,
+checksum mismatch, traversal archive, symlink and data-bearing directory
+archives, missing asset, injected swap failure, lock, URL gate, per-user tree
+guard, newest pre-release choice, draft skipping and version ordering),
+`go vet ./...`, `gofmt`, `node quickshell/lib/update.test.mjs`,
+`./package.sh --tarball`, unpacking that real archive with the updater's
+extractor and `verifyTree`, and `install.sh` into a scratch `HOME` and
+`XDG_DATA_HOME` (tree, launcher symlink and desktop entry). The maintainer
+hand-tested the 0.13.0 archive checksum, install, launch and folder browsing,
+then hand-tested the 0.36.0 archive checksum, scratch install, launch and
+version display. The live release update still needs a published first tag.
+The workflow permission change was checked with `git diff --check`; its
+pull-request run is pending publication of this branch.
+
+Residuals: the release account can still publish code that runs as the user;
+the checksum is hosted beside the archive; the release build is neither
+reproducible nor signed; and the download-plus-swap path is not exercised
+against a real GitHub release until the first tag is published.
+
+### 2026-12-16, optional desktop icon watch
+
+The default per-user install copies four local SVGs and picks the current
+design once. Only `./install.sh --adaptive-icon` enables a
+[systemd user path unit](https://www.freedesktop.org/software/systemd/man/latest/systemd.path.html).
+It starts a short-lived helper at login and on changes to
+`ryoku/shell.json`. The installer checks the user manager's directories
+before enabling it. The helper runs as the user with `NoNewPrivileges` and
+uses the session's trusted tools. It reads just the design choice through
+`jq`. Only four fixed names can reach the icon path and substitution.
+
+The helper skips missing, symlinked or non-owned launchers, custom icons
+and missing artwork. It replaces only the known
+[`Icon` key](https://specifications.freedesktop.org/desktop-entry/latest/recognized-keys.html)
+in the main group of the user's `ryofiles.desktop` by atomic rename.
+For direct app ID lookups the helper also creates a relative
+`ryofiles.svg` link in the user's icon directory. It only replaces a link
+to one of the four known filenames. A regular file or unrelated link at
+that location is preserved. No links are added to the release archive.
+The [Quickshell AppId](https://quickshell.org/docs/v0.3.0/guide/advanced/#appid)
+stays `ryofiles` across style changes. The user's launcher,
+icons, helper and units live outside the in-app update tree. The watch does
+not write Ryoku settings, start Ryofiles or contact the network.
+
+`tests/app-icon.sh`, `tests/licensing.sh`, `./package.sh --tarball`,
+`systemd-analyze --user verify ryofiles-icon.path ryofiles-icon.service`,
+`go test -count=1 ./...` in both Go modules and
+`node --test quickshell/lib/*.test.mjs` passed. A scratch install with a
+missing SVG failed before swapping trees. The complete archive passed
+`sha256sum -c` and launched under headless Weston. A local Quickshell
+probe saw all four desktop entry changes through a disposable path watch.
+
+### 2026-12-16 Testing releases from unstable
+
+GitHub locks `main` at `bbc710e`. The default branch, `unstable`, requires a
+pull request and a passing, up-to-date `test` check. A version change there
+can publish a pre-release only after testing. Pull request jobs keep
+read-only repository permissions. The publishing job refuses to reuse a tag
+or draft for a different commit and keeps new releases in draft until both
+assets are attached.
+
+`actionlint .github/workflows/release.yml` and `tests/release.sh` passed.
+The latter used a disposable local remote to verify branch selection, version
+validation and that the helper never pushed to either protected branch.
+The updater still accepts numeric pre-releases. A separate stable update
+channel is needed before stable promotion.
+
 ## Still open after the 2026-11-29 pass
 
-- inotify change events, so a cache entry is invalidated as soon as a file is
-  edited rather than only when its mtime changes on a later request.
+- inotify watches only the folder currently open (not Trash or subfolders);
+  an edit elsewhere invalidates its thumbnail on the next visit or search
+  refresh.
 - a persistent sandboxed decoder worker instead of one process per file,
   which would address the speed concern without weakening isolation.
 - a real independent security review before the app is proposed upstream. The
@@ -1285,10 +1828,9 @@ and confirmation dialog. `tests/file-gestures.sh`, `cd backend && go test
 - `gio trash --empty` was not exercised against a removable volume's
   `.Trash-uid` holding a symlink, the CVE-2026-111802 class, because the test
   would empty the real Trash. How GLib treats such a link is UNVERIFIED.
-- the auto-updater trusts the origin's `main` over TLS and the GitHub
-  account behind it; the implemented commit-signature gate is off by
-  default while project commits are unsigned, and it has no GPG fixture
-  test.
+- the auto-updater trusts the GitHub release account over TLS; the published
+  `.sha256` catches corruption or a partial download but not a malicious
+  release, and releases are not signed or reproducible.
 - the seccomp allowlist does not compile for arm64, because its shared list
   names x86_64-only syscalls. The flake builds only `x86_64-linux` until the
   arch split is fixed.

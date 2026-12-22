@@ -50,9 +50,10 @@ function detailFor(kind) {
     return own(detailByKind, kind) || detailByKind.file;
 }
 
-// The delegate fields both the grid tile and the list row show.
+// The delegate fields both the grid tile and the list row show. A search
+// result carries its relative path so two nested matches stay distinct.
 function fileName(data) {
-    return data.name || "";
+    return data.displayName || data.name || "";
 }
 
 function fileType(data) {
@@ -76,9 +77,12 @@ function decorate(entries) {
         var baseKind = entry.kind === "link" ? (entry.linkKind || "file") : entry.kind;
         rows.push({
             name: entry.name,
+            displayName: entry.relative || entry.name,
+            relative: entry.relative || "",
             path: entry.path,
             kind: entry.kind,
             linkKind: entry.linkKind || "",
+            originalPath: entry.originalPath || "",
             icon: iconFor(baseKind),
             detail: detailFor(entry.kind),
             hidden: String(entry.name || "").indexOf(".") === 0

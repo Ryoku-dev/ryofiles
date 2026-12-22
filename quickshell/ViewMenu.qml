@@ -17,14 +17,18 @@ Popover {
     signal chooseColumns()
     signal sortOrder(bool ascending)
     signal toggleHidden()
+    signal togglePreview()
     signal refresh()
     signal undo()
     signal redo()
     signal showShortcuts()
     signal showSettings()
     signal showAbout()
+    signal newTab()
+    signal search()
     property bool sortAscending: true
     property bool showHidden: false
+    property bool showPreview: false
     property bool canUndo: false
     property bool canRedo: false
     property string undoLabel: I18n.tr("Undo")
@@ -49,6 +53,11 @@ Popover {
         objectName: "viewMenuItems"
         readonly property string arrow: I18n.rtl ? "chevron_right" : "chevron_left"
         items: [{
+            label: I18n.tr("New Tab"),
+            glyph: "add",
+            shortcut: "Ctrl+T",
+            menuAction: "newTab"
+        }, {
             label: I18n.tr("Layout"),
             glyph: arrow,
             shortcut: popup.layoutSummary,
@@ -56,7 +65,7 @@ Popover {
         }, {
             label: I18n.tr("View size"),
             glyph: arrow,
-            shortcut: Config.sizeSummary,
+            shortcut: "Ctrl+Scroll · " + Config.sizeSummary,
             submenuIndex: 1
         }, {
             label: I18n.tr("Sort"),
@@ -64,10 +73,20 @@ Popover {
             shortcut: popup.sortSummary,
             submenuIndex: 2
         }, {
+            label: I18n.tr("Search files..."),
+            glyph: "search",
+            shortcut: "Ctrl+Shift+F",
+            menuAction: "search"
+        }, {
             label: I18n.tr("Show hidden files"),
             glyph: popup.showHidden ? "check" : "",
             shortcut: "Ctrl+H",
             menuAction: "toggleHidden"
+        }, {
+            label: I18n.tr("Preview pane"),
+            glyph: popup.showPreview ? "check" : "",
+            shortcut: "Ctrl+I",
+            menuAction: "togglePreview"
         }, {
             label: I18n.tr("Refresh"),
             glyph: "refresh",
@@ -108,11 +127,13 @@ Popover {
                             : -panelWidth - Lithic.style.size.popoverAnchorGap;
         }
         function showChoices(index, toggle) {
-            if (index !== 0 && index !== 1 && index !== 2) return;
+            // New Tab sits above Layout, so the three submenu rows start at 1.
+            const panelIndex = index - 1;
+            if (panelIndex < 0 || panelIndex > 2) return;
             const panels = [layouts, sizes, sortMenu];
-            const target = panels[index];
+            const target = panels[panelIndex];
             for (let i = 0; i < panels.length; ++i) {
-                if (i !== index) panels[i].close();
+                if (i !== panelIndex) panels[i].close();
             }
             if (toggle) target.toggle();
             else target.open();
@@ -123,9 +144,18 @@ Popover {
             if (item.about) {
                 popup.close();
                 popup.showAbout();
+            } else if (item.menuAction === "newTab") {
+                popup.close();
+                popup.newTab();
+            } else if (item.menuAction === "search") {
+                popup.close();
+                popup.search();
             } else if (item.menuAction === "toggleHidden") {
                 popup.close();
                 popup.toggleHidden();
+            } else if (item.menuAction === "togglePreview") {
+                popup.close();
+                popup.togglePreview();
             } else if (item.menuAction === "refresh") {
                 popup.close();
                 popup.refresh();
@@ -157,7 +187,7 @@ Popover {
             id: sizes
             parent: mainMenu
             x: mainMenu.sideX(width)
-            y: Tone.menuItem + Tone.menuItemGap
+            y: 2 * (Tone.menuItem + Tone.menuItemGap)
             closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
                 | T.Popup.CloseMultiple
         }
@@ -167,7 +197,7 @@ Popover {
             objectName: "sortSubmenu"
             parent: mainMenu
             x: mainMenu.sideX(width)
-            y: 2 * (Tone.menuItem + Tone.menuItemGap)
+            y: 3 * (Tone.menuItem + Tone.menuItemGap)
             closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
                 | T.Popup.CloseMultiple
 
@@ -185,7 +215,7 @@ Popover {
                 Keys.onPressed: event => {
                     if (event.key === (I18n.rtl ? Qt.Key_Left : Qt.Key_Right)) {
                         sortMenu.close();
-                        mainMenu.focusItem(2, true);
+                        mainMenu.focusItem(3, true);
                         event.accepted = true;
                     }
                 }
@@ -201,7 +231,7 @@ Popover {
             id: layouts
             parent: mainMenu
             x: mainMenu.sideX(width)
-            y: 0
+            y: Tone.menuItem + Tone.menuItemGap
             closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
                 | T.Popup.CloseMultiple
 
@@ -227,7 +257,7 @@ Popover {
                 Keys.onPressed: event => {
                     if (event.key === (I18n.rtl ? Qt.Key_Left : Qt.Key_Right)) {
                         layouts.close();
-                        mainMenu.focusItem(0, true);
+                        mainMenu.focusItem(1, true);
                         event.accepted = true;
                     }
                 }

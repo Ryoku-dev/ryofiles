@@ -18,11 +18,20 @@ for (const bad of [
     null,
     { kind: "deleteTrashItem", items: [{ from: "/a", to: "/b" }] },
     { kind: "emptyTrash", items: [{ from: "/a", to: "/b" }] },
-    { kind: "trash", items: [{ from: "/a", to: "/b" }] },
     { kind: "rename", items: [] },
     { kind: "rename", items: [{ from: "/a", to: "/a" }] },
     { kind: "rename", items: [{ from: "/a", to: "/b" }, { from: "/c", to: "/d" }] },
-    { kind: "move", items: [{ from: "", to: "/b" }] }
+    { kind: "move", items: [{ from: "", to: "/b" }] },
+    { kind: "copy", items: [{ from: "/a", to: "/a" }] },
+    { kind: "link", items: [{ from: "/a", to: "" }] },
+    { kind: "create", items: [{ path: "/docs/a", command: "delete" }] },
+    { kind: "create", items: [{ path: "", command: "createFile" }] },
+    { kind: "create", items: [
+        { path: "/docs/a", command: "createFile" },
+        { path: "/docs/b", command: "createFile" }
+    ] },
+    { kind: "permissions", items: [{ path: "/a", from: 0o644, to: 0o644 }] },
+    { kind: "permissions", items: [{ path: "/a", from: 0o644, to: 0o1000 }] }
 ]) {
     state = History.push(state, bad);
     assert.equal(History.canUndo(state), false);
@@ -85,6 +94,123 @@ assert.equal(History.canRedo(state), false);
 state = History.applyResult(state, "undo", []);
 assert.equal(History.canRedo(state), false);
 assert.equal(History.peekUndo(state).kind, "rename");
+
+// Trash and restore entries swap between original and Trash paths.
+let trashState = History.push(History.make(), {
+    kind: "trash",
+    items: [{ from: "/docs/a.txt", to: "/home/.local/share/Trash/files/a.txt" }]
+});
+assert.equal(History.peekUndo(trashState).kind, "trash");
+const undoTrash = History.stepsFor(History.peekUndo(trashState), "undo");
+assert.equal(undoTrash.command, "restoreTrashItem");
+assert.deepEqual(undoTrash.steps[0].fields, { path: "/home/.local/share/Trash/files/a.txt" });
+trashState = History.applyResult(trashState, "undo", undoTrash.steps);
+assert.equal(History.peekRedo(trashState).kind, "trash");
+const redoTrash = History.stepsFor(History.peekRedo(trashState), "redo");
+assert.equal(redoTrash.command, "trash");
+assert.deepEqual(redoTrash.steps[0].fields, { path: "/docs/a.txt" });
+trashState = History.applyResult(trashState, "redo", redoTrash.steps);
+assert.equal(History.peekUndo(trashState).kind, "trash");
+
+let restoreState = History.push(History.make(), {
+    kind: "restore",
+    items: [{ from: "/home/.local/share/Trash/files/a.txt", to: "/docs/a.txt" }]
+});
+assert.equal(History.peekUndo(restoreState).kind, "restore");
+const undoRestore = History.stepsFor(History.peekUndo(restoreState), "undo");
+assert.equal(undoRestore.command, "trash");
+assert.deepEqual(undoRestore.steps[0].fields, { path: "/docs/a.txt" });
+restoreState = History.applyResult(restoreState, "undo", undoRestore.steps);
+assert.equal(History.peekRedo(restoreState).kind, "restore");
+const redoRestore = History.stepsFor(History.peekRedo(restoreState), "redo");
+assert.equal(redoRestore.command, "restoreTrashItem");
+assert.deepEqual(redoRestore.steps[0].fields, { path: "/home/.local/share/Trash/files/a.txt" });
+
+// Create is undone by trashing the created item and redone with its command.
+let createState = History.push(History.make(), {
+    kind: "create",
+    items: [{ path: "/docs/New Folder", command: "createFolder" }]
+});
+const undoCreate = History.stepsFor(History.peekUndo(createState), "undo");
+assert.equal(undoCreate.command, "trash");
+assert.deepEqual(undoCreate.steps, [{
+    source: "/docs/New Folder",
+    dest: "/docs/New Folder",
+    fields: { path: "/docs/New Folder" },
+    record: { path: "/docs/New Folder", command: "createFolder" },
+    prune: "/docs/New Folder"
+}]);
+createState = History.applyResult(createState, "undo", undoCreate.steps.map(s => s.record));
+assert.equal(History.peekRedo(createState).kind, "create");
+const redoCreate = History.stepsFor(History.peekRedo(createState), "redo");
+assert.equal(redoCreate.command, "createFolder");
+assert.deepEqual(redoCreate.steps[0].fields, { path: "/docs", name: "New Folder" });
+assert.equal(redoCreate.steps[0].prune, null);
+createState = History.applyResult(createState, "redo", redoCreate.steps.map(s => s.record));
+assert.equal(History.peekUndo(createState).kind, "create");
+
+// Copy and link are undone by trashing the created destination and redone
+// from the original source into the same folder.
+let copyState = History.push(History.make(), {
+    kind: "copy",
+    items: [{ from: "/docs/a.txt", to: "/docs/sub/a.txt" }]
+});
+const undoCopy = History.stepsFor(History.peekUndo(copyState), "undo");
+assert.equal(undoCopy.command, "trash");
+assert.deepEqual(undoCopy.steps[0].fields, { path: "/docs/sub/a.txt" });
+assert.equal(undoCopy.steps[0].prune, "/docs/sub/a.txt");
+copyState = History.applyResult(copyState, "undo", undoCopy.steps);
+const redoCopy = History.stepsFor(History.peekRedo(copyState), "redo");
+assert.equal(redoCopy.command, "copy");
+assert.deepEqual(redoCopy.steps[0].fields, { path: "/docs/a.txt", target: "/docs/sub" });
+assert.equal(redoCopy.steps[0].prune, null);
+copyState = History.applyResult(copyState, "redo", redoCopy.steps);
+assert.equal(History.peekUndo(copyState).kind, "copy");
+
+let linkState = History.push(History.make(), {
+    kind: "link",
+    items: [{ from: "/docs/a.txt", to: "/docs/a.txt" }]
+});
+assert.equal(History.canUndo(linkState), false);
+linkState = History.push(History.make(), {
+    kind: "link",
+    items: [{ from: "/docs/a.txt", to: "/docs/sub/a.txt" }]
+});
+const undoLink = History.stepsFor(History.peekUndo(linkState), "undo");
+assert.equal(undoLink.command, "trash");
+assert.deepEqual(undoLink.steps[0].fields, { path: "/docs/sub/a.txt" });
+linkState = History.applyResult(linkState, "undo", undoLink.steps);
+const redoLink = History.stepsFor(History.peekRedo(linkState), "redo");
+assert.equal(redoLink.command, "link");
+assert.deepEqual(redoLink.steps[0].fields, { path: "/docs/a.txt", target: "/docs/sub" });
+assert.equal(redoLink.steps[0].prune, null);
+
+// Permission edits restore the previous mode on undo and reapply the new
+// mode on redo, for each item in a group.
+let permState = History.push(History.make(), {
+    kind: "permissions",
+    items: [
+        { path: "/docs/a.txt", from: 0o644, to: 0o744 },
+        { path: "/docs/b.txt", from: 0o644, to: 0o744 }
+    ]
+});
+const undoPerm = History.stepsFor(History.peekUndo(permState), "undo");
+assert.equal(undoPerm.command, "setPermissions");
+assert.deepEqual(undoPerm.steps.map(s => s.fields), [
+    { path: "/docs/a.txt", perm: 0o644 },
+    { path: "/docs/b.txt", perm: 0o644 }
+]);
+assert.deepEqual(undoPerm.steps.map(s => s.prune), [null, null]);
+permState = History.applyResult(permState, "undo", undoPerm.steps.map(s => s.record));
+assert.equal(History.peekRedo(permState).kind, "permissions");
+const redoPerm = History.stepsFor(History.peekRedo(permState), "redo");
+assert.equal(redoPerm.command, "setPermissions");
+assert.deepEqual(redoPerm.steps.map(s => s.fields), [
+    { path: "/docs/a.txt", perm: 0o744 },
+    { path: "/docs/b.txt", perm: 0o744 }
+]);
+permState = History.applyResult(permState, "redo", redoPerm.steps.map(s => s.record));
+assert.equal(History.peekUndo(permState).kind, "permissions");
 
 // History stack is bounded at MAX_ENTRIES.
 let full = History.make();

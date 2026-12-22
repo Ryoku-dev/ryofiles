@@ -14,14 +14,18 @@ import (
 
 const sampleLSBLK = `{"blockdevices":[
   {"name":"sda","label":null,"type":"disk","mountpoint":null,"model":"ST1000LM048-2E7172","size":"931.5G","tran":"sata","rota":true,"children":[
-    {"name":"sda1","label":"Storage","type":"part","mountpoint":"/mnt/storage","model":null,"size":"931.5G","tran":null,"rota":true}
+    {"name":"sda1","label":"Storage","type":"part","mountpoint":"/mnt/storage","mountpoints":["/mnt/storage"],"model":null,"size":"931.5G","tran":null,"rota":true,"fstype":"btrfs"}
+  ]},
+  {"name":"sdb","label":null,"type":"disk","tran":"usb","rm":true,"hotplug":true,"children":[
+    {"name":"sdb1","label":"USB","type":"part","mountpoint":null,"mountpoints":[],"fstype":"vfat","size":"8G"}
   ]},
   {"name":"nvme0n1","label":null,"type":"disk","mountpoint":null,"model":"SAMSUNG MZVLB256HBHQ-000L2","size":"238.5G","tran":"nvme","rota":false,"children":[
-    {"name":"nvme0n1p1","label":"BOOT","type":"part","mountpoint":"/boot","model":null,"size":"1G","tran":"nvme","rota":false},
-    {"name":"nvme0n1p2","label":null,"type":"part","mountpoint":"/","model":null,"size":"173.7G","tran":"nvme","rota":false}
+    {"name":"nvme0n1p1","label":"BOOT","type":"part","mountpoint":"/boot","mountpoints":["/boot"],"fstype":"vfat","parttype":"c12a7328-f81f-11d2-ba4b-00a0c93ec93b","size":"1G","tran":"nvme","rota":false},
+    {"name":"nvme0n1p2","label":"ryoku","type":"part","mountpoint":"/var/cache/pacman/pkg","mountpoints":["/var/cache/pacman/pkg","/var/log","/","/home"],"fstype":"btrfs","size":"173.7G","tran":"nvme","rota":false},
+    {"name":"nvme0n1p4","type":"part","fstype":"ntfs","mountpoint":null,"mountpoints":[],"size":"62.3G","tran":"nvme","rota":false}
   ]},
   {"name":"loop0","label":null,"type":"loop","mountpoint":null,"model":null,"size":"10M","tran":null},
-  {"name":"zram0","label":"zram0","type":"disk","mountpoint":"[SWAP]","model":null,"size":"11.6G","tran":null}
+  {"name":"zram0","label":"zram0","type":"disk","mountpoint":"[SWAP]","mountpoints":["[SWAP]"],"model":null,"size":"11.6G","tran":null,"fstype":"swap"}
 ]}`
 
 func TestDevicesFromJSON(t *testing.T) {
@@ -32,14 +36,20 @@ func TestDevicesFromJSON(t *testing.T) {
 	if len(devices) != 3 {
 		t.Fatalf("got %d devices, want 3: %+v", len(devices), devices)
 	}
-	if devices[0].Name != "Storage" || devices[0].Path != "/mnt/storage" || devices[0].Kind != "partition" {
+	if devices[0].Name != "Storage" || devices[0].Path != "/mnt/storage" || devices[0].Kind != "partition" || !devices[0].Mounted || !devices[0].Unmountable {
 		t.Fatalf("first partition = %+v", devices[0])
 	}
-	if devices[1].Name != "BOOT" || devices[1].Path != "/boot" || devices[1].Device != "/dev/nvme0n1p1" {
-		t.Fatalf("boot partition = %+v", devices[1])
+	if devices[1].Name != "USB" || devices[1].Path != "" || devices[1].Device != "/dev/sdb1" || devices[1].Mounted || !devices[1].Removable {
+		t.Fatalf("unmounted USB = %+v", devices[1])
 	}
-	if devices[2].Name != "Files" || devices[2].Path != "/" {
-		t.Fatalf("root partition = %+v", devices[2])
+	if devices[2].Name != "ryoku" || devices[2].Path != "/" || devices[2].Device != "/dev/nvme0n1p2" || !devices[2].Mounted || devices[2].Unmountable {
+		t.Fatalf("system partition = %+v", devices[2])
+	}
+	for _, device := range devices {
+		if device.Device == "/dev/nvme0n1p1" || device.Device == "/dev/nvme0n1p4" ||
+			strings.HasPrefix(device.Device, "/dev/zram") || strings.HasPrefix(device.Device, "/dev/loop") {
+			t.Fatalf("hidden device leaked into listing: %+v", device)
+		}
 	}
 }
 
@@ -49,9 +59,67 @@ func TestDevicesFromJSONHasOnlyBrowsablePaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, device := range devices {
-		if device.Path == "" || !filepath.IsAbs(device.Path) {
+		if device.Mounted && (device.Path == "" || !filepath.IsAbs(device.Path)) {
 			t.Fatalf("unbrowsable device = %+v", device)
 		}
+		if !device.Mounted && device.Path != "" {
+			t.Fatalf("unmounted device has path %q: %+v", device.Path, device)
+		}
+	}
+}
+
+func TestDevicesHideBootPartitionsOnRemovableDrives(t *testing.T) {
+	data := []byte(`{"blockdevices":[{"name":"sdb","type":"disk","rm":true,"hotplug":true,"children":[
+		{"name":"sdb1","label":"Ventoy","type":"part","fstype":"exfat","mountpoint":"/run/media/user/Ventoy","parttype":"0x7"},
+		{"name":"sdb2","label":"VTOYEFI","type":"part","fstype":"vfat","mountpoint":"/run/media/user/VTOYEFI","parttype":"0xef"}
+	]}]}`)
+	devices, err := devicesFromJSON(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(devices) != 1 || devices[0].Device != "/dev/sdb1" || devices[0].Path != "/run/media/user/Ventoy" {
+		t.Fatalf("devices = %+v", devices)
+	}
+}
+
+func TestDevicesShowSystemPartitionAndKeepSecondaryStorage(t *testing.T) {
+	data := []byte(`{"blockdevices":[
+		{"name":"nvme0n1","type":"disk","children":[
+			{"name":"nvme0n1p1","type":"part","fstype":"vfat","mountpoint":"/boot","parttype":"c12a7328-f81f-11d2-ba4b-00a0c93ec93b"},
+			{"name":"nvme0n1p2","label":"ryoku","type":"part","fstype":"btrfs","mountpoints":["/","/home","/var/log"]},
+			{"name":"nvme0n1p4","type":"part","fstype":"ntfs","mountpoint":null}
+		]},
+		{"name":"sdc","type":"disk","tran":"sata","children":[
+			{"name":"sdc1","type":"part","fstype":"ext4","mountpoint":null,"label":"Backup"}
+		]}
+	]}`)
+	devices, err := devicesFromJSON(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(devices) != 2 {
+		t.Fatalf("devices = %+v", devices)
+	}
+	if devices[0].Device != "/dev/nvme0n1p2" || devices[0].Path != "/" || devices[0].Name != "ryoku" {
+		t.Fatalf("system partition = %+v", devices[0])
+	}
+	if devices[1].Device != "/dev/sdc1" || devices[1].Name != "Backup" || devices[1].Mounted {
+		t.Fatalf("secondary storage = %+v", devices[1])
+	}
+}
+
+func TestDevicesHideKernelVolumeFilesystems(t *testing.T) {
+	data := []byte(`{"blockdevices":[{"name":"sdd","type":"disk","children":[
+		{"name":"sdd1","type":"part","fstype":"linux_raid_member","mountpoint":null},
+		{"name":"sdd2","type":"part","fstype":"LVM2_member","mountpoint":null},
+		{"name":"sdd3","type":"part","fstype":"crypto_LUKS","mountpoint":null}
+	]}]}`)
+	devices, err := devicesFromJSON(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(devices) != 0 {
+		t.Fatalf("devices = %+v", devices)
 	}
 }
 
@@ -148,8 +216,11 @@ func assertDeviceFields(t *testing.T, devices []Device) {
 		default:
 			t.Errorf("unexpected kind %q on %+v", device.Kind, device)
 		}
-		if !filepath.IsAbs(device.Path) {
+		if device.Mounted && !filepath.IsAbs(device.Path) {
 			t.Errorf("unbrowsable path %q on %+v", device.Path, device)
+		}
+		if !device.Mounted && device.Path != "" {
+			t.Errorf("unmounted device has path %q on %+v", device.Path, device)
 		}
 	}
 }
@@ -261,4 +332,53 @@ func TestHandleLineDevicesRoundTrip(t *testing.T) {
 		t.Fatal("devices is null")
 	}
 	assertDeviceFields(t, result.Devices)
+}
+
+func TestDevicesIncludeUnmountedFilesystems(t *testing.T) {
+	data := []byte(`{"blockdevices":[
+		{"name":"sdb","type":"disk","rm":true,"hotplug":true,"fstype":null,"children":[
+			{"name":"sdb1","label":"USB","type":"part","fstype":"vfat","mountpoint":null,"size":"8G","rm":false,"hotplug":false},
+			{"name":"sdb2","label":"Empty","type":"part","fstype":null,"mountpoint":null,"size":"1G"},
+			{"name":"sdb3","label":"Secret","type":"part","fstype":"crypto_LUKS","mountpoint":null,"size":"2G"},
+			{"name":"sdb4","label":"Swap","type":"part","fstype":"swap","mountpoint":null,"size":"2G"}
+		]}
+	]}`)
+	devices, err := devicesFromJSON(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(devices) != 1 {
+		t.Fatalf("got %d devices, want 1: %+v", len(devices), devices)
+	}
+	usb := devices[0]
+	if usb.Name != "USB" || usb.Device != "/dev/sdb1" || usb.Path != "" || usb.Mounted || !usb.Removable {
+		t.Fatalf("unmounted USB = %+v", usb)
+	}
+	if usb.Kind != "partition" {
+		t.Fatalf("unmounted partition kind = %q", usb.Kind)
+	}
+}
+
+func TestDevicesMountedRemovableFlag(t *testing.T) {
+	data := []byte(`{"blockdevices":[
+		{"name":"sdb","type":"disk","rm":true,"hotplug":true,"children":[
+			{"name":"sdb1","label":"USB","type":"part","mountpoint":"/media/usb","fstype":"vfat"}
+		]},
+		{"name":"sda","type":"disk","rota":true,"children":[
+			{"name":"sda1","label":"Storage","type":"part","mountpoint":"/mnt/storage","fstype":"btrfs"}
+		]}
+	]}`)
+	devices, err := devicesFromJSON(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(devices) != 2 {
+		t.Fatalf("got %d devices, want 2: %+v", len(devices), devices)
+	}
+	if !devices[0].Mounted || !devices[0].Removable || devices[0].Path != "/media/usb" {
+		t.Fatalf("removable partition = %+v", devices[0])
+	}
+	if devices[1].Removable {
+		t.Fatalf("internal partition marked removable: %+v", devices[1])
+	}
 }

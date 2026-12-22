@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Ryofiles contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The sidebar's head: the 力 seal and app name when the toolbar hides its
-// brand, a search field, and a collapse-all action at the end.
+// The compact drawer's head: the 力 seal and app name (the toolbar hides its
+// brand there) and a collapse-all action at the end.
 import QtQuick
 import Lithic
 import Ryoku.Ui.Singletons
@@ -12,21 +12,13 @@ Item {
     id: head
 
     property bool anyOpen: true
-    property string searchText: ""
-    property bool showBrand: false
-    // Exposed so a press outside the field can find and defocus it.
-    property alias searchField: searchField
     signal collapseAll()
-    signal searchChanged(string text)
 
-    function focusSearch() {
-        searchField.forceActiveFocus();
-    }
-
-    implicitHeight: Tone.engraved ? 40 : Math.max(40, Tone.searchHeight)
+    implicitHeight: Tone.engraved ? 40 : Math.max(40, Tone.fieldHeight)
 
     Text {
         id: seal
+        visible: Tone.engraved
         anchors.left: parent.left
         anchors.leftMargin: 2
         anchors.verticalCenter: parent.verticalCenter
@@ -36,44 +28,34 @@ Item {
         font.pixelSize: 18
         font.weight: Font.Medium
         renderType: Text.NativeRendering
-        visible: head.showBrand
+    }
+
+    RyokuMark {
+        id: mark
+        visible: !Tone.engraved
+        anchors.left: parent.left
+        anchors.leftMargin: Tone.navInset
+        anchors.verticalCenter: parent.verticalCenter
+        width: 20
+        height: 18
+        ink: Lithic.fg
+        accent: Tone.accent
     }
 
     Label {
-        anchors.left: seal.right
-        anchors.leftMargin: 8
+        anchors.left: Tone.engraved ? seal.right : mark.right
+        anchors.leftMargin: Tone.engraved ? 8 : 10
         anchors.verticalCenter: parent.verticalCenter
-        text: "Ryofiles"
-        typeRole: Tone.engraved ? "group" : "title"
+        text: Tone.engraved ? I18n.tr("RYOFILES") : I18n.tr("Ryofiles")
+        typeRole: Tone.engraved ? "group" : "section"
         inkRole: Tone.engraved ? "fg2" : "fg"
         font.capitalization: Tone.engraved ? Font.AllUppercase : Font.MixedCase
         font.letterSpacing: Tone.engraved ? 1.6 : 0
-        visible: head.showBrand
-    }
-
-    Search {
-        id: searchField
-        anchors.left: parent.left
-        anchors.right: collapse.left
-        anchors.rightMargin: 8
-        anchors.verticalCenter: parent.verticalCenter
-        height: Tone.searchHeight
-        placeholderText: I18n.tr("Search folders")
-        shortcutHint: "/"
-        accessibleName: I18n.tr("Search folders")
-        text: head.searchText
-        onTextChanged: head.searchChanged(text)
-        // An abandoned edit must not break the binding: once focus leaves,
-        // the field follows the shared search text again, so programmatic
-        // clears reach it.
-        onActiveFocusChanged: {
-            if (!activeFocus)
-                searchField.text = Qt.binding(() => head.searchText);
-        }
     }
 
     Plaque {
         id: collapse
+        part: "iconButton"
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         width: Tone.engraved ? 30 : Math.min(40, Math.max(32, Tone.fieldHeight))

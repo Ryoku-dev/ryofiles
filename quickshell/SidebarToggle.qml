@@ -11,14 +11,21 @@ Item {
     id: toggle
 
     property bool open: true
+    readonly property bool down: press.pressed
+    readonly property real pressX: press.pressed ? press.mouseX : 0
+    readonly property real pressY: press.pressed ? press.mouseY : 0
+    readonly property color ink: hover.hovered || press.pressed ? Lithic.fg : Lithic.fg2
     signal clicked()
 
     CutRect {
         anchors.fill: parent
-        cut: Tone.rowCut
-        fill: press.pressed ? Tone.press : Tone.hover
-        opacity: press.pressed || hover.hovered ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+        part: "iconButton"
+        fill: Lithic.stateFill("transparent", toggle.ink, hover.hovered, press.pressed, false)
+        pressSource: toggle
+        pressInk: toggle.ink
+        ChiselColorBehavior on fill {
+            duration: hover.hovered ? Lithic.style.motion.hoverIn : Lithic.style.motion.hoverOut
+        }
     }
 
     SidebarGlyph {
@@ -26,7 +33,7 @@ Item {
         width: LithicTokens.size.iconPlaqueIconSmall
         height: LithicTokens.size.iconPlaqueIconSmall
         open: toggle.open ? 1 : 0
-        ink: hover.hovered ? Lithic.fg : Lithic.fg2
+        ink: toggle.ink
     }
 
     HoverHandler { id: hover; enabled: toggle.enabled }

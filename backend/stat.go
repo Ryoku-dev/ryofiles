@@ -58,7 +58,7 @@ func statPaths(paths []string) (StatResult, *APIError) {
 	for _, path := range paths {
 		clean, info, rowErr := resolveBatchPath(path)
 		if rowErr != "" {
-			result.Stats = append(result.Stats, FileStat{Path: clean, Error: rowErr})
+			result.Stats = append(result.Stats, FileStat{Path: clean, Mode: -1, Error: rowErr})
 			continue
 		}
 
@@ -78,6 +78,7 @@ func statPaths(paths []string) (StatResult, *APIError) {
 			entries, err := os.ReadDir(clean)
 			if err != nil {
 				result.Stats = append(result.Stats, FileStat{Path: clean,
+					Mode:  -1,
 					Error: msgCouldNotRead})
 				continue
 			}
@@ -98,6 +99,7 @@ func statPaths(paths []string) (StatResult, *APIError) {
 			Owner:       owner,
 			Group:       group,
 			Permissions: info.Mode().String(),
+			Mode:        int(info.Mode().Perm()),
 			Files:       files,
 			Folders:     folders,
 			Target:      target,

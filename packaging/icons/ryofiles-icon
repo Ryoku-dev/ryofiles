@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Keep the launcher and plain app ID on the same folder. Never recreate a
+# removed launcher or replace a custom icon or desktop action.
+set -euo pipefail
+
+data="${XDG_DATA_HOME:-}"
+config="${XDG_CONFIG_HOME:-}"
+[[ $data = /* ]] || data="$HOME/.local/share"
+[[ $config = /* ]] || config="$HOME/.config"
+entry="$data/applications/ryofiles.desktop"
+settings="$config/ryoku/shell.json"
+[[ -f $entry && ! -L $entry && -O $entry ]] || exit 0
+
+is_ink_icon() {
+    case "$1" in
+        ryofiles-ink-lithic|ryofiles-ink-material|ryofiles-ink-adwaita|ryofiles-ink-fluent) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+old=$(sed -n '/^\[Desktop Entry\]$/,/^\[/s/^Icon=//p' -- "$entry")
+[[ $old = ryofiles ]] || is_ink_icon "$old" || exit 0
+
+style=lithic
+if [[ -f $settings ]] && command -v jq >/dev/null 2>&1; then
+    # A partial write must not send an existing pin back to Lithic.
+    if design=$(jq -er '.theme.design // "lithic"' "$settings" 2>/dev/null); then
+        case "$design" in
+            lithic|material|adwaita|fluent) style=$design ;;
+        esac
+    elif [[ $old != ryofiles ]]; then
+        exit 0
+    fi
+fi
+
+icon="ryofiles-ink-$style"
+icons="$data/icons/hicolor/scalable/apps"
+[[ -f "$icons/$icon.svg" && ! -L "$icons/$icon.svg" ]] || exit 0
+
+# Some surfaces ask for "ryofiles" directly. Only retarget relative links
+# to our four files. A user's own SVG or other link is theirs to keep.
+fallback="$icons/ryofiles.svg"
+if [[ -L $fallback ]]; then
+    current=$(readlink -- "$fallback")
+    if [[ $current = *.svg && $current != "$icon.svg" ]] && is_ink_icon "${current%.svg}"; then
+        ln -sfT -- "$icon.svg" "$fallback"
+    fi
+elif [[ ! -e $fallback ]]; then
+    ln -sT -- "$icon.svg" "$fallback"
+fi
+
+[[ $icon != "$old" ]] || exit 0
+# Both strings are drawn from the fixed lists above. GNU sed -i replaces
+# the file by rename, so desktop readers never see a half-written entry.
+sed -i "/^\[Desktop Entry\]$/,/^\[/s/^Icon=$old\$/Icon=$icon/" -- "$entry"

@@ -17,5 +17,13 @@ IDs are never reused.
 
 Evidence baseline for this seed: Ryofiles 0.10.0 private, commit `1808c761d`.
 
-No open bugs are recorded in this seed set.
+## OB-037: Decoder cancellation during sandbox startup can leave processes running
+
+On the Ubuntu CI runner at `a92a600`, the teardown test could cancel as soon as
+the launcher appeared. That run still found Bubblewrap and the probe shells
+after cancellation. The exact point of cancellation was not recorded.
+[Bubblewrap issue #633](https://github.com/containers/bubblewrap/issues/633)
+documents a startup window where `--die-with-parent` can miss the launcher's
+exit. The teardown test now checks cancellation after the child signals ready.
+Startup cancellation still needs separate coverage and a fix.
 

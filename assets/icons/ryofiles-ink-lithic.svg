@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="256" height="256">
+  <title>Ryofiles · Lithic</title>
+  <path fill="#ed5127" d="M6 26 17 15h34l12 12h49l10 10v56H6z"/>
+  <path fill="#ab321a" d="M6 39h116v51H6z"/>
+  <path fill="#e2d0b6" d="M14 43h100v33H14z"/>
+  <path fill="#fff2da" d="M14 46h100v34H14z"/>
+  <path fill="#2e2b29" d="M6 68 13 61h46l12-12h42l9 9v45l-10 10H16L6 103z"/>
+  <path fill="none" stroke="#83776c" stroke-width="1.6" d="M6.8 68v34.7l9.5 9.5h95.4l9.5-9.5V58.3l-8.5-8.5H71.3l-12 12H13.5z"/>
+  <path fill="#ff602c" d="m87 94 5-9h15l-5 9z"/>
+</svg>

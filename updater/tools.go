@@ -3,32 +3,20 @@
 
 package main
 
-// Trusted helper binaries, pinned by absolute path so a planted PATH entry
-// can never supply the git or the toolchain that runs fetched code. The
-// defaults match an FHS distribution such as Arch; a different layout
-// replaces them at link time, exactly like the backend's tools.go.
-var (
-	gitBin = "/usr/bin/git"
-	goBin  = "/usr/bin/go"
-)
-
-// nixosMarker is the file whose presence means the checkout is updated by
-// rebuilding the flake, not by this helper. A var so tests can point it at
-// a fixture.
-var nixosMarker = "/etc/NIXOS"
-
 // Environment knobs. Every one is read in exactly one place.
 const (
-	// envAutoUpdateOff disables the feature from the frontend side; the
-	// updater itself always answers when invoked.
-	envAutoUpdateOff = "RYOFILES_AUTOUPDATE"
-	// envAllowFileRemote lets the test suite use a local bare repository as
-	// the origin. Production requires an https remote.
-	envAllowFileRemote = "RYOFILES_UPDATER_ALLOW_FILE_REMOTE"
-	// envRequireSignatures turns on the commit signature gate: every commit
-	// the update would bring in must carry a good signature.
-	envRequireSignatures = "RYOFILES_UPDATER_REQUIRE_SIGNATURES"
-	// envRepo overrides the checkout location. Tests and probes use it;
-	// the frontend never sets it.
-	envRepo = "RYOFILES_UPDATER_REPO"
+	// envInstallRoot names the extracted release tree the launcher started
+	// from. The tarball launcher sets it; a source checkout never does, so a
+	// checkout can never be replaced by a downloaded release.
+	envInstallRoot = "RYOFILES_INSTALL_ROOT"
 )
+
+// nixosMarker is the file whose presence means the flake owns updates. A var
+// so tests can point it at a fixture.
+var nixosMarker = "/etc/NIXOS"
+
+// releaseAPI is the endpoint that answers which release is current. It is
+// the only address the updater asks for a release, and a var so tests can
+// point it at a local fixture. The repository name is deliberately not a
+// setting: an update replaces code, so moving it is a source change.
+var releaseAPI = "https://api.github.com/repos/clem612/ryofiles"

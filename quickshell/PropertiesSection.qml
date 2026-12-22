@@ -39,11 +39,11 @@ Item {
     }
 
     Label {
-        visible: Tone.engraved
         anchors.right: parent.right
         anchors.rightMargin: LithicTokens.space.s4
         anchors.top: parent.top
         anchors.topMargin: 2
+        visible: Tone.engraved
         text: card.section ? card.section.gloss : ""
         typeRole: "body"
         inkRole: "fg3"

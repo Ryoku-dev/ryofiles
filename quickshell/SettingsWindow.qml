@@ -15,7 +15,6 @@ import "Singletons"
 import "settings"
 import "lib/details.js" as Details
 import "lib/files.js" as Files
-import "lib/update.js" as Update
 
 FloatingWindow {
     id: settingsWin
@@ -40,6 +39,7 @@ FloatingWindow {
 
     readonly property bool canRefreshOne: settingsWin.selectedCount === 1
         && settingsWin.selectedPath !== ""
+    readonly property bool canApplyUpdate: Updater.updateAvailable || Updater.canRetryApply
     readonly property var detailColumns: Details.columns(Config.layout.detailColumns)
     readonly property var detailTitles: ({
         type: I18n.tr("Type"),
@@ -78,7 +78,15 @@ FloatingWindow {
             { id: "sc-back", label: I18n.tr("Back"), keys: "Alt+Left", kw: "history previous" },
             { id: "sc-fwd", label: I18n.tr("Forward"), keys: "Alt+Right", kw: "history next" },
             { id: "sc-path", label: I18n.tr("Focus path bar"), keys: "Ctrl+L", kw: "location address" },
-            { id: "sc-search", label: I18n.tr("Focus search"), keys: "Ctrl+F", kw: "find filter" },
+            { id: "sc-search", label: I18n.tr("Open search bar"), keys: "Ctrl+F", kw: "find filter" },
+            { id: "sc-search-files", label: I18n.tr("Search files"), keys: "Ctrl+Shift+F", kw: "recursive find filter" },
+            { id: "sc-new-tab", label: I18n.tr("New tab"), keys: "Ctrl+T", kw: "tab folder" },
+            { id: "sc-close-tab", label: I18n.tr("Close tab"), keys: "Ctrl+W", kw: "tab folder" },
+            { id: "sc-next-tab", label: I18n.tr("Next folder tab"), keys: "Ctrl+Tab", kw: "cycle" },
+            { id: "sc-previous-tab", label: I18n.tr("Previous folder tab"), keys: "Ctrl+Shift+Tab", kw: "cycle" },
+            { id: "sc-next-settings-page", label: I18n.tr("Next Settings page"), keys: "Ctrl+Tab", kw: "cycle" },
+            { id: "sc-previous-settings-page", label: I18n.tr("Previous Settings page"), keys: "Ctrl+Shift+Tab", kw: "cycle" },
+            { id: "sc-settings-search", label: I18n.tr("Focus Settings search"), keys: "Ctrl+F / Ctrl+K / /", kw: "filter find" },
             { id: "sc-refresh", label: I18n.tr("Refresh folder"), keys: "F5 / Ctrl+R", kw: "reload" }
         ]
     }, {
@@ -86,8 +94,10 @@ FloatingWindow {
         title: I18n.tr("Selection and view"),
         items: [
             { id: "sc-hidden", label: I18n.tr("Show or hide hidden files"), keys: "Ctrl+H", kw: "dotfiles" },
+            { id: "sc-size", label: I18n.tr("Increase or decrease item size"), keys: "Ctrl+Scroll up / Ctrl+Scroll down", kw: "zoom larger smaller view" },
+            { id: "sc-preview", label: I18n.tr("Show or hide the preview pane"), keys: "Ctrl+I", kw: "info inspector metadata exif dimensions duration" },
             { id: "sc-all", label: I18n.tr("Select all visible items"), keys: "Ctrl+A", kw: "selection" },
-            { id: "sc-clear", label: I18n.tr("Clear selection or close overlay"), keys: "Escape", kw: "cancel deselect" },
+            { id: "sc-clear", label: I18n.tr("Dismiss, clear selection, or close Settings"), keys: "Escape", kw: "cancel deselect" },
             { id: "sc-shortcuts", label: I18n.tr("Open Keyboard shortcuts"), keys: "Ctrl+/", kw: "help keys" },
             { id: "sc-settings", label: I18n.tr("Open Settings"), keys: "Ctrl+,", kw: "preferences" }
         ]
@@ -100,9 +110,9 @@ FloatingWindow {
             { id: "sc-copy", label: I18n.tr("Copy"), keys: "Ctrl+C", kw: "clipboard" },
             { id: "sc-cut", label: I18n.tr("Cut"), keys: "Ctrl+X", kw: "move clipboard" },
             { id: "sc-paste", label: I18n.tr("Paste"), keys: "Ctrl+V", kw: "clipboard" },
-            { id: "sc-undo", label: I18n.tr("Undo rename or move"), keys: "Ctrl+Z", kw: "history" },
-            { id: "sc-redo", label: I18n.tr("Redo rename or move"), keys: "Ctrl+Shift+Z", kw: "history" },
-            { id: "sc-trash", label: I18n.tr("Move to Trash"), keys: "Delete", kw: "remove" },
+            { id: "sc-undo", label: I18n.tr("Undo last supported action"), keys: "Ctrl+Z", kw: "history" },
+            { id: "sc-redo", label: I18n.tr("Redo last undone action"), keys: "Ctrl+Shift+Z", kw: "history" },
+            { id: "sc-trash", label: I18n.tr("Move to Trash; in Trash, delete or empty Trash"), keys: "Delete", kw: "remove empty permanently" },
             { id: "sc-props", label: I18n.tr("Properties"), keys: "Alt+Enter", kw: "info metadata" }
         ]
     }]
@@ -133,7 +143,7 @@ FloatingWindow {
 
     readonly property var activeOutline: {
         if (settingsWin.currentTab === 0)
-            return [I18n.tr("Layout"), I18n.tr("Listing"), I18n.tr("Details columns")];
+            return [I18n.tr("Layout"), I18n.tr("Listing"), I18n.tr("Details columns"), I18n.tr("Sidebar")];
         if (settingsWin.currentTab === 3)
             return settingsWin.filteredShortcutGroups.map(g => g.title);
         if (settingsWin.currentTab === 2)
@@ -148,6 +158,8 @@ FloatingWindow {
             { tab: 0, rowId: "view-size", label: I18n.tr("View size"), crumb: I18n.tr("View · Layout"), kw: "zoom scale icon slider" },
             { tab: 0, rowId: "view-sort", label: I18n.tr("Sort direction"), crumb: I18n.tr("View · Listing"), kw: "ascending descending order" },
             { tab: 0, rowId: "view-hidden", label: I18n.tr("Show hidden files"), crumb: I18n.tr("View · Listing"), kw: "dotfiles hidden" },
+            { tab: 0, rowId: "view-preview", label: I18n.tr("Preview pane"), crumb: I18n.tr("View · Listing"), kw: "sidebar inspector metadata exif dimensions duration" },
+            { tab: 0, rowId: "view-sidebar-icons", label: I18n.tr("Sidebar icon colours"), crumb: I18n.tr("View · Sidebar"), kw: "icons dynamic wallpaper accent tonal category fixed colour color" },
             { tab: 0, rowId: "view-details", label: I18n.tr("Details columns"), crumb: I18n.tr("View · Details columns"), kw: "type size modified owner permissions reset" },
             { tab: 1, rowId: "thumb-refresh", label: I18n.tr("Refresh file preview"), crumb: I18n.tr("Thumbnails · Preview cache"), kw: "thumbnail reload regenerate" },
             { tab: 1, rowId: "thumb-clear", label: I18n.tr("Clear thumbnail cache"), crumb: I18n.tr("Thumbnails · Preview cache"), kw: "delete purge cache" },
@@ -183,6 +195,8 @@ FloatingWindow {
         + (Config.sizeStep !== 3 ? 1 : 0)
         + (!Config.sortAscending ? 1 : 0)
         + (Config.showHidden ? 1 : 0)
+        + (Config.showPreview ? 1 : 0)
+        + (Config.sidebarIconColours !== "wallpaper" ? 1 : 0)
         + (!settingsWin.detailsDefault ? 1 : 0)
 
     function resetViewDefaults() {
@@ -191,6 +205,8 @@ FloatingWindow {
         Config.setSizeStep(3);
         Config.setSortAscending(true);
         Config.setShowHidden(false);
+        Config.setShowPreview(false);
+        Config.setSidebarIconColours("wallpaper");
         if (!settingsWin.detailsDefault)
             settingsWin.toggleDetailColumn("");
     }
@@ -203,19 +219,42 @@ FloatingWindow {
             : I18n.tr("List (%1 columns)").arg(Config.listColumns);
     }
 
+    // the first screen of a page rises in turn on the style's own reveal: each section settles
+    // from below once the page opens, never on scroll and not under reduced motion
+    function revealPage(tab) {
+        if (tab === 0) {
+            secViewLayout.riseReveal.play();
+            secViewListing.riseReveal.play();
+            secViewDetails.riseReveal.play();
+            secViewSidebar.riseReveal.play();
+        } else if (tab === 1) {
+            secThumbnails.riseReveal.play();
+        } else if (tab === 2) {
+            secUpdAuto.riseReveal.play();
+            secUpdVersion.riseReveal.play();
+        } else if (tab === 3) {
+            for (let i = 0; i < shortcutSectionRepeater.count; i++) {
+                const section = shortcutSectionRepeater.itemAt(i);
+                if (section && section.riseReveal)
+                    section.riseReveal.play();
+            }
+        }
+    }
+
     function openTab(index) {
         const target = typeof index === "number" ? Math.max(0, Math.min(3, index)) : 0;
         const switched = settingsWin.currentTab !== target;
+        const opening = !settingsWin.visible;
         settingsWin.currentTab = target;
         settingsWin.currentSection = 0;
         settingsWin.drawerOpen = false;
         settingsWin.thumbnailStatus = "";
         settingsWin.thumbnailStatusError = false;
-        if (switched) {
+        if (switched)
             bodyView.contentY = 0;
-            riseAnim.restart();
-        }
         settingsWin.visible = true;
+        if (switched || opening)
+            settingsWin.revealPage(target);
     }
 
     function flipPage(direction) {
@@ -261,7 +300,9 @@ FloatingWindow {
         case "view-size": return rowViewSize;
         case "view-sort": return rowSortOrder;
         case "view-hidden": return rowShowHidden;
+        case "view-preview": return rowShowPreview;
         case "view-details": return secViewDetails;
+        case "view-sidebar-icons": return rowSidebarIcons;
         case "thumb-refresh": return rowThumbRefresh;
         case "thumb-clear": return rowThumbClear;
         case "upd-auto": return rowUpdAuto;
@@ -298,7 +339,7 @@ FloatingWindow {
         }
         let items = [];
         if (settingsWin.currentTab === 0)
-            items = [secViewLayout, secViewListing, secViewDetails];
+            items = [secViewLayout, secViewListing, secViewDetails, secViewSidebar];
         else if (settingsWin.currentTab === 2)
             items = [secUpdAuto, secUpdVersion];
         else if (settingsWin.currentTab === 3) {
@@ -365,22 +406,34 @@ FloatingWindow {
         if (Updater.optedOut)
             return I18n.tr("Auto-update is disabled for this launch by RYOFILES_AUTOUPDATE=0");
         if (Updater.applying)
-            return I18n.tr("Building and applying the update...");
+            return I18n.tr("Downloading and installing the update...");
         if (Updater.checking)
-            return I18n.tr("Checking the repository for updates...");
+            return I18n.tr("Checking GitHub for a newer release...");
+        if (Updater.hasError) {
+            return settingsWin.updateNoticeFor
+                ? settingsWin.updateNoticeFor(Updater.lastCheckCode)
+                : I18n.tr("The update failed");
+        }
         if (Updater.updateAvailable) {
-            const sha = Update.shortSha(Updater.remoteSha);
-            return sha ? I18n.tr("Update %1 is ready to install").arg(sha)
-                       : I18n.tr("A new version of Ryofiles is ready to install");
+            return Updater.remoteVersion !== ""
+                ? I18n.tr("Version %1 is ready to install").arg(Updater.remoteVersion)
+                : I18n.tr("A new version of Ryofiles is ready to install");
         }
         if (Updater.lastCheckState === "up_to_date")
             return I18n.tr("Ryofiles is up to date");
-        if (Updater.lastCheckState === "error") {
-            return settingsWin.updateNoticeFor
-                ? settingsWin.updateNoticeFor(Updater.lastCheckCode)
-                : I18n.tr("The update check failed");
-        }
-        return I18n.tr("Check the repository for newer commits");
+        return I18n.tr("Check GitHub for a newer release");
+    }
+
+    function updateStatusBadge() {
+        if (Updater.applying)
+            return I18n.tr("Updating");
+        if (Updater.checking)
+            return I18n.tr("Checking");
+        if (Updater.hasError)
+            return I18n.tr("Failed");
+        if (Updater.updateAvailable)
+            return I18n.tr("Ready");
+        return Updater.lastCheckState === "up_to_date" ? I18n.tr("Current") : I18n.tr("Unknown");
     }
 
     title: I18n.tr("Ryofiles Settings")
@@ -532,6 +585,7 @@ FloatingWindow {
             }
 
             Plaque {
+                part: "iconButton"
                 visible: !scope.wide
                 x: 10
                 y: 10
@@ -543,6 +597,7 @@ FloatingWindow {
             }
 
             Plaque {
+                part: "iconButton"
                 id: closeButton
                 objectName: "closeSettings"
                 anchors.right: parent.right
@@ -557,32 +612,10 @@ FloatingWindow {
 
             Item {
                 id: stage
-                property real shift: 0
-                x: stage.shift
                 y: masthead.y + masthead.height
                 width: parent.width
                 height: Math.max(0, (Tone.engraved ? colophon.y : parent.height - 8) - y)
                 clip: true
-
-                ParallelAnimation {
-                    id: riseAnim
-                    NumberAnimation {
-                        target: stage
-                        property: "opacity"
-                        from: 0
-                        to: 1
-                        duration: Tone.move
-                        easing.type: Easing.OutCubic
-                    }
-                    NumberAnimation {
-                        target: stage
-                        property: "shift"
-                        from: Lithic.reduceMotion ? 0 : 14
-                        to: 0
-                        duration: Tone.move + 60
-                        easing.type: Easing.OutCubic
-                    }
-                }
 
                 Item {
                     id: contentArea
@@ -648,8 +681,8 @@ FloatingWindow {
                                         .arg(Config.sortAscending ? I18n.tr("A to Z") : I18n.tr("Z to A"))
                                     gloss: "表示"
                                     facts: [
-                                        { label: I18n.tr("Sections"), value: "03" },
-                                        { label: I18n.tr("Settings"), value: "06" },
+                                        { label: I18n.tr("Sections"), value: "04" },
+                                        { label: I18n.tr("Settings"), value: "08" },
                                         { label: I18n.tr("Changed"), value: "0" + settingsWin.viewChangedCount, lit: settingsWin.viewChangedCount > 0 }
                                     ]
 
@@ -666,10 +699,17 @@ FloatingWindow {
 
                                 Section {
                                     id: secViewLayout
+                                    property var riseReveal: riseViewLayout
                                     width: parent.width
                                     title: I18n.tr("Layout")
                                     ruled: true
-                                    mark: "01 / 03"
+                                    mark: "01 / 04"
+
+                                    Reveal {
+                                        id: riseViewLayout
+                                        item: secViewLayout
+                                        order: 1
+                                    }
 
                                     Slab {
                                         width: parent.width
@@ -734,6 +774,7 @@ FloatingWindow {
                                                 Row {
                                                     spacing: LithicTokens.space.s1
                                                     Plaque {
+                                                        part: "iconButton"
                                                         small: true
                                                         width: height
                                                         kind: "quiet"
@@ -758,6 +799,7 @@ FloatingWindow {
                                                         onMoved: Config.setSizeStep(value)
                                                     }
                                                     Plaque {
+                                                        part: "iconButton"
                                                         small: true
                                                         width: height
                                                         kind: "quiet"
@@ -774,10 +816,17 @@ FloatingWindow {
 
                                 Section {
                                     id: secViewListing
+                                    property var riseReveal: riseViewListing
                                     width: parent.width
                                     title: I18n.tr("Listing")
                                     ruled: true
-                                    mark: "02 / 03"
+                                    mark: "02 / 04"
+
+                                    Reveal {
+                                        id: riseViewListing
+                                        item: secViewListing
+                                        order: 2
+                                    }
 
                                     Slab {
                                         width: parent.width
@@ -807,7 +856,6 @@ FloatingWindow {
                                             SettingRow {
                                                 id: rowShowHidden
                                                 width: parent.width
-                                                last: true
                                                 title: I18n.tr("Show hidden files")
                                                 detail: I18n.tr("Show files and folders starting with a dot")
                                                 changed: Config.showHidden
@@ -822,16 +870,42 @@ FloatingWindow {
                                                     onToggled: Config.setShowHidden(checked)
                                                 }
                                             }
+
+                                            SettingRow {
+                                                id: rowShowPreview
+                                                width: parent.width
+                                                last: true
+                                                title: I18n.tr("Preview pane")
+                                                detail: I18n.tr("Show a preview and details beside the file list")
+                                                changed: Config.showPreview
+                                                highlighted: settingsWin.highlightRowId === "view-preview"
+                                                activatable: true
+                                                onActivated: Config.setShowPreview(!Config.showPreview)
+                                                onResetRequested: Config.setShowPreview(false)
+
+                                                Toggle {
+                                                    objectName: "settingsPreviewToggle"
+                                                    checked: Config.showPreview
+                                                    onToggled: Config.setShowPreview(checked)
+                                                }
+                                            }
                                         }
                                     }
                                 }
 
                                 Section {
                                     id: secViewDetails
+                                    property var riseReveal: riseViewDetails
                                     width: parent.width
                                     title: I18n.tr("Details columns")
                                     ruled: true
-                                    mark: "03 / 03"
+                                    mark: "03 / 04"
+
+                                    Reveal {
+                                        id: riseViewDetails
+                                        item: secViewDetails
+                                        order: 3
+                                    }
 
                                     Slab {
                                         width: parent.width
@@ -876,6 +950,49 @@ FloatingWindow {
                                         }
                                     }
                                 }
+
+                                Section {
+                                    id: secViewSidebar
+                                    property var riseReveal: riseViewSidebar
+                                    width: parent.width
+                                    title: I18n.tr("Sidebar")
+                                    ruled: true
+                                    mark: "04 / 04"
+
+                                    Reveal {
+                                        id: riseViewSidebar
+                                        item: secViewSidebar
+                                        order: 4
+                                    }
+
+                                    Slab {
+                                        width: parent.width
+                                        group: true
+
+                                        Column {
+                                            width: parent.width
+
+                                            SettingRow {
+                                                id: rowSidebarIcons
+                                                width: parent.width
+                                                first: true
+                                                last: true
+                                                title: I18n.tr("Sidebar icon colours")
+                                                detail: I18n.tr("Follow the wallpaper or use Material's fixed category colours")
+                                                changed: Config.sidebarIconColours !== "wallpaper"
+                                                highlighted: settingsWin.highlightRowId === "view-sidebar-icons"
+                                                onResetRequested: Config.setSidebarIconColours("wallpaper")
+
+                                                Segmented {
+                                                    objectName: "settingsSidebarIcons"
+                                                    model: [I18n.tr("Wallpaper"), I18n.tr("Category")]
+                                                    currentIndex: Config.sidebarIconColours === "category" ? 1 : 0
+                                                    onActivated: index => Config.setSidebarIconColours(index === 0 ? "wallpaper" : "category")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
 
                             // ── THUMBNAILS PAGE ──────────────────────────────
@@ -899,10 +1016,18 @@ FloatingWindow {
                                 }
 
                                 Section {
+                                    id: secThumbnails
+                                    property var riseReveal: riseThumbnails
                                     width: parent.width
                                     title: I18n.tr("Preview cache")
                                     ruled: true
                                     mark: "01 / 01"
+
+                                    Reveal {
+                                        id: riseThumbnails
+                                        item: secThumbnails
+                                        order: 1
+                                    }
 
                                     Column {
                                         width: parent.width
@@ -980,22 +1105,29 @@ FloatingWindow {
                                 SettingsPageHeader {
                                     width: parent.width
                                     title: I18n.tr("Updates")
-                                    lead: I18n.tr("Keep Ryofiles up to date with newer commits from the repository.")
+                                    lead: I18n.tr("Keep Ryofiles up to date with the latest release.")
                                     stateLine: settingsWin.updateStatusText()
                                     gloss: "更新"
                                     facts: [
                                         { label: I18n.tr("Version"), value: Config.version },
                                         { label: I18n.tr("Auto-check"), value: Updater.optedOut ? I18n.tr("Opted out") : Config.autoUpdate ? I18n.tr("On") : I18n.tr("Off") },
-                                        { label: I18n.tr("Status"), value: Updater.updateAvailable ? I18n.tr("Ready") : I18n.tr("Current"), lit: Updater.updateAvailable }
+                                        { label: I18n.tr("Status"), value: settingsWin.updateStatusBadge(), lit: Updater.updateAvailable && !Updater.applying && !Updater.checking }
                                     ]
                                 }
 
                                 Section {
                                     id: secUpdAuto
+                                    property var riseReveal: riseUpdAuto
                                     width: parent.width
                                     title: I18n.tr("Automatic updates")
                                     ruled: true
                                     mark: "01 / 02"
+
+                                    Reveal {
+                                        id: riseUpdAuto
+                                        item: secUpdAuto
+                                        order: 1
+                                    }
 
                                     Slab {
                                         width: parent.width
@@ -1009,7 +1141,7 @@ FloatingWindow {
                                             title: I18n.tr("Automatic update checks")
                                             detail: Updater.optedOut
                                                 ? I18n.tr("Disabled for this launch by RYOFILES_AUTOUPDATE=0")
-                                                : I18n.tr("Poll the repository in the background for new commits")
+                                                : I18n.tr("Poll GitHub in the background for new releases")
                                             changed: !Updater.optedOut && !Config.autoUpdate
                                             highlighted: settingsWin.highlightRowId === "upd-auto"
                                             activatable: !Updater.optedOut
@@ -1028,10 +1160,17 @@ FloatingWindow {
 
                                 Section {
                                     id: secUpdVersion
+                                    property var riseReveal: riseUpdVersion
                                     width: parent.width
                                     title: I18n.tr("Ryofiles version")
                                     ruled: true
                                     mark: "02 / 02"
+
+                                    Reveal {
+                                        id: riseUpdVersion
+                                        item: secUpdVersion
+                                        order: 2
+                                    }
 
                                     Slab {
                                         width: parent.width
@@ -1051,15 +1190,16 @@ FloatingWindow {
                                             Plaque {
                                                 objectName: "updateActionButton"
                                                 small: true
-                                                glyph: Updater.updateAvailable ? "system_update" : "refresh"
+                                                glyph: settingsWin.canApplyUpdate ? "system_update" : "refresh"
                                                 text: Updater.applying ? I18n.tr("Updating...")
                                                     : Updater.checking ? I18n.tr("Checking...")
+                                                    : Updater.canRetryApply ? I18n.tr("Retry update")
                                                     : Updater.updateAvailable ? I18n.tr("Update now")
                                                     : I18n.tr("Check for updates")
-                                                kind: Updater.updateAvailable ? "gold" : "tonal"
+                                                kind: settingsWin.canApplyUpdate ? "gold" : "tonal"
                                                 enabled: !Updater.optedOut && !Updater.applying && !Updater.checking
                                                 onClicked: {
-                                                    if (Updater.updateAvailable)
+                                                    if (settingsWin.canApplyUpdate)
                                                         settingsWin.applyUpdateRequested();
                                                     else
                                                         Updater.checkNow();
@@ -1119,12 +1259,19 @@ FloatingWindow {
                                         required property var modelData
                                         required property int index
                                         property var rowMap: ({})
+                                        property var riseReveal: shortcutRise
                                         function rowForId(id) { return rowMap[id] || null; }
 
                                         width: parent.width
                                         title: modelData.title
                                         ruled: true
                                         mark: "0" + (index + 1) + " / 0" + settingsWin.filteredShortcutGroups.length
+
+                                        Reveal {
+                                            id: shortcutRise
+                                            item: shortcutSection
+                                            order: Math.min(index, 8) + 1
+                                        }
 
                                         Slab {
                                             width: parent.width

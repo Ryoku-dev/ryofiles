@@ -9,7 +9,7 @@ import "../lib/viewsize.js" as ViewSize
 import "../lib/places.js" as Places
 
 QtObject {
-    readonly property string version: "0.13.0"
+    readonly property string version: "0.36.1"
 
     readonly property string viewSize: ViewSize.modes.indexOf(layout.viewSize) >= 0
         ? layout.viewSize : "normal"
@@ -18,7 +18,13 @@ QtObject {
     readonly property string sizeSummary: sizeStep + " / " + sizeCount
     readonly property bool sortAscending: layout.sortAscending
     readonly property bool showHidden: layout.showHidden
+    readonly property bool showPreview: layout.showPreview
     readonly property bool autoUpdate: layout.autoUpdate
+    readonly property string searchScope: layout.searchScope === "everywhere"
+        ? "everywhere" : "here"
+    // Material's sidebar icon discs: wallpaper accent or fixed category hues
+    readonly property string sidebarIconColours: layout.sidebarIconColours === "category"
+        ? "category" : "wallpaper"
 
     // Store only the requested layout. The visible count can change as the
     // pane resizes or the icon grows. Grid and Details keep the last List choice.
@@ -31,7 +37,10 @@ QtObject {
         property string viewSize: "normal"
         property bool sortAscending: true
         property bool showHidden: false
+        property bool showPreview: false
         property bool autoUpdate: true
+        property string searchScope: "here"
+        property string sidebarIconColours: "wallpaper"
         property string detailColumns: "name,type,size,modified"
         property string detailWidths: "{}"
         property string customPlaces: "[]"
@@ -105,7 +114,19 @@ QtObject {
         layout.showHidden = !!visible;
     }
 
+    function setShowPreview(visible) {
+        layout.showPreview = !!visible;
+    }
+
     function setAutoUpdate(enabled) {
         layout.autoUpdate = !!enabled;
+    }
+
+    function setSearchScope(scope) {
+        layout.searchScope = scope === "everywhere" ? "everywhere" : "here";
+    }
+
+    function setSidebarIconColours(value) {
+        layout.sidebarIconColours = value === "category" ? "category" : "wallpaper";
     }
 }

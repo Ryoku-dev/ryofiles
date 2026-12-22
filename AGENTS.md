@@ -13,7 +13,7 @@ work without asking the user to retell the history.
 Ryofiles is a private-first file manager for Ryoku. It is a Quickshell frontend
 in `quickshell/` over a Go backend in `backend/`, which speaks line-delimited
 JSON over stdin and stdout. This standalone repo at
-`/home/clem/Projects/ryofiles-app`, branch `main`, is the source of truth. It is
+`/home/clem/Projects/ryofiles-app`, branch `unstable`, is the source of truth. It is
 mirrored at `https://github.com/clem612/ryofiles`. Push only when the maintainer
 asks.
 
@@ -93,11 +93,408 @@ did not follow all of them.
 - Never use `--no-verify`. All hooks must pass. This includes no em-dash in
   staged text, valid shell syntax, no duplicated QML property or handler,
   gofmt on added Go lines, and the delivery check.
-- Work on a branch off `main`, keep it to one focused change with its
+- Work on a branch off `unstable`, keep it to one focused change with its
   changelog entry, and verify it on a running system before proposing it.
 - Do not push until the maintainer says to.
 
-## Current state, 2026-12-15
+## Current state, 2026-12-16
+
+`unstable` is the default branch and the target for development PRs. GitHub
+requires a passing `test` check on an up-to-date branch. The protected
+`main` is read-only at `bbc710e` (`v0.36.0`, the first public pre-alpha).
+There is no stable release. Recheck live branch and tag state before release
+work since this handoff is a snapshot.
+
+Only a change to `VERSION` on `unstable` publishes a pre-release. The tag
+stays numeric so existing tarball installs can find it. From `unstable`,
+`scripts/release.sh VERSION --push` creates and pushes a release branch for
+review. Before a stable promotion, separate the update channels, verify the
+stable updater excludes pre-releases, and review the workflow on the target
+branch before unlocking `main`.
+
+PR #13 targets `unstable` for `v0.36.1`. It brings together the updater, the
+shortcut and Lithic fixes, the Ink icons, and both documentation branches.
+The two Go suites, 24 JS tests, 16 shell checks and workflow lint passed
+locally. A disposable Quickshell test of the packaged UI exercised Ctrl+scroll
+and tab cycling in light and dark modes for all four styles. The published
+`v0.36.0` UI fails to load `MaterialShape` on this machine. Its updater can
+still check releases. Users unable to start it can reinstall from the new
+tarball.
+
+The maintainer chose the four transparent Ink folders in
+`assets/icons/`. The window sets `AppId ryofiles` to match its desktop entry.
+The user installers select the current folder once. `--adaptive-icon` opts
+into a systemd user path watch that also works while the app is closed.
+The local desktop uses that watch and one pin. Its existing launch command
+still points at the maintainer's original checkout.
+At the maintainer's request the old gray user SVG was removed. The plain
+`ryofiles.svg` name now links to the selected Ink folder. The helper only
+retargets links to the four known files and preserves custom artwork.
+
+The packaged window launched with Wayland app ID `ryofiles` under headless
+Weston. One isolated Quickshell session picked up all four icon names on
+settings changes. The real launcher also followed Material to Lithic.
+The adaptive launcher is installed separately from the update tree.
+
+Updater feedback in v0.36.1. Settings shows the cause of failed checks
+and installations, clears the stale Ready status, and offers Retry update for
+retryable install failures. The existing package install stays in place if
+the download fails. The maintainer confirmed the version and source checkout
+message in the running app. The retry regression passed with a local helper
+fixture.
+Shortcut polish on `feature/shortcut-polish`, based on
+`fix/update-failure-feedback` at `df8f031`, hand-tested by the maintainer.
+Ctrl+scroll in the file listing changes the shared item size, and Ctrl+Tab /
+Ctrl+Shift+Tab switch folder tabs. The Settings shortcut guide includes the
+Settings search and page shortcuts and describes the expanded undo/redo
+history. README and the v1.0.0 hand-test checklist were updated. The sidebar
+startup compatibility fix falls back to Lithic's semantic colours when the
+installed build lacks `Lithic.tonal`; the maintainer relaunched and confirmed
+the TypeError is gone. The shortcut commit is `35842af`.
+
+Move failure hand tests, 2026-12-16. `docs/hand-test-v1.0.0.md` now covers a
+destination that runs out of space and one that disconnects during the copy
+phase of a move between filesystems. Both cases use a disposable destination
+and verify the original by SHA-256. The cases are pending execution.
+
+Release tarball and in-app updates, 2026-12-16, both package hand-tests
+passed; the v0.36.0 archive installed in a scratch home, launched, and showed
+the bumped version. PR #12 merged and GitHub published `v0.36.0` as the first
+public pre-alpha. The downloaded archive passed its published SHA-256 check.
+The README now links to both assets and shows which launcher to use when an
+older Ryoku system package is already installed.
+`package.sh --tarball` stages one `ryofiles-<version>/` tree (launcher, lock
+helper, QML, backend, updater, `VERSION`, licenses, icon, `install.sh`) and
+writes `dist/ryofiles-<version>-<arch>.tar.gz` plus `.sha256`;
+`packaging/install.sh` installs to `${XDG_DATA_HOME:-~/.local/share}/ryofiles`,
+links `~/.local/bin/ryofiles` and writes the desktop entry and icon. The
+launcher exports `RYOFILES_INSTALL_ROOT` and no longer forces
+`RYOFILES_AUTOUPDATE=0`. `.github/workflows/release.yml` runs Go and Node
+tests on PRs into both branches and version changes on `unstable`. Every
+testing build is a GitHub pre-release, titled `Ryofiles <version> (pre-alpha)`
+for the 0.x series.
+Both CI jobs use the pinned Ubuntu 24.04 LTS runner so the sandbox test and
+release build share a stable environment. Isolation now passes there, but the
+FFmpeg and FFprobe media tests found the read-only sandbox lacked
+`/etc/alternatives`, required by Ubuntu's `libblas.so.3` dependency. The FHS
+sandbox now binds that directory read-only; local full and race tests, `go vet`
+and the focused isolation probe pass. The maintainer ran `./run.sh` and reports
+the video check passed, with no media errors in the app log. CI on `c473df0`
+resolved the library error but both media tests still exited 159 (`SIGSYS`).
+The failure-only trace on `a92a600` identified `mlock` in both tools. The
+filter now returns `ENOSYS` for that call without granting memory locking.
+Local backend, race, isolation, and media tests pass, and the maintainer
+confirmed the preview works with a fresh screen recording. CI passed on
+`c59612a` in PR #12 and on `main`.
+The same CI run reported surviving processes after the teardown test cancelled
+on a command-line match. The test now waits for the child to signal from
+inside the sandbox. Early cancellation during Bubblewrap startup is tracked
+as OB-037.
+At that release `VERSION` and `Config.qml` read `0.36.0`. The built
+`dist/ryofiles-0.36.0-x86_64.tar.gz` checksum, scratch install, launch and
+version display passed. The maintainer also checked and browsed the 0.13.0
+tarball in a scratch home after standard place folders were added.
+The system Quickshell warning about Qt 6.12.0 vs 6.12.1 is from the installed
+Quickshell build, not a Ryofiles package failure. The updater
+reads the release list and picks the highest version, because GitHub's
+`/releases/latest` hides pre-releases. `scripts/release.sh` bumps `VERSION`
+and `Config.qml`. The updater is rewritten
+from git fast-forward to release mode: `updater/release.go`, `download.go`,
+`unpack.go`, `swap.go`, `version.go` and `layout.go` replace the git and build
+files, allow only https GitHub hosts, compare `vX.Y.Z`, verify size and
+SHA-256, reject links, traversal, data-bearing directories and extra top
+directories, cap the expanded archive at 528 MiB, verify the staged layout
+and `VERSION`, and swap the whole install with two renames and rollback. New
+codes are `source_build`, `nixos`, `system_install`,
+`not_writable`, `no_runtime_dir`, `bad_install`, `network`, `bad_release`,
+`checksum`, `unpack`, `install_failed`, `busy` and `bad_usage`. The swap is
+refused unless the tree sits inside the running user's home or data directory
+and is owned by them, so a distro package's `/usr` is never renamed away, even
+by a root process. `Updater.qml` polls every
+30 minutes, tracks `remoteVersion`, and reloads the shell after a successful
+swap; `MainWindow.qml` and `SettingsWindow.qml` use version wording.
+`quickshell/lib/update.js` validates the envelopes and `update.test.mjs`
+covers them. An end-to-end upgrade from an older updater-enabled tarball
+remains to be hand-tested. Backend and updater Go tests, `go vet`,
+the Node tests, `./package.sh --tarball`, a real-archive unpack check, a
+scratch-home `install.sh` run and all 14 `tests/*.sh` scripts pass.
+`tests/licensing.sh` now removes the app's copied `LICENSE` for the missing
+state, because the package ships a copy instead of a symlink so an update
+archive never needs links.
+Ryoku-dev's separate experimental package is currently `v0.13.0.r89`, built
+from fork commit `5f29cee` with Go modules for Ryoku's package build. A release
+on `clem612/ryofiles` does not update that system package; the Ryoku-dev fork
+and package need a separate sync and release after testing.
+
+Material style token update, 2026-12-15, hand-tested and committed.
+Ryoku updated the Material style tokens and spec, so `Tone.qml` now reads the
+style's hover and press alphas, tab measure and mark, field heights and
+reveal, spatial, unfold and navigate motion, while the sidebar and Settings
+sidebar keep their previous layout: icons on subrows and none on headers, the
+travelling mark, dividers and `planes.side` background that matches the
+toolbar. The sidebar icons are being ported one piece at a time: Material's
+subrow icons now stand on the style's `MaterialShape` discs with the glyph
+filled when selected (`Sidebar.qml` passes the hue, `TreeRow.qml` draws the
+disc); Settings → View → Sidebar (`Config.sidebarIconColours`, default
+`wallpaper`) chooses between the wallpaper's accent and Material's fixed
+category hues, and the rows and headers stay unchanged. TabBar's hover wash
+uses the rounded `nav` part rather than Material's square `tab` part. `TabBar.qml` uses the
+style's tab height, label-width mark and
+divider, with a state layer instead of a pill. `RyokuBrand.qml` and
+`RailHead.qml` use the mixed-case `RyokuMark` outside Lithic, `RowTooltip.qml`
+drops its custom enter animation, icon-only `Plaque`s across the window take
+`part: "iconButton"`, `FileContextMenu.qml` adds the focus state layer,
+`SidebarToggle.qml` uses the style's state fill, `SearchBar.qml` uses
+`Segmented` for scope and `Filters` for active chips, and `SettingsWindow.qml`
+plays `Reveal` per section once per page open or tab switch. `MainWindow.qml`
+keeps the panes row at `tabBarTop` so the sidebar starts under the toolbar
+while `fileColumn` alone moves down for the open tab strip. `Sidebar.qml`
+anchors its place and device popovers to a zero-size cursor item at the click
+point. `tests/Search.qml`
+finds the scope choices through the `Segmented` control. All 13 `tests/*.sh`
+pass in material dark and light, lithic, adwaita and fluent dark;
+`go test -count=1 ./...`, `go vet ./...` and
+`node --test quickshell/lib/*.test.mjs` pass.
+
+Live refresh, 2026-12-15, hand-tested and committed. `backend/watch.go` adds
+`dirWatcher` with a single inotify watch (`IN_NONBLOCK | IN_CLOEXEC`) over
+create, delete, move, close-write, modify, attrib, self-delete, self-move,
+unmount and queue-overflow events, replacing the previous watch on a new
+`watchDir` and stopping cleanly on `unwatchDir` or shutdown. `serve.go` wraps
+the handler for `watchDir`/`unwatchDir` and emits unsolicited `dirChanged`
+lines (id 0, watched path, up to 128 touched names, `listing` and `content`
+flags) through the reply output mutex. New pinned error `errWatch` /
+`msgWatchFailed`; `trash:` is refused with `errBadPath`. `protocol.js`,
+`Backend.qml` (`watchDir`, `unwatchDir`, `dirChanged`, `started`) and
+`MainWindow.qml` watch the active local folder, forget touched thumbnails,
+refresh selected stats and preview when the selection changed, debounce
+listing or search refreshes by 150 ms, cancel a pending refresh when
+navigating away, move the watch with navigation, and keep notices from being
+cleared by background refreshes. `backend/watch_test.go`,
+`tests/LiveRefresh.qml` and `tests/live-refresh.sh` cover the watcher and UI.
+
+Recursive search, 2026-12-15, hand-tested and committed. `backend/search.go` adds
+the cancellable `search` command walking with `filepath.WalkDir` without
+following symlinks, skipping top-level virtual folders (`/proc`, `/sys`,
+`/dev`, `/run`) when the root is `/`, skipping dot-named entries unless
+`showHidden`, filtering by name substring, type, size range, modified range
+and optional content substring, capping at 500 results and 200,000 visited
+entries with `truncated`, and counting large skipped content files in
+`contentSkipped`. Content reads go through `os.Root.OpenFile` with
+`O_NOFOLLOW`, `O_NONBLOCK` and `O_CLOEXEC`, skip binary files and files over
+8 MiB. `SearchResult` and `Entry.Relative` are in `backend/model.go`; new
+pinned messages `msgSearchEmpty` and `msgBadSearch`. `quickshell/lib/search.js`
+builds and validates requests and exposes `emptyFilters`/`hasFilters`.
+`SearchBar.qml` is the Dolphin-style bar above the file list pane with the
+search field, filter button, close button, Here / Everywhere scope buttons and
+filter chips; `SearchFilterPopup.qml` collects content, size, type and
+modified-date filters with inline validation and Clear filters; `Config.qml`
+persists `searchScope`. The toolbar sort button is replaced by a search
+button, Ctrl+F, Ctrl+Shift+F and `ViewMenu.qml`'s Search files item open the
+bar, and `protocol.js`/`Backend.qml` add `search`/`cancel`. `MainWindow.qml`
+keeps per-tab search bar open state, query, filters and results, debounces
+typing by 500 ms, commits on Enter or Down, clears then closes on Escape,
+shows status counts with truncation and skipped-file notices, and navigates
+to folder results. `RailHead.qml` keeps only the compact-drawer brand and
+collapse-all action, and `Sidebar.qml` drops its search field and starts the
+tree at the top. `SearchDialog.qml` is removed. `backend/search_test.go`,
+`tests/Search.qml`, `tests/search.sh`, `search.test.mjs`, `files.test.mjs`
+and `protocol.test.mjs` cover it. See the 2026-12-15 entry in `SECURITY.md`.
+
+Folder tabs, 2026-12-15, hand-tested and committed. `quickshell/TabBar.qml` draws the
+tab strip once a second tab exists, aligned to the file list pane's left edge
+and width, and adds a New Tab button; tabs reorder by dragging
+with a drop marker, driven by a lightweight `{id, title}` model so snapshots
+replaced by the window never reset the strip's layout under a click. `MainWindow.qml`
+stores each tab's folder, history, listing, search bar state, selection and anchor
+in `window.tabs`, writes the active tab's live properties back on change, and
+routes each listing reply to the tab that requested it so an inactive reply
+never overwrites the active tab. `FileContextMenu.qml` offers Open in New Tab
+for folders and `MainWindow.startOperation` handles it with `newTab(path)`.
+`Sidebar.qml` right-click menus offer Open in New Tab for places, pinned
+folders and mounted devices through `newTabRequested`, wired to `MainWindow`
+for both the inline rail and the compact drawer; both sidebar menus use
+`placementSide: "right"` so they sit beside the rows instead of covering them,
+and `contextMenuOpened` plus `MainWindow.closeAllMenus`/`closeOtherMenus` keep
+only one menu open at a time. `ViewMenu.qml` adds New Tab
+above Layout and keeps the Layout, View size and Sort submenu row offsets
+aligned; `MainWindow` adds Ctrl+T and Ctrl+W (the last tab cannot be closed);
+`SettingsWindow.qml` lists both shortcuts. `tests/Tabs.qml` and `tests/tabs.sh`
+cover the menu entry, per-tab folder, history, search, selection, shortcuts,
+closing, strip alignment, drag reordering and right-click Open in New Tab
+across all four designs; `tests/DeviceMount.qml` covers the mounted device
+menu entry.
+
+v1.0.0 alpha hand-test checklist, 2026-12-15, hand-tested and committed.
+`docs/hand-test-v1.0.0.md` replaces the stale v0.15.0 list with 204 unticked
+checks covering install from the package, browse, views and sizing, selection
+and drag, Create New, copy, move, conflicts, Trash, desktop clipboard, Undo
+and Redo, Properties and permissions, devices, preview pane, Settings and
+menu, previews, designs and the report footer. References in `README.md`,
+`ROADMAP.md` and `AGENTS.md` point to the new file, and `CHANGELOG.md`
+records it under Unreleased.
+
+Known limitations doc, 2026-12-15, hand-tested and committed.
+`docs/known-limitations.md` lists what Ryofiles does not do yet and where a
+feature has a deliberate limit, covering refresh and outside changes,
+navigation and search, file operations and Trash, viewing and previews,
+devices, desktop and updates, and security and privacy. `README.md` links it
+from the pre-alpha warning and the guide table, and `CHANGELOG.md` records it
+under Unreleased.
+
+Preview pane with metadata, 2026-12-15, hand-tested and committed.
+`backend/media.go` adds the `mediaInfo`
+command (`{cmd:"mediaInfo", path}` -> `path`, `width`, `height`, `duration`,
+`exif{make,model,date,orientation}`), where zero values mean unknown and never
+invented. Directories and non-media files succeed with zeros; only a bad source
+(`msgBadSource`) or cancellation fails. Go still decoders read dimensions for
+PNG, JPEG, GIF, BMP and static WebP in process under the existing caps, and
+`backend/exif.go` now parses Make, Model, DateTime, DateTimeOriginal and
+DateTimeDigitized through bounded IFD reads (orientation kept as a wrapper).
+Video and audio duration, and image dimensions the Go probe cannot read, use
+the pinned `ffprobe` in the bwrap sandbox through `sandboxCommand` with fixed
+argv, no shell and no unsandboxed fallback, reading only the bounded JSON
+output; dimensions and durations are clamped (`mediaMaxDimension`,
+`mediaMaxDuration`). `tools.go` pins `ffprobeBin`, `decoderPath` allows
+`ffprobe`, and `nix/package.nix` pins it from `ffmpeg-headless`.
+`quickshell/lib/protocol.js` validates the result, `Backend.qml` adds
+`mediaInfo`, and `MainWindow.qml` ignores `mediaInfo` failures in the global
+error notice. `Config.qml` persists `showPreview` in `ryofiles/view.ini` (off
+by default); `ViewMenu.qml` adds Preview pane, `MainWindow.qml` wires Ctrl+I and
+narrows the listing when the pane shows (hidden in compact windows), and
+`SettingsWindow.qml` adds the View > Listing row and shortcut entry.
+`PreviewPane.qml` and pure `quickshell/lib/preview.js` render the thumbnail or
+icon, type, recursive size, modified time, folder counts and available media
+rows (dimensions, duration, camera, capture date) with honest placeholders for
+empty, unavailable and multi-selection states. `backend/media_test.go`,
+`backend/exif_test.go`, `quickshell/lib/preview.test.mjs`,
+`protocol.test.mjs`, `tests/PreviewPane.qml` and `tests/preview-pane.sh` cover
+the backend, validators and UI. Rebuild `backend/ryofiles-backend` before
+hand-testing. See the 2026-12-15 entry in `SECURITY.md`.
+
+Conflict handling for copy and move, 2026-12-15, hand-tested and committed.
+`Request` adds `conflict` with `skip`, `keep-both` and `replace`; the empty
+default still refuses an occupied destination with `msgExists`. `name` is the
+chosen keep-both name, validated and required free inside the pinned root
+(empty auto-numbers). `backend/operations.go`
+resolves the name inside the pinned destination root: skip changes nothing,
+keep-both uses the chosen name or picks the first free `name (n).ext` within
+`NAME_MAX` bytes and retries on a race, and replace moves the existing item to
+Trash through `trashEntry` first and refuses when the source and destination
+are the same item (`msgSameItem`). New pinned messages are `msgBadConflict`,
+`msgNoFreeName` and `msgSameItem`. `quickshell/lib/conflict.js` identifies copy
+and move name clashes and suggests the same numbered name, `ConflictDialog.qml`
+asks Skip, Keep Both or Replace for each clash with an editable New name field
+prefilled with the suggestion (empty lets the backend auto-number; an occupied
+or invalid name reopens with the cause; closing it skips), and
+`MainWindow.qml` queues clashes, keeps skipped cut
+items in the clipboard, keeps the skipped notice visible across the refresh,
+and records keep-both and replace results in Undo/Redo. `tests/Conflict.qml`
+and `tests/conflict.sh` cover all three choices, chosen and automatic keep-both
+names, occupied-name retry, clipboard retention, multiple
+clashes and dismissing the dialog; `tests/FileGestures.qml` now chooses Skip
+for its clash case. See the 2026-12-15 entry in `SECURITY.md`.
+
+Trash Delete shortcut, 2026-12-15, hand-tested and committed. In Trash,
+the Delete shortcut permanently deletes the selected items through
+`deleteTrashItem` after confirmation, or opens Empty Trash when nothing is
+selected; outside Trash it still moves selected items to Trash. The shortcut
+uses `fileShortcutsEnabled`, so text fields, menus and dialogs keep their own
+Delete behavior. `SettingsWindow.qml` updates the Keyboard shortcuts row.
+`tests/UndoRedo.qml` and `tests/undo-redo.sh` cover permanent delete and Empty
+Trash from the Delete shortcut in Trash.
+
+Undo and Redo Phase 2, 2026-12-15, hand-tested and committed.
+`quickshell/lib/history.js` adds `create`, `copy`, `link` and `permissions`
+entries alongside rename, move, trash and restore. Undo of a created item,
+copy or link moves the created path to Trash through the existing `trash`
+command; redo recreates it with the original `createFile` / `createFolder` /
+`createDocument`, `copy` or `link` command. Permission entries store each
+item's previous and new `0o777` mode and undo/redo through the existing
+`setPermissions` command. `CreateDialog.qml` reports the created path and
+command; `MainWindow.qml` records successful creates, copies, links and
+permission edits (using the Properties summary's previous mode), shows
+Undo/Redo Create, Copy, Link and Permissions labels, and prunes only the
+trashed created path from the clipboard. Permanent delete and Empty Trash stay
+not undoable. `history.test.mjs`, `tests/UndoRedo.qml` and
+`tests/undo-redo.sh` cover the new round-trips, clipboard retention and group
+permission undo/redo. See the 2026-12-15 Undo and Redo Phase 2 entry in
+`SECURITY.md`.
+
+Trash restore and Trash undo, 2026-12-15, hand-tested and committed.
+`backend/trash_info.go` reads `.trashinfo` records with bounded `O_NOFOLLOW`
+reads and strict parsing: first line `[Trash Info]`, first `Path=` wins,
+percent escapes decoded, relative paths resolved from the Trash directory's
+parent, and `..`, root, NUL and paths inside Trash storage refused. `listTrash`
+adds `originalPath` to entries; `protocol.js`, `files.js` and Properties carry
+and show it, and older backends leave Restore disabled. `backend/trash_restore.go`
+adds `restoreTrashItem` over pinned source and destination directories with a
+real-directory check on the original folder, a free-name check plus
+`RENAME_NOREPLACE`, the existing cross-device copy fallback, and removal of the
+matching `.trashinfo` record; `trash` now returns the new Trash path found by
+diffing Trash entries, and `deleteTrashItem` removes the matching record too.
+New pinned errors: `errTrashInfo`, `msgTrashInfo` and `msgRestoreFolder`.
+`FileContextMenu.qml` adds Restore for one item or a group in Trash;
+`history.js` and `MainWindow.qml` add Undo/Redo Trash and Undo/Redo Restore
+labels and actions, updating the Trash path after a redo or undo restore, while
+permanent delete and Empty Trash stay not undoable. `progress.js` tracks
+`restoreTrashItem`. Backend tests live in `backend/trash_restore_test.go`;
+`tests/UndoRedo.qml` and `tests/undo-redo.sh` cover Trash undo/redo, Restore,
+Undo/Redo Restore, permanent delete and Empty Trash. See the 2026-12-15 entry
+in `SECURITY.md`.
+
+Editable basic permissions in Properties, 2026-12-15, hand-tested and committed.
+`backend/permissions.go` adds `setPermissions` using `openat2(RESOLVE_NO_SYMLINKS)`
+and `openat(O_PATH | O_NOFOLLOW)` plus `Chmod` on `/proc/self/fd/<fd>` to edit
+`0o777` access bits on regular files and directories while preserving `0o7000`
+bits, refusing symlinks (`msgPermSymlink`), special files (`msgPermUnsupported`),
+`trash:`, `/` and out-of-range modes (`msgInvalidPerm`), and never changing
+ownership or elevating privileges. `backend/stat.go` and `backend/model.go`
+report `mode` (`-1` on error rows; `protocol.js` defaults missing `mode` to `-1`
+for P3 fallback). `quickshell/lib/properties.js`, `PropertiesDialog.qml` and
+`MainWindow.qml` add interactive Owner/Group/Others Read/Write/Execute toggles
+for files, folders and uniform-mode groups outside Trash, keeping symlinks,
+Trash items and mixed-mode groups read-only with inline hints and errors. The
+Access card always appears in Properties and names the reason when editing is
+unavailable, including a stale backend or errored stats ("Permissions are not
+available for this selection"). PropertiesDialog and PropertiesSection follow
+the shared Dialog chrome (`title`, a gold Close action) and the Tone tokens:
+mono proofs, letter spacing and the kanji gloss are gated on `Tone.engraved`,
+so the round designs get plain label typography instead of engraved ornaments.
+`tests/PermissionsEdit.qml` looks toggles up with a local `deepFind` (QtTest
+`findChild` cannot enter the Popup's contentItem) and waits for the dialog to
+finish hiding between sections.
+
+Device mount and safe eject, 2026-12-15, hand-tested and committed on
+`feature/device-mount-eject`. `backend/devices.go` lists unmounted filesystems
+with a filesystem type on removable drives and secondary disks, keeps mounted
+system partitions such as Ryoku visible (opening the root filesystem at `/`),
+hides boot mounts and EFI/BIOS boot and swap partition types, kernel volume
+filesystems (`linux_raid_member`, `LVM2_member`, `crypto_LUKS`, `swap`) and
+unmounted partitions on the disk that hosts the operating system, and reports
+`mounted`, `removable` and `unmountable` flags, propagating removability from
+the parent drive. `backend/device_actions.go` adds `mountDevice`,
+`unmountDevice` and `ejectDevice` over the pinned `/usr/bin/udisksctl` helper
+(`udisksctlBin`, also pinned in `nix/package.nix`) with fixed argv, no shell
+and a 15 s deadline. Mount, unmount and eject require a listed node; unmount
+refuses system partitions and unmounted targets; eject refuses non-removable
+drives, unmounts every mounted filesystem on the drive (including hidden boot
+partitions), then powers off the drive node. New pinned messages in
+`backend/errors.go`: `msgDeviceNotFound`, `msgDeviceNotMountable`,
+`msgDeviceSystem`, `msgDeviceSystemMount`, `msgDeviceNotMounted`,
+`msgDeviceNotRemovable`, `msgDeviceMountFailed`, `msgDeviceUnmountFailed` and
+`msgDeviceEjectFailed`. `quickshell/lib/protocol.js` validates `mounted`,
+`removable` and `unmountable` (old backends infer mounted from path and offer
+no actions), plus the mount/unmount/eject action results. `Sidebar.qml` keeps
+the running-system partition first and always shows each device's size, opens
+a device menu with Mount, Unmount and Eject, and opens a mount prompt when an
+unmounted row is clicked; unmounted rows show a clickable mount icon, mounted
+user rows an unmount icon and removable rows an eject icon beside their size
+(`TreeRow.qml` `mountable`, `unmountable` and `ejectable`), each with a hover
+tooltip naming the action (`nav/RowTooltip.qml`). `MainWindow.qml` wires
+`Confirm` for mount prompts and eject, blocks unmount and eject while app tasks
+run, navigates away from an unmounted or ejected mount and refreshes devices on
+focus and every two seconds while active.
 
 Press and pace outside Lithic, 2026-12-15, hand-tested and committed on
 `unstable-dev`, not pushed. A file item's `StateWash` takes its `FilePointer` as
@@ -242,7 +639,7 @@ entry and launcher keep the singleton lock, pin qs and set
 `RYOFILES_AUTOUPDATE=0`, so packaged installs update through the package
 manager. The maintainer installed the
 staged tree under `/usr` and launched it from there. The hand-test list is
-`docs/hand-test-v0.15.0.md`; the review packet is
+`docs/hand-test-v1.0.0.md`; the review packet is
 `docs/security-review-v0.15.0.md`, and the human review is still open.
 
 View size controls, 2026-12-13, hand-tested and committed. `ViewSizePopup.qml` is a
@@ -361,6 +758,28 @@ time, which is why the README tells testers to re-run `./install.sh` after
 updating. The `staticFiles` block stays only as the sentinel-path fixture the
 backend test guards.
 
+Session restore and home cold start, 2026-12-15: the app remembers the tabs
+it had open. `MainWindow.qml` writes `~/.config/ryofiles/session.json`
+(debounced 500 ms after changes, on window close and at destruction) holding
+each tab's folder, history, index, search bar state, filters and selection,
+the tab order and the active tab. `quickshell/lib/session.js` (pure JS with
+Node tests) validates the file on read: 256 KB max, 64 tabs, 100 history
+entries, 500 selected paths, only absolute paths, `~` forms and the `trash:`
+sentinel, no NUL, text fields capped, filter values normalized against a
+fixed allowlist, duplicate ids reassigned, and any structural failure yields
+null so the app falls back to `startPath`. It also expands `~` against HOME
+so history entries match the backend's resolved paths. A saved session is
+only navigation hints: the backend validates every path again when it lists
+or acts, and a restored search reruns rather than trusting saved results.
+`startPath` now answers home always, so cold boot opens `~` instead of
+Documents and the XDG user-dirs parsing from 2026-12-03 is gone;
+`backend/userdirs.go` is a few lines again. `tests/session.sh` drives three
+launches against one disposable home: cold boot lands on home, a built
+session restores (order, active tab, history, rerun search, per-tab
+selection), and the close-time save is what the third launch reads. Every
+other QML test seeds a session pointing at its scratch Documents folder,
+because the old tests assumed the app starts there.
+
 Thumbnail lifetime: decoded paths now live in `Backend.thumbnails`, a map
 that lasts until the folder changes, instead of in each grid delegate.
 `FileGridItem` reads from that map and `GridView` keeps one screen of tiles
@@ -376,8 +795,8 @@ the same URL and Qt's per-URL image cache kept the old pixels.
 `thumbnailKey` now folds the source mtime nanoseconds into the entry name,
 and `Backend.resetThumbnails()` drops the resolved QML entries on navigate,
 goBack and goForward. Known limit: an edit noticed while staying in one
-folder refreshes only after a navigation; live invalidation is the inotify
-item in `ROADMAP.md`.
+folder refreshes only after a navigation; live invalidation landed later with
+the v0.34.0 live refresh watch.
 
 File operations, 2026-12-03: four reported bugs fixed. Move falls back to
 copy-then-remove on EXDEV, with an fd-pinned removal that never follows
@@ -452,9 +871,8 @@ runs the full suite, sandbox probes included. On NixOS run the tests with
 `go test` there fails on the `/usr/bin` defaults. Only x86_64 is built. See
 the dated SECURITY.md entry.
 
-Open security work: inotify invalidation, a persistent decoder worker for
-speed, the two residuals above, and a human security review before any upstream
-PR.
+Open security work: a persistent decoder worker for speed, the two residuals
+above, and a human security review before any upstream PR.
 v0.8.0 phase 1 added `backend/orphan_test.go` to prove a cancelled decoder
 leaves no children. Phase 2 added a cBPF syscall allowlist in
 `backend/seccomp.go` plus two arch files, passed to bwrap with

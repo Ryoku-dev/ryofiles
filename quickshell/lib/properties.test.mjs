@@ -114,4 +114,52 @@ function labels(sections) {
     assert.equal(Properties.summarize([], []).kind, "none");
 }
 
+{
+    const single = Properties.summarize(["/home/clem/a.sh"], [{
+        path: "/home/clem/a.sh", kind: "file", size: 10, modified: 100,
+        owner: "clem", group: "clem", permissions: "-rw-r--r--", mode: 0o644
+    }]);
+    assert.equal(single.permissions.editable, true);
+    assert.equal(single.permissions.mode, 0o644);
+    assert.equal(single.permissions.octal, "0644");
+    assert.equal(Properties.hasPermBit(single.permissions.mode, 0o400), true);
+    assert.equal(Properties.hasPermBit(single.permissions.mode, 0o100), false);
+    assert.equal(Properties.togglePermBit(0o644, 0o100), 0o744);
+
+    const updated = Properties.applyPermissionUpdate(single, 0o744, "-rwxr--r--");
+    assert.equal(updated.permissions.mode, 0o744);
+    assert.equal(updated.permissions.octal, "0744");
+    assert.equal(updated.sections[1].rows[2].value, "-rwxr--r--");
+
+    const link = Properties.summarize(["/home/clem/link"], [{
+        path: "/home/clem/link", kind: "link", size: 4, permissions: "lrwxrwxrwx", mode: 0o777
+    }]);
+    assert.equal(link.permissions.editable, false);
+    assert.equal(link.permissions.reason, "link");
+
+    const trashed = Properties.summarize(["/home/clem/.local/share/Trash/files/a"], [{
+        path: "/home/clem/.local/share/Trash/files/a", kind: "file", size: 4,
+        permissions: "-rw-r--r--", mode: 0o644
+    }], { atTrash: true, originalPath: "/home/clem/Documents/a" });
+    assert.equal(trashed.permissions.editable, false);
+    assert.equal(trashed.permissions.reason, "trash");
+    assert.deepEqual(trashed.sections[0].rows.map(r => r.label),
+        ["Location", "Type", "Original location", "Modified"]);
+    assert.equal(trashed.sections[0].rows[2].value, "/home/clem/Documents/a");
+
+    const mixed = Properties.summarize(["/a", "/b"], [
+        { path: "/a", kind: "file", size: 1, permissions: "-rw-r--r--", mode: 0o644 },
+        { path: "/b", kind: "file", size: 1, permissions: "-rwxr-xr-x", mode: 0o755 }
+    ]);
+    assert.equal(mixed.permissions.editable, false);
+    assert.equal(mixed.permissions.reason, "mixed");
+
+    const uniform = Properties.summarize(["/a", "/b"], [
+        { path: "/a", kind: "file", size: 1, permissions: "-rw-r--r--", mode: 0o644 },
+        { path: "/b", kind: "file", size: 1, permissions: "-rw-r--r--", mode: 0o644 }
+    ]);
+    assert.equal(uniform.permissions.editable, true);
+    assert.equal(uniform.permissions.mode, 0o644);
+}
+
 console.log("ok properties");

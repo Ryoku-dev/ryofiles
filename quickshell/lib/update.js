@@ -25,7 +25,7 @@ function parseEnvelope(line) {
     };
 }
 
-// One poll answer: whether the remote has a commit this checkout lacks.
+// One poll answer: whether a newer release exists, named by version.
 function validateCheckResult(result) {
     if (!result || typeof result.update !== "boolean"
         || typeof result.current !== "string" || typeof result.remote !== "string") return null;
@@ -47,12 +47,14 @@ function validateStatusResult(result) {
 }
 
 // Codes that mean the channel itself cannot work here, so polling stops
-// instead of failing once a minute forever.
+// instead of failing every poll forever.
 var permanentCodes = {
+    source_build: true,
     nixos: true,
+    system_install: true,
+    not_writable: true,
     no_runtime_dir: true,
-    remote_not_https: true,
-    no_origin: true,
+    bad_install: true,
     helper_missing: true
 };
 
@@ -60,17 +62,11 @@ function isPermanent(code) {
     return permanentCodes[code] === true;
 }
 
-// Notices show a short sha; the full value stays in the log.
-function shortSha(sha) {
-    return typeof sha === "string" && sha.length >= 7 ? sha.slice(0, 7) : "";
-}
-
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         parseEnvelope: parseEnvelope,
         validateCheckResult: validateCheckResult,
         validateStatusResult: validateStatusResult,
-        isPermanent: isPermanent,
-        shortSha: shortSha
+        isPermanent: isPermanent
     };
 }

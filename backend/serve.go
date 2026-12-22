@@ -6,6 +6,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -31,7 +32,7 @@ type activeRequest struct {
 // claim it stopped running work.
 func cancelableCommand(cmd string) bool {
 	switch cmd {
-	case commandThumbnail, "trash", "emptyTrash", "deleteTrashItem", "copy", "move", "open":
+	case commandThumbnail, "mediaInfo", "search", "trash", "emptyTrash", "deleteTrashItem", "restoreTrashItem", "copy", "move", "open":
 		return true
 	default:
 		return false
@@ -172,18 +173,40 @@ func (s *server) startWorkers(jobs <-chan requestJob, workers, thumbWorkersWG *s
 func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (any, *APIError)) {
 	jobs := make(chan requestJob, requestQueue)
 	var output sync.Mutex
+	writeLine := func(raw []byte) {
+		output.Lock()
+		fmt.Fprintln(out, string(raw))
+		output.Unlock()
+	}
+	watcher := newDirWatcher(func(ev dirEvent) {
+		raw, err := json.Marshal(ev)
+		if err != nil {
+			return
+		}
+		writeLine(raw)
+	})
+	defer watcher.close()
+	wrapped := func(ctx context.Context, req Request) (any, *APIError) {
+		switch req.Cmd {
+		case "watchDir":
+			return watcher.watch(req.Path)
+		case "unwatchDir":
+			watcher.unwatch()
+			return WatchResult{Path: "", Watching: false}, nil
+		default:
+			return handle(ctx, req)
+		}
+	}
 	s := &server{
 		thumbs: newThumbnailQueue(thumbnailQueueLimit),
-		handle: handle,
+		handle: wrapped,
 		reply: func(id int, result any, apiErr *APIError) {
 			line, err := replyLine(id, result, apiErr)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				return
 			}
-			output.Lock()
-			fmt.Fprintln(out, string(line))
-			output.Unlock()
+			writeLine(line)
 		},
 	}
 	var workers, thumbWorkersWG sync.WaitGroup

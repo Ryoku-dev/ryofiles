@@ -1,0 +1,142 @@
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Only a VERSION change on unstable can publish a testing build.
+# Stable promotion needs a separate release process.
+name: Release
+
+on:
+  pull_request:
+    branches: [unstable, main]
+  push:
+    branches: [unstable]
+    paths:
+      - VERSION
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Install the tools the tests use when present
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bubblewrap ffmpeg poppler-utils strace udisks2 libglib2.0-bin \
+            shared-mime-info jq
+          # Ubuntu 24.04 restricts unprivileged user namespaces. The sandbox
+          # tests use bwrap for real, so lift it for this throwaway runner.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: Go tests
+        run: |
+          (cd backend && go test -count=1 ./...)
+          (cd updater && go test -count=1 ./...)
+      - name: Trace seccomp-killed media decoders
+        if: failure()
+        run: |
+          trace_file="${RUNNER_TEMP}/ryofiles-sigsys.trace"
+          (cd backend && RYOFILES_SECCOMP_DIAGNOSTIC=1 strace -f -qq -e trace=none -e signal=SIGSYS \
+            -o "$trace_file" go test -count=1 \
+            -run 'TestMediaInfoProbesVideoAndAudio|TestThumbnailGeneratesFromVideoAndCaches' ./...) || true
+          if [ -f "$trace_file" ]; then
+            cat "$trace_file"
+          else
+            echo "strace did not produce a trace"
+          fi
+      - name: JavaScript tests
+        run: |
+          for test in quickshell/lib/*.test.mjs; do
+            node "$test"
+          done
+      - name: Check the release helper and desktop icons
+        run: |
+          tests/release.sh
+          tests/app-icon.sh
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/unstable' && !github.event.created && !github.event.deleted
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+
+      - name: Read VERSION
+        id: version
+        run: |
+          version="$(cat VERSION)"
+          [[ "$version" =~ ^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]] || exit 1
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in
+            0.*) stage=pre-alpha ;;
+            1.0.*) stage=alpha ;;
+            1.*) stage=beta ;;
+            *) stage=testing ;;
+          esac
+          echo "title=Ryofiles $version ($stage)" >> "$GITHUB_OUTPUT"
+
+      - name: Check whether the release is published
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v${{ steps.version.outputs.version }}"
+          if release="$(gh release view "$tag" --json isDraft,targetCommitish)"; then
+            if [[ "$(jq -r .isDraft <<< "$release")" == false ]]; then
+              echo "exists=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [[ "$(jq -r .targetCommitish <<< "$release")" != "$GITHUB_SHA" ]]; then
+              echo "Refusing to replace a draft for a different commit." >&2
+              exit 1
+            fi
+            echo "draft=true" >> "$GITHUB_OUTPUT"
+          fi
+          if git rev-parse --verify -q "refs/tags/$tag" >/dev/null &&
+             [[ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$GITHUB_SHA" ]]; then
+            echo "The tag already points to a different commit." >&2
+            exit 1
+          fi
+          echo "exists=false" >> "$GITHUB_OUTPUT"
+
+      - name: Build the tarball
+        if: steps.check.outputs.exists == 'false'
+        run: ./package.sh --tarball
+
+      - name: Publish the release once every asset is attached
+        if: steps.check.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          tag="v$version"
+          archive="dist/ryofiles-$version-$(uname -m).tar.gz"
+          if [ "${{ steps.check.outputs.draft }}" = "true" ]; then
+            # A previous run left the release as a draft; finish it.
+            gh release upload "$tag" "$archive" "$archive.sha256" --clobber
+          else
+            gh release create "$tag" "$archive" "$archive.sha256" \
+              --target "$GITHUB_SHA" \
+              --title "${{ steps.version.outputs.title }}" \
+              --generate-notes \
+              --draft --prerelease --latest=false
+          fi
+          gh release edit "$tag" --draft=false --prerelease --latest=false

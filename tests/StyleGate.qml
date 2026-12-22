@@ -77,7 +77,7 @@ ShellRoot {
                 for (const value of values())
                     verify(value.x >= 0 && value.x + value.width <= value.parent.width + 0.5, "property value inside its row in " + design);
                 verify(values().some(value => value.truncated), "long location elided in " + design);
-                const close = sheet().find(item => item.objectName === "closeProperties");
+                const close = sheet().find(item => String(item).startsWith("Plaque") && item.text === "Close");
                 verify(close && String(close).startsWith("Plaque"), "Close is a Plaque in " + design);
                 mouseClick(close);
                 tryVerify(() => values().length === 0, 3000, "properties closed in " + design);

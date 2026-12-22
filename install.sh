@@ -9,7 +9,13 @@ set -euo pipefail
 
 script="$(readlink -f -- "$0")"
 here="$(cd "$(dirname "$script")" && pwd)"
-apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+data="${XDG_DATA_HOME:-}"
+[[ $data = /* ]] || data="$HOME/.local/share"
+apps="$data/applications"
+if [[ $# -gt 1 || ( $# -eq 1 && $1 != --adaptive-icon ) ]]; then
+    echo "usage: ./install.sh [--adaptive-icon]" >&2
+    exit 2
+fi
 
 mkdir -p "$apps"
 
@@ -76,6 +82,9 @@ Categories=Utility;FileManager;System;
 Keywords=file;manager;browser;files;folders;ryoku;
 EOF
 chmod 644 "$apps/ryofiles.desktop"
+
+install -Dm644 "$here/assets/ryofiles.png" "$data/icons/hicolor/256x256/apps/ryofiles.png"
+"$here/packaging/icons/install.sh" "$here/assets/icons" "$@"
 
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$apps" >/dev/null 2>&1 || true

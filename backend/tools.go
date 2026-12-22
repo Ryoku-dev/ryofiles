@@ -14,12 +14,16 @@ var (
 	bwrapBin    = "/usr/bin/bwrap"
 	prlimitBin  = "/usr/bin/prlimit"
 	ffmpegBin   = "/usr/bin/ffmpeg"
+	ffprobeBin  = "/usr/bin/ffprobe"
 	pdftoppmBin = "/usr/bin/pdftoppm"
 	// OB-018: gio is pinned like lsblk and the decoders.
 	gioBin = "/usr/bin/gio"
 	// lsblkBin is pinned like the sandbox binaries. Tests replace it to
 	// exercise failure paths.
 	lsblkBin = "/usr/bin/lsblk"
+	// udisksctl talks to the local udisks daemon over the system bus. It is
+	// pinned like lsblk so no PATH entry can supply it; tests replace it.
+	udisksctlBin = "/usr/bin/udisksctl"
 )
 
 // Sandbox layout knobs for systems whose decoders live outside /usr.
@@ -39,6 +43,8 @@ func decoderPath(tool string) string {
 	switch tool {
 	case "ffmpeg":
 		return ffmpegBin
+	case "ffprobe":
+		return ffprobeBin
 	case "pdftoppm":
 		return pdftoppmBin
 	}

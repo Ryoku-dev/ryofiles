@@ -140,6 +140,9 @@ func sandboxProcess(ctx context.Context, program string, args []string, source, 
 // fhsBinds is the read-only system a decoder sees on an FHS distribution.
 var fhsBinds = []string{
 	"--ro-bind", "/usr", "/usr",
+	// Debian-family library alternatives resolve through this read-only
+	// directory (for example, libblas.so.3 used by packaged FFmpeg).
+	"--ro-bind-try", "/etc/alternatives", "/etc/alternatives",
 	"--symlink", "usr/lib", "/lib",
 	"--symlink", "usr/bin", "/bin",
 	"--symlink", "usr/lib64", "/lib64",

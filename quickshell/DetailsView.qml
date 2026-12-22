@@ -59,6 +59,10 @@ Item {
         chooser.open();
     }
 
+    function closeColumns() {
+        chooser.close();
+    }
+
     function toggleColumn(key) {
         if (!key) {
             Config.layout.detailWidths = "{}";
@@ -120,6 +124,7 @@ Item {
     }
 
     Plaque {
+        part: "iconButton"
         id: chooseButton
         anchors.right: parent.right
         width: FrameMetrics.fieldHeight

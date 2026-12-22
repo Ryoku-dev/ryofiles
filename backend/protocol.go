@@ -22,18 +22,29 @@ const (
 // Request is one line in. Every request carries an id so replies can be
 // matched up when several are in flight.
 type Request struct {
-	ID            int      `json:"id"`
-	Cmd           string   `json:"cmd"`
-	Path          string   `json:"path,omitempty"`
-	Paths         []string `json:"paths,omitempty"`
-	Mode          string   `json:"mode,omitempty"`
-	Name          string   `json:"name,omitempty"`
-	Target        string   `json:"target,omitempty"`
-	NoCrossDevice bool     `json:"noCrossDevice,omitempty"`
-	Size          int      `json:"size,omitempty"`
-	Priority      int      `json:"priority,omitempty"`
-	CancelID      int      `json:"cancelId,omitempty"`
-	CancelKind    string   `json:"cancelKind,omitempty"`
+	ID             int      `json:"id"`
+	Cmd            string   `json:"cmd"`
+	Path           string   `json:"path,omitempty"`
+	Paths          []string `json:"paths,omitempty"`
+	Mode           string   `json:"mode,omitempty"`
+	Perm           *int     `json:"perm,omitempty"`
+	Name           string   `json:"name,omitempty"`
+	Target         string   `json:"target,omitempty"`
+	Conflict       string   `json:"conflict,omitempty"`
+	NoCrossDevice  bool     `json:"noCrossDevice,omitempty"`
+	Device         string   `json:"device,omitempty"`
+	Size           int      `json:"size,omitempty"`
+	Priority       int      `json:"priority,omitempty"`
+	CancelID       int      `json:"cancelId,omitempty"`
+	CancelKind     string   `json:"cancelKind,omitempty"`
+	Query          string   `json:"query,omitempty"`
+	FilterType     string   `json:"filterType,omitempty"`
+	MinSize        int64    `json:"minSize,omitempty"`
+	MaxSize        int64    `json:"maxSize,omitempty"`
+	ModifiedAfter  int64    `json:"modifiedAfter,omitempty"`
+	ModifiedBefore int64    `json:"modifiedBefore,omitempty"`
+	Content        string   `json:"content,omitempty"`
+	ShowHidden     bool     `json:"showHidden,omitempty"`
 }
 
 // Response is one line out. Result stays raw so a new command never has to

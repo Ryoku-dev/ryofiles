@@ -29,16 +29,28 @@ const (
 // link's target: the row itself is still KindLink, and LinkKind only picks the
 // base icon drawn under the link badge.
 type Entry struct {
-	Name     string `json:"name"`
-	Path     string `json:"path"`
-	Kind     Kind   `json:"kind"`
-	LinkKind Kind   `json:"linkKind,omitempty"`
+	Name         string `json:"name"`
+	Path         string `json:"path"`
+	Kind         Kind   `json:"kind"`
+	LinkKind     Kind   `json:"linkKind,omitempty"`
+	OriginalPath string `json:"originalPath,omitempty"`
+	Relative     string `json:"relative,omitempty"`
 }
 
 // ListResult is the reply to listDir.
 type ListResult struct {
 	Path    string  `json:"path"`
 	Entries []Entry `json:"entries"`
+}
+
+// SearchResult is the reply to search. Truncated means the result cap or the
+// visited-entry cap stopped the walk; ContentSkipped counts files too large
+// for content search.
+type SearchResult struct {
+	Path           string  `json:"path"`
+	Entries        []Entry `json:"entries"`
+	Truncated      bool    `json:"truncated"`
+	ContentSkipped int     `json:"contentSkipped"`
 }
 
 // FileStat is metadata for one path. Times are Unix seconds so the frontend
@@ -52,6 +64,7 @@ type FileStat struct {
 	Owner       string `json:"owner"`
 	Group       string `json:"group"`
 	Permissions string `json:"permissions"`
+	Mode        int    `json:"mode"`
 	Files       int    `json:"files"`
 	Folders     int    `json:"folders"`
 	Target      string `json:"target,omitempty"`
@@ -97,9 +110,36 @@ type ThumbnailResult struct {
 	File string `json:"file"`
 }
 
+// ExifInfo is the subset of EXIF metadata the preview pane shows. Orientation
+// is 1 to 8 and defaults to 1 when no usable tag exists.
+type ExifInfo struct {
+	Make        string `json:"make"`
+	Model       string `json:"model"`
+	Date        string `json:"date"`
+	Orientation int    `json:"orientation"`
+}
+
+// MediaInfoResult is the reply to mediaInfo. Zero values mean the field is
+// unknown for this file, never an invented value.
+type MediaInfoResult struct {
+	Path     string   `json:"path"`
+	Width    int      `json:"width"`
+	Height   int      `json:"height"`
+	Duration float64  `json:"duration"`
+	Exif     ExifInfo `json:"exif"`
+}
+
 // PingResult is the reply to ping.
 type PingResult struct {
 	Pong bool `json:"pong"`
+}
+
+// PermissionsResult is the reply to setPermissions with the resulting mode
+// read back from disk.
+type PermissionsResult struct {
+	Path        string `json:"path"`
+	Permissions string `json:"permissions"`
+	Mode        int    `json:"mode"`
 }
 
 var kindByExtension = map[string]Kind{

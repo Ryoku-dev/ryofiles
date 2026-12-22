@@ -39,6 +39,37 @@ ShellRoot {
                 tryCompare(viewMenu, "visible", false);
             }
 
+            function verifyUpdateFeedback() {
+                settingsWin.currentTab = 2;
+                const button = findChild(settingsWin, "updateActionButton");
+                const offer = { ok: true, result: { update: true, current: Config.version, remote: "0.99.0" } };
+                verify(!Updater.optedOut);
+                tryCompare(Updater, "checking", false);
+
+                Updater._handleCheck(offer);
+                tryCompare(button, "text", "Update now");
+                compare(settingsWin.updateStatusBadge(), "Ready");
+
+                Updater._handleStatus({ ok: true, result: { state: "failed", code: "checksum" } });
+                tryCompare(button, "text", "Retry update");
+                compare(settingsWin.updateStatusBadge(), "Failed");
+                verify(settingsWin.updateStatusText().includes("did not match its checksum"));
+                verify(!Updater.updateAvailable);
+                button.clicked();
+                tryCompare(Updater, "applying", true);
+                tryCompare(button, "text", "Updating...");
+
+                Updater._handleStatus({ ok: true, result: { state: "failed", code: "system_install" } });
+                tryCompare(button, "text", "Check for updates");
+                verify(settingsWin.updateStatusText().includes("package manager"));
+
+                Updater._handleCheck(offer);
+                Updater._handleCheck({ ok: false, code: "network" });
+                tryCompare(button, "text", "Check for updates");
+                compare(settingsWin.updateStatusBadge(), "Failed");
+                verify(settingsWin.updateStatusText().includes("Could not reach GitHub"));
+            }
+
             function test_settings_and_menu() {
                 const phase = Quickshell.env("SETTINGS_PHASE");
                 viewMenu = findChild(main, "viewMenu");
@@ -54,6 +85,7 @@ ShellRoot {
                     compare(Config.autoUpdate, false);
                     compare(Config.listColumns, 3);
                     compare(Config.currentLayout, 3);
+                    compare(Config.sidebarIconColours, "category");
                     verify(main.shownFiles.some(f => f.name === ".secret"));
                     // Z to A order puts photo.png before alpha.txt.
                     const names = main.shownFiles.map(f => f.name);
@@ -63,6 +95,7 @@ ShellRoot {
                     keyClick(Qt.Key_Comma, Qt.ControlModifier);
                     tryCompare(settingsWin, "visible", true);
                     compare(settingsWin.currentTab, 0);
+                    verifyUpdateFeedback();
                     keyClick(Qt.Key_Escape);
                     tryCompare(settingsWin, "visible", false);
 
@@ -141,6 +174,11 @@ ShellRoot {
                 compare(settingsWin.currentTab, 0);
                 Config.chooseLayout(3);
                 Config.setSizeStep(4);
+                compare(Config.sidebarIconColours, "wallpaper");
+                const sidebarIcons = findChild(settingsWin, "settingsSidebarIcons");
+                verify(sidebarIcons);
+                Config.setSidebarIconColours("category");
+                compare(Config.sidebarIconColours, "category");
                 settingsWin.toggleDetailColumn("owner");
                 verify(Config.layout.detailColumns.includes("owner"));
                 settingsWin.toggleDetailColumn("");
@@ -208,6 +246,13 @@ ShellRoot {
 
                 settingsWin.visible = false;
                 tryCompare(settingsWin, "visible", false);
+
+                // Leave the session on Documents so the verify launch restores
+                // the folder whose files it checks, not the empty folder.
+                main.navigate(here);
+                tryCompare(main, "currentPath", here);
+                tryVerify(() => main.files.length >= 2);
+                main.saveSession();
 
                 console.log("Settings setup passed");
                 Qt.quit();

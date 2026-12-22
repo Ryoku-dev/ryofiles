@@ -9,8 +9,8 @@ Project and source code
 https://github.com/clem612/ryofiles
 
 Ryoku
-The mark, app icon and tick ruler in quickshell/HeadingTicks.qml come
-from the Ryoku project. Ryofiles adapts the ruler from the Hub's
+The Ryoku mark in the README and the tick ruler in quickshell/HeadingTicks.qml
+come from the Ryoku project. Ryofiles adapts the ruler from the Hub's
 sheet/Masthead.qml. Credit goes to the Ryoku contributors (GNU GPL v3).
 https://github.com/Ryoku-dev/ryoku
 

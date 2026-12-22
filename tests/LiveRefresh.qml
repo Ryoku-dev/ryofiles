@@ -1,0 +1,116 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Loaded only in the disposable checkout made by live-refresh.sh.
+import QtQuick
+import QtTest
+import Quickshell
+import Quickshell.Io
+import "Singletons"
+
+ShellRoot {
+    FloatingWindow {
+        implicitWidth: 900
+        implicitHeight: 650
+        MainWindow {
+            id: main
+            anchors.fill: parent
+        }
+
+        Process {
+            id: writer
+            command: ["sh", "-c", "printf 'changed longer content' > \"$1\"", "sh", ""]
+            property string target: ""
+            property bool exited: false
+            running: false
+            onExited: writer.exited = true
+        }
+
+        TestCase {
+            when: main.usingBackend && main.files.length >= 2
+            property var viewMenu
+
+            function names() {
+                return main.files.map(file => file.name);
+            }
+
+            function runOperation(cmd, fields) {
+                let ok = false;
+                Backend.operation(cmd, fields, (success, code, message) => {
+                    ok = success;
+                    if (!success) console.warn("test operation failed", cmd, code, message);
+                });
+                tryVerify(() => ok);
+            }
+
+            function test_live_refresh() {
+                const root = main.currentPath;
+                const sub = root + "/sub";
+                tryVerify(() => main.watchedPath === root);
+                wait(250);
+
+                // 1. A file created outside the app appears without Refresh.
+                main.pickFile(root + "/alpha.txt", Qt.NoModifier);
+                tryCompare(main, "selectedPath", root + "/alpha.txt");
+                const beforeListing = main.lastListingId;
+                runOperation("createFile", { path: root, name: "external.txt" });
+                tryVerify(() => main.lastListingId > beforeListing && names().includes("external.txt"));
+                compare(main.selectedPath, root + "/alpha.txt");
+
+                // 2. A rename and a delete also arrive live.
+                runOperation("rename", { path: root + "/beta.txt", name: "renamed.txt" });
+                tryVerify(() => names().includes("renamed.txt") && !names().includes("beta.txt"));
+                runOperation("trash", { path: root + "/external.txt" });
+                tryVerify(() => !names().includes("external.txt"));
+
+                // 3. Editing a selected file refreshes its metadata and preview.
+                const beforeRefresh = main.previewRefresh;
+                const beforeSize = main.selectedStats ? main.selectedStats.size : -1;
+                writer.command = ["sh", "-c", "printf 'changed longer content' > \"$1\"", "sh",
+                    root + "/alpha.txt"];
+                writer.exited = false;
+                writer.running = true;
+                tryVerify(() => writer.exited);
+                tryVerify(() => main.selectedStats && main.selectedStats.size > beforeSize);
+                verify(main.previewRefresh > beforeRefresh);
+                compare(main.selectedPath, root + "/alpha.txt");
+
+                // 4. The watch follows navigation to a subfolder.
+                main.navigate(sub);
+                tryCompare(main, "currentPath", sub);
+                tryVerify(() => main.watchedPath === sub);
+                wait(250);
+                const subListing = main.lastListingId;
+                runOperation("createFile", { path: sub, name: "inside-new.txt" });
+                tryVerify(() => main.lastListingId > subListing && names().includes("inside-new.txt"));
+                // A change in the old folder no longer refreshes this view.
+                const subAfter = main.lastListingId;
+                runOperation("createFile", { path: root, name: "old-folder.txt" });
+                wait(350);
+                compare(main.lastListingId, subAfter);
+                verify(!names().includes("old-folder.txt"));
+
+                // 5. Search results refresh when the watched folder changes.
+                main.navigate(root);
+                tryCompare(main, "currentPath", root);
+                tryVerify(() => main.watchedPath === root);
+                main.runSearch("alpha", main.searchFilters, false);
+                tryVerify(() => main.searchActive && !main.searchPending
+                    && main.searchResults.length === 1);
+                runOperation("createFile", { path: root, name: "alpha-extra.txt" });
+                tryVerify(() => main.searchActive && !main.searchPending
+                    && main.searchResults.length === 2);
+                verify(main.searchResults.some(file => file.name === "alpha-extra.txt"));
+
+                // 6. Trash is not watched.
+                main.clearSearch();
+                main.navigate("trash:");
+                tryCompare(main, "currentPath", "trash:");
+                tryVerify(() => main.watchedPath === "");
+
+                console.log("LiveRefresh passed");
+                Qt.quit();
+            }
+        }
+    }
+}

@@ -6,27 +6,54 @@
 // undo or redo command runs.
 var MAX_ENTRIES = 50;
 
+var KINDS = ["rename", "move", "trash", "restore", "copy", "link", "create", "permissions"];
+
 function make() {
     return { undo: [], redo: [] };
 }
 
-function validItem(item) {
-    return !!item
-        && typeof item.from === "string" && item.from !== ""
-        && typeof item.to === "string" && item.to !== ""
-        && item.from !== item.to;
+function isPath(value) {
+    return typeof value === "string" && value !== "";
+}
+
+function isMode(value) {
+    return typeof value === "number" && Number.isInteger(value)
+        && value >= 0 && value <= 0o777;
+}
+
+function validCreateCommand(command) {
+    return command === "createFile" || command === "createFolder"
+        || command === "createDocument";
+}
+
+function validItem(kind, item) {
+    if (!item) return false;
+    if (kind === "create")
+        return isPath(item.path) && validCreateCommand(item.command);
+    if (kind === "permissions")
+        return isPath(item.path) && isMode(item.from) && isMode(item.to)
+            && item.from !== item.to;
+    return isPath(item.from) && isPath(item.to) && item.from !== item.to;
+}
+
+function normalizeItem(kind, item) {
+    if (kind === "create")
+        return { path: item.path, command: item.command };
+    if (kind === "permissions")
+        return { path: item.path, from: item.from, to: item.to };
+    return { from: item.from, to: item.to };
 }
 
 function normalizeEntry(entry) {
-    if (!entry || (entry.kind !== "rename" && entry.kind !== "move")) return null;
+    if (!entry || KINDS.indexOf(entry.kind) < 0) return null;
     if (!entry.items || typeof entry.items.length !== "number") return null;
     var clean = [];
     for (var i = 0; i < entry.items.length; i++) {
-        if (validItem(entry.items[i]))
-            clean.push({ from: entry.items[i].from, to: entry.items[i].to });
+        if (validItem(entry.kind, entry.items[i]))
+            clean.push(normalizeItem(entry.kind, entry.items[i]));
     }
     if (!clean.length) return null;
-    if (entry.kind === "rename" && clean.length !== 1) return null;
+    if ((entry.kind === "rename" || entry.kind === "create") && clean.length !== 1) return null;
     return { kind: entry.kind, items: clean };
 }
 
@@ -71,18 +98,73 @@ function dirname(path) {
 // Build the backend command and per-item fields for undoing or redoing entry.
 // Each step preserves `from` and `to` in the forward orientation so partial
 // batches only place items that actually succeeded onto the opposite stack.
+// Create and permissions steps carry an explicit `record` for that same reason.
 function stepsFor(entry, direction) {
     var normalized = normalizeEntry(entry);
     if (!normalized) return null;
     var isUndo = direction === "undo";
     if (!isUndo && direction !== "redo") return null;
 
+    var kind = normalized.kind;
     var steps = [];
+    var command = kind;
+
+    if (kind === "create") {
+        var created = normalized.items[0];
+        command = isUndo ? "trash" : created.command;
+        steps.push({
+            source: created.path,
+            dest: created.path,
+            fields: isUndo
+                ? { path: created.path }
+                : { path: dirname(created.path), name: basename(created.path) },
+            record: { path: created.path, command: created.command },
+            prune: isUndo ? created.path : null
+        });
+        return { kind: kind, command: command, steps: steps };
+    }
+
+    if (kind === "copy" || kind === "link") {
+        command = isUndo ? "trash" : kind;
+        for (var c = 0; c < normalized.items.length; c++) {
+            var copyItem = normalized.items[c];
+            steps.push({
+                from: copyItem.from,
+                to: copyItem.to,
+                source: isUndo ? copyItem.to : copyItem.from,
+                dest: isUndo ? copyItem.from : copyItem.to,
+                fields: isUndo
+                    ? { path: copyItem.to }
+                    : { path: copyItem.from, target: dirname(copyItem.to) },
+                prune: isUndo ? copyItem.to : null
+            });
+        }
+        return { kind: kind, command: command, steps: steps };
+    }
+
+    if (kind === "permissions") {
+        command = "setPermissions";
+        for (var p = 0; p < normalized.items.length; p++) {
+            var permItem = normalized.items[p];
+            steps.push({
+                source: permItem.path,
+                dest: permItem.path,
+                fields: {
+                    path: permItem.path,
+                    perm: isUndo ? permItem.from : permItem.to
+                },
+                record: { path: permItem.path, from: permItem.from, to: permItem.to },
+                prune: null
+            });
+        }
+        return { kind: kind, command: command, steps: steps };
+    }
+
     for (var i = 0; i < normalized.items.length; i++) {
         var item = normalized.items[i];
         var source = isUndo ? item.to : item.from;
         var dest = isUndo ? item.from : item.to;
-        if (normalized.kind === "rename") {
+        if (kind === "rename") {
             steps.push({
                 from: item.from,
                 to: item.to,
@@ -90,7 +172,7 @@ function stepsFor(entry, direction) {
                 dest: dest,
                 fields: { path: source, name: basename(dest) }
             });
-        } else {
+        } else if (kind === "move") {
             steps.push({
                 from: item.from,
                 to: item.to,
@@ -98,9 +180,24 @@ function stepsFor(entry, direction) {
                 dest: dest,
                 fields: { path: source, target: dirname(dest), noCrossDevice: true }
             });
+        } else {
+            // Trash entries store from = original path and to = trash path;
+            // restore entries store the reverse. Restoring always acts on
+            // the trash path, trashing always acts on the original path.
+            var trashPath = kind === "trash" ? item.to : item.from;
+            var originalPath = kind === "trash" ? item.from : item.to;
+            var restoring = (kind === "trash") === isUndo;
+            command = restoring ? "restoreTrashItem" : "trash";
+            steps.push({
+                from: item.from,
+                to: item.to,
+                source: source,
+                dest: dest,
+                fields: { path: restoring ? trashPath : originalPath }
+            });
         }
     }
-    return { kind: normalized.kind, command: normalized.kind, steps: steps };
+    return { kind: kind, command: command, steps: steps };
 }
 
 function applyResult(state, direction, succeededItems) {
@@ -118,11 +215,12 @@ function applyResult(state, direction, succeededItems) {
     var clean = [];
     if (succeededItems && typeof succeededItems.length === "number") {
         for (var i = 0; i < succeededItems.length; i++) {
-            if (validItem(succeededItems[i]))
-                clean.push({ from: succeededItems[i].from, to: succeededItems[i].to });
+            if (validItem(entry.kind, succeededItems[i]))
+                clean.push(normalizeItem(entry.kind, succeededItems[i]));
         }
     }
-    if (clean.length > 0 && (entry.kind !== "rename" || clean.length === 1)) {
+    var single = entry.kind === "rename" || entry.kind === "create";
+    if (clean.length > 0 && (!single || clean.length === 1)) {
         nextTarget.push({ kind: entry.kind, items: clean });
         if (nextTarget.length > MAX_ENTRIES)
             nextTarget = nextTarget.slice(nextTarget.length - MAX_ENTRIES);

@@ -7,36 +7,37 @@ import Quickshell
 import Quickshell.Io
 import "../lib/update.js" as Update
 
-// The auto-update bridge. All git and build work happens in the separate
+// The auto-update bridge. All network and file work happens in the separate
 // updater helper, so the backend keeps its no-network rule. Check and
-// status are tracked children; apply is launched detached, because the
-// fast-forward it performs makes the shell reload this very file and a
-// tracked child would be killed mid-update. The detached run reports
-// through its state file, which whichever frontend instance survives reads
-// back on startup and while polling.
+// status are tracked children; apply is launched detached, because the tree
+// swap it performs makes the shell reload this very file and a tracked child
+// would be killed mid-update. The detached run reports through its state
+// file, which whichever frontend instance survives reads back on startup and
+// while polling.
 Singleton {
     id: updater
 
-    // The remote has a commit this checkout lacks. The owner decides when
-    // to apply, so an update never interrupts a running operation.
-    signal updateReady(string remote)
+    // A newer release exists. The owner decides when to apply, so an update
+    // never interrupts a running operation.
+    signal updateReady(string version)
     // One apply finished: state is done or failed and code names the cause.
     signal settled(string state, string code, string to)
-    // The channel cannot work here (NixOS, no runtime dir, a non-https
-    // remote, a missing helper). Polling stops for this session.
+    // The channel cannot work here (NixOS, a source checkout, a system copy,
+    // a missing helper). Polling stops for this session.
     signal unavailable(string code)
 
-    // Any checkout runs the binary beside quickshell; a deployed app finds
-    // it on PATH. Same resolution the backend bridge uses.
+    // A release install runs the helper beside the quickshell directory.
     readonly property string binary: Quickshell.shellDir.endsWith("/quickshell")
         ? Quickshell.shellDir + "/../updater/ryofiles-updater"
         : "ryofiles-updater"
     readonly property bool optedOut: Quickshell.env("RYOFILES_AUTOUPDATE") === "0"
     readonly property bool applying: _applying
     readonly property bool checking: checkProc.running
+    readonly property bool hasError: lastCheckState === "error" || lastCheckState === "apply_failed"
+    readonly property bool canRetryApply: lastCheckState === "apply_failed" && !Update.isPermanent(lastCheckCode)
     property bool autoUpdateEnabled: true
     property bool updateAvailable: false
-    property string remoteSha: ""
+    property string remoteVersion: ""
     property string lastCheckState: optedOut ? "opted_out" : ""
     property string lastCheckCode: ""
 
@@ -45,11 +46,12 @@ Singleton {
     property int _helperFailures: 0
     property int _cooldownUntil: 0
 
-    // One poll a minute keeps a pushed commit under a minute of lag without
-    // hammering the remote; the fetch is one https round trip.
+    // GitHub's anonymous API allows 60 requests an hour per address. Two
+    // polls an hour leave plenty of headroom and still notice a release
+    // within half an hour, which is fast enough for a desktop app.
     Timer {
         id: poll
-        interval: 60000
+        interval: 1800000
         repeat: true
         running: !updater.optedOut && updater.autoUpdateEnabled && !updater._stopped
         triggeredOnStart: true
@@ -79,16 +81,28 @@ Singleton {
     }
 
     // A detached apply that never reports must not leave the UI waiting
-    // forever; ten minutes is far past a cold build.
+    // forever; ten minutes is generous for a 256 MB download on a slow line.
     Timer {
         id: applyTimeout
         interval: 600000
         repeat: false
         running: updater._applying
         onTriggered: {
-            updater._applying = false;
+            updater._recordApplyFailure("apply_timeout");
+            // Drop a stale staged record so the next launch does not wait on
+            // a helper that is already gone.
+            ackProc.running = true;
             updater.settled("failed", "apply_timeout", "");
         }
+    }
+
+    // Let the window show its "Updated to ..." notice before the shell
+    // reloads the new QML over it.
+    Timer {
+        id: reloadTimer
+        interval: 1500
+        repeat: false
+        onTriggered: Quickshell.reload(true)
     }
 
     property int _checkConsumed: 0
@@ -162,6 +176,11 @@ Singleton {
         checkProc.running = true;
     }
 
+    // Reload once the swap is done so the window runs the new QML.
+    function reload() {
+        reloadTimer.restart();
+    }
+
     function _runCheck() {
         if (updater._stopped || updater._applying || updater.optedOut || !updater.autoUpdateEnabled) return;
         if (Date.now() < updater._cooldownUntil) return;
@@ -209,21 +228,20 @@ Singleton {
             }
             updater.lastCheckCode = "";
             updater.updateAvailable = result.update;
-            updater.remoteSha = result.remote || "";
+            updater.remoteVersion = result.remote || "";
             updater.lastCheckState = result.update ? "available" : "up_to_date";
             if (result.update)
                 updater.updateReady(result.remote);
             return;
         }
-        updater.lastCheckCode = envelope.code || "failed";
-        updater.lastCheckState = "error";
+        updater._recordCheckFailure(envelope.code || "failed");
         if (Update.isPermanent(envelope.code)) {
             updater._stopped = true;
             updater.unavailable(envelope.code);
             return;
         }
-        // A network blip or a dirty tree is not worth a notice per poll;
-        // the log carries it and apply would report it properly anyway.
+        // A network blip is not worth a notice per poll; the log carries it
+        // and apply would report it properly anyway.
         console.warn("ryofiles update check:", envelope.code, envelope.error);
     }
 
@@ -239,26 +257,40 @@ Singleton {
         updater._applying = false;
         ackProc.running = true;
         if (state.state === "done") {
-            updater.updateAvailable = false;
-            updater.remoteSha = "";
+            updater._clearOffer();
             updater.lastCheckState = "up_to_date";
             updater.lastCheckCode = "";
         } else if (state.state === "failed") {
-            updater._cooldownUntil = Date.now() + 600000;
-            updater.lastCheckState = "error";
-            updater.lastCheckCode = state.code || "failed";
+            updater._recordApplyFailure(state.code || "failed");
         }
-        updater.settled(state.state, state.code, Update.shortSha(state.to));
+        updater.settled(state.state, state.code, state.to);
+    }
+
+    function _clearOffer() {
+        updater.updateAvailable = false;
+        updater.remoteVersion = "";
+    }
+
+    function _recordCheckFailure(code) {
+        updater._clearOffer();
+        updater.lastCheckState = "error";
+        updater.lastCheckCode = code;
+    }
+
+    function _recordApplyFailure(code) {
+        updater._applying = false;
+        updater._clearOffer();
+        updater._cooldownUntil = Date.now() + 600000;
+        updater.lastCheckState = "apply_failed";
+        updater.lastCheckCode = code;
     }
 
     // A helper that answers nothing three polls in a row is missing or
     // broken; stop knocking and say why once.
     function _helperFailed() {
         updater._helperFailures++;
-        if (updater.lastCheckState === "checking") {
-            updater.lastCheckCode = "helper_missing";
-            updater.lastCheckState = "error";
-        }
+        if (updater.lastCheckState === "checking" || updater.updateAvailable)
+            updater._recordCheckFailure("helper_missing");
         if (updater._helperFailures >= 3 && !updater._stopped) {
             updater._stopped = true;
             updater.unavailable("helper_missing");

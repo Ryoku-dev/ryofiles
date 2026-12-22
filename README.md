@@ -7,8 +7,9 @@
 **力と美のために** · *For the sake of power and beauty.*
 
 A private-first file manager for Ryoku, drawn in the desktop's live design
-language. A Quickshell frontend over a small Go backend. Pre-alpha, public so
-it can be security reviewed, and not packaged yet.
+language. A Quickshell frontend over a small Go backend. The public
+[pre-alpha builds](https://github.com/clem612/ryofiles/releases) are for
+testing and security review only.
 
 [![Status](https://img.shields.io/badge/status-pre--alpha-E2342A?style=for-the-badge)](#install)
 [![License: GPLv3 only](https://img.shields.io/badge/license-GPLv3_only-E2342A?style=for-the-badge)](LICENSE)
@@ -43,8 +44,8 @@ fallback drawing. Nothing is overwritten by default, Delete goes to Trash, and
 destructive actions ask first.
 
 It is a one-user, local app. The code is public while it is pre-alpha so the
-security design can be reviewed. It is still unreviewed and nothing is packaged
-yet, so treat it as a project to try and to pick apart, not a daily driver.
+security design can be reviewed. It is still unreviewed, so treat it as a
+project to try and to pick apart, not a daily driver.
 
 ## The interface
 
@@ -82,7 +83,40 @@ yet, so treat it as a project to try and to pick apart, not a daily driver.
 
 ## Install
 
-Open a terminal and run these one at a time:
+### Release tarball (recommended)
+
+Already running the **0.36.0 tarball**? Open **Settings → Updates**, click
+**Check for updates**, then **Update now**. If the old window fails to
+open on your version of Lithic, install the new tarball directly.
+
+To install **v0.36.1 pre-alpha** on x86_64 Ryoku, close Ryofiles and save the
+[tarball](https://github.com/clem612/ryofiles/releases/download/v0.36.1/ryofiles-0.36.1-x86_64.tar.gz)
+and its [SHA-256 checksum](https://github.com/clem612/ryofiles/releases/download/v0.36.1/ryofiles-0.36.1-x86_64.tar.gz.sha256)
+to the same folder. Open a terminal there and run the following commands.
+
+```sh
+sha256sum -c ryofiles-0.36.1-x86_64.tar.gz.sha256 &&
+tar -xf ryofiles-0.36.1-x86_64.tar.gz &&
+cd ryofiles-0.36.1 &&
+./install.sh
+```
+
+Open **Ryofiles** from the app menu or run `~/.local/bin/ryofiles` to launch
+this copy directly. The installer runs as your user and needs no Go or Node
+toolchain. If you already have Ryoku's experimental 0.13 package, the tarball
+installs a separate copy under your home folder. Run the launcher above to
+select that copy. Ryoku's system package gets its updates through the package
+manager.
+
+After the tarball install, use **Settings → Updates** to check for newer
+[releases](https://github.com/clem612/ryofiles/releases) and choose **Update now**
+when one is available. The updater includes GitHub pre-releases. To install
+the new desktop icon after an in-app upgrade, run the new tarball installer
+once. See [Ryoku Ink folder icon](#ryoku-ink-folder-icon) for live switching.
+
+### From a source checkout
+
+For development, clone the repository and run the checkout installer:
 
 1. `git clone https://github.com/clem612/ryofiles.git`
 2. `cd ryofiles`
@@ -91,39 +125,84 @@ Open a terminal and run these one at a time:
    prints, then run `./install.sh` again.
 5. Open your app menu and search for **Ryofiles**.
 
-That is the whole install. The desktop entry points at the folder you cloned.
+The checkout installer:
+
+- checks for Quickshell, Go, `gio` and `flock`, and prints the exact install
+  command if one is missing
+- builds `backend/ryofiles-backend` and `updater/ryofiles-updater` from this
+  checkout (on NixOS it builds the flake package instead). The app-menu entry
+  runs those built binaries, so re-run `./install.sh` after pulling changes; a
+  stale binary would otherwise be paired with the newer UI
+- writes a desktop entry with absolute paths to this clone and links the
+  singleton lock helper into `~/.local/bin`
+
+A checkout does not update itself: it has no release tree to swap. The tarball
+install is the one that does.
+
+### Ryoku Ink folder icon
+
+The dock and app menu use one **Ryofiles** entry. The folder has a transparent
+background and keeps the same orange tab and dark pocket in all four styles.
+
+<p>
+  <img src="assets/icons/ryofiles-ink-lithic.svg" width="64" alt="Lithic folder" />
+  <img src="assets/icons/ryofiles-ink-material.svg" width="64" alt="Material folder" />
+  <img src="assets/icons/ryofiles-ink-adwaita.svg" width="64" alt="Adwaita folder" />
+  <img src="assets/icons/ryofiles-ink-fluent.svg" width="64" alt="Fluent folder" />
+</p>
+
+To follow **Ryoku Settings → Appearance → Style** even while the app is
+closed, run `./install.sh --adaptive-icon` from the checkout or unpacked
+tarball. Pin Ryofiles once in **Stage Editor → Dock**. Switching between
+Lithic, Material, Adwaita and Fluent keeps that pin.
+
+The optional watch needs `jq` and a systemd user session. It checks the
+style at login and when Ryoku saves settings. To keep the current folder
+and stop watching, run `systemctl --user disable --now ryofiles-icon.path`.
+A plain `./install.sh` picks the current style once, falling back to Lithic
+if the setting or `jq` is unavailable. An in-app upgrade leaves your launcher
+and watch preference alone.
 
 ### Package build
 
 `./package.sh` builds a relocatable tree under
 `dist/ryofiles-$(cat VERSION)/usr` without writing outside the checkout. It
-holds the launcher, the lock helper, the QML, the backend, the desktop entry
-and the icon, so the target machine needs no Go or Node toolchain. A distro
-package passes its staging root:
+holds the launcher, the lock helper, the QML, the backend, the updater,
+`VERSION`, the desktop entry and the icon, so the target machine needs no Go
+or Node toolchain. A distro package passes its staging root:
 
 ```sh
 ./package.sh --destdir "$pkgdir" --prefix /usr
 ```
 
-A packaged install updates through the package manager, so the checkout
-updater stays off. `VERSION` is the single version source, and
-`quickshell/lib/version.test.mjs` fails when `Config.qml` drifts from it.
-The release hand-test list is in `docs/hand-test-v0.15.0.md`.
+A distro install under `/usr` reports that the copy belongs to the system, so
+the in-app updater stays out of the package manager's way.
+
+`./package.sh --tarball` builds the release archive and its `.sha256` under
+`dist/`. Use the [hand-test checklist](docs/hand-test-v1.0.0.md) before a release.
+
+### Branches and testing releases
+
+- **`unstable`** is the default development branch. Start short-lived branches
+  here and open pull requests back into it. Ordinary merges run checks and
+  leave the published version alone.
+- **`main`** is frozen at the first pre-alpha, `v0.36.0`. It is reserved for a
+  future stable release. There is no stable build yet.
+- **`vX.Y.Z`** identifies the exact commit used to build a release. Every
+  release from `unstable` is a GitHub pre-release.
+
+For maintainers, `./scripts/release.sh 0.36.2` is an example of preparing the
+next version locally. It updates `VERSION` and `Config.qml` together. With
+`--push` on a clean, up-to-date `unstable`, the helper creates and pushes a
+release branch. On a topic branch it pushes that branch. Review the changes
+and merge the version bump into `unstable` when ready. After the tests pass,
+GitHub publishes the tag, tarball and checksum.
 
 > [!WARNING]
 > Ryofiles is pre-alpha and has not had a human security review. Try it on a
 > machine you can afford to reinstall, and keep backups of anything important.
-
-### What install.sh does
-
-- checks for Quickshell, Go, `gio` and `flock`, and prints the exact install
-  command if one is missing
-- builds `backend/ryofiles-backend` from this checkout (on NixOS it builds
-  the flake package instead). The app-menu entry runs that built binary, so
-  re-run `./install.sh` after updating the checkout; a stale binary would
-  otherwise be paired with the newer UI
-- writes a desktop entry with absolute paths to this clone and links the
-  singleton lock helper into `~/.local/bin`
+> See [known limitations](docs/known-limitations.md) for what it does not do
+> yet.
 
 ## NixOS
 
@@ -132,11 +211,12 @@ instead. It links the build to `.nix-ryofiles` in this checkout and points the
 app menu entry at it. Run `./install.sh` again after pulling changes. The
 flake builds the backend with every helper tool pinned to its Nix store path,
 and the launcher uses Ryoku's QML modules (Lithic, Ryoku.Ui) from the Ryoku
-flake.
+flake. The flake owns updates on NixOS; the in-app updater refuses to run
+there.
 
 | Platform | How it runs |
 | :--- | :--- |
-| Arch and CachyOS | `./install.sh` builds the backend from this checkout |
+| Arch and CachyOS | the release tarball, or `./install.sh` for a checkout |
 | NixOS | `./install.sh` builds the flake and links `.nix-ryofiles` |
 
 - Install for the app menu: `./install.sh`
@@ -167,14 +247,55 @@ when changing code instead of launching from the app menu.
 
 | Key | What it does |
 | :--- | :--- |
-| Ctrl+L | Jump to a path |
-| Ctrl+F | Search |
+| Ctrl+L | Focus the path field |
 | Alt+Left / Alt+Right | Back and forward through history |
+| Ctrl+T / Ctrl+W | Open a new folder tab / close the active tab |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous folder tab |
+| Ctrl+F | Open file search; focus Settings search when Settings is open |
+| Ctrl+Shift+F | Search files |
+| F5 / Ctrl+R | Refresh the open folder |
+| Ctrl+H | Show or hide hidden files |
+| Ctrl+I | Show or hide the preview pane |
+| Ctrl+Scroll up / Ctrl+Scroll down | Increase / decrease item size |
+| Ctrl+A | Select all visible items |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |
 | Ctrl+Shift+N | New folder in the open location |
-| F2 | Rename |
-| Delete | Move to Trash |
-| Escape | Dismiss |
-| Ctrl+H | Show or hide dot-prefixed files |
+| F2 | Rename the selected item |
+| Alt+Enter | Open Properties |
+| Delete | Move to Trash; in Trash, delete selected items or empty Trash |
+| Ctrl+Z / Ctrl+Shift+Z | Undo / redo the last supported action |
+| Ctrl+/ | Keyboard shortcuts |
+| Ctrl+, | Settings |
+| Escape | Dismiss, clear selection, or close Settings |
+| In Settings: Ctrl+K / / | Focus Settings search |
+| In Settings: Ctrl+Tab / Ctrl+Shift+Tab | Next / previous Settings page |
+
+Folder tabs open from **New Tab** in the three-dot menu or **Ctrl+T** and
+appear once a second tab exists. Each tab keeps its own folder, back and
+forward history, search bar state and selection; the strip lines up with the
+file list pane and tabs can be dragged to reorder. Right-click a folder, a
+sidebar place or a mounted device to open it in a new tab. Sidebar context
+menus open at the pointer.
+
+Tabs and their state are saved when the app closes and restored the next time
+it opens: folders, order, active tab, history, search bar state and
+selection, with an active search rerun on restore. The very first launch —
+or a session file that is missing or unreadable — opens the home folder.
+
+Search opens from the toolbar button, **Ctrl+F**, **Ctrl+Shift+F** or
+**Search files** in the three-dot menu. **Here** searches the open folder and
+its subfolders; **Everywhere** searches from the filesystem root, skipping
+system virtual folders. Filters narrow results by type, size, modified date
+and text content, and the scope choice is remembered.
+
+The open folder refreshes when another app creates, renames, deletes or edits
+a file, including selection details, previews and open search results. Trash
+is not watched; **F5** or **Ctrl+R** still refreshes manually.
+
+**Settings** covers View defaults including sidebar icon colours (the
+wallpaper accent or fixed Material category hues), the preview cache, updates
+and keyboard shortcuts. With `LITHIC_DESIGN=material`, `adwaita` or `fluent`
+the window follows that design; engraved ornaments appear only in Lithic.
 
 In any layout, **Ctrl+click** toggles individual items and **Shift+click**
 selects a range. Click blank space to clear the selection.
@@ -245,32 +366,48 @@ visible columns, order and widths. **Reset columns** restores the defaults.
 
 ## Auto-update
 
-While the app runs it watches the checkout's GitHub origin about once a
-minute. When a new commit lands on `main` and the checkout is clean, a
-prompt asks what to do. **Update now** builds the new version in a scratch
-worktree, swaps both binaries atomically, fast-forwards, live-reloads the
-window and restarts the backend; a running copy or move finishes first.
-**Later** closes the prompt, and it asks again at the next launch, so an
-update can never be lost. Any failure changes nothing, and the notice names
-the cause. The prompt is the temporary shape; a proper updates section with
-a check-now button arrives with the settings window.
+A release tarball install checks GitHub about every half hour. The check
+follows the newest published release, including the pre-alpha pre-releases
+used for every 0.x version, so every tarball install is offered the same
+version. When a newer release exists, the window says so, and Settings →
+Updates shows the version with an **Update now** button. Installing is one
+click because the swap reloads the app.
 
-- Turn it off for one run: `RYOFILES_AUTOUPDATE=0 ./run.sh`
-- Require a good signature on every incoming commit:
-  `RYOFILES_UPDATER_REQUIRE_SIGNATURES=1` (git must trust the signing key)
-- The updater refuses non-https remotes, dirty or diverged checkouts, and
-  NixOS installs, where the flake owns updates
-- The menu launcher needs no extra step after an auto-update: it runs this
-  same checkout. Re-run `./install.sh` only when `run.sh` or `install.sh`
-  themselves changed.
+Updating waits for running copies and moves to finish, downloads the release
+tarball, checks its size and SHA-256 against the published `.sha256`, unpacks
+it into a staging folder beside the install, swaps the whole tree with two
+renames and reloads the window. The previous tree stays in place until the new
+one is verified, so a failed download, checksum or swap changes nothing and
+the notice names the cause. The app itself never talks to the network: a small
+updater helper does, and the Go backend keeps its no-network rule.
+
+- Turn it off for one run:
+  `RYOFILES_AUTOUPDATE=0 ~/.local/bin/ryofiles`
+- The updater refuses NixOS, source checkouts, incomplete installs, trees
+  outside your home directory and folders your account cannot write. A distro
+  package under `/usr` belongs to the package manager, and the app says so
+  instead of trying.
+- Release assets are `ryofiles-<version>-x86_64.tar.gz` and its `.sha256`.
+- The updater offers the highest published numeric version, including
+  pre-releases. All builds from `unstable` are for testing only.
+- A release is trusted through the GitHub account that publishes it. The
+  checksum catches a damaged or partial download, not a compromised release,
+  and there are no signed releases yet.
 
 ## Checks
 
 - `cd backend && go test ./...` (on NixOS, `nix build` runs the suite with
   the pinned tools, or use the dev shell command above)
+- `cd updater && go test ./...`
 - `node --test quickshell/lib/*.test.mjs`
+- `./package.sh --tarball` builds the release archive and checksum under `dist/`
+- `tests/release.sh` tests version bumps against a disposable local Git remote
+- `tests/app-icon.sh` checks the four folder icons and launcher handling with `jq` in a disposable directory
 - `tests/file-gestures.sh` runs the app offscreen with QtTest and a disposable home
+- `tests/tabs.sh`, `tests/search.sh` and `tests/live-refresh.sh` cover folder tabs, recursive search and live refresh
+- `tests/session.sh` covers cold boot on the home folder and tabs restoring across launches
 - `tests/file-creation.sh` checks creation, collisions and cancellation in a disposable home
+- `tests/device-mount.sh` checks device mounting and safe eject with fake pinned helpers
 - `reuse lint` checks the repository's copyright and license metadata with the [REUSE tool](https://reuse.software/)
 - `tests/licensing.sh` checks the packaged notices and the offline About dialog in a disposable home
 - launch the app and confirm there are no QML errors
@@ -291,13 +428,17 @@ welcome, but there is no disclosure policy beyond the one written in
 | [`SECURITY.md`](SECURITY.md) | Threat model, hard rules and the dated security log. |
 | [`ROADMAP.md`](ROADMAP.md) | The version plan, current state and deferred work. |
 | [`BACKLOG.md`](BACKLOG.md) | Every planned feature, grouped by area. |
+| [`docs/known-limitations.md`](docs/known-limitations.md) | What Ryofiles does not do yet and where a feature has a deliberate limit. |
 | [`CHANGELOG.md`](CHANGELOG.md) | User-visible changes, newest first. |
 | [`FIXES.md`](FIXES.md) | Each closed bug, with the fix and its proof. |
 | [`OPEN-BUGS.md`](OPEN-BUGS.md) | What is still broken or pending. |
 | [`quickshell/`](quickshell/) | The Quickshell frontend and pure JS helpers. |
 | [`backend/`](backend/) | The Go backend, line-delimited JSON over stdin and stdout. |
+| [`updater/`](updater/) | The release updater: check, download, verify and swap. |
+| `package.sh`, `packaging/install.sh` | Release tarball build and end-user install. |
+| `.github/workflows/release.yml`, `scripts/release.sh` | CI release and the version bump helper. |
 | `flake.nix`, `nix/` | NixOS package, dev shell and checks. |
-| `run.sh`, `install.sh` | Private run and launcher install. |
+| `run.sh`, `install.sh` | Private run and checkout launcher install. |
 | [`agents/`](agents/) | The role contracts used while developing the app. |
 
 ## License

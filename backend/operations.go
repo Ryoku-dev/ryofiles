@@ -10,7 +10,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 )
@@ -21,6 +23,23 @@ const (
 	readlinkBufBytes = 4096
 	headerProbeBytes = 512
 )
+
+// Conflict choices for copy and move. The empty value keeps the default
+// no-overwrite refusal; replace is only ever chosen explicitly.
+const (
+	conflictRefuse   = ""
+	conflictSkip     = "skip"
+	conflictKeepBoth = "keep-both"
+	conflictReplace  = "replace"
+)
+
+func validConflict(conflict string) *APIError {
+	switch conflict {
+	case conflictRefuse, conflictSkip, conflictKeepBoth, conflictReplace:
+		return nil
+	}
+	return apiError(errBadRequest, msgBadConflict)
+}
 
 // validNewName rejects names that could escape the parent directory.
 func validNewName(name string) *APIError {
@@ -33,54 +52,188 @@ func validNewName(name string) *APIError {
 	return nil
 }
 
-// destinationFor opens the target folder as a confined root. The final
-// component must be a real directory, not a symlink: a symlink here could
-// point into ~/.config/autostart and turn a copy into code execution at next
-// login. os.Root keeps every later write inside that folder even if a
+// openDestinationFolder opens the target folder as a confined root. The
+// final component must be a real directory, not a symlink: a symlink here
+// could point into ~/.config/autostart and turn a copy into code execution at
+// next login. os.Root keeps every later write inside that folder even if a
 // component is swapped while we work.
-func destinationFor(path, target string) (*os.Root, string, string, *APIError) {
+func openDestinationFolder(target string) (*os.Root, string, *APIError) {
 	cleanTarget, pathErr := expandTargetPath(target)
 	if pathErr != nil {
-		return nil, "", "", pathErr
+		return nil, "", pathErr
 	}
 	info, err := os.Lstat(cleanTarget)
 	if err != nil {
-		return nil, "", "", apiError(errBadTarget, msgBadFolder)
+		return nil, "", apiError(errBadTarget, msgBadFolder)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return nil, "", "", apiError(errBadTarget, msgShortcutFolder)
+		return nil, "", apiError(errBadTarget, msgShortcutFolder)
 	}
 	if !info.IsDir() {
-		return nil, "", "", apiError(errBadTarget, msgBadFolder)
+		return nil, "", apiError(errBadTarget, msgBadFolder)
 	}
 	// OB-002: resolve ancestor symlinks before opening, so the folder that is
 	// opened is the folder the check validated.
 	realTarget, err := filepath.EvalSymlinks(cleanTarget)
 	if err != nil {
-		return nil, "", "", apiError(errBadTarget, msgBadFolder)
+		return nil, "", apiError(errBadTarget, msgBadFolder)
 	}
 	info, err = os.Lstat(realTarget)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return nil, "", "", apiError(errBadTarget, msgBadFolder)
+		return nil, "", apiError(errBadTarget, msgBadFolder)
 	}
 	root, err := os.OpenRoot(realTarget)
 	if err != nil {
-		return nil, "", "", apiError(errBadTarget, msgUnusableFolder)
+		return nil, "", apiError(errBadTarget, msgUnusableFolder)
+	}
+	return root, realTarget, nil
+}
+
+// destinationFor checks that the destination folder is a real directory and
+// that the source's name is still free there.
+func destinationFor(path, target string) (*os.Root, string, string, *APIError) {
+	root, name, full, _, apiErr := destinationForConflict(context.Background(), path, target, conflictRefuse, "")
+	return root, name, full, apiErr
+}
+
+// trimNameBytes cuts a name to at most max bytes without splitting a UTF-8
+// character.
+func trimNameBytes(name string, max int) string {
+	for len(name) > max {
+		_, size := utf8.DecodeLastRuneInString(name)
+		if size <= 0 {
+			size = 1
+		}
+		name = name[:len(name)-size]
+	}
+	return name
+}
+
+// keepBothName builds "name (n).ext" within NAME_MAX bytes.
+func keepBothName(name string, n int) string {
+	suffix := " (" + strconv.Itoa(n) + ")"
+	ext := filepath.Ext(name)
+	base := strings.TrimSuffix(name, ext)
+	if base == "" {
+		base = name
+		ext = ""
+	}
+	if len(ext)+len(suffix) >= maxNameBytes {
+		base = name
+		ext = ""
+	}
+	room := maxNameBytes - len(suffix) - len(ext)
+	if room < 1 {
+		room = 1
+	}
+	base = trimNameBytes(base, room)
+	if base == "" {
+		base = trimNameBytes("copy", room)
+	}
+	return base + suffix + ext
+}
+
+// freeName finds the first free "name (n).ext" inside the pinned root.
+func freeName(root *os.Root, name string) (string, *APIError) {
+	for n := 1; n <= 10000; n++ {
+		candidate := keepBothName(name, n)
+		if _, err := root.Lstat(candidate); os.IsNotExist(err) {
+			return candidate, nil
+		} else if err != nil {
+			return "", apiError(errBadTarget, msgCannotCheck)
+		}
+	}
+	return "", apiError(errOperation, msgNoFreeName)
+}
+
+// sameLocation reports whether the source and the destination name are the
+// same directory entry, so a replace cannot trash its own source.
+func sameLocation(path, realTarget, name string) bool {
+	clean := filepath.Clean(path)
+	sourceDir, err := filepath.EvalSymlinks(filepath.Dir(clean))
+	if err != nil {
+		return false
+	}
+	return sourceDir == realTarget && filepath.Base(clean) == name
+}
+
+// conflictDestinationName resolves a keep-both clash. An empty choice
+// auto-numbers to the first free name; an explicit choice is validated and
+// must be free inside the pinned destination root.
+func conflictDestinationName(root *os.Root, name, chosen string) (string, *APIError) {
+	if chosen == "" {
+		return freeName(root, name)
+	}
+	if nameErr := validNewName(chosen); nameErr != nil {
+		return "", nameErr
+	}
+	if _, err := root.Lstat(chosen); err == nil {
+		return "", apiError(errExists, msgExists)
+	} else if !os.IsNotExist(err) {
+		return "", apiError(errBadTarget, msgCannotCheck)
+	}
+	return chosen, nil
+}
+
+// destinationForConflict opens the destination folder as a confined root and
+// resolves the destination name according to the conflict choice. A skipped
+// copy or move returns skipped true with no error and no changes on disk.
+// chosenName is only accepted for keep-both, where empty means auto-number.
+func destinationForConflict(ctx context.Context, path, target, conflict, chosenName string) (*os.Root, string, string, bool, *APIError) {
+	if conflictErr := validConflict(conflict); conflictErr != nil {
+		return nil, "", "", false, conflictErr
+	}
+	if chosenName != "" && conflict != conflictKeepBoth {
+		return nil, "", "", false, apiError(errBadRequest, msgBadConflict)
+	}
+	root, realTarget, apiErr := openDestinationFolder(target)
+	if apiErr != nil {
+		return nil, "", "", false, apiErr
 	}
 	name := filepath.Base(filepath.Clean(path))
 	if name == "." || name == ".." || name == "" {
 		root.Close()
-		return nil, "", "", apiError(errBadName, msgBadName)
+		return nil, "", "", false, apiError(errBadName, msgBadName)
 	}
+	full := filepath.Join(realTarget, name)
 	if _, err := root.Lstat(name); err == nil {
-		root.Close()
-		return nil, "", "", apiError(errExists, msgExists)
+		switch conflict {
+		case conflictRefuse:
+			root.Close()
+			return nil, "", "", false, apiError(errExists, msgExists)
+		case conflictSkip:
+			return root, name, full, true, nil
+		case conflictKeepBoth:
+			chosen, nameErr := conflictDestinationName(root, name, chosenName)
+			if nameErr != nil {
+				root.Close()
+				return nil, "", "", false, nameErr
+			}
+			return root, chosen, filepath.Join(realTarget, chosen), false, nil
+		case conflictReplace:
+			if sameLocation(path, realTarget, name) {
+				root.Close()
+				return nil, "", "", false, apiError(errBadTarget, msgSameItem)
+			}
+			if _, trashErr := trashEntry(ctx, full); trashErr != nil {
+				root.Close()
+				return nil, "", "", false, trashErr
+			}
+			if _, err := root.Lstat(name); err == nil {
+				root.Close()
+				return nil, "", "", false, apiError(errExists, msgExists)
+			} else if !os.IsNotExist(err) {
+				root.Close()
+				return nil, "", "", false, apiError(errBadTarget, msgCannotCheck)
+			}
+			return root, name, full, false, nil
+		}
 	} else if !os.IsNotExist(err) {
 		// OB-007: only not-found means the name is free.
 		root.Close()
-		return nil, "", "", apiError(errBadTarget, msgCannotCheck)
+		return nil, "", "", false, apiError(errBadTarget, msgCannotCheck)
 	}
-	return root, name, filepath.Join(realTarget, name), nil
+	return root, name, full, false, nil
 }
 
 // openDirNoSymlinks pins a directory before a rename. The path must already
@@ -124,6 +277,8 @@ func classifyOpError(err error) *APIError {
 		return apiError(errOperation, msgNoSpace)
 	case errors.Is(err, unix.ENOENT):
 		return apiError(errBadSource, msgSourceGone)
+	case errors.Is(err, unix.EEXIST):
+		return apiError(errExists, msgExists)
 	}
 	if apiErr, ok := err.(*APIError); ok {
 		return apiErr
@@ -198,6 +353,16 @@ func targetInsideSource(source, target string) bool {
 // copyEntry copies a file, symlink or directory tree without following
 // symlinks into other trees, and writes only inside the target root.
 func copyEntry(ctx context.Context, path, target string) (string, *APIError) {
+	return copyEntryWithConflict(ctx, path, target, conflictRefuse, "")
+}
+
+// copyEntryWithConflict applies the conflict choice to an occupied destination
+// name. A skipped copy returns an empty path and nil error. chosenName is the
+// requested keep-both name, empty for auto-numbering.
+func copyEntryWithConflict(ctx context.Context, path, target, conflict, chosenName string) (string, *APIError) {
+	if conflictErr := validConflict(conflict); conflictErr != nil {
+		return "", conflictErr
+	}
 	clean, pathErr := expandTargetPath(path)
 	if pathErr != nil {
 		return "", pathErr
@@ -215,11 +380,14 @@ func copyEntry(ctx context.Context, path, target string) (string, *APIError) {
 	if err := ctx.Err(); err != nil {
 		return "", apiError(errCancelled, msgCancelled)
 	}
-	root, name, full, destErr := destinationFor(path, target)
+	root, name, full, skipped, destErr := destinationForConflict(ctx, clean, cleanTarget, conflict, chosenName)
 	if destErr != nil {
 		return "", destErr
 	}
 	defer root.Close()
+	if skipped {
+		return "", nil
+	}
 
 	sourceDir, err := filepath.EvalSymlinks(filepath.Dir(clean))
 	if err != nil {
@@ -231,26 +399,39 @@ func copyEntry(ctx context.Context, path, target string) (string, *APIError) {
 	}
 	defer unix.Close(sourceFd)
 
-	// OB-004: walk by pinned directory fd, never by reopened path strings.
-	dirs := make([]pendingDirMode, 0)
-	created, err := copyPathAt(ctx, sourceFd, filepath.Base(clean), root, name, &dirs)
-	if err != nil {
-		if created {
-			// OB-029: a failed copy must not leave a half-finished tree. The
-			// destination name was free when it was checked, so everything
-			// under it came from this copy.
-			_ = root.RemoveAll(name)
+	sourceBase := filepath.Base(clean)
+	for {
+		// OB-004: walk by pinned directory fd, never by reopened path strings.
+		dirs := make([]pendingDirMode, 0)
+		created, err := copyPathAt(ctx, sourceFd, sourceBase, root, name, &dirs)
+		if err != nil {
+			if conflict == conflictKeepBoth && chosenName == "" && !created && errors.Is(err, unix.EEXIST) {
+				// A racing writer took the chosen name; pick the next one.
+				chosen, nameErr := freeName(root, sourceBase)
+				if nameErr != nil {
+					return "", nameErr
+				}
+				name = chosen
+				full = filepath.Join(filepath.Dir(full), chosen)
+				continue
+			}
+			if created {
+				// OB-029: a failed copy must not leave a half-finished tree. The
+				// destination name was free when it was checked, so everything
+				// under it came from this copy.
+				_ = root.RemoveAll(name)
+			}
+			if apiErr, ok := err.(*APIError); ok {
+				return "", apiErr
+			}
+			if ctx.Err() != nil || err == context.Canceled || err == context.DeadlineExceeded {
+				return "", apiError(errCancelled, msgCancelled)
+			}
+			return "", classifyOpError(err)
 		}
-		if apiErr, ok := err.(*APIError); ok {
-			return "", apiErr
-		}
-		if ctx.Err() != nil || err == context.Canceled || err == context.DeadlineExceeded {
-			return "", apiError(errCancelled, msgCancelled)
-		}
-		return "", classifyOpError(err)
+		applyDirModes(root, dirs)
+		return full, nil
 	}
-	applyDirModes(root, dirs)
-	return full, nil
 }
 
 // safeLinkTarget refuses absolute links and relative links that climb above
@@ -405,11 +586,14 @@ func copyPathAt(ctx context.Context, dirFd int, name string, root *os.Root, rela
 // same guards, the same open destination root and the OB-029 partial-tree
 // cleanup on the copy phase.
 func moveEntry(ctx context.Context, path, target string) (string, *APIError) {
-	full, _, _, apiErr := moveEntryChecked(ctx, path, target, false)
+	full, _, _, apiErr := moveEntryChecked(ctx, path, target, false, conflictRefuse, "")
 	return full, apiErr
 }
 
-func moveEntryChecked(ctx context.Context, path, target string, noCrossDevice bool) (string, string, bool, *APIError) {
+func moveEntryChecked(ctx context.Context, path, target string, noCrossDevice bool, conflict, chosenName string) (string, string, bool, *APIError) {
+	if conflictErr := validConflict(conflict); conflictErr != nil {
+		return "", "", false, conflictErr
+	}
 	clean, pathErr := expandTargetPath(path)
 	if pathErr != nil {
 		return "", "", false, pathErr
@@ -424,11 +608,14 @@ func moveEntryChecked(ctx context.Context, path, target string, noCrossDevice bo
 	if targetInsideSource(clean, cleanTarget) {
 		return "", "", false, apiError(errBadTarget, msgOutsideSource)
 	}
-	root, name, full, destErr := destinationFor(path, target)
+	root, name, full, skipped, destErr := destinationForConflict(ctx, clean, cleanTarget, conflict, chosenName)
 	if destErr != nil {
 		return "", "", false, destErr
 	}
 	defer root.Close()
+	if skipped {
+		return "", "", false, nil
+	}
 
 	sourceDir, err := filepath.EvalSymlinks(filepath.Dir(clean))
 	if err != nil {
@@ -447,22 +634,46 @@ func moveEntryChecked(ctx context.Context, path, target string, noCrossDevice bo
 	}
 	defer unix.Close(destFd)
 
-	resolvedSource := filepath.Join(sourceDir, filepath.Base(clean))
-	err = renameNoReplaceAt(sourceFd, filepath.Base(clean), destFd, filepath.Base(full))
-	if err == nil {
-		return full, resolvedSource, false, nil
-	}
-	if !errors.Is(err, unix.EXDEV) {
-		return "", "", false, renameError(err)
+	sourceBase := filepath.Base(clean)
+	resolvedSource := filepath.Join(sourceDir, sourceBase)
+	for {
+		err = renameNoReplaceAt(sourceFd, sourceBase, destFd, filepath.Base(full))
+		if err == nil {
+			return full, resolvedSource, false, nil
+		}
+		if conflict == conflictKeepBoth && chosenName == "" && errors.Is(err, unix.EEXIST) {
+			chosen, nameErr := freeName(root, sourceBase)
+			if nameErr != nil {
+				return "", "", false, nameErr
+			}
+			name = chosen
+			full = filepath.Join(filepath.Dir(full), chosen)
+			continue
+		}
+		if !errors.Is(err, unix.EXDEV) {
+			return "", "", false, renameError(err)
+		}
+		break
 	}
 	if noCrossDevice {
 		return "", "", false, apiError(errBadTarget, msgCrossDeviceMove)
 	}
-	moved, apiErr := moveAcrossDevices(ctx, clean, sourceFd, root, name, full)
-	if apiErr != nil {
+	for {
+		moved, apiErr := moveAcrossDevices(ctx, clean, sourceFd, root, name, full)
+		if apiErr == nil {
+			return moved, resolvedSource, true, nil
+		}
+		if conflict == conflictKeepBoth && chosenName == "" && apiErr.Code == errExists {
+			chosen, nameErr := freeName(root, sourceBase)
+			if nameErr != nil {
+				return "", "", false, nameErr
+			}
+			name = chosen
+			full = filepath.Join(filepath.Dir(full), chosen)
+			continue
+		}
 		return "", "", false, apiErr
 	}
-	return moved, resolvedSource, true, nil
 }
 
 // moveAcrossDevices is the EXDEV fallback (OB-034): copy the tree into the
@@ -528,18 +739,19 @@ func removeTreeAt(parentFd int, name string) error {
 	return unix.Unlinkat(parentFd, name, unix.AT_REMOVEDIR)
 }
 
-func trashEntry(ctx context.Context, path string) *APIError {
+func trashEntry(ctx context.Context, path string) (string, *APIError) {
 	clean, pathErr := expandTargetPath(path)
 	if pathErr != nil {
-		return pathErr
+		return "", pathErr
 	}
+	before := trashEntryPaths(trashRoots())
 	// OB-010: a stuck gio call must release its worker on cancel or timeout.
 	timed, cancel := gioContext(ctx)
 	defer cancel()
 	if err := gioRunner(timed, "trash", "--", clean); err != nil {
-		return gioError(timed, err)
+		return "", gioError(timed, err)
 	}
-	return nil
+	return findNewTrashEntry(clean, before), nil
 }
 
 // unsafeToOpen returns the path GIO should actually open, or the reason the

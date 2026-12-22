@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
+[Unit]
+Description=Watch Ryoku style changes for the Ryofiles icon
+# Also catch changes made while the user manager was stopped.
+Wants=ryofiles-icon.service
+
+[Path]
+PathChanged=%E/ryoku/shell.json
+
+[Install]
+WantedBy=default.target

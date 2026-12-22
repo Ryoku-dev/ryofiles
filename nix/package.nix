@@ -14,6 +14,7 @@
   quickshell,
   bubblewrap,
   util-linux,
+  udisks2,
   ffmpeg-headless,
   poppler-utils,
   glib,
@@ -31,8 +32,10 @@ let
   bwrap = lib.getExe bubblewrap;
   prlimit = lib.getExe' util-linux "prlimit";
   lsblk = lib.getExe' util-linux "lsblk";
+  udisksctl = lib.getExe' udisks2 "udisksctl";
   flock = lib.getExe' util-linux "flock";
   ffmpeg = lib.getExe' ffmpeg-headless "ffmpeg";
+  ffprobe = lib.getExe' ffmpeg-headless "ffprobe";
   pdftoppm = lib.getExe' poppler-utils "pdftoppm";
   gio = lib.getExe' glib "gio";
 
@@ -51,6 +54,21 @@ let
       '';
   qs = lib.getExe qsWrapper;
 
+  # The updater is a separate Go module. NixOS refuses to update through it
+  # because the flake owns updates, but shipping it lets Settings name that
+  # reason instead of reporting a missing helper.
+  updater = buildGoModule {
+    pname = "ryofiles-updater";
+    version = lib.strings.trim (builtins.readFile ../VERSION);
+    src = ../updater;
+    vendorHash = null;
+    env.CGO_ENABLED = 0;
+    ldflags = [
+      "-s"
+      "-w"
+    ];
+  };
+
   # Everything the two decoders load at run time, and nothing else.
   decoderClosure = closureInfo {
     rootPaths = [
@@ -67,9 +85,11 @@ let
       "-X ${pkg}.bwrapBin=${bwrap}"
       "-X ${pkg}.prlimitBin=${prlimit}"
       "-X ${pkg}.ffmpegBin=${ffmpeg}"
+      "-X ${pkg}.ffprobeBin=${ffprobe}"
       "-X ${pkg}.pdftoppmBin=${pdftoppm}"
       "-X ${pkg}.gioBin=${gio}"
       "-X ${pkg}.lsblkBin=${lsblk}"
+      "-X ${pkg}.udisksctlBin=${udisksctl}"
       "-X ${pkg}.sandboxClosure=${closure}/store-paths"
     ]
     ++ lib.optional (path != null) "-X ${pkg}.sandboxPATH=${path}";
@@ -109,12 +129,14 @@ buildGoModule {
       ../NOTICE
       ../VERSION
       ../assets/ryofiles.png
+      ../assets/icons
       ../backend
       ../quickshell
       ../ryoku-ryofiles-lock
       ../ryofiles.desktop
       ../run.sh
       ../third_party/go/LICENSE
+      ../updater
     ];
   };
   modRoot = "backend";
@@ -168,6 +190,11 @@ buildGoModule {
     # Backend.qml runs the binary beside the quickshell directory.
     mv $out/bin/ryofiles-backend $share/backend/ryofiles-backend
     cp -r ../quickshell $share/quickshell
+    # Updater.qml runs the helper beside the backend. The helper refuses to
+    # update a NixOS install, but it has to be present to say so.
+    install -Dm755 ${updater}/bin/ryofiles-updater \
+      $share/updater/ryofiles-updater
+    install -Dm644 ../VERSION $share/VERSION
 
     install -Dm755 ../ryoku-ryofiles-lock $out/libexec/ryoku-ryofiles-lock
     substituteInPlace $out/libexec/ryoku-ryofiles-lock \
@@ -175,6 +202,7 @@ buildGoModule {
 
     install -Dm644 ../assets/ryofiles.png \
       $out/share/icons/hicolor/256x256/apps/ryofiles.png
+    install -Dm644 -t $out/share/icons/hicolor/scalable/apps ../assets/icons/ryofiles-ink-*.svg
     licenses=$out/share/licenses/ryofiles
     install -Dm644 -t "$licenses" ../LICENSE ../NOTICE
     install -m644 ../third_party/go/LICENSE "$licenses/LICENSE-Go"

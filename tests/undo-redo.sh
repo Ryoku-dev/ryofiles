@@ -10,6 +10,8 @@ trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch"/{backend,config,cache,runtime,home/Documents/target}
 chmod 700 "$scratch/runtime"
 docs="$scratch/home/Documents"
+mkdir -p "$scratch/config/ryofiles"
+printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"],"historyIndex":0}]}\n' "$docs" "$docs" > "$scratch/config/ryofiles/session.json"
 printf alpha > "$docs/alpha.txt"
 printf gamma > "$docs/gamma.txt"
 printf trash > "$docs/trashme.txt"
@@ -27,4 +29,8 @@ grep -q 'UndoRedo passed' "$scratch/log"
 [[ $(cat "$docs/beta.txt") == "" ]]
 [[ $(cat "$docs/target/beta.txt") == alpha ]]
 [[ $(cat "$docs/target/gamma.txt") == gamma ]]
-[[ ! -e "$docs/alpha.txt" && ! -e "$docs/gamma.txt" && ! -e "$docs/trashme.txt" ]]
+[[ -f "$docs/created.txt" ]]
+[[ ! -e "$docs/alpha.txt" && ! -e "$docs/gamma.txt" && ! -e "$docs/trashme.txt" && ! -e "$docs/extra.txt" && ! -e "$docs/last.txt" ]]
+[[ ! -e "$docs/made" && ! -e "$docs/target/created.txt" ]]
+[[ $(stat -c '%a' "$docs/created.txt") == 640 ]]
+[[ $(stat -c '%a' "$docs/beta.txt") == 640 ]]

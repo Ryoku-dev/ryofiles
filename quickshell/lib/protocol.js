@@ -16,9 +16,26 @@ function parseLine(line) {
     }
     if (!value || typeof value !== "object") return null;
     if (!Number.isInteger(value.id) || value.id < 0) return null;
-    // Id 0 is reserved for protocol notices. Accept only the oversized-line
-    // notice, so a forged id cannot retire an unrelated pending callback.
-    if (value.id === 0 && (value.ok !== false || value.code !== codes.requestTooLarge)) return null;
+    // Id 0 is reserved for protocol notices and unsolicited events. Accept
+    // only the known shapes, so a forged id cannot retire a pending callback.
+    if (value.id === 0) {
+        if (value.event === "dirChanged") {
+            if (typeof value.path !== "string" || value.path === "") return null;
+            const names = [];
+            if (Array.isArray(value.names)) {
+                for (var i = 0; i < value.names.length; i++) {
+                    if (typeof value.names[i] !== "string" || value.names[i] === "") return null;
+                    names.push(value.names[i]);
+                }
+            }
+            return {
+                id: 0, ok: true, code: "", error: "", source: "", crossDevice: false,
+                result: null, event: "dirChanged", path: value.path, names: names,
+                listing: value.listing === true, content: value.content === true
+            };
+        }
+        if (value.ok !== false || value.code !== codes.requestTooLarge) return null;
+    }
     if (value.ok !== true
         && (typeof value.code !== "string" || value.code === ""
             || typeof value.error !== "string" || value.error === "")) return null;
@@ -47,10 +64,40 @@ function validateListResult(result) {
             || typeof entry.kind !== "string") return null;
         entries.push({
             name: entry.name, path: entry.path, kind: entry.kind,
-            linkKind: typeof entry.linkKind === "string" ? entry.linkKind : ""
+            linkKind: typeof entry.linkKind === "string" ? entry.linkKind : "",
+            originalPath: typeof entry.originalPath === "string" ? entry.originalPath : ""
         });
     }
     return { path: typeof result.path === "string" ? result.path : "", entries: entries };
+}
+
+// A recursive search result into entries with their relative paths, or null
+// when malformed. Missing optional fields default to false and zero so an
+// older reply shape cannot break the search bar.
+function validateSearchResult(result) {
+    if (!result || !Array.isArray(result.entries)) return null;
+    if (typeof result.path !== "string") return null;
+
+    var entries = [];
+    for (var i = 0; i < result.entries.length; i++) {
+        var entry = result.entries[i];
+        if (!entry || typeof entry.name !== "string" || typeof entry.path !== "string"
+            || typeof entry.kind !== "string") return null;
+        entries.push({
+            name: entry.name, path: entry.path, kind: entry.kind,
+            linkKind: typeof entry.linkKind === "string" ? entry.linkKind : "",
+            originalPath: typeof entry.originalPath === "string" ? entry.originalPath : "",
+            relative: typeof entry.relative === "string" ? entry.relative : ""
+        });
+    }
+    return {
+        path: result.path,
+        entries: entries,
+        truncated: result.truncated === true,
+        contentSkipped: typeof result.contentSkipped === "number"
+            && Number.isInteger(result.contentSkipped) && result.contentSkipped >= 0
+            ? result.contentSkipped : 0
+    };
 }
 
 // A batched stat result into plain rows, or null when malformed.
@@ -70,6 +117,7 @@ function validateStatResult(result) {
             owner: typeof stat.owner === "string" ? stat.owner : "",
             group: typeof stat.group === "string" ? stat.group : "",
             permissions: typeof stat.permissions === "string" ? stat.permissions : "",
+            mode: typeof stat.mode === "number" ? stat.mode : -1,
             files: typeof stat.files === "number" ? stat.files : 0,
             folders: typeof stat.folders === "number" ? stat.folders : 0,
             target: typeof stat.target === "string" ? stat.target : "",
@@ -88,8 +136,37 @@ function validateThumbnailResult(result) {
     return { path: result.path, file: result.file };
 }
 
+// A mediaInfo result into plain numbers and EXIF text, or null when
+// malformed. Missing EXIF fields default to empty and orientation 1 so an
+// older reply shape cannot break the preview pane.
+function validateMediaInfoResult(result) {
+    if (!result || typeof result.path !== "string" || result.path === ""
+        || typeof result.width !== "number" || !Number.isInteger(result.width) || result.width < 0
+        || typeof result.height !== "number" || !Number.isInteger(result.height) || result.height < 0
+        || typeof result.duration !== "number" || !Number.isFinite(result.duration)
+        || result.duration < 0) return null;
+    const exif = result.exif && typeof result.exif === "object" ? result.exif : {};
+    const orientation = typeof exif.orientation === "number"
+        && Number.isInteger(exif.orientation) && exif.orientation >= 1 && exif.orientation <= 8
+        ? exif.orientation : 1;
+    return {
+        path: result.path,
+        width: result.width,
+        height: result.height,
+        duration: result.duration,
+        exif: {
+            make: typeof exif.make === "string" ? exif.make : "",
+            model: typeof exif.model === "string" ? exif.model : "",
+            date: typeof exif.date === "string" ? exif.date : "",
+            orientation: orientation
+        }
+    };
+}
+
 // Reject a malformed reply here so the sidebar never renders a row that
-// cannot be named or navigated.
+// cannot be named, navigated or acted on. An older backend omits mounted,
+// removable and unmountable, so a path still implies a mounted row but no
+// device actions are offered.
 var deviceKinds = ["computer", "partition", "ssd", "hdd", "drive"];
 
 function validateDevicesResult(result) {
@@ -97,17 +174,39 @@ function validateDevicesResult(result) {
     const out = [];
     for (const item of result.devices) {
         if (!item || typeof item.name !== "string" || item.name === ""
-            || typeof item.path !== "string" || item.path === "") return null;
+            || typeof item.path !== "string") return null;
+        const mounted = item.mounted === undefined ? true : item.mounted === true;
+        if (mounted && item.path === "") return null;
+        if (mounted && item.path.charAt(0) !== "/") return null;
+        if (!mounted && item.path !== "") return null;
+        const device = typeof item.device === "string" ? item.device : "";
+        if (device !== "" && !device.startsWith("/dev/")) return null;
+        if (!mounted && device === "") return null;
         out.push({
             name: item.name,
             label: typeof item.label === "string" ? item.label : "",
             path: item.path,
             kind: deviceKinds.indexOf(item.kind) >= 0 ? item.kind : "drive",
             size: typeof item.size === "string" ? item.size : "",
-            device: typeof item.device === "string" ? item.device : ""
+            device: device,
+            mounted: mounted,
+            removable: item.removable === true,
+            unmountable: item.unmountable === true
         });
     }
     return out;
+}
+
+// A mount or eject reply refreshes the sidebar and carries the mount point
+// after a mount.
+function validateDeviceActionResult(result) {
+    if (!result || !Array.isArray(result.devices)) return null;
+    if (result.path !== undefined && typeof result.path !== "string") return null;
+    const devices = validateDevicesResult({ devices: result.devices });
+    if (!devices) return null;
+    const path = typeof result.path === "string" ? result.path : "";
+    if (path !== "" && path.charAt(0) !== "/") return null;
+    return { path: path, devices: devices };
 }
 
 // Recursive folder sizes into plain rows, or null when malformed.
@@ -142,10 +241,29 @@ function validateStartPathResult(result) {
     return { path: result.path };
 }
 
+// A watchDir or unwatchDir reply reports whether a folder is being watched.
+function validateWatchResult(result) {
+    if (!result || typeof result.path !== "string"
+        || typeof result.watching !== "boolean") return null;
+    return { path: result.path, watching: result.watching };
+}
+
 // A cancel reply must say whether it stopped anything.
 function validateCancelResult(result) {
     if (!result || typeof result.stopped !== "boolean") return null;
     return { stopped: result.stopped };
+}
+
+function validatePermissionsResult(result) {
+    if (!result || typeof result.path !== "string" || result.path === ""
+        || typeof result.permissions !== "string"
+        || typeof result.mode !== "number" || !Number.isInteger(result.mode)
+        || result.mode < 0 || result.mode > 0o777) return null;
+    return {
+        path: result.path,
+        permissions: result.permissions,
+        mode: result.mode
+    };
 }
 
 function validateClipboardStateResult(result) {
@@ -197,11 +315,18 @@ function isStaleListing(lastId, id) {
 var kinds = {
     listDir: "listDir",
     listTrash: "listTrash",
+    search: "search",
+    watchDir: "watchDir",
+    unwatchDir: "unwatchDir",
     stat: "stat",
     folderSize: "folderSize",
     startPath: "startPath",
     thumbnail: "thumbnail",
+    mediaInfo: "mediaInfo",
     devices: "devices",
+    mountDevice: "mountDevice",
+    unmountDevice: "unmountDevice",
+    ejectDevice: "ejectDevice",
     setClipboard: "setClipboard",
     getClipboard: "getClipboard",
     clearClipboard: "clearClipboard",
@@ -213,12 +338,16 @@ var kinds = {
 function validatorFor(kind) {
     if (kind === kinds.listDir) return validateListResult;
     if (kind === kinds.listTrash) return validateListResult;
+    if (kind === kinds.search) return validateSearchResult;
+    if (kind === kinds.watchDir || kind === kinds.unwatchDir) return validateWatchResult;
     if (kind === kinds.stat) return validateStatResult;
     if (kind === kinds.folderSize) return validateFolderSizeResult;
     if (kind === kinds.startPath) return validateStartPathResult;
     if (kind === kinds.cancel) return validateCancelResult;
     if (kind === kinds.thumbnail) return validateThumbnailResult;
+    if (kind === kinds.mediaInfo) return validateMediaInfoResult;
     if (kind === kinds.devices) return validateDevicesResult;
+    if (kind === kinds.mountDevice || kind === kinds.unmountDevice || kind === kinds.ejectDevice) return validateDeviceActionResult;
     if (kind === kinds.setClipboard) return validateClipboardStateResult;
     if (kind === kinds.getClipboard) return validateClipboardResult;
     if (kind === kinds.clearClipboard) return validateClipboardStateResult;
@@ -230,12 +359,17 @@ if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         parseLine: parseLine,
         validateListResult: validateListResult,
+        validateSearchResult: validateSearchResult,
+        validateWatchResult: validateWatchResult,
         validateStatResult: validateStatResult,
         validateFolderSizeResult: validateFolderSizeResult,
         validateStartPathResult: validateStartPathResult,
         validateCancelResult: validateCancelResult,
         validateThumbnailResult: validateThumbnailResult,
+        validateMediaInfoResult: validateMediaInfoResult,
         validateDevicesResult: validateDevicesResult,
+        validateDeviceActionResult: validateDeviceActionResult,
+        validatePermissionsResult: validatePermissionsResult,
         validateClipboardStateResult: validateClipboardStateResult,
         validateClipboardResult: validateClipboardResult,
         kinds: kinds,

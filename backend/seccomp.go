@@ -18,7 +18,8 @@ const (
 	bpfReturn  = 0x06
 
 	seccompAllow = 0x7fff0000
-	seccompKill  = 0x80000000
+	seccompKill  = unix.SECCOMP_RET_KILL_PROCESS
+	seccompTrap  = unix.SECCOMP_RET_TRAP
 	seccompErrno = unix.SECCOMP_RET_ERRNO
 )
 
@@ -30,6 +31,14 @@ const (
 // disagree the kernel applies the strictest action, so a KILL here would
 // win over an errno from any other filter.
 func seccompFilter() []unix.SockFilter {
+	return seccompFilterWithDefault(seccompKill)
+}
+
+// seccompFilterWithDefault builds the same allowlist with an alternate action
+// for unlisted syscalls. Production always calls seccompFilter, which kills.
+// Tests use TRAP under strace to read SIGSYS syscall metadata; the syscall is
+// still blocked in that diagnostic run.
+func seccompFilterWithDefault(defaultAction uint32) []unix.SockFilter {
 	calls := seccompSyscalls()
 	refused := seccompRefusedSyscalls()
 	program := make([]unix.SockFilter, 0, 2*len(calls)+2*len(refused)+2)
@@ -46,12 +55,19 @@ func seccompFilter() []unix.SockFilter {
 			unix.SockFilter{Code: bpfReturn, K: seccompErrno | uint32(unix.ENOSYS)},
 		)
 	}
-	program = append(program, unix.SockFilter{Code: bpfReturn, K: seccompKill})
+	program = append(program, unix.SockFilter{Code: bpfReturn, K: defaultAction})
 	return program
 }
 
 func seccompFilterBytes() []byte {
-	program := seccompFilter()
+	return seccompFilterBytesFor(seccompFilter())
+}
+
+func seccompFilterBytesWithDefault(defaultAction uint32) []byte {
+	return seccompFilterBytesFor(seccompFilterWithDefault(defaultAction))
+}
+
+func seccompFilterBytesFor(program []unix.SockFilter) []byte {
 	out := make([]byte, 8*len(program))
 	for i, instruction := range program {
 		offset := i * 8
@@ -66,11 +82,15 @@ func seccompFilterBytes() []byte {
 // seccompFilterFile returns the read end of a pipe holding the compiled
 // filter. exec.Cmd passes it to bwrap as fd 3.
 func seccompFilterFile() (*os.File, error) {
+	return seccompFilterFileWithDefault(seccompKill)
+}
+
+func seccompFilterFileWithDefault(defaultAction uint32) (*os.File, error) {
 	reader, writer, err := os.Pipe()
 	if err != nil {
 		return nil, err
 	}
-	if _, err := writer.Write(seccompFilterBytes()); err != nil {
+	if _, err := writer.Write(seccompFilterBytesWithDefault(defaultAction)); err != nil {
 		reader.Close()
 		writer.Close()
 		return nil, err
@@ -124,8 +144,10 @@ func commonSeccompSyscalls() []int {
 // fails with ENOSYS, as on a kernel built without the feature.
 //   - get_mempolicy: libnuma's init reads the NUMA policy. Nix's ffmpeg links
 //     libnuma through x265, and on ENOSYS libnuma reports NUMA unavailable.
+//   - mlock: the packaged FFmpeg and FFprobe on Ubuntu 24.04 request locked
+//     memory during startup. Return ENOSYS without locking any memory.
 func seccompRefusedSyscalls() []int {
-	return []int{unix.SYS_GET_MEMPOLICY}
+	return []int{unix.SYS_GET_MEMPOLICY, unix.SYS_MLOCK}
 }
 
 // seccompTerminalFilter is a second, independent filter. Both filters must

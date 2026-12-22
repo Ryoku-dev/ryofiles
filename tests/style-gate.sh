@@ -13,6 +13,9 @@ printf alpha > "$scratch/home/Documents/a"
 deep=clients/northwind/archive/2026/december/reports/quarterly/final-figures-for-review
 mkdir -p "$scratch/home/Documents/folder/$deep"
 printf report > "$scratch/home/Documents/folder/$deep/report"
+docs="$scratch/home/Documents"
+mkdir -p "$scratch/config/ryofiles"
+printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"],"historyIndex":0}]}\n' "$docs" "$docs" > "$scratch/config/ryofiles/session.json"
 cp -R quickshell "$scratch/"
 # Reuse exactly the app's runtime flags for the Lithic palette.
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/StyleGate.qml; } > "$scratch/quickshell/shell.qml"

@@ -14,10 +14,10 @@ import (
 	"time"
 )
 
-// The updater runs detached, because the fast-forward it performs makes the
-// shell reload the QML that spawned it. The state file is how a detached
-// run talks to whatever frontend instance is alive afterwards: staged before
-// the merge, done or failed after, and acknowledged once the UI has read it.
+// The updater runs detached, because the swap it performs makes the shell
+// reload the QML that spawned it. The state file is how a detached run talks
+// to whatever frontend instance is alive afterwards: staged before the swap,
+// done or failed after, and acknowledged once the UI has read it.
 const (
 	stateNone   = "none"
 	stateStaged = "staged"

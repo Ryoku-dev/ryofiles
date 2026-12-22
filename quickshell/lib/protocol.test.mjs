@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { parseLine, validateListResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateDevicesResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
@@ -47,19 +47,54 @@ check("validates entries", () => {
         path: "/home/clem",
         entries: [
             { name: "Notes", path: "/home/clem/Notes", kind: "dir" },
-            { name: "shortcut", path: "/home/clem/shortcut", kind: "link", linkKind: "dir" }
+            { name: "shortcut", path: "/home/clem/shortcut", kind: "link", linkKind: "dir" },
+            { name: "old.txt", path: "/home/clem/.local/share/Trash/files/old.txt", kind: "text", originalPath: "/home/clem/Documents/old.txt" }
         ]
     });
-    assert.equal(list.entries.length, 2);
+    assert.equal(list.entries.length, 3);
     assert.equal(list.entries[0].name, "Notes");
     assert.equal(list.entries[0].linkKind, "");
+    assert.equal(list.entries[0].originalPath, "");
     assert.equal(list.entries[1].kind, "link");
     assert.equal(list.entries[1].linkKind, "dir");
+    assert.equal(list.entries[2].originalPath, "/home/clem/Documents/old.txt");
 });
 
 check("rejects malformed entries", () => {
     for (const result of [null, {}, { entries: {} }, { entries: [{ name: "x" }] }]) {
         assert.equal(validateListResult(result), null);
+    }
+});
+
+check("validates watch results", () => {
+    const watching = validateWatchResult({ path: "/home/clem", watching: true });
+    assert.deepEqual(watching, { path: "/home/clem", watching: true });
+    assert.equal(validateWatchResult({ path: "", watching: false }).watching, false);
+    for (const bad of [null, {}, { path: "/x" }, { watching: true }, { path: "/x", watching: "yes" }]) {
+        assert.equal(validateWatchResult(bad), null);
+    }
+});
+
+check("validates search results", () => {
+    const search = validateSearchResult({
+        path: "/home/clem",
+        entries: [{
+            name: "report.txt", path: "/home/clem/sub/report.txt",
+            kind: "text", relative: "sub/report.txt"
+        }],
+        truncated: true,
+        contentSkipped: 2
+    });
+    assert.equal(search.path, "/home/clem");
+    assert.equal(search.entries.length, 1);
+    assert.equal(search.entries[0].relative, "sub/report.txt");
+    assert.equal(search.entries[0].linkKind, "");
+    assert.equal(search.truncated, true);
+    assert.equal(search.contentSkipped, 2);
+    assert.equal(validateSearchResult({ path: "/x", entries: [] }).truncated, false);
+    assert.equal(validateSearchResult({ path: "/x", entries: [], contentSkipped: -1 }).contentSkipped, 0);
+    for (const bad of [null, {}, { path: "/x" }, { entries: [] }, { path: "/x", entries: [{ name: "x" }] }]) {
+        assert.equal(validateSearchResult(bad), null);
     }
 });
 
@@ -85,9 +120,16 @@ check("validates stat properties", () => {
     });
     assert.deepEqual(stats.stats[0], {
         path: "/home/clem/notes", kind: "dir", size: 4096, modified: 1700000000,
-        owner: "clem", group: "clem", permissions: "drwxr-xr-x",
+        owner: "clem", group: "clem", permissions: "drwxr-xr-x", mode: -1,
         files: 3, folders: 2, target: "", targetKind: "", error: ""
     });
+    const withMode = validateStatResult({
+        stats: [{
+            path: "/home/clem/notes", kind: "dir", size: 4096, modified: 1700000000,
+            owner: "clem", group: "clem", permissions: "drwxr-xr-x", mode: 0o755
+        }]
+    });
+    assert.equal(withMode.stats[0].mode, 0o755);
 });
 
 check("validates link targets", () => {
@@ -141,6 +183,29 @@ check("validates thumbnail results", () => {
     assert.equal(validateThumbnailResult({ path: "x", file: "/tmp/bad.jpg" }), null);
 });
 
+check("validates media info results", () => {
+    const info = validateMediaInfoResult({
+        path: "/home/clem/photo.jpg", width: 1920, height: 1080, duration: 0,
+        exif: { make: "Canon", model: "EOS R5", date: "2026:01:02 03:04:05", orientation: 6 }
+    });
+    assert.equal(info.width, 1920);
+    assert.equal(info.height, 1080);
+    assert.equal(info.duration, 0);
+    assert.equal(info.exif.make, "Canon");
+    assert.equal(info.exif.orientation, 6);
+    const sparse = validateMediaInfoResult({ path: "/home/clem/a.png", width: 0, height: 0, duration: 0 });
+    assert.equal(sparse.exif.make, "");
+    assert.equal(sparse.exif.orientation, 1);
+    for (const result of [
+        null, {}, { path: "" }, { path: "x", width: -1, height: 0, duration: 0 },
+        { path: "x", width: 1.5, height: 0, duration: 0 },
+        { path: "x", width: 0, height: 0, duration: "1" },
+        { path: "x", width: 0, height: 0, duration: -1 }
+    ]) {
+        assert.equal(validateMediaInfoResult(result), null, JSON.stringify(result));
+    }
+});
+
 const backendDevice = {
     name: "Storage", label: "Storage", path: "/mnt/storage", kind: "partition",
     size: "931.5G", model: "ST1000LM048-2E7172", mount: "/mnt/storage/", device: "/dev/sda1"
@@ -151,9 +216,38 @@ check("validates device results against the backend shape", () => {
     assert.equal(devices.length, 1);
     assert.deepEqual(devices[0], {
         name: "Storage", label: "Storage", path: "/mnt/storage", kind: "partition",
-        size: "931.5G", device: "/dev/sda1"
+        size: "931.5G", device: "/dev/sda1", mounted: true, removable: false, unmountable: false
     });
+    const unmountable = validateDevicesResult({ devices: [{ ...backendDevice, unmountable: true }] });
+    assert.equal(unmountable[0].unmountable, true);
     assert.deepEqual(validateDevicesResult({ devices: [] }), []);
+});
+
+check("validates unmounted removable devices", () => {
+    const devices = validateDevicesResult({ devices: [{
+        name: "USB", label: "USB", path: "", kind: "partition",
+        size: "8G", device: "/dev/sdb1", mounted: false, removable: true
+    }] });
+    assert.deepEqual(devices[0], {
+        name: "USB", label: "USB", path: "", kind: "partition",
+        size: "8G", device: "/dev/sdb1", mounted: false, removable: true, unmountable: false
+    });
+    assert.equal(validateDevicesResult({ devices: [{ ...backendDevice, mounted: false }] }), null);
+    assert.equal(validateDevicesResult({ devices: [{ ...backendDevice, mounted: false, path: "", device: "" }] }), null);
+    assert.equal(validateDevicesResult({ devices: [{ ...backendDevice, device: "/tmp/sdb1" }] }), null);
+});
+
+check("validates mount and eject action results", () => {
+    const action = validateDeviceActionResult({
+        path: "/media/user/USB",
+        devices: [{ ...backendDevice, path: "/media/user/USB", mounted: true, removable: true }]
+    });
+    assert.equal(action.path, "/media/user/USB");
+    assert.equal(action.devices.length, 1);
+    assert.deepEqual(validateDeviceActionResult({ devices: [] }), { path: "", devices: [] });
+    assert.equal(validateDeviceActionResult({ path: "relative", devices: [] }), null);
+    assert.equal(validateDeviceActionResult({ path: "/media/user/USB" }), null);
+    assert.equal(validateDeviceActionResult(null), null);
 });
 
 check("devices reject empty fields and fall back on unknown kinds", () => {
@@ -175,7 +269,11 @@ check("every declared reply kind maps to a validator", () => {
         startPath: validateStartPathResult,
         cancel: validateCancelResult,
         thumbnail: validateThumbnailResult,
+        mediaInfo: validateMediaInfoResult,
         devices: validateDevicesResult,
+        mountDevice: validateDeviceActionResult,
+        unmountDevice: validateDeviceActionResult,
+        ejectDevice: validateDeviceActionResult,
         setClipboard: validateClipboardStateResult,
         getClipboard: validateClipboardResult,
         clearClipboard: validateClipboardStateResult
@@ -198,6 +296,20 @@ check("accepts only the reserved protocol notice at id zero", () => {
     assert.equal(notice.id, 0);
     assert.equal(notice.code, "request_too_large");
     assert.equal(parseLine('{"id":0,"ok":false,"code":"read_failed","error":"nope"}'), null);
+    assert.equal(parseLine('{"id":0,"event":"dirChanged"}'), null);
+    assert.equal(parseLine('{"id":0,"event":"dirChanged","path":""}'), null);
+    assert.equal(parseLine('{"id":0,"event":"dirChanged","path":"/x","names":[1]}'), null);
+    const changed = parseLine('{"id":0,"event":"dirChanged","path":"/home/clem","names":["a.txt"],"listing":true,"content":true}');
+    assert.equal(changed.id, 0);
+    assert.equal(changed.ok, true);
+    assert.equal(changed.event, "dirChanged");
+    assert.equal(changed.path, "/home/clem");
+    assert.deepEqual(changed.names, ["a.txt"]);
+    assert.equal(changed.listing, true);
+    assert.equal(changed.content, true);
+    const bare = parseLine('{"id":0,"event":"dirChanged","path":"/home/clem","listing":true}');
+    assert.deepEqual(bare.names, []);
+    assert.equal(bare.content, false);
     assert.equal(parseLine('{"id":-1,"ok":true,"result":{}}'), null);
 });
 
@@ -226,4 +338,19 @@ check("validates desktop clipboard replies", () => {
     assert.equal(validateClipboardResult({
         available: true, own: false, hasFiles: true, mode: "bad", paths: ["/tmp/a"]
     }), null);
+});
+
+check("validates permissions update replies", () => {
+    assert.deepEqual(validatePermissionsResult({
+        path: "/home/clem/a.sh", permissions: "-rwxr-xr-x", mode: 0o755
+    }), {
+        path: "/home/clem/a.sh", permissions: "-rwxr-xr-x", mode: 0o755
+    });
+    assert.equal(validatePermissionsResult({
+        path: "/home/clem/a.sh", permissions: "----------", mode: 0
+    }).mode, 0);
+    assert.equal(validatePermissionsResult({
+        path: "/home/clem/a.sh", permissions: "x", mode: 0o4755
+    }), null);
+    assert.equal(validatePermissionsResult({ path: "", permissions: "x", mode: 0o644 }), null);
 });

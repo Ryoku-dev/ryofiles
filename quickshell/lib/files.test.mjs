@@ -62,6 +62,17 @@ assert.equal(links[0].icon, "folder");
 assert.equal(links[1].icon, "text-x-generic");
 assert.equal(links[2].icon, "text-x-generic");
 assert.equal(links[2].linkKind, "");
+const trashed = decorate([
+    { name: "a.txt", path: "/home/clem/.local/share/Trash/files/a.txt", kind: "text", originalPath: "/home/clem/Documents/a.txt" }
+]);
+assert.equal(trashed[0].originalPath, "/home/clem/Documents/a.txt");
+assert.equal(rows[0].originalPath, "");
+const found = decorate([
+    { name: "report.txt", path: "/home/clem/sub/report.txt", kind: "text", relative: "sub/report.txt" }
+]);
+assert.equal(found[0].displayName, "sub/report.txt");
+assert.equal(fileName(found[0]), "sub/report.txt");
+assert.equal(found[0].hidden, false);
 assert.equal(contentOpacity(true), 0.55);
 assert.equal(contentOpacity(false), 1);
 console.log("ok files");

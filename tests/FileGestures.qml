@@ -179,12 +179,14 @@ ShellRoot {
                 verify(box.dragging);
                 tryVerify(() => box.view.atYBeginning);
                 compare(main.highlighted.size, 60);
-                main.searchText = "file-01";
+                main.runSearch("file-01", main.searchFilters, false);
                 verify(!box.tracking);
+                tryVerify(() => main.searchActive && !main.searchPending && main.shownFiles.length === 1);
                 tryCompare(rail, "visible", false);
                 compare(box.width, rail.parent.width);
                 mouseRelease(box, box.width / 2, box.height / 2, Qt.LeftButton);
-                compare(main.selectedPaths.length, 1);
+                compare(main.selectedPaths.length, 0);
+                main.pickFile(main.shownFiles[0].path, Qt.NoModifier);
                 compare(main.operationPaths(""), main.visiblePaths());
             }
 
@@ -282,18 +284,23 @@ ShellRoot {
                 tryVerify(() => main.lastListingId > listing && !main.updateBusy);
                 tryCompare(main, "selectedPaths", []);
 
-                // One success and one clash. Only the success leaves the
-                // source pane and clipboard. The conflict must stay visible.
+                // One success and one clash. The conflict dialog asks what to
+                // do with b; Skip keeps b in the source and clipboard.
                 main.setClipboard("cut", [a, b]);
                 select(0);
                 select(1, Qt.ControlModifier);
                 drop(0, sidebar.rows.find(r => r.path === folder + "/target").row);
                 tryCompare(menu, "opened", true);
                 mouseClick(choices, choices.width / 2, choices.height * 3 / 8);
-                tryVerify(() => main.files.length === 3);
+                const conflictDialog = findChild(main, "conflictDialog");
+                tryVerify(() => conflictDialog.visible);
+                compare(conflictDialog.command, "move");
+                conflictDialog.choose("skip");
+                tryVerify(() => !conflictDialog.visible);
+                tryVerify(() => !main.updateBusy && main.files.length === 3);
                 compare(main.clipboard.paths, [b]);
-                compare(main.selectedPaths, [b]);
-                verify(main.noticeIsError && main.notice.length > 0);
+                verify(!main.noticeIsError);
+                verify(main.notice.indexOf("Skipped 1 item") >= 0, main.notice);
                 // An escaped source exceeding the wire limit must not leave
                 // a task running indefinitely.
                 main.transferFiles("copy", ["/" + "\u0001".repeat(3000)], folder);

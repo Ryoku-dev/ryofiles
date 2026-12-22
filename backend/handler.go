@@ -18,12 +18,20 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return PingResult{Pong: true}, nil
 	case "listDir":
 		return listDir(req.Path)
+	case "search":
+		return searchFiles(ctx, req)
 	case "stat":
 		return statPaths(req.Paths)
 	case "folderSize":
 		return folderSizes(ctx, req.Paths)
 	case "devices":
 		return listDevices(ctx)
+	case "mountDevice":
+		return mountDevice(ctx, req.Device)
+	case "unmountDevice":
+		return unmountDevice(ctx, req.Device)
+	case "ejectDevice":
+		return ejectDevice(ctx, req.Device)
 	case "listTrash":
 		return listTrash()
 	case "startPath":
@@ -34,27 +42,31 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 	case "createFile", "createFolder", "createDocument":
 		return createEntry(req)
 	case "copy":
-		return copyEntry(ctx, req.Path, req.Target)
+		return copyEntryWithConflict(ctx, req.Path, req.Target, req.Conflict, req.Name)
 	case "link":
 		return linkEntry(req.Path, req.Target)
 	case "move":
-		full, source, crossDevice, apiErr := moveEntryChecked(ctx, req.Path, req.Target, req.NoCrossDevice)
+		full, source, crossDevice, apiErr := moveEntryChecked(ctx, req.Path, req.Target, req.NoCrossDevice, req.Conflict, req.Name)
 		if apiErr != nil {
 			return nil, apiErr
 		}
 		return moveResult{path: full, source: source, crossDevice: crossDevice}, nil
 	case "trash":
-		apiErr := trashEntry(ctx, req.Path)
-		return struct{}{}, apiErr
+		path, apiErr := trashEntry(ctx, req.Path)
+		return path, apiErr
 	case "emptyTrash":
 		return struct{}{}, emptyTrash(ctx)
 	case "deleteTrashItem":
 		return struct{}{}, deleteTrashItem(ctx, req.Path)
+	case "restoreTrashItem":
+		return restoreTrashItem(ctx, req.Path)
 	case "open":
 		apiErr := openEntry(ctx, req.Path)
 		return struct{}{}, apiErr
 	case commandThumbnail:
 		return thumbnailForContext(ctx, req.Path, req.Size)
+	case "mediaInfo":
+		return mediaInfoForContext(ctx, req.Path)
 	case "refreshThumbnail":
 		return struct{}{}, refreshThumbnail(req.Path)
 	case "clearThumbnailCache":
@@ -65,6 +77,8 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return getClipboardCmd()
 	case "clearClipboard":
 		return clearClipboardCmd()
+	case "setPermissions":
+		return setPermissionsEntry(req.Path, req.Perm)
 	default:
 		return nil, apiError(errUnknownCommand, msgUnknownCommand)
 	}

@@ -8,6 +8,7 @@
 import QtQuick
 import QtQuick.Templates as T
 import Quickshell
+import Quickshell.Io
 import Lithic
 import Ryoku.Ui.Singletons
 import "Singletons"
@@ -17,12 +18,14 @@ import "lib/details.js" as Details
 import "lib/search.js" as FileSearch
 import "lib/clipboard.js" as Clipboard
 import "lib/history.js" as History
+import "lib/conflict.js" as Conflict
 import "lib/selection.js" as Selection
 import "lib/operations.js" as Operations
 import "lib/progress.js" as Progress
 import "lib/properties.js" as Properties
 import "lib/protocol.js" as Protocol
 import "lib/prefetch.js" as Prefetch
+import "lib/session.js" as Session
 
 DesignScope {
     id: window
@@ -107,6 +110,13 @@ DesignScope {
     ]
     property var files: []
     property var devices: []
+    property bool devicesBusy: false
+    property var ejectTarget: null
+    property var mountTarget: null
+    readonly property bool windowActive: Window.window ? Window.window.active : false
+    // The attached Window.window only resolves on Items, so keep the root's
+    // window here for the closing handler below.
+    readonly property var appWindow: Window.window
     readonly property string folderId: {
         const parts = String(window.currentPath).split("/").filter(p => p !== "");
         const raw = (parts.length > 0 ? parts[parts.length - 1] : "ryofiles").toUpperCase();
@@ -122,8 +132,78 @@ DesignScope {
         const parts = String(window.currentPath).split("/").filter(p => p !== "");
         return parts.length > 0 ? parts[parts.length - 1] : "Ryofiles";
     }
-    property string currentPath: "~/Documents"
+    property string currentPath: "~"
     readonly property bool atTrash: window.currentPath === Protocol.trashLocation
+    // Each tab keeps its own folder, history, listing, filter and selection.
+    // The live properties above are the active tab's copy; _syncActiveTab
+    // writes them back whenever they change.
+    property var tabs: [{
+        id: 1, title: "Home", path: "~",
+        history: ["~"], historyIndex: 0, files: [],
+        searchText: "", searchBarOpen: false, selectedPaths: [], selectionAnchor: "",
+        searchActive: false, searchResults: [], searchRoot: "",
+        searchTruncated: false, searchContentSkipped: 0, searchPending: false,
+        searchFilters: { type: "any", minSize: "", maxSize: "", date: "any", content: "" }
+    }]
+    property int activeTabId: 1
+    property int nextTabId: 2
+    readonly property string homePath: Quickshell.env("HOME") || "~"
+    readonly property string sessionPath: (Quickshell.env("XDG_CONFIG_HOME")
+        || (Quickshell.env("HOME") + "/.config")) + "/ryofiles/session.json"
+    property bool _sessionReady: false
+    property bool _savingSession: false
+    property bool _restoredSession: false
+    property var _restoreSearchPending: ({})
+    property var _listingOwners: ({})
+    property var _tabListingPending: ({})
+    property bool _switchingTab: false
+    // Recursive search state belongs to the active tab too. The folder
+    // listing stays in `files`; search results replace what is shown.
+    property bool searchActive: false
+    property bool searchBarOpen: false
+    property var searchResults: []
+    property string searchRoot: ""
+    property bool searchTruncated: false
+    property int searchContentSkipped: 0
+    property bool searchPending: false
+    property var searchFilters: ({ type: "any", minSize: "", maxSize: "", date: "any", content: "" })
+    readonly property string searchScope: Config.searchScope
+    // Tests point this at a scratch folder so Everywhere never walks the real
+    // filesystem; the app searches from the root, as Dolphin's Everywhere does.
+    property string everywhereRoot: "/"
+    property var _searchOwners: ({})
+    property var _tabSearchPending: ({})
+    Timer {
+        id: searchDebounce
+        interval: 500
+        repeat: false
+        onTriggered: window.commitSearch()
+    }
+    // Live refresh: one inotify watch on the active folder. A change triggers
+    // a debounced listing refresh and drops cached previews for touched files.
+    property string watchedPath: ""
+    property bool watchUnsupported: false
+    property bool liveRefreshPending: false
+    property bool liveSelectedChanged: false
+    readonly property bool tabBarVisible: window.tabs.length > 1
+    readonly property real tabBarHeight: window.tabBarVisible ? Tone.tabsHeight : 0
+    readonly property real tabBarTop: window.fieldHeight + window.toolbarGap
+    readonly property real panesTop: window.tabBarTop
+        + (window.tabBarVisible ? window.tabBarHeight + window.toolbarGap : 0)
+    onCurrentPathChanged: window._syncActiveTab()
+    onHistoryChanged: window._syncActiveTab()
+    onHistoryIndexChanged: window._syncActiveTab()
+    onSearchTextChanged: window._syncActiveTab()
+    onFilesChanged: window._syncActiveTab()
+    onSelectionAnchorChanged: window._syncActiveTab()
+    onSearchActiveChanged: window._syncActiveTab()
+    onSearchResultsChanged: window._syncActiveTab()
+    onSearchRootChanged: window._syncActiveTab()
+    onSearchTruncatedChanged: window._syncActiveTab()
+    onSearchContentSkippedChanged: window._syncActiveTab()
+    onSearchPendingChanged: window._syncActiveTab()
+    onSearchFiltersChanged: window._syncActiveTab()
+    onSearchBarOpenChanged: window._syncActiveTab()
     property bool usingBackend: false
     property string notice: ""
     property bool noticeIsError: false
@@ -131,10 +211,6 @@ DesignScope {
     // An update waits for running operations to finish before applying, so
     // the shell reload it triggers never interrupts a copy in flight.
     property bool updatePending: false
-    // "Later" on the update prompt snoozes it for this launch only; the next
-    // launch asks again, so an update can never be stranded. Temporary shape
-    // until the settings window grows a proper updates section.
-    property bool updateDismissed: false
     readonly property bool updateBusy: createDialog.busy || window.tasks.some(task => !task.finished)
     property int nextTaskId: 1
     property int nowMs: Date.now()
@@ -144,8 +220,23 @@ DesignScope {
     readonly property var highlighted: selectionBox.dragging ? selectionBox.preview : new Set(window.selectedPaths)
     readonly property string selectedPath: window.selectedPaths.length
         ? window.selectedPaths[window.selectedPaths.length - 1] : ""
+    readonly property var selectedEntry: {
+        if (window.selectedPaths.length !== 1) return null;
+        return window.findEntry(window.selectedPaths[0]);
+    }
+    function findEntry(path) {
+        const source = window.searchActive ? window.searchResults : window.files;
+        for (let i = 0; i < source.length; i++) {
+            if (source[i].path === path) return source[i];
+        }
+        return null;
+    }
+    readonly property bool previewPaneVisible: Config.showPreview && !window.isCompact
+    property int previewRefresh: 0
     property string selectionAnchor: ""
     property var pendingPaths: []
+    property var _conflictQueue: []
+    property var _conflictActive: null
     property var selectedStats: null
     property var selectedFolderSize: null
     property bool propertiesPending: false
@@ -154,25 +245,37 @@ DesignScope {
     property var clipboard: null
     property bool desktopClipboardFiles: false
     property bool desktopClipboardOwn: false
-    // Session-only undo/redo stack for renames and same-filesystem moves.
+    // Session-only undo/redo stack for renames, same-filesystem moves,
+    // Trash actions, creations, copies, links and permission changes.
     property var operationHistory: History.make()
     property bool undoBusy: false
     readonly property bool canUndo: !window.undoBusy && History.canUndo(window.operationHistory)
     readonly property bool canRedo: !window.undoBusy && History.canRedo(window.operationHistory)
-    readonly property string undoLabel: {
-        const top = History.peekUndo(window.operationHistory);
-        if (!top) return I18n.tr("Undo");
-        return top.kind === "rename" ? I18n.tr("Undo Rename") : I18n.tr("Undo Move");
+    function historyLabel(undo, entry) {
+        if (!entry) return undo ? I18n.tr("Undo") : I18n.tr("Redo");
+        if (entry.kind === "rename")
+            return undo ? I18n.tr("Undo Rename") : I18n.tr("Redo Rename");
+        if (entry.kind === "move")
+            return undo ? I18n.tr("Undo Move") : I18n.tr("Redo Move");
+        if (entry.kind === "trash")
+            return undo ? I18n.tr("Undo Trash") : I18n.tr("Redo Trash");
+        if (entry.kind === "restore")
+            return undo ? I18n.tr("Undo Restore") : I18n.tr("Redo Restore");
+        if (entry.kind === "create")
+            return undo ? I18n.tr("Undo Create") : I18n.tr("Redo Create");
+        if (entry.kind === "copy")
+            return undo ? I18n.tr("Undo Copy") : I18n.tr("Redo Copy");
+        if (entry.kind === "link")
+            return undo ? I18n.tr("Undo Link") : I18n.tr("Redo Link");
+        if (entry.kind === "permissions")
+            return undo ? I18n.tr("Undo Permissions") : I18n.tr("Redo Permissions");
+        return undo ? I18n.tr("Undo") : I18n.tr("Redo");
     }
-    readonly property string redoLabel: {
-        const top = History.peekRedo(window.operationHistory);
-        if (!top) return I18n.tr("Redo");
-        return top.kind === "rename" ? I18n.tr("Redo Rename") : I18n.tr("Redo Move");
-    }
+    readonly property string undoLabel: window.historyLabel(true, History.peekUndo(window.operationHistory))
+    readonly property string redoLabel: window.historyLabel(false, History.peekRedo(window.operationHistory))
     readonly property real statusBarHeight: LithicTokens.size.headerTop
 
-    onSelectedPathsChanged: {
-        if (fileDrag.active) fileDrag.cancel();
+    function refreshSelectedStats() {
         window.selectedFolderSize = null;
         window.selectedStats = null;
         const paths = window.selectedPaths;
@@ -190,9 +293,22 @@ DesignScope {
         });
     }
 
+    onSelectedPathsChanged: {
+        window._syncActiveTab();
+        if (fileDrag.active) fileDrag.cancel();
+        window.refreshSelectedStats();
+    }
+
     readonly property string statusText: {
-        if (window.searchText.trim().length > 0 && window.shownFiles.length !== window.files.length)
-            return I18n.tr("%1 of %2 items").arg(window.shownFiles.length).arg(window.files.length);
+        if (window.searchActive) {
+            if (window.searchPending) return I18n.tr("Searching...");
+            const count = window.searchResults.length;
+            let text = count === 1 ? I18n.tr("1 result") : I18n.tr("%1 results").arg(count);
+            if (window.searchTruncated) text += "    " + I18n.tr("Results are incomplete");
+            if (window.searchContentSkipped > 0)
+                text += "    " + I18n.tr("Skipped %1 large files for content").arg(window.searchContentSkipped);
+            return text;
+        }
         return I18n.tr("%1 items").arg(window.files.length);
     }
 
@@ -224,11 +340,404 @@ DesignScope {
     }
 
     function refreshListing(path) {
+        return window._requestListing(path || window.currentPath, window.activeTabId);
+    }
+
+    function emptySearchFilters() {
+        return FileSearch.emptyFilters();
+    }
+
+    function searchRootFor(scope) {
+        return scope === "everywhere" ? (window.everywhereRoot || "/") : window.currentPath;
+    }
+
+    function _stopSearchDebounce() {
+        searchDebounce.stop();
+    }
+
+    function openSearchBar(selectAll) {
+        if (window.atTrash) {
+            window.setNotice(I18n.tr("Search works in local folders"), true);
+            return;
+        }
+        if (!window.searchBarOpen) {
+            window.searchBarOpen = true;
+            window._syncActiveTab();
+        }
+        Qt.callLater(() => searchBar.focusField(!!selectAll));
+    }
+
+    function commitSearch() {
+        if (window.atTrash) return;
+        const query = window.searchText || "";
+        const filters = window.searchFilters || window.emptySearchFilters();
+        if (String(query).trim() === "" && !FileSearch.hasFilters(filters)) {
+            if (window.searchActive) {
+                window._cancelSearchForTab(window.activeTabId);
+                window.searchActive = false;
+                window.searchResults = [];
+                window.searchRoot = "";
+                window.searchTruncated = false;
+                window.searchContentSkipped = 0;
+                window.searchPending = false;
+                window._syncActiveTab();
+                window.refreshListing();
+            }
+            return;
+        }
+        window.runSearch(query, filters, false);
+    }
+
+    function runSearch(query, filters, keepSelection) {
+        if (window.atTrash) return;
+        const root = window.searchRootFor(window.searchScope);
+        if (!root || root.charAt(0) !== "/") {
+            window.setNotice(I18n.tr("Search works in local folders"), true);
+            return;
+        }
+        const activeFilters = filters ? Object.assign({}, filters) : window.emptySearchFilters();
+        const fields = FileSearch.request(query, activeFilters, window.showHidden, Date.now());
+        if (!fields) {
+            window.setNotice(I18n.tr("Enter a search term or choose a filter"), true);
+            return;
+        }
+        const owner = window.activeTabId;
+        const hadResults = window.searchActive && keepSelection;
+        window._cancelSearchForTab(owner);
+        if (!keepSelection) window.clearSelection();
+        Backend.cancelThumbnails();
+        Backend.resetThumbnails();
+        window.previewRefresh++;
+        window.searchText = query || "";
+        window.searchFilters = activeFilters;
+        window.searchRoot = root;
+        window.searchActive = true;
+        window.searchBarOpen = true;
+        window.searchPending = true;
+        if (!hadResults) {
+            window.searchResults = [];
+            window.searchTruncated = false;
+            window.searchContentSkipped = 0;
+        }
+        let requestId = 0;
+        let syncFailure = "";
+        let syncCode = "";
+        requestId = Backend.search(root, fields, result => window._applySearch(owner, requestId, result),
+            (message, code) => {
+                if (requestId === 0) {
+                    syncFailure = message || "";
+                    syncCode = code || "";
+                    return;
+                }
+                window._failSearch(owner, requestId, message, code);
+            });
+        if (syncFailure !== "" || syncCode !== "") {
+            window.searchPending = false;
+            window.searchActive = false;
+            window.searchResults = [];
+            window.searchRoot = "";
+            window.setNotice(syncFailure || I18n.tr("Search failed"), true);
+            window._syncActiveTab();
+            return;
+        }
+        window._searchOwners[requestId] = owner;
+        window._tabSearchPending[owner] = requestId;
+        window._syncActiveTab();
+    }
+
+    function _applySearch(ownerId, id, result) {
+        delete window._searchOwners[id];
+        if (window._tabSearchPending[ownerId] !== id) return;
+        delete window._tabSearchPending[ownerId];
+        const decorated = Files.decorate(result.entries || []);
+        const state = {
+            searchActive: true, searchPending: false, searchResults: decorated,
+            searchRoot: result.path || window.searchRoot,
+            searchTruncated: !!result.truncated,
+            searchContentSkipped: result.contentSkipped || 0
+        };
+        if (ownerId === window.activeTabId) {
+            window.searchPending = false;
+            window.searchResults = decorated;
+            window.searchRoot = state.searchRoot;
+            window.searchTruncated = state.searchTruncated;
+            window.searchContentSkipped = state.searchContentSkipped;
+            window.searchActive = true;
+            window._syncActiveTab();
+            return;
+        }
+        window.tabs = window.tabs.map(tab => tab.id === ownerId
+            ? Object.assign({}, tab, state) : tab);
+    }
+
+    function _failSearch(ownerId, id, message, code) {
+        delete window._searchOwners[id];
+        if (window._tabSearchPending[ownerId] !== id) return;
+        delete window._tabSearchPending[ownerId];
+        const state = {
+            searchActive: false, searchPending: false, searchResults: [],
+            searchRoot: "", searchTruncated: false, searchContentSkipped: 0
+        };
+        if (ownerId === window.activeTabId) {
+            window.searchActive = false;
+            window.searchPending = false;
+            window.searchResults = [];
+            window.searchRoot = "";
+            window.searchTruncated = false;
+            window.searchContentSkipped = 0;
+            if (code !== "cancelled") window.setNotice(message || I18n.tr("Search failed"), true);
+            window._syncActiveTab();
+            return;
+        }
+        window.tabs = window.tabs.map(tab => tab.id === ownerId
+            ? Object.assign({}, tab, state) : tab);
+    }
+
+    function _cancelSearchForTab(tabId) {
+        const id = window._tabSearchPending[tabId];
+        if (id === undefined) return;
+        delete window._tabSearchPending[tabId];
+        delete window._searchOwners[id];
+        Backend.cancel(id);
+        if (tabId === window.activeTabId) window.searchPending = false;
+    }
+
+    function clearSearch() {
+        window._stopSearchDebounce();
+        window._cancelSearchForTab(window.activeTabId);
+        window.searchActive = false;
+        window.searchResults = [];
+        window.searchRoot = "";
+        window.searchTruncated = false;
+        window.searchContentSkipped = 0;
+        window.searchPending = false;
+        window.searchFilters = window.emptySearchFilters();
+        window.searchText = "";
+        window.searchBarOpen = false;
+        searchBar.closeFilterPopup();
+        if (searchBar.searchField.activeFocus) fileListPane.forceActiveFocus();
+        window.clearSelection();
+        window._syncActiveTab();
+        window.refreshListing();
+    }
+
+    function _resetSearchState() {
+        window._stopSearchDebounce();
+        window._cancelSearchForTab(window.activeTabId);
+        window.searchActive = false;
+        window.searchResults = [];
+        window.searchRoot = "";
+        window.searchTruncated = false;
+        window.searchContentSkipped = 0;
+        window.searchPending = false;
+        window.searchFilters = window.emptySearchFilters();
+        window.searchBarOpen = false;
+        searchBar.closeFilterPopup();
+        if (searchBar.searchField.activeFocus) fileListPane.forceActiveFocus();
+        window._syncActiveTab();
+    }
+
+    // Operations refresh whichever view is showing: the folder listing or the
+    // active recursive search.
+    function refreshCurrentView(keepSelection = false) {
+        if (window.searchActive) {
+            window.runSearch(window.searchText, window.searchFilters, keepSelection);
+            return -1;
+        }
+        return window.refreshListing();
+    }
+
+    function _stopLiveRefresh() {
+        liveRefreshTimer.stop();
+        window.liveRefreshPending = false;
+        window.liveSelectedChanged = false;
+    }
+
+    function syncWatch() {
+        const path = window.currentPath;
+        const canWatch = !window.atTrash && typeof path === "string" && path.charAt(0) === "/";
+        if (!canWatch || window.watchedPath !== path) window._stopLiveRefresh();
+        if (!canWatch) {
+            if (window.watchedPath !== "") {
+                window.watchedPath = "";
+                Backend.unwatchDir();
+            }
+            return;
+        }
+        if (window.watchUnsupported || window.watchedPath === path) return;
+        window.watchedPath = path;
+        Backend.watchDir(path, result => {
+            if (window.watchedPath !== path) return;
+            if (!result || !result.watching) window.watchedPath = "";
+        }, (message, code) => {
+            if (window.watchedPath !== path) return;
+            window.watchedPath = "";
+            if (code === "unknown_command") window.watchUnsupported = true;
+        });
+    }
+
+    function applyLiveRefresh() {
+        if (!window.liveRefreshPending) return;
+        window.liveRefreshPending = false;
+        if (window.liveSelectedChanged) {
+            window.liveSelectedChanged = false;
+            window.previewRefresh++;
+            window.refreshSelectedStats();
+        }
+        const id = window.refreshCurrentView(true);
+        if (id) window.partialRefresh = id;
+    }
+
+    // Record which tab owns a listing request so an older or background reply
+    // can never overwrite the wrong tab. The newest request for a tab wins.
+    function _requestListing(path, tabId) {
         const target = path || window.currentPath;
-        // The Trash view is merged from every trash location by the backend;
-        // everything else is one real directory.
-        if (target === Protocol.trashLocation) Backend.listTrash();
-        else Backend.listDir(target);
+        const owner = tabId || window.activeTabId;
+        const id = target === Protocol.trashLocation ? Backend.listTrash() : Backend.listDir(target);
+        window._listingOwners[id] = owner;
+        window._tabListingPending[owner] = id;
+        return id;
+    }
+
+    function tabTitle(path) {
+        if (path === Protocol.trashLocation) return I18n.tr("Trash");
+        if (!path) return I18n.tr("New Tab");
+        const parts = String(path).split("/").filter(part => part !== "");
+        return parts.length > 0 ? parts[parts.length - 1] : "/";
+    }
+
+    function _syncActiveTab() {
+        if (window._switchingTab) return;
+        const next = [];
+        for (let i = 0; i < window.tabs.length; i++) {
+            const tab = window.tabs[i];
+            if (tab.id !== window.activeTabId) {
+                next.push(tab);
+                continue;
+            }
+            next.push(Object.assign({}, tab, {
+                title: window.tabTitle(window.currentPath),
+                path: window.currentPath,
+                history: window.history.slice(),
+                historyIndex: window.historyIndex,
+                files: window.files,
+                searchText: window.searchText,
+                searchBarOpen: window.searchBarOpen,
+                selectedPaths: window.selectedPaths.slice(),
+                selectionAnchor: window.selectionAnchor,
+                searchActive: window.searchActive,
+                searchResults: window.searchResults.slice(),
+                searchRoot: window.searchRoot,
+                searchTruncated: window.searchTruncated,
+                searchContentSkipped: window.searchContentSkipped,
+                searchPending: window.searchPending,
+                searchFilters: Object.assign({}, window.searchFilters)
+            }));
+        }
+        window.tabs = next;
+        if (!window._savingSession) window.scheduleSessionSave();
+    }
+
+    function _loadTab(tab) {
+        window._stopSearchDebounce();
+        searchBar.closeFilterPopup();
+        window._switchingTab = true;
+        window.activeTabId = tab.id;
+        window.currentPath = tab.path;
+        window.history = (tab.history && tab.history.length ? tab.history : [tab.path]).slice();
+        window.historyIndex = Math.max(0, Math.min(tab.historyIndex || 0, window.history.length - 1));
+        window.files = tab.files || [];
+        window.searchText = tab.searchText || "";
+        window.searchBarOpen = !!tab.searchBarOpen;
+        window.searchActive = !!tab.searchActive;
+        window.searchResults = (tab.searchResults || []).slice();
+        window.searchRoot = tab.searchRoot || "";
+        window.searchTruncated = !!tab.searchTruncated;
+        window.searchContentSkipped = tab.searchContentSkipped || 0;
+        window.searchPending = !!tab.searchPending;
+        window.searchFilters = Object.assign({}, tab.searchFilters || window.emptySearchFilters());
+        // Restore selection after the search state, so the visibility prune
+        // does not see the previous tab's results against the new selection.
+        window.selectedPaths = (tab.selectedPaths || []).slice();
+        window.selectionAnchor = tab.selectionAnchor || "";
+        window._switchingTab = false;
+        if (!window.searchBarOpen && searchBar.searchField.activeFocus)
+            fileListPane.forceActiveFocus();
+        window._stopLiveRefresh();
+        Backend.cancelThumbnails();
+        Backend.resetThumbnails();
+        window.previewRefresh++;
+        window.refreshListing(tab.path);
+        if (window._restoreSearchPending[tab.id]) {
+            delete window._restoreSearchPending[tab.id];
+            if (tab.path !== Protocol.trashLocation
+                && (String(tab.searchText || "").trim() !== ""
+                    || FileSearch.hasFilters(tab.searchFilters)))
+                window.runSearch(tab.searchText, tab.searchFilters, true);
+        }
+    }
+
+    function newTab(path) {
+        const dest = path || window.currentPath;
+        const seed = dest === window.currentPath ? window.files : [];
+        window._syncActiveTab();
+        const id = window.nextTabId++;
+        const tab = {
+            id: id, title: window.tabTitle(dest), path: dest,
+            history: [dest], historyIndex: 0, files: seed,
+            searchText: "", searchBarOpen: false, selectedPaths: [], selectionAnchor: "",
+            searchActive: false, searchResults: [], searchRoot: "",
+            searchTruncated: false, searchContentSkipped: 0, searchPending: false,
+            searchFilters: window.emptySearchFilters()
+        };
+        window.tabs = window.tabs.concat([tab]);
+        window._loadTab(tab);
+        return id;
+    }
+
+    function selectTab(id) {
+        if (id === window.activeTabId) return;
+        let target = null;
+        for (let i = 0; i < window.tabs.length; i++) {
+            if (window.tabs[i].id === id) target = window.tabs[i];
+        }
+        if (!target) return;
+        window._syncActiveTab();
+        window._loadTab(target);
+    }
+
+    function stepTab(direction) {
+        if (window.tabs.length < 2) return;
+        const index = window.tabs.findIndex(tab => tab.id === window.activeTabId);
+        if (index < 0) return;
+        const next = (index + direction + window.tabs.length) % window.tabs.length;
+        window.selectTab(window.tabs[next].id);
+    }
+
+    function closeTab(id) {
+        if (window.tabs.length <= 1) return;
+        const index = window.tabs.findIndex(tab => tab.id === id);
+        if (index < 0) return;
+        window._syncActiveTab();
+        const wasActive = id === window.activeTabId;
+        window._cancelSearchForTab(id);
+        const remaining = window.tabs.filter(tab => tab.id !== id);
+        window.tabs = remaining;
+        if (!wasActive) return;
+        window._loadTab(remaining[Math.min(index, remaining.length - 1)]);
+    }
+
+    function moveTab(id, toIndex) {
+        window._syncActiveTab();
+        const from = window.tabs.findIndex(tab => tab.id === id);
+        if (from < 0) return;
+        const target = Math.max(0, Math.min(toIndex, window.tabs.length - 1));
+        if (target === from) return;
+        const next = window.tabs.slice();
+        const moved = next.splice(from, 1)[0];
+        next.splice(target, 0, moved);
+        window.tabs = next;
+        window.scheduleSessionSave();
     }
 
     function chooseLayout(columns) {
@@ -285,17 +794,22 @@ DesignScope {
         if (command === "move") return I18n.tr("Moving");
         if (command === "link") return I18n.tr("Creating links");
         if (command === "trash") return I18n.tr("Moving to Trash");
+        if (command === "restoreTrashItem") return I18n.tr("Restoring");
+        if (command === "setPermissions") return I18n.tr("Changing permissions");
+        if (command === "createFile" || command === "createFolder" || command === "createDocument")
+            return I18n.tr("Creating");
         return I18n.tr("Working");
     }
 
-    function finishOperation(ok, message, success) {
+    function finishOperation(ok, message, success, keepNotice = false) {
         if (!ok) {
             window.setNotice(message || I18n.tr("Operation failed"), true);
             return;
         }
         window.setNotice(success, false);
         window.clearSelection();
-        window.refreshListing();
+        const id = window.refreshCurrentView();
+        if (keepNotice && id) window.partialRefresh = id;
     }
 
     function clearSelection() {
@@ -303,50 +817,208 @@ DesignScope {
         window.selectionAnchor = "";
     }
 
+    function askConflict(fields, command, onChoice, failure = "", initialName = "") {
+        window._conflictQueue.push({
+            fields: fields, command: command, onChoice: onChoice,
+            failure: failure || "", initialName: initialName || ""
+        });
+        window.pumpConflicts();
+    }
+
+    function pumpConflicts() {
+        Qt.callLater(() => {
+            if (window._conflictActive || !window._conflictQueue.length) return;
+            const item = window._conflictQueue.shift();
+            window._conflictActive = item;
+            const names = item.fields.target === window.currentPath
+                ? window.files.map(file => file.name) : [];
+            const suggestion = Conflict.suggestName(Files.basename(item.fields.path), names);
+            const initial = item.initialName ? item.initialName : suggestion;
+            conflictDialog.openFor(item.fields.path, item.fields.target, item.command,
+                initial, item.failure);
+        });
+    }
+
+    function finishConflict(action, name) {
+        const item = window._conflictActive;
+        window._conflictActive = null;
+        if (item && item.onChoice)
+            item.onChoice(action, name || "", () => window.pumpConflicts());
+        else
+            window.pumpConflicts();
+    }
+
     function runOperations(command, fieldsList, success, onSuccess, recordHistory = true) {
         const tracked = Progress.tracked(command);
         const taskId = tracked ? window.startTask(command, window.operationLabel(command), fieldsList.length) : 0;
         const moved = [];
         const recorded = [];
+        const conflicts = [];
         let completed = 0;
+        let skipped = 0;
+        let failedText = "";
+        let finished = false;
+
+        function noteSuccess(fields, result, crossDevice, source) {
+            completed++;
+            if (command === "move") moved.push(fields.path);
+            if (recordHistory && command === "rename") {
+                const dir = Files.dirname(fields.path);
+                const fallback = (dir === "/" ? "" : dir) + "/" + fields.name;
+                const to = (typeof result === "string" && result) ? result : fallback;
+                recorded.push({ from: fields.path, to: to });
+            } else if (recordHistory && command === "move" && !crossDevice) {
+                const from = (typeof source === "string" && source) ? source : fields.path;
+                const destDir = fields.target === "/" ? "" : fields.target;
+                const fallback = destDir + "/" + Files.basename(fields.path);
+                const to = (typeof result === "string" && result) ? result : fallback;
+                recorded.push({ from: from, to: to });
+            } else if (recordHistory && (command === "trash" || command === "restoreTrashItem")
+                && typeof result === "string" && result) {
+                recorded.push({ from: fields.path, to: result });
+            } else if (recordHistory && (command === "copy" || command === "link")
+                && typeof result === "string" && result) {
+                recorded.push({ from: fields.path, to: result });
+            }
+        }
+
+        function finish(ok, failed) {
+            if (finished) return;
+            finished = true;
+            if (tracked) window.finishTask(taskId, ok);
+            if (recordHistory && recorded.length) {
+                const historyKind = command === "restoreTrashItem" ? "restore" : command;
+                window.operationHistory = History.push(window.operationHistory,
+                    { kind: historyKind, items: recorded });
+            }
+            let shown = success;
+            if (ok && skipped > 0) {
+                const skippedText = skipped === 1
+                    ? I18n.tr("Skipped 1 item")
+                    : I18n.tr("Skipped %1 items").arg(skipped);
+                let base = success;
+                if (command === "copy" || command === "move") {
+                    if (completed === 0) base = "";
+                    else if (command === "copy")
+                        base = completed === 1 ? I18n.tr("Copied 1 item")
+                            : I18n.tr("Copied %1 items").arg(completed);
+                    else
+                        base = completed === 1 ? I18n.tr("Moved 1 item")
+                            : I18n.tr("Moved %1 items").arg(completed);
+                }
+                shown = base ? I18n.tr("%1; %2").arg(base).arg(skippedText) : skippedText;
+            }
+            window.finishOperation(ok, failed, shown, ok && skipped > 0);
+            // A sibling can succeed even when one item fails. Refresh both
+            // the listing and the selection without losing the cause.
+            if (!ok && completed) {
+                if (window.searchActive) window.refreshCurrentView(true);
+                else if (window.atTrash || ["move", "copy", "link"].includes(command))
+                    window.partialRefresh = window._requestListing(window.currentPath);
+            }
+            if (ok && onSuccess) onSuccess({ skipped: skipped, completed: completed });
+            if (moved.length) window.pruneClipboard(moved);
+        }
+
+        function resolveConflicts(batchOk) {
+            let index = 0;
+            let conflictFailed = false;
+
+            function handleConflict(fields, initialName = "", failure = "") {
+                window.askConflict(fields, command, (action, name, done) => {
+                    function advance() {
+                        if (tracked) window.advanceTask(taskId, 1);
+                    }
+                    if (action === "skip") {
+                        skipped++;
+                        advance();
+                        done();
+                        next();
+                        return;
+                    }
+                    const choice = Conflict.fieldFor(action);
+                    if (!choice) {
+                        skipped++;
+                        advance();
+                        done();
+                        next();
+                        return;
+                    }
+                    const retry = Object.assign({}, fields, { conflict: choice });
+                    if (choice === "keep-both" && name) retry.name = name;
+                    Backend.operation(command, retry,
+                        (ok, code, message, result, crossDevice, source) => {
+                            if (ok) {
+                                advance();
+                                noteSuccess(fields, result, crossDevice, source);
+                                done();
+                                next();
+                                return;
+                            }
+                            if (choice === "keep-both"
+                                && (code === "exists" || code === "bad_name")) {
+                                // Keep the same clash open so the name can be fixed.
+                                handleConflict(fields, name,
+                                    message || I18n.tr("Operation failed"));
+                                done();
+                                return;
+                            }
+                            advance();
+                            conflictFailed = true;
+                            const text = message || I18n.tr("Operation failed");
+                            if (!failedText) failedText = text;
+                            window.setNotice(text, true);
+                            done();
+                            next();
+                        });
+                }, failure, initialName);
+            }
+
+            function next() {
+                if (index >= conflicts.length) {
+                    finish(batchOk && !conflictFailed, failedText);
+                    return;
+                }
+                handleConflict(conflicts[index++]);
+            }
+            next();
+        }
+
         // RF-004: one request per file overflowed the 256-slot backend queue.
         Operations.runBatched(fieldsList, 4,
             (fields, callback) => Backend.operation(command, fields, (ok, code, message, result, crossDevice, source) => {
+                if (!ok && Conflict.isConflict(command, code)) {
+                    // A name clash waits for the conflict dialog instead of
+                    // failing the batch. The slot is released so siblings run.
+                    conflicts.push(fields);
+                    callback(true, "", "");
+                    return;
+                }
                 if (ok) {
-                    completed++;
-                    if (command === "move") moved.push(fields.path);
-                    if (recordHistory && command === "rename") {
-                        const dir = Files.dirname(fields.path);
-                        const fallback = (dir === "/" ? "" : dir) + "/" + fields.name;
-                        const to = (typeof result === "string" && result) ? result : fallback;
-                        recorded.push({ from: fields.path, to: to });
-                    } else if (recordHistory && command === "move" && !crossDevice) {
-                        const from = (typeof source === "string" && source) ? source : fields.path;
-                        const destDir = fields.target === "/" ? "" : fields.target;
-                        const fallback = destDir + "/" + Files.basename(fields.path);
-                        const to = (typeof result === "string" && result) ? result : fallback;
-                        recorded.push({ from: from, to: to });
-                    }
+                    noteSuccess(fields, result, crossDevice, source);
+                } else if (!failedText) {
+                    failedText = message || I18n.tr("Operation failed");
                 }
                 if (tracked) window.advanceTask(taskId, 1);
                 if (command === "link" && code === "unknown_command")
                     message = I18n.tr("Update the Ryofiles backend to create links");
+                if (command === "restoreTrashItem" && code === "unknown_command")
+                    message = I18n.tr("Update the Ryofiles backend to restore from Trash");
                 callback(ok, code, message);
             }),
             // A name clash can arrive while other files are still in flight.
             // Keep the task active until the final callback.
-            text => window.setNotice(text, true),
+            text => {
+                if (!failedText) failedText = text;
+                window.setNotice(text, true);
+            },
             (ok, failed) => {
-                if (tracked) window.finishTask(taskId, ok);
-                if (recordHistory && recorded.length)
-                    window.operationHistory = History.push(window.operationHistory, { kind: command, items: recorded });
-                window.finishOperation(ok, failed, success);
-                // A sibling can succeed even when one name clashes. Refresh
-                // both the listing and the selection without losing the cause.
-                if (!ok && completed && ["move", "copy", "link"].includes(command) && !window.atTrash)
-                    window.partialRefresh = Backend.listDir(window.currentPath);
-                if (ok && onSuccess) onSuccess();
-                if (moved.length) window.pruneClipboard(moved);
+                if (!failedText && failed) failedText = failed;
+                if (conflicts.length) {
+                    resolveConflicts(ok);
+                    return;
+                }
+                finish(ok, failedText);
             });
     }
 
@@ -367,11 +1039,27 @@ DesignScope {
         let completed = 0;
 
         Operations.runBatched(plan.steps, 4,
-            (step, callback) => Backend.operation(command, step.fields, (ok, code, message) => {
+            (step, callback) => Backend.operation(command, step.fields, (ok, code, message, result) => {
                 if (ok) {
                     completed++;
-                    succeeded.push({ from: step.from, to: step.to });
-                    pruned.push(step.source);
+                    if (step.record) {
+                        succeeded.push(Object.assign({}, step.record));
+                    } else {
+                        let itemFrom = step.from;
+                        let itemTo = step.to;
+                        if (command === "trash" && typeof result === "string" && result) {
+                            // A fresh trash action creates a new Trash path, so
+                            // keep the endpoint current for the next undo/redo.
+                            if (plan.kind === "trash" && direction === "redo") itemTo = result;
+                            else if (plan.kind === "restore" && direction === "undo") itemFrom = result;
+                        }
+                        succeeded.push({ from: itemFrom, to: itemTo });
+                    }
+                    if (step.prune !== undefined) {
+                        if (step.prune) pruned.push(step.prune);
+                    } else {
+                        pruned.push(step.source);
+                    }
                 }
                 if (tracked) window.advanceTask(taskId, 1);
                 callback(ok, code, message);
@@ -390,6 +1078,45 @@ DesignScope {
                         success = direction === "undo"
                             ? I18n.tr("Undid rename to %1").arg(targetName)
                             : I18n.tr("Redid rename to %1").arg(targetName);
+                    } else if (plan.kind === "trash" || plan.kind === "restore") {
+                        const restoring = (plan.kind === "trash") === (direction === "undo");
+                        if (restoring) {
+                            success = succeeded.length === 1
+                                ? I18n.tr("Restored 1 item")
+                                : I18n.tr("Restored %1 items").arg(succeeded.length);
+                        } else {
+                            success = succeeded.length === 1
+                                ? I18n.tr("Moved 1 item to trash")
+                                : I18n.tr("Moved %1 items to trash").arg(succeeded.length);
+                        }
+                    } else if (plan.kind === "copy") {
+                        if (succeeded.length === 1) {
+                            success = direction === "undo"
+                                ? I18n.tr("Undid copy of 1 item")
+                                : I18n.tr("Redid copy of 1 item");
+                        } else {
+                            success = direction === "undo"
+                                ? I18n.tr("Undid copy of %1 items").arg(succeeded.length)
+                                : I18n.tr("Redid copy of %1 items").arg(succeeded.length);
+                        }
+                    } else if (plan.kind === "link") {
+                        if (succeeded.length === 1) {
+                            success = direction === "undo"
+                                ? I18n.tr("Undid link of 1 item")
+                                : I18n.tr("Redid link of 1 item");
+                        } else {
+                            success = direction === "undo"
+                                ? I18n.tr("Undid link of %1 items").arg(succeeded.length)
+                                : I18n.tr("Redid link of %1 items").arg(succeeded.length);
+                        }
+                    } else if (plan.kind === "create") {
+                        success = direction === "undo"
+                            ? I18n.tr("Undid create")
+                            : I18n.tr("Redid create");
+                    } else if (plan.kind === "permissions") {
+                        success = direction === "undo"
+                            ? I18n.tr("Restored previous permissions")
+                            : I18n.tr("Reapplied permissions");
                     } else if (succeeded.length === 1) {
                         success = direction === "undo"
                             ? I18n.tr("Undid move of 1 item")
@@ -401,8 +1128,10 @@ DesignScope {
                     }
                 }
                 window.finishOperation(ok, failed, success);
-                if (!ok && completed && !window.atTrash)
-                    window.partialRefresh = Backend.listDir(window.currentPath);
+                if (!ok && completed) {
+                    if (window.searchActive) window.refreshCurrentView(true);
+                    else window.partialRefresh = window._requestListing(window.currentPath);
+                }
             });
     }
 
@@ -496,8 +1225,8 @@ DesignScope {
                 return;
             }
         }
-        window.transferFiles(command, paths, target, () => {
-            if (wasCut && window.clipboard === item) {
+        window.transferFiles(command, paths, target, outcome => {
+            if (wasCut && window.clipboard === item && (!outcome || outcome.skipped === 0)) {
                 window.clipboard = null;
                 window.publishClipboard();
             }
@@ -611,24 +1340,90 @@ DesignScope {
             name, I18n.tr("Rename"), true);
     }
 
+    property var _propertiesFolderSizes: []
+
     function openProperties(paths) {
         const list = paths && paths.length ? paths.slice()
             : (window.selectedPath ? [window.selectedPath] : []);
         if (!list.length) return;
+        const entry = list.length === 1 ? window.findEntry(list[0]) : null;
+        const opts = { atTrash: window.atTrash, originalPath: entry ? entry.originalPath : "" };
         Backend.stat(list, function (stats) {
             const dirs = stats.filter(stat => stat && !stat.error && stat.kind === "dir")
                 .map(stat => stat.path);
             if (!dirs.length) {
-                propertiesDialog.openFor(Properties.summarize(list, stats));
+                window._propertiesFolderSizes = [];
+                propertiesDialog.openFor(Properties.summarize(list, stats, opts));
                 return;
             }
             window.propertiesPending = true;
             Backend.folderSize(dirs, function (sizes) {
                 window.propertiesPending = false;
+                window._propertiesFolderSizes = sizes || [];
                 propertiesDialog.openFor(Properties.summarize(list,
-                    Properties.mergeSizes(stats, sizes)));
+                    Properties.mergeSizes(stats, sizes), opts));
             });
         });
+    }
+
+    function setPermissions(paths, mode) {
+        if (!paths || !paths.length || propertiesDialog.permissionsBusy) return;
+        const previousMode = propertiesDialog.summary && propertiesDialog.summary.permissions
+            ? propertiesDialog.summary.permissions.mode : -1;
+        const recordHistory = !window.atTrash && previousMode >= 0 && previousMode <= 0o777
+            && previousMode !== mode;
+        propertiesDialog.permissionsBusy = true;
+        propertiesDialog.permissionsError = "";
+        const targetPaths = paths.slice();
+        const fieldsList = window.pathFields(targetPaths, { perm: mode });
+        const updated = [];
+        let firstError = "";
+
+        Operations.runBatched(fieldsList, 4,
+            (fields, callback) => Backend.operation("setPermissions", fields, (ok, code, message, result) => {
+                if (ok) {
+                    const parsed = Protocol.validatePermissionsResult(result);
+                    if (parsed) updated.push({
+                        path: fields.path,
+                        mode: parsed.mode,
+                        permissions: parsed.permissions
+                    });
+                } else if (!firstError) {
+                    firstError = code === "unknown_command"
+                        ? I18n.tr("Update the Ryofiles backend to edit permissions")
+                        : (message || I18n.tr("Operation failed"));
+                }
+                callback(ok, code, message);
+            }),
+            () => {},
+            () => {
+                if (recordHistory && updated.length) {
+                    const items = updated
+                        .filter(item => item.mode !== previousMode)
+                        .map(item => ({ path: item.path, from: previousMode, to: item.mode }));
+                    if (items.length)
+                        window.operationHistory = History.push(window.operationHistory,
+                            { kind: "permissions", items: items });
+                }
+                const finish = () => {
+                    propertiesDialog.permissionsBusy = false;
+                    propertiesDialog.permissionsError = firstError;
+                    if (updated.length) window.refreshCurrentView(true);
+                };
+                if (targetPaths.length === 1 && !firstError && updated.length === 1) {
+                    propertiesDialog.updateSummary(Properties.applyPermissionUpdate(
+                        propertiesDialog.summary, updated[0].mode, updated[0].permissions));
+                    finish();
+                    return;
+                }
+                Backend.stat(targetPaths, stats => {
+                    const merged = window._propertiesFolderSizes.length
+                        ? Properties.mergeSizes(stats, window._propertiesFolderSizes) : stats;
+                    propertiesDialog.updateSummary(Properties.summarize(targetPaths, merged,
+                        { atTrash: window.atTrash }));
+                    finish();
+                }, () => finish());
+            });
     }
 
     function startOperation(kind, path, extension = "") {
@@ -646,6 +1441,10 @@ DesignScope {
         if (kind === "pin" || kind === "pinCurrent") {
             const target = kind === "pin" ? path : window.currentPath;
             (window.isCompact ? drawerSidebar : placesSidebar).pin(target);
+            return;
+        }
+        if (kind === "openInNewTab") {
+            if (path) window.newTab(path);
             return;
         }
         if (kind === "undo") {
@@ -675,6 +1474,14 @@ DesignScope {
         }
         if (kind === "properties") {
             window.openProperties(paths);
+            return;
+        }
+        if (kind === "restore") {
+            if (!paths.length) return;
+            const success = paths.length === 1
+                ? I18n.tr("Restored 1 item")
+                : I18n.tr("Restored %1 items").arg(paths.length);
+            window.runOperations("restoreTrashItem", window.pathFields(paths), success, null);
             return;
         }
         window.pendingPaths = paths;
@@ -732,10 +1539,6 @@ DesignScope {
 
     function submitOperation(text) {
         const command = window.operationKind;
-        if (command === "applyUpdate") {
-            window.acceptUpdate();
-            return;
-        }
         const result = window.operationResult(command, window.pendingPaths, text);
         if (!result) {
             console.warn("Unknown confirmed operation", command);
@@ -753,19 +1556,50 @@ DesignScope {
         });
     }
 
-    function showContextMenu(path, source, x, y) {
+    // Menus are exclusive: a new context menu dismisses any other open menu
+    // so two popups cannot stack or hide the row being right-clicked.
+    function closeOtherMenus() {
         fileMenu.visible = false;
+        viewMenu.close();
+        sizePopup.close();
+        if (fileDetails.columnsOpen) fileDetails.closeColumns();
+        if (searchBar.filterPopupVisible) searchBar.closeFilterPopup();
+    }
+
+    function closeMenusForFilter() {
+        fileMenu.visible = false;
+        viewMenu.close();
+        sizePopup.close();
+        if (fileDetails.columnsOpen) fileDetails.closeColumns();
+        placesSidebar.closeMenus();
+        drawerSidebar.closeMenus();
+    }
+
+    function closeAllMenus() {
+        window.closeOtherMenus();
+        placesSidebar.closeMenus();
+        drawerSidebar.closeMenus();
+    }
+
+    function showContextMenu(path, source, x, y) {
+        window.closeAllMenus();
         if (path && window.selectedPaths.indexOf(path) < 0) {
             window.selectedPaths = [path];
             window.selectionAnchor = path;
         }
         fileMenu.invocation = source.mapToItem(fileListPane, x, y);
-        const entry = path ? window.files.find(file => file.path === path) : null;
+        const entry = path ? window.findEntry(path) : null;
         const rail = window.isCompact ? drawerSidebar : placesSidebar;
         fileMenu.filePath = path;
         fileMenu.selectionCount = window.selectedPaths.length;
         fileMenu.canPaste = window.hasClipboard() && !window.atTrash;
         fileMenu.atTrash = window.atTrash;
+        const contextPaths = path ? window.operationPaths(path) : [];
+        fileMenu.canRestore = window.atTrash && contextPaths.length > 0
+            && contextPaths.every(p => {
+                const file = window.files.find(item => item.path === p);
+                return !!file && file.originalPath !== "";
+            });
         // Only a real directory can be pinned; Trash item paths are virtual.
         fileMenu.isFolder = !!entry && entry.kind === "dir" && path.charAt(0) === "/";
         fileMenu.alreadyPlaced = fileMenu.isFolder && rail.hasPlace(path);
@@ -782,22 +1616,22 @@ DesignScope {
 
     // Navigation history holds exactly the paths the reader visited. A new
     // destination drops the forward part, like a browser's back stack.
-    property var history: ["~/Documents"]
+    property var history: ["~"]
     property int historyIndex: 0
 
     // A double-click opens a folder in place. A link follows its target: a
     // folder target navigates, anything else goes through the guarded open.
     function activateEntry(path) {
-        const entry = window.files.find(file => file.path === path);
+        const entry = window.findEntry(path);
         if (!entry || !Files.activates(entry.kind)) return;
         if (entry.kind === "dir") {
             window.navigate(path);
             return;
         }
-        const listing = window.files;
+        const listing = window.searchActive ? window.searchResults : window.files;
         Backend.stat([path], function (stats) {
             // The click is stale if the listing changed while the stat ran.
-            if (window.files !== listing) return;
+            if ((window.searchActive ? window.searchResults : window.files) !== listing) return;
             const stat = stats[0] || null;
             if (stat && !stat.error && stat.targetKind === "dir") {
                 window.navigate(path);
@@ -809,8 +1643,14 @@ DesignScope {
     }
 
     function navigate(path) {
-        if (!path || path === window.currentPath) return;
+        if (!path) return;
+        if (path === window.currentPath) {
+            if (window.searchActive || window.searchBarOpen) window.clearSearch();
+            return;
+        }
+        window._resetSearchState();
         window.searchText = "";
+        window._stopLiveRefresh();
         nav.drawerOpen = false;
         Backend.cancelThumbnails();
         Backend.resetThumbnails();
@@ -825,7 +1665,9 @@ DesignScope {
         Backend.cancelThumbnails();
         Backend.resetThumbnails();
         window.historyIndex--;
+        window._resetSearchState();
         window.searchText = "";
+        window._stopLiveRefresh();
         window.refreshListing(window.history[window.historyIndex]);
     }
 
@@ -834,7 +1676,9 @@ DesignScope {
         Backend.cancelThumbnails();
         Backend.resetThumbnails();
         window.historyIndex++;
+        window._resetSearchState();
         window.searchText = "";
+        window._stopLiveRefresh();
         window.refreshListing(window.history[window.historyIndex]);
     }
 
@@ -865,36 +1709,83 @@ DesignScope {
     Connections {
         target: Backend
         function onListing(id, path, entries) {
-            if (Protocol.isStaleListing(window.lastListingId, id)) return;
+            const owner = window._listingOwners[id];
+            delete window._listingOwners[id];
+            const ownerId = owner !== undefined ? owner : window.activeTabId;
+            if (window._tabListingPending[ownerId] !== id) return;
+            let ownerTab = null;
+            for (let i = 0; i < window.tabs.length; i++) {
+                if (window.tabs[i].id === ownerId) ownerTab = window.tabs[i];
+            }
+            if (!ownerTab) return;
+            const decorated = Files.decorate(entries);
+            if (ownerId !== window.activeTabId) {
+                window.tabs = window.tabs.map(tab => tab.id === ownerId
+                    ? Object.assign({}, tab, {
+                        path: path, title: window.tabTitle(path), files: decorated
+                    })
+                    : tab);
+                if (window.creationRefresh && window.creationRefresh.id === id)
+                    window.creationRefresh = null;
+                return;
+            }
             window.lastListingId = id;
             const samePlace = window.currentPath === path;
-            fileMenu.visible = false;
+            if (!samePlace) fileMenu.visible = false;
             if (!samePlace && createDialog.visible && !createDialog.busy) createDialog.close();
-            window.files = Files.decorate(entries);
+            window.files = decorated;
             window.currentPath = path;
             window.usingBackend = true;
+            window.syncWatch();
             // A good listing retires any stale error so a notice from an
-            // earlier failure cannot stick at the bottom of the pane.
-            if (id !== window.partialRefresh) window.setNotice("", false);
+            // earlier failure cannot stick at the bottom of the pane. A
+            // listing older than the protected refresh must not clear it.
+            if (window.partialRefresh < 0 || id > window.partialRefresh)
+                window.setNotice("", false);
             if (!samePlace) window.clearSelection();
             if (window.creationRefresh && id >= window.creationRefresh.id) {
-                if (id === window.creationRefresh.id && samePlace)
-                    window.showCreated(window.creationRefresh);
+                if (samePlace) window.showCreated(window.creationRefresh);
                 window.creationRefresh = null;
             }
+            window._syncActiveTab();
+        }
+        function onDirChanged(path, names, listing, content) {
+            if (path !== window.watchedPath) return;
+            const base = path === "/" ? "/" : path + "/";
+            if (content && names && names.length > 0) {
+                for (let i = 0; i < names.length; i++) {
+                    const full = base + names[i];
+                    Backend.forgetThumbnailsForPath(full);
+                    if (full === window.selectedPath) window.liveSelectedChanged = true;
+                }
+            }
+            if (listing) {
+                window.liveRefreshPending = true;
+                liveRefreshTimer.restart();
+            }
+        }
+        function onStarted() {
+            window.watchedPath = "";
+            if (window.usingBackend) window.syncWatch();
         }
         function onFailed(code, message, kind) {
             // No failure may put fake rows in the pane. A broken thumbnail,
             // a busy queue or a failed directory read leaves the listing as
             // it is, empty until a real one arrives, and reports only in
             // the notice.
-            if (kind === "thumbnail" || kind === "stat") return;
+            if (kind === "thumbnail" || kind === "stat" || kind === "mediaInfo"
+                || kind === Protocol.kinds.search
+                || kind === Protocol.kinds.watchDir
+                || kind === Protocol.kinds.unwatchDir) return;
             console.warn("ryofiles request failed:", kind, code, message);
             // A backend older than the startPath command must not leave the
             // window dead. Fall back to the default folder and stay quiet;
             // the listing itself reports any real problem.
             if (kind === "startPath") {
-                window.refreshListing(window.currentPath);
+                if (!window._restoredSession) {
+                    window._sessionReady = true;
+                    window.refreshListing(window.currentPath);
+                }
                 return;
             }
             if (kind === Protocol.kinds.setClipboard
@@ -904,6 +1795,13 @@ DesignScope {
             }
             window.setNotice(message || I18n.tr("Operation failed"), true);
         }
+    }
+
+    Timer {
+        id: liveRefreshTimer
+        interval: 150
+        repeat: false
+        onTriggered: window.applyLiveRefresh()
     }
 
     Timer {
@@ -929,37 +1827,31 @@ DesignScope {
 
     Connections {
         target: Updater
-        function onUpdateReady(remote) {
+        function onUpdateReady(version) {
             if (window.updateNoticed || Updater.applying || !Config.autoUpdate)
                 return;
             window.updateNoticed = true;
-            window.setNotice(I18n.tr("Update available. Open Settings to update"), false);
+            window.setNotice(version !== ""
+                ? I18n.tr("Update %1 is available. Open Settings to update").arg(version)
+                : I18n.tr("A new version is available. Open Settings to update"), false);
         }
         function onSettled(state, code, to) {
             if (state === "done") {
-                // An update that touched no QML did not reload the shell, so
-                // the backend child may still be the pre-update process.
-                // Bounce it once onto the swapped binary either way.
+                // The swapped tree may carry a new backend, and the shell has
+                // to reload to run the new QML. Bounce the backend first so
+                // even a failed reload leaves the new binary in charge.
                 Backend.restart();
                 window.setNotice(to !== ""
                     ? I18n.tr("Updated to %1").arg(to)
                     : I18n.tr("Already up to date"), false);
+                Updater.reload();
                 return;
             }
-            // A failed update said why once; do not re-ask this session.
-            window.updateDismissed = true;
             window.setNotice(window.updateNotice(code), true);
         }
         function onUnavailable(code) {
             console.warn("ryofiles auto-update unavailable:", code);
         }
-    }
-
-    function offerUpdate() {
-        window.operationKind = "applyUpdate";
-        operationDialog.openFor(I18n.tr("Update available"),
-            I18n.tr("A new version of Ryofiles is ready. Updating rebuilds the app, reloads this window and restarts the backend, which resets your place in the app. Update now?"),
-            "", I18n.tr("Update now"), false, I18n.tr("Later"));
     }
 
     function acceptUpdate() {
@@ -973,13 +1865,18 @@ DesignScope {
 
     // POLICIES.md P1: every skipped or failed update names its cause.
     function updateNotice(code) {
-        if (code === "dirty_tree") return I18n.tr("Update skipped: the checkout has uncommitted changes");
-        if (code === "diverged") return I18n.tr("Update skipped: the checkout has diverged from the repository");
-        if (code === "build_failed") return I18n.tr("Update failed: the new version did not build. Nothing was changed");
-        if (code === "merge_failed") return I18n.tr("Update failed: the new version did not land. Nothing was changed");
-        if (code === "network") return I18n.tr("The update check could not reach the repository");
+        if (code === "source_build") return I18n.tr("This is a source checkout, so it cannot update itself. Reinstall from the release tarball for in-app updates");
         if (code === "nixos") return I18n.tr("Auto-update is unavailable on NixOS. Rebuild the flake to update");
-        if (code === "unsigned_commits") return I18n.tr("Update skipped: the new commits are not signed");
+        if (code === "system_install") return I18n.tr("This copy belongs to the system or another account. Update it through your package manager or reinstall from the release tarball");
+        if (code === "not_writable") return I18n.tr("Update failed: the install folder is not writable by your account");
+        if (code === "no_runtime_dir") return I18n.tr("The update helper has no runtime directory to report through");
+        if (code === "bad_install") return I18n.tr("Update failed: this install is incomplete. Reinstall from the release tarball");
+        if (code === "helper_missing") return I18n.tr("The update helper is missing. Reinstall from the release tarball");
+        if (code === "network") return I18n.tr("Could not reach GitHub for Ryofiles updates");
+        if (code === "bad_release") return I18n.tr("Update failed: the latest release is missing its download or checksum");
+        if (code === "checksum") return I18n.tr("Update failed: the download did not match its checksum. Nothing was changed");
+        if (code === "unpack") return I18n.tr("Update failed: the release could not be unpacked. Nothing was changed");
+        if (code === "install_failed") return I18n.tr("Update failed: the new version could not be installed. The previous version is still in place");
         if (code === "busy") return I18n.tr("An update is already running");
         if (code === "apply_timeout") return I18n.tr("The update did not report back in time");
         return I18n.tr("The update failed");
@@ -990,18 +1887,120 @@ DesignScope {
     // already loaded a real listing during startup, the reply must not
     // yank the reader somewhere else.
     function openStartPath(path) {
-        if (!path || window.usingBackend) return;
+        if (!path || window.usingBackend || window._restoredSession) return;
         window.currentPath = path;
         window.history = [path];
         window.historyIndex = 0;
+        window._sessionReady = true;
         window.refreshListing(path);
     }
 
-    Component.onCompleted: {
-        Backend.startPath(path => window.openStartPath(path));
-        Backend.devices(list => window.devices = list);
+    // A saved session is a convenience, never a source of truth: the helper
+    // validates every field and the backend re-checks every path on read.
+    function _restoredTab(raw) {
+        return {
+            id: raw.id,
+            title: window.tabTitle(raw.path),
+            path: raw.path,
+            history: raw.history.slice(),
+            historyIndex: raw.historyIndex,
+            files: [],
+            searchText: raw.searchText,
+            searchBarOpen: raw.searchBarOpen,
+            selectedPaths: raw.selectedPaths.slice(),
+            selectionAnchor: raw.selectionAnchor,
+            searchActive: raw.searchActive,
+            searchResults: [],
+            searchRoot: "",
+            searchTruncated: false,
+            searchContentSkipped: 0,
+            searchPending: false,
+            searchFilters: Object.assign({}, raw.searchFilters)
+        };
     }
-    Component.onDestruction: Backend.cancelThumbnails()
+
+    function restoreSession(text) {
+        const saved = Session.parse(text, window.homePath);
+        if (!saved) return false;
+        const tabs = [];
+        let maxId = 0;
+        let active = null;
+        for (let i = 0; i < saved.tabs.length; i++) {
+            const tab = window._restoredTab(saved.tabs[i]);
+            tabs.push(tab);
+            if (tab.id > maxId) maxId = tab.id;
+            if (tab.id === saved.activeTabId) active = tab;
+        }
+        if (!tabs.length) return false;
+        window._restoreSearchPending = ({});
+        for (let i = 0; i < tabs.length; i++) {
+            if (tabs[i].searchActive) window._restoreSearchPending[tabs[i].id] = true;
+        }
+        window._restoredSession = true;
+        window.tabs = tabs;
+        window.activeTabId = saved.activeTabId;
+        window.nextTabId = maxId + 1;
+        window._loadTab(active || tabs[0]);
+        window._sessionReady = true;
+        return true;
+    }
+
+    function scheduleSessionSave() {
+        if (!window._sessionReady || window._savingSession) return;
+        sessionSaveTimer.restart();
+    }
+
+    function saveSession() {
+        if (!window._sessionReady) return;
+        sessionSaveTimer.stop();
+        window._savingSession = true;
+        window._syncActiveTab();
+        window._savingSession = false;
+        sessionSaveTimer.stop();
+        sessionFile.setText(Session.serialize({
+            activeTabId: window.activeTabId,
+            tabs: window.tabs
+        }, window.homePath));
+    }
+
+    FileView {
+        id: sessionFile
+        path: window.sessionPath
+        blockLoading: true
+        blockWrites: true
+        atomicWrites: true
+        printErrors: false
+    }
+
+    Timer {
+        id: sessionSaveTimer
+        interval: 500
+        repeat: false
+        onTriggered: window.saveSession()
+    }
+
+    Connections {
+        target: window.appWindow
+        function onClosing(close) {
+            window.saveSession();
+        }
+    }
+
+    Component.onCompleted: {
+        if (!window.restoreSession(sessionFile.text()))
+            Backend.startPath(path => window.openStartPath(path));
+        window.refreshDevices();
+    }
+    Component.onDestruction: {
+        window.saveSession();
+        Backend.cancelThumbnails();
+    }
+    Timer {
+        interval: 2000
+        repeat: true
+        running: window.usingBackend && window.windowActive
+        onTriggered: window.refreshDevices()
+    }
     property string searchText: ""
     readonly property bool showHidden: Config.showHidden
     property int partialRefresh: -1
@@ -1011,17 +2010,114 @@ DesignScope {
         window.setNotice(window.showHidden
             ? I18n.tr("Hidden files shown")
             : I18n.tr("Hidden files hidden"), false);
+        if (window.searchActive) window.refreshCurrentView(true);
+    }
+
+    function togglePreviewPane() {
+        Config.setShowPreview(!Config.showPreview);
     }
 
     function refreshFolder() {
         Backend.cancelThumbnails();
         Backend.resetThumbnails();
-        window.refreshListing();
+        window.previewRefresh++;
+        if (window.searchActive) window.runSearch(window.searchText, window.searchFilters, true);
+        else window.refreshListing();
+    }
+
+    // Device state is polled while the window is active and refreshed on
+    // focus, so mounts and unplugs appear without restarting the app.
+    function refreshDevices() {
+        if (window.devicesBusy) return;
+        window.devicesBusy = true;
+        Backend.devices(list => {
+            window.devicesBusy = false;
+            if (list) window.devices = list;
+        }, () => {
+            window.devicesBusy = false;
+        });
+    }
+
+    function mountDevice(device) {
+        if (!device || !device.device || window.devicesBusy) return;
+        window.devicesBusy = true;
+        Backend.mountDevice(device.device, result => {
+            window.devicesBusy = false;
+            window.devices = result.devices;
+            window.setNotice(I18n.tr("Mounted %1").arg(device.name), false);
+            if (result.path) window.navigate(result.path);
+        }, (message, code) => {
+            window.devicesBusy = false;
+            if (code === "unknown_command")
+                window.setNotice(I18n.tr("Update the Ryofiles backend to mount devices"), true);
+            else
+                window.setNotice(message || I18n.tr("Could not mount that device"), true);
+        });
+    }
+
+    function requestMountDevice(device) {
+        if (!device || !device.device) return;
+        window.mountTarget = device;
+        mountConfirm.open();
+    }
+
+    function unmountDevice(device) {
+        if (!device || !device.device || window.devicesBusy) return;
+        if (window.tasks.some(task => !task.finished)) {
+            window.setNotice(I18n.tr("Wait for running work to finish before unmounting"), true);
+            return;
+        }
+        window.devicesBusy = true;
+        Backend.unmountDevice(device.device, result => {
+            window.devicesBusy = false;
+            window.devices = result.devices;
+            window.setNotice(I18n.tr("Unmounted %1").arg(device.name), false);
+            const mount = device.path || "";
+            if (mount && (window.currentPath === mount || window.currentPath.startsWith(mount + "/")))
+                window.navigate(Quickshell.env("HOME") || "/");
+        }, (message, code) => {
+            window.devicesBusy = false;
+            if (code === "unknown_command")
+                window.setNotice(I18n.tr("Update the Ryofiles backend to unmount devices"), true);
+            else
+                window.setNotice(message || I18n.tr("Could not unmount that device"), true);
+        });
+    }
+
+    function requestEjectDevice(device) {
+        if (!device || !device.device || !device.removable) return;
+        if (window.tasks.some(task => !task.finished)) {
+            window.setNotice(I18n.tr("Wait for running work to finish before ejecting"), true);
+            return;
+        }
+        window.ejectTarget = device;
+        ejectConfirm.open();
+    }
+
+    function ejectDevice(device) {
+        if (!device || !device.device || window.devicesBusy) return;
+        window.devicesBusy = true;
+        Backend.ejectDevice(device.device, result => {
+            window.devicesBusy = false;
+            window.devices = result.devices;
+            window.setNotice(I18n.tr("Ejected %1").arg(device.name), false);
+            const mount = device.path || "";
+            if (mount && (window.currentPath === mount || window.currentPath.startsWith(mount + "/")))
+                window.navigate(Quickshell.env("HOME") || "/");
+        }, (message, code) => {
+            window.devicesBusy = false;
+            if (code === "unknown_command")
+                window.setNotice(I18n.tr("Update the Ryofiles backend to eject devices"), true);
+            else
+                window.setNotice(message || I18n.tr("Could not eject that device"), true);
+        });
     }
     property int lastListingId: 0
     // Drop selected rows the new filter hides, so the selection count and the
     // confirmation dialogs always describe only what is visible.
-    readonly property var filteredFiles: FileSearch.matches(window.files, window.searchText, window.showHidden)
+    readonly property var filteredFiles: window.searchActive
+        ? window.searchResults
+        : FileSearch.matches(window.files, "", window.showHidden)
     onFilteredFilesChanged: {
         if (fileDrag.active) fileDrag.cancel();
         const kept = Selection.visibleOnly(window.selectedPaths, window.filteredFiles.map(entry => entry.path));
@@ -1061,13 +2157,14 @@ DesignScope {
                 // Inside the pane, SelectionBox and the item under the press
                 // decide whether to replace or extend the selection.
                 const inPane = listingPane.mapFromItem(outsideClickArea, mouse.x, mouse.y);
-                if (!actionGroup.contains(inToolbar) && !listingPane.contains(inPane))
+                const inSearchBar = searchBar.mapFromItem(outsideClickArea, mouse.x, mouse.y);
+                if (!actionGroup.contains(inToolbar) && !listingPane.contains(inPane)
+                    && !searchBar.contains(inSearchBar))
                     window.clearSelection();
                 // OB-030: a press outside a text field ends its edit. The
                 // pane takes focus so a blank click does not leave a caret
                 // behind in the toolbar or the sidebar.
-                const fields = [pathField, placesSidebar.searchField,
-                    drawerSidebar.searchField];
+                const fields = [pathField, searchBar.searchField];
                 for (const field of fields) {
                     const fieldPos = field.mapToItem(outsideClickArea, 0, 0);
                     const insideField = mouse.x >= fieldPos.x
@@ -1136,6 +2233,7 @@ DesignScope {
                         color: Tone.guide
                     }
                     Plaque {
+                        part: "iconButton"
                         width: window.fieldHeight; height: window.fieldHeight
                         kind: "quiet"; glyph: "arrow_back"; accessibleName: I18n.tr("Back")
                         focusPolicy: Qt.NoFocus
@@ -1143,6 +2241,7 @@ DesignScope {
                         onClicked: window.goBack()
                     }
                     Plaque {
+                        part: "iconButton"
                         width: window.fieldHeight; height: window.fieldHeight
                         kind: "quiet"; glyph: "arrow_forward"; accessibleName: I18n.tr("Forward")
                         focusPolicy: Qt.NoFocus
@@ -1182,21 +2281,24 @@ DesignScope {
 
                 Item { width: window.toolbarGroupGap; height: 1 }
 
-                // Action group: sort, view layout, menu.
+                // Action group: search, view layout, menu.
                 Row {
                     id: actionGroup
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: window.fieldGap
                     Plaque {
+                        part: "iconButton"
+                        id: searchButton
+                        objectName: "searchButton"
                         width: window.fieldHeight; height: window.fieldHeight
-                        kind: "quiet"
-                        glyph: "sort"
-                        accessibleName: window.detailsView ? I18n.tr("Reverse sort order")
-                            : window.sortAscending ? I18n.tr("Sort Z to A") : I18n.tr("Sort A to Z")
+                        kind: window.searchBarOpen ? "gold" : "quiet"
+                        glyph: "search"
+                        accessibleName: I18n.tr("Search files")
                         focusPolicy: Qt.NoFocus
-                        onClicked: Config.setSortAscending(!window.sortAscending)
+                        onClicked: window.openSearchBar()
                     }
                     Plaque {
+                        part: "iconButton"
                         width: window.fieldHeight; height: window.fieldHeight
                         kind: "quiet"
                         glyph: Config.layoutGlyph(Config.nextLayout)
@@ -1206,6 +2308,7 @@ DesignScope {
                         onClicked: window.chooseLayout(Config.nextLayout)
                     }
                     Plaque {
+                        part: "iconButton"
                         id: sizeButton
                         width: window.fieldHeight; height: window.fieldHeight
                         kind: "quiet"
@@ -1221,6 +2324,7 @@ DesignScope {
                         }
                     }
                     Plaque {
+                        part: "iconButton"
                         id: emptyTrashButton
                         width: window.fieldHeight; height: window.fieldHeight
                         kind: "quiet"
@@ -1231,6 +2335,7 @@ DesignScope {
                         onClicked: window.startOperation("emptyTrash", "")
                     }
                     Plaque {
+                        part: "iconButton"
                         id: menuButton
                         objectName: "menuButton"
                         width: window.fieldHeight; height: window.fieldHeight
@@ -1244,6 +2349,7 @@ DesignScope {
                             parent: menuButton
                             sortAscending: window.sortAscending
                             showHidden: window.showHidden
+                            showPreview: Config.showPreview
                             canUndo: window.canUndo
                             canRedo: window.canRedo
                             undoLabel: window.undoLabel
@@ -1252,21 +2358,41 @@ DesignScope {
                             onChooseColumns: fileDetails.chooseColumns()
                             onSortOrder: ascending => Config.setSortAscending(ascending)
                             onToggleHidden: window.toggleHiddenFiles()
+                            onTogglePreview: window.togglePreviewPane()
                             onRefresh: window.refreshFolder()
                             onUndo: window.undo()
                             onRedo: window.redo()
                             onShowShortcuts: settingsWindow.openTab(3)
                             onShowSettings: settingsWindow.openTab(0)
                             onShowAbout: aboutDialog.open()
+                            onNewTab: window.newTab()
+                            onSearch: window.openSearchBar()
                         }
                     }
                 }
             }
         }
 
+        TabBar {
+            id: tabBar
+            visible: window.tabBarVisible
+            x: fileColumn.x
+            width: fileColumn.width
+            y: window.tabBarTop
+            height: window.tabBarHeight
+            tabs: window.tabs
+            activeTabId: window.activeTabId
+            onTabSelected: id => window.selectTab(id)
+            onTabClosed: id => window.closeTab(id)
+            onNewTabRequested: window.newTab()
+            onTabMoved: (id, toIndex) => window.moveTab(id, toIndex)
+        }
+
         // ── PANES: Places rail | file list ─────────────────────────────
+        // The rail starts under the toolbar even when the tab strip is open;
+        // only the file column moves down for the tabs.
         Row {
-            y: window.fieldHeight + window.toolbarGap
+            y: window.tabBarTop
             width: parent.width
             height: Math.max(0, parent.height - y)
             spacing: window.sidebarGap
@@ -1277,16 +2403,23 @@ DesignScope {
                 transfer: fileDrag
                 property bool closeOnNavigate: false
                 currentPath: window.currentPath
-                searchText: window.searchText
                 devices: window.devices
                 tasks: window.tasks
                 onNavigate: path => {
                     window.navigate(path);
                     if (closeOnNavigate) nav.drawerOpen = false;
                 }
-                onSearchChanged: text => window.searchText = text
+                onNewTabRequested: path => {
+                    window.newTab(path);
+                    if (closeOnNavigate) nav.drawerOpen = false;
+                }
+                onContextMenuOpened: window.closeOtherMenus()
                 onDismissTask: id => window.dismissTask(id)
                 onClearCompleted: window.clearCompletedTasks()
+                onMountRequested: device => window.mountDevice(device)
+                onMountPromptRequested: device => window.requestMountDevice(device)
+                onUnmountRequested: device => window.unmountDevice(device)
+                onEjectRequested: device => window.requestEjectDevice(device)
             }
 
             Item {
@@ -1300,18 +2433,58 @@ DesignScope {
                 }
             }
 
-            CutRect {
-                id: fileListPane
+            Item {
+                id: fileColumn
                 // Follow the rail's animated width directly. A second
                 // animation here would lag and push the right edge past the window.
+                y: window.tabBarVisible ? window.tabBarHeight + window.toolbarGap : 0
                 width: Math.max(0, parent.width - nav.width - window.sidebarGap)
-                height: parent.height
-                // Native frame cuts: larger at the head, smaller at the foot.
-                part: "pane"
-                fill: window.planes.pane
-                strokeWidth: 1
-                strokeColor: window.planes.paneStroke
-                focus: true
+                height: Math.max(0, parent.height - y)
+
+                SearchBar {
+                    id: searchBar
+                    visible: window.searchBarOpen
+                    width: parent.width
+                    height: window.searchBarOpen ? implicitHeight : 0
+                    query: window.searchText
+                    filters: window.searchFilters
+                    scope: window.searchScope
+                    onQueryEdited: text => {
+                        window.searchText = text;
+                        searchDebounce.restart();
+                    }
+                    onSubmitted: {
+                        searchDebounce.stop();
+                        window.commitSearch();
+                        fileListPane.forceActiveFocus();
+                    }
+                    onCloseRequested: window.clearSearch()
+                    onScopeRequested: scope => {
+                        if (scope === window.searchScope) return;
+                        Config.setSearchScope(scope);
+                        searchDebounce.stop();
+                        window.commitSearch();
+                    }
+                    onFiltersEdited: filters => {
+                        searchDebounce.stop();
+                        window.searchFilters = filters;
+                        window.commitSearch();
+                    }
+                    onFilterOpened: window.closeMenusForFilter()
+                }
+
+                CutRect {
+                    id: fileListPane
+                    objectName: "fileListPane"
+                    width: parent.width
+                    height: Math.max(0, parent.height - y)
+                    y: window.searchBarOpen ? searchBar.height + window.toolbarGap : 0
+                    // Native frame cuts: larger at the head, smaller at the foot.
+                    part: "pane"
+                    fill: window.planes.pane
+                    strokeWidth: 1
+                    strokeColor: window.planes.paneStroke
+                    focus: true
 
                 // Ctrl changes a live in-window drag to a copy. File shortcuts
                 // are window-level so they keep working after a menu or dialog
@@ -1348,10 +2521,41 @@ DesignScope {
 
                     Item {
                         id: listingPane
-                        width: parent.width
-                        height: parent.height - window.fileHeaderHeight - window.statusBarHeight - LithicTokens.space.s2
+                        width: previewPane.visible
+                            ? Math.max(0, parent.width - previewPane.width - window.sidebarGap)
+                            : parent.width
+                        height: parent.height - window.fileHeaderHeight
+                            - window.statusBarHeight - LithicTokens.space.s2
                         clip: true
                         readonly property real filesWidth: Math.max(0, width - scrollRail.width)
+                        property real sizeWheelRemainder: 0
+
+                        function applySizeWheelDelta(delta, threshold) {
+                            const direction = delta > 0 ? 1 : -1;
+                            if (sizeWheelRemainder !== 0
+                                    && Math.sign(sizeWheelRemainder) !== direction)
+                                sizeWheelRemainder = 0;
+                            sizeWheelRemainder += delta;
+                            const steps = Math.floor(Math.abs(sizeWheelRemainder) / threshold);
+                            if (steps < 1) return;
+                            sizeWheelRemainder -= direction * steps * threshold;
+                            Config.setSizeStep(Config.sizeStep + direction * steps);
+                        }
+
+                        WheelHandler {
+                            target: null
+                            enabled: window.fileShortcutsEnabled
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            acceptedModifiers: Qt.ControlModifier
+                            onEnabledChanged: if (!enabled) listingPane.sizeWheelRemainder = 0
+                            onWheel: event => {
+                                const angle = event.angleDelta.y;
+                                const delta = angle !== 0 ? angle : event.pixelDelta.y;
+                                if (delta === 0) return;
+                                listingPane.applySizeWheelDelta(delta, angle !== 0 ? 120 : 48);
+                                event.accepted = true;
+                            }
+                        }
 
                         // Measure with the whole pane first. Reserving the bar can
                         // itself wrap a row, which must not keep the bar visible.
@@ -1399,10 +2603,14 @@ DesignScope {
                             width: parent.width - 2 * LithicTokens.space.s4
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.Wrap
-                            visible: window.files.length === 0
+                            visible: (window.searchActive ? window.shownFiles.length === 0
+                                    : window.files.length === 0)
                                 && (window.usingBackend || window.notice !== "")
                             text: window.noticeIsError && window.notice !== ""
-                                ? window.notice : I18n.tr("This folder is empty")
+                                ? window.notice
+                                : window.searchActive
+                                    ? (window.searchPending ? I18n.tr("Searching...") : I18n.tr("No matches"))
+                                    : I18n.tr("This folder is empty")
                             typeRole: "body"
                             inkRole: window.noticeIsError ? "jasper" : "fg3"
                         }
@@ -1660,6 +2868,23 @@ DesignScope {
                     }
                 }
 
+                PreviewPane {
+                    id: previewPane
+                    objectName: "previewPane"
+                    visible: window.previewPaneVisible
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.topMargin: window.fileHeaderHeight
+                    width: 264
+                    height: listingPane.height
+                    path: window.selectedPath
+                    entry: window.selectedEntry
+                    stat: window.selectedStats
+                    folderSize: window.selectedFolderSize
+                    selectedCount: window.selectedPaths.length
+                    refreshTick: window.previewRefresh
+                }
+
                 FileContextMenu {
                     id: fileMenu
                     objectName: "fileMenu"
@@ -1684,7 +2909,7 @@ DesignScope {
                         onChosen: (command, extension) => window.startOperation(command, fileMenu.filePath, extension)
                     }
                 }
-
+                }
             }
         }
 
@@ -1733,11 +2958,12 @@ DesignScope {
 
     readonly property bool canCreate: window.usingBackend && !window.atTrash
     readonly property bool actionsBlocked: selectionBox.tracking || fileDrag.active || dropMenu.visible
-        || dialogVisible
+        || dialogVisible || searchBar.filterPopupVisible
     readonly property bool dialogVisible: transferDialog.visible || createDialog.visible
         || operationDialog.visible || propertiesDialog.visible || aboutDialog.visible
+        || conflictDialog.visible
     readonly property bool textInputActive: pathField.activeFocus
-        || placesSidebar.searchField.activeFocus || drawerSidebar.searchField.activeFocus
+        || searchBar.searchField.activeFocus
     readonly property bool fileShortcutsEnabled: !window.actionsBlocked && !window.textInputActive
         && !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
         && !fileMenu.visible && !nav.drawerOpen
@@ -1770,6 +2996,12 @@ DesignScope {
         context: Qt.WindowShortcut
         enabled: window.fileShortcutsEnabled
         onActivated: window.toggleHiddenFiles()
+    }
+    Shortcut {
+        sequence: "Ctrl+I"
+        context: Qt.WindowShortcut
+        enabled: window.fileShortcutsEnabled
+        onActivated: window.togglePreviewPane()
     }
     Shortcut {
         sequence: "Ctrl+Z"
@@ -1823,6 +3055,33 @@ DesignScope {
         onActivated: window.startOperation("createFolder", "")
     }
     Shortcut {
+        sequence: "Ctrl+T"
+        context: Qt.WindowShortcut
+        enabled: !window.actionsBlocked && !window.textInputActive && !viewMenu.visible
+            && !sizePopup.visible && !fileDetails.columnsOpen && !fileMenu.visible && !nav.drawerOpen
+        onActivated: window.newTab()
+    }
+    Shortcut {
+        sequence: "Ctrl+W"
+        context: Qt.WindowShortcut
+        enabled: window.tabs.length > 1 && !window.actionsBlocked && !window.textInputActive
+            && !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
+            && !fileMenu.visible && !nav.drawerOpen
+        onActivated: window.closeTab(window.activeTabId)
+    }
+    Shortcut {
+        sequence: "Ctrl+Tab"
+        context: Qt.WindowShortcut
+        enabled: window.tabs.length > 1 && window.fileShortcutsEnabled
+        onActivated: window.stepTab(1)
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+Tab"
+        context: Qt.WindowShortcut
+        enabled: window.tabs.length > 1 && window.fileShortcutsEnabled
+        onActivated: window.stepTab(-1)
+    }
+    Shortcut {
         sequence: "Ctrl+L"
         enabled: !window.actionsBlocked
         context: Qt.WindowShortcut
@@ -1835,15 +3094,13 @@ DesignScope {
         sequence: "Ctrl+F"
         enabled: !window.actionsBlocked
         context: Qt.WindowShortcut
-        onActivated: {
-            // Search now lives in the sidebar head. Open the drawer in Compact
-            // so the field is reachable, then focus it.
-            if (window.isCompact)
-                nav.drawerOpen = true;
-            else
-                nav.collapsed = false;
-            Qt.callLater(() => (window.isCompact ? drawerSidebar : placesSidebar).focusSearch());
-        }
+        onActivated: window.openSearchBar(true)
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+F"
+        context: Qt.WindowShortcut
+        enabled: !window.actionsBlocked
+        onActivated: window.openSearchBar(true)
     }
     Shortcut {
         sequence: "Alt+Left"
@@ -1872,14 +3129,25 @@ DesignScope {
     Shortcut {
         sequence: "Delete"
         context: Qt.WindowShortcut
-        enabled: !window.actionsBlocked && window.selectedPaths.length > 0
-        onActivated: window.startOperation("trash", window.selectedPath)
+        enabled: window.fileShortcutsEnabled
+            && (window.selectedPaths.length > 0 || (window.atTrash && window.files.length > 0))
+        onActivated: {
+            if (!window.atTrash) {
+                window.startOperation("trash", window.selectedPath);
+                return;
+            }
+            if (window.selectedPaths.length > 0)
+                window.startOperation("deleteTrashItem", window.selectedPath);
+            else
+                window.startOperation("emptyTrash", "");
+        }
     }
     Shortcut {
         sequence: "Escape"
         context: Qt.WindowShortcut
         enabled: !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
             && !dropMenu.visible && !dialogVisible && !createMenu.visible
+            && !searchBar.filterPopupVisible
         onActivated: {
             if (selectionBox.tracking) {
                 selectionBox.cancel();
@@ -1887,6 +3155,14 @@ DesignScope {
             }
             if (fileDrag.active) {
                 fileDrag.cancel();
+                return;
+            }
+            if (searchBar.searchField.activeFocus) {
+                if (searchBar.searchField.text.length > 0) {
+                    searchBar.searchField.clear();
+                } else {
+                    window.clearSearch();
+                }
                 return;
             }
             if (window.textInputActive) {
@@ -1938,7 +3214,50 @@ DesignScope {
         opener: menuButton
     }
 
-    Window.onActiveChanged: if (Window.active) window.syncDesktopClipboard()
+    Confirm {
+        id: mountConfirm
+        objectName: "mountConfirm"
+        overlayParent: window
+        title: window.mountTarget
+            ? I18n.tr("Mount %1?").arg(window.mountTarget.name)
+            : I18n.tr("Mount device?")
+        text: I18n.tr("This device is not mounted. Mount it to open its files.")
+        actionText: I18n.tr("Mount")
+        cancelText: I18n.tr("Cancel")
+        destructive: false
+        onConfirmed: {
+            const device = window.mountTarget;
+            window.mountTarget = null;
+            window.mountDevice(device);
+        }
+        onCancelled: window.mountTarget = null
+        onOpenedChanged: if (!opened) window.mountTarget = null
+    }
+
+    Confirm {
+        id: ejectConfirm
+        objectName: "ejectConfirm"
+        overlayParent: window
+        title: window.ejectTarget
+            ? I18n.tr("Eject %1?").arg(window.ejectTarget.name)
+            : I18n.tr("Eject device?")
+        text: I18n.tr("Unmount this device and power it off? Make sure no files are open from it.")
+        actionText: I18n.tr("Eject")
+        cancelText: I18n.tr("Cancel")
+        destructive: true
+        onConfirmed: {
+            const device = window.ejectTarget;
+            window.ejectTarget = null;
+            window.ejectDevice(device);
+        }
+        onCancelled: window.ejectTarget = null
+        onOpenedChanged: if (!opened) window.ejectTarget = null
+    }
+
+    Window.onActiveChanged: if (window.windowActive) {
+        window.syncDesktopClipboard();
+        window.refreshDevices();
+    }
 
     Connections {
         target: Quickshell
@@ -1952,8 +3271,8 @@ DesignScope {
         onConfirmed: transferMode => {
             const command = transferMode === "cut" ? "move" : transferMode;
             const consumedClipboard = transferMode === "cut" && transferDialog.origin === "clipboard";
-            window.transferFiles(command, sources, destination, () => {
-                if (consumedClipboard) {
+            window.transferFiles(command, sources, destination, outcome => {
+                if (consumedClipboard && (!outcome || outcome.skipped === 0)) {
                     window.desktopClipboardFiles = false;
                     Backend.clearClipboard();
                 }
@@ -1961,12 +3280,20 @@ DesignScope {
         }
     }
 
+    ConflictDialog {
+        id: conflictDialog
+        onResolved: (action, name) => window.finishConflict(action, name)
+    }
+
     CreateDialog {
         id: createDialog
-        onCreated: (parentPath, name) => {
+        onCreated: (parentPath, name, command, createdPath) => {
             if (window.atTrash) return;
+            if (createdPath && command)
+                window.operationHistory = History.push(window.operationHistory,
+                    { kind: "create", items: [{ path: createdPath, command: command }] });
             window.creationRefresh = {
-                id: Backend.listDir(window.currentPath), name: name,
+                id: window._requestListing(window.currentPath), name: name,
                 parentPath: parentPath, folder: createDialog.folder
             };
         }
@@ -1976,16 +3303,11 @@ DesignScope {
         id: operationDialog
         objectName: "operationDialog"
         onConfirmed: text => window.submitOperation(text)
-        onDismissed: {
-            // "Later" on the update prompt snoozes it for this launch; every
-            // other dialog's cancel already means nothing but close.
-            if (window.operationKind === "applyUpdate")
-                window.updateDismissed = true;
-        }
     }
 
     PropertiesDialog {
         id: propertiesDialog
+        onPermissionsRequested: (paths, mode) => window.setPermissions(paths, mode)
     }
 
     SettingsWindow {
