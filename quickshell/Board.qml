@@ -50,7 +50,8 @@ Flickable {
         const m = Config.viewMetrics;
         const z = m.imageSize / 117, l = 0.7 + 0.3 * z;
         return {
-            width: board.width, inset: 20, gap: 16, tall: 122 * z, tallest: 158 * z, least: 9.2 * m.labelSize, top: 18,
+            // the months on the scroll bar need the last pixels
+            width: board.width - 4, inset: 20, gap: 16, tall: 122 * z, tallest: 158 * z, least: 9.2 * m.labelSize, top: 18,
             name: 6, foot: 8 + m.labelLine + (board.places ? m.captionLine : 0), between: 14, head: 30, after: 2, label: m.labelLine,
             line: Math.round(36 * l), step: Math.round(36 * l) + 1, thumb: [32 * l, 24 * l], across: board.twice ? 2 : 1,
             facts: board.narrow ? 160 : board.brief ? 250 : 360

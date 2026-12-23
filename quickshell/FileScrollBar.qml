@@ -107,8 +107,8 @@ T.ScrollBar {
         Rectangle {
             anchors.fill: parent
             // the months are wider than the bar
-            anchors.leftMargin: bar.monthly && !I18n.rtl ? -10 : 0
-            anchors.rightMargin: bar.monthly && I18n.rtl ? -10 : 0
+            anchors.leftMargin: bar.monthly && !I18n.rtl ? -6 : 0
+            anchors.rightMargin: bar.monthly && I18n.rtl ? -6 : 0
             color: Tone.engraved && (bar.hovered || bar.pressed) ? Tone.hover : "transparent"
         }
     }
@@ -144,12 +144,13 @@ T.ScrollBar {
                     readonly property bool here: bar.told >= 0 && bar.sign(bar.files[bar.told]) === modelData.text
                     width: parent.width
                     y: modelData.y
-                    x: !bar.monthly ? 0 : I18n.rtl ? 3 : -3
+                    x: !bar.monthly ? 0 : I18n.rtl ? 1 : -1
                     // a word ends beside the thumb and not under it
                     horizontalAlignment: !bar.monthly ? Text.AlignHCenter : I18n.rtl ? Text.AlignLeft : Text.AlignRight
                     elide: Text.ElideNone
                     typeRole: "monoSm"
                     font.pixelSize: 9
+                    font.family: bar.monthly ? Lithic.font.sans : Lithic.font.mono
                     font.weight: here ? Font.Bold : Font.Normal
                     ink: here ? Lithic.goldInk : Lithic.fg3
                     text: modelData.text
@@ -164,7 +165,7 @@ T.ScrollBar {
         opacity: bar.telling && bar.told >= 0 ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Tone.quick } }
         readonly property real at: bar.hovered && !bar.pressed ? pointer.point.position.y : bar.topPadding + (bar.visualPosition + bar.visualSize / 2) * bar.availableHeight
-        readonly property int off: bar.monthly ? 20 : 10
+        readonly property int off: bar.monthly ? 16 : 10
         x: I18n.rtl ? bar.width + off : -width - off
         y: Math.max(0, Math.min(bar.height - height, at - height / 2))
         sourceComponent: CutRect {
@@ -175,7 +176,7 @@ T.ScrollBar {
             readonly property string count: I18n.tr("%1 of %2").arg((bar.told + 1).toLocaleString(Qt.locale(), "f", 0)).arg(bar.files.length.toLocaleString(Qt.locale(), "f", 0))
             // it keeps its width while the numbers run
             readonly property bool named: bar.order === "name"
-            readonly property real asks: named ? 190 : lines.implicitWidth + 24
+            readonly property real asks: named ? 190 : Math.max(what.implicitWidth, which.implicitWidth) + 24
             onAsksChanged: width = Math.max(width, asks)
             width: 0
             height: lines.implicitHeight + 14
@@ -187,8 +188,8 @@ T.ScrollBar {
             Column {
                 id: lines
                 anchors.centerIn: parent
-                Label { visible: text !== ""; width: sheet.named ? sheet.width - 24 : implicitWidth; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; textFormat: Text.PlainText; anchors.horizontalCenter: parent.horizontalCenter; text: sheet.title; typeRole: "row"; font.weight: Font.Bold; ink: Lithic.goldInk }
-                Label { anchors.horizontalCenter: parent.horizontalCenter; text: sheet.count; typeRole: "monoSm"; font.pixelSize: 11; ink: Lithic.fg2 }
+                Label { id: what; visible: text !== ""; width: sheet.named ? sheet.width - 24 : implicitWidth; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; textFormat: Text.PlainText; anchors.horizontalCenter: parent.horizontalCenter; text: sheet.title; typeRole: "row"; font.weight: Font.Bold; ink: Lithic.goldInk }
+                Label { id: which; anchors.horizontalCenter: parent.horizontalCenter; text: sheet.count; typeRole: "monoSm"; font.pixelSize: 11; ink: Lithic.fg2 }
             }
         }
     }
