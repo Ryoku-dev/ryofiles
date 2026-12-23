@@ -171,7 +171,7 @@ Item {
 
     // ── where they lie ──
     readonly property bool wide: plan.wide
-    readonly property var plan: Plan.tiles(home.width, home.height, { folders: home.kept.length, parts: home.bars.length, bay: home.depth, tidy: home.old !== null && !home.old.count })
+    readonly property var plan: Plan.tiles(home.width, home.height, { folders: home.kept.length, parts: home.bars.length, bay: home.depth, tidy: home.old !== null && !home.old.count, bare: !(home.last.prints || []).some(print => print.kind !== "dir") })
 
     // the tile the bar and the view switch lie on
     readonly property rect foot: Qt.rect(keptTile.x, keptTile.y - scroll.contentY, keptTile.width, keptTile.height)
@@ -307,7 +307,9 @@ Item {
                 anchors.centerIn: strip
                 height: Math.min(150, strip.height)
                 width: height * 1.22
-                peek: home.last.count !== undefined ? { count: home.last.count, more: home.last.more } : null
+                readonly property var cover: { void home.news; return Backend.covers[home.last.path] || null; }
+                peek: cover ? cover.peek : home.last.count !== undefined ? { count: home.last.count, more: home.last.more } : null
+                prints: cover ? cover.prints : []
                 glyph: Places.mark(home.last.path || "", home.root) || "folder"
             }
             Column {

@@ -12,7 +12,7 @@ mkdir -p "$scratch"/{backend,runtime,home/Pictures/deep,home/Documents}
 chmod 700 "$scratch/runtime"
 home="$scratch/home"
 printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"],"historyIndex":0}]}\n' "$home" "$home" > "$scratch/session.json"
-for name in a b c d e f g h; do printf 'words\n' > "$home/Pictures/$name.txt"; done
+for name in a b c d e f g h n{10..39}; do printf 'words\n' > "$home/Pictures/$name.txt"; done
 for name in inside one two three four; do printf 'inside\n' > "$home/Pictures/deep/$name.txt"; done
 printf 'report\n' > "$home/Documents/report.txt"
 

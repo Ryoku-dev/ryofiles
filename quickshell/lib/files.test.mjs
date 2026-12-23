@@ -29,6 +29,8 @@ const rows = decorate([
 assert.equal(rows.length, 2);
 assert.equal(rows[0].icon, "folder");
 assert.equal(rows[1].detail, "Video");
+assert.deepEqual(decorate(["notes.md", "todo.txt", "LICENSE", "main.go", "run.sh", "list.csv"].map(name => ({ name, path: "/" + name, kind: "text" }))).map(row => row.detail),
+    ["Markdown", "Text file", "Text file", "GO", "Script", "Table"]);
 assert.deepEqual(decorate(null), []);
 assert.equal(basename("/home/clem/Notes"), "Notes");
 assert.equal(basename("/home/clem/Notes/"), "");

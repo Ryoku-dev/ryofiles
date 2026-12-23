@@ -68,6 +68,13 @@ function detailFor(kind) {
     return own(detailByKind, kind) || detailByKind.file;
 }
 
+// Any text is a "Text file" until its ending says more.
+var texts = { md: "Markdown", markdown: "Markdown", sh: "Script", bash: "Script", zsh: "Script", fish: "Script", csv: "Table", tsv: "Table", txt: "Text file", text: "Text file" };
+function detailOf(kind, name) {
+    var end = kind === "text" ? ending(name) : "";
+    return own(texts, end.toLowerCase()) || end || detailFor(kind);
+}
+
 // What a file is drawn as. Prose is a page, any other text is code.
 var prose = { md: 1, markdown: 1, txt: 1, text: 1, rst: 1, org: 1, tex: 1, log: 1, srt: 1, nfo: 1 };
 function artKind(data) {
@@ -120,7 +127,7 @@ function decorate(entries) {
             linkKind: entry.linkKind || "",
             originalPath: entry.originalPath || "",
             icon: iconFor(baseKind),
-            detail: detailFor(entry.kind),
+            detail: detailOf(entry.kind, entry.name),
             hidden: String(entry.name || "").indexOf(".") === 0
         });
     }

@@ -1914,7 +1914,7 @@ DesignScope {
             window.selectedPaths = [path];
             window.selectionAnchor = path;
         }
-        fileMenu.invocation = source.mapToItem(fileListPane, x, y);
+        fileMenu.invocation = source.mapToItem(fileMenu.parent, x, y);
         const entry = path ? window.findEntry(path) : null;
         const rail = placesSidebar;
         fileMenu.filePath = path;
@@ -2136,12 +2136,16 @@ DesignScope {
             const ownerId = owner !== undefined ? owner : window.activeTabId;
             // The first pictures tell their shape before the folder opens, so
             // no tile moves once it is there. A slow disk is not waited for.
+            // In another order than by name the first may be any of them.
+            const most = Backend.shapesBatch * (window.daysView || Config.sortKey !== "name" || !window.sortAscending ? 8 : 1);
             const unknown = ownerId !== window.activeTabId || window.currentPath === path || window.detailsView ? []
-                : entries.filter(entry => entry.kind === "image" && !Backend.shapes[entry.path]).slice(0, Backend.shapesBatch).map(entry => entry.path);
+                : entries.filter(entry => entry.kind === "image" && !Backend.shapes[entry.path]).slice(0, most).map(entry => entry.path);
             let shown = false;
             const show = () => { if (!shown) window._showListing(ownerId, id, path, entries); shown = true; };
             if (!unknown.length) return show();
-            Backend.pictureShapes(unknown, show);
+            let left = Math.ceil(unknown.length / Backend.shapesBatch);
+            for (let i = 0; i < unknown.length; i += Backend.shapesBatch)
+                Backend.pictureShapes(unknown.slice(i, i + Backend.shapesBatch), () => { if (--left === 0) show(); });
             patience.over = show;
             patience.restart();
         }
@@ -2570,6 +2574,14 @@ DesignScope {
         // second one of a double click still means the file of the first.
         property var press: null
         property var picked: null
+        // One click opened a folder here, so the second of a double click has
+        // nothing left to do. It would open whatever lies there now.
+        property var spent: null
+        function spend() { spent = press; }
+        function again(first, now) {
+            return !!first && first.plain && now.plain && now.at - first.at < Qt.styleHints.mouseDoubleClickInterval
+                && Math.abs(now.x - first.x) + Math.abs(now.y - first.y) < 10;
+        }
         onClicked: mouse => mouse.accepted = true
         onDoubleClicked: mouse => mouse.accepted = true
         onPressed: mouse => {
@@ -2578,8 +2590,10 @@ DesignScope {
             const first = picked;
             press = now;
             picked = null;
-            if (first && first.plain && now.plain && now.at - first.at < Qt.styleHints.mouseDoubleClickInterval
-                    && Math.abs(now.x - first.x) + Math.abs(now.y - first.y) < 10 && window.isSelectedPath(first.path)) {
+            const done = spent;
+            spent = null;
+            if (again(done, now)) return;
+            if (again(first, now) && window.isSelectedPath(first.path)) {
                 window.activateEntry(first.path);
                 return;
             }
@@ -2729,8 +2743,8 @@ DesignScope {
                 barX: findBar.x - x
                 barWidth: findBar.width
                 depth: findBar.line + FrameMetrics.bayRoom
-                onOpened: path => window.navigate(path)
-                onShown: path => window.showFile(path)
+                onOpened: path => { outsideClickArea.spend(); window.navigate(path); }
+                onShown: path => { outsideClickArea.spend(); window.showFile(path); }
             }
 
             Stage {
@@ -2914,7 +2928,7 @@ DesignScope {
             stage: window
             steps: window.pathSteps
             current: window.foldersAbove.length
-            onClimbed: path => window.climbTo(path)
+            onClimbed: path => { outsideClickArea.spend(); window.climbTo(path); }
             onOpened: path => window.newTab(path)
             onEdited: findBar.editPath()
         }

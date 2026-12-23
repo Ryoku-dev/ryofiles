@@ -34,7 +34,8 @@ function marks(signs, yOf, height, apart) {
         out.push({ text: run.text, y: y });
         last = y;
     });
-    return out;
+    // one sign alone tells nothing
+    return out.length > 1 ? out : [];
 }
 
 if (typeof module !== "undefined" && module.exports) module.exports = { letter, indexAt, marks };

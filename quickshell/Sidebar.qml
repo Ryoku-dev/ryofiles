@@ -165,7 +165,7 @@ Item {
             parent: sidebar.stage
             anchorItem: button
             text: button.note ? button.name + "  ·  " + button.note : button.name
-            visible: button.hovered && !placeMenu.visible && !deviceMenu.visible
+            visible: button.hovered && sidebar.transfer.enabled && !placeMenu.visible && !deviceMenu.visible
             // beside the rail, never over the next icon
             function calculatePlacement() {
                 const at = button.mapToItem(parent, 0, 0);

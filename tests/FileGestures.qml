@@ -166,7 +166,8 @@ ShellRoot {
                 for (const layout of [0, 1, Config.detailsLayout]) {
                     main.chooseLayout(layout);
                     const view = box.view;
-                    wait(100);
+                    // the files move to where the new view wants them
+                    wait(900);
                     view.positionViewAtBeginning();
                     tryVerify(() => view.contentHeight > view.height && view.itemAtIndex(0) !== null);
                     mousePress(box, 1, 1, Qt.LeftButton);
@@ -304,6 +305,15 @@ ShellRoot {
                 drop(0, findChild(sidebar, "place-~/Downloads"), Qt.ControlModifier);
                 tryVerify(() => main.lastListingId > listing && !main.updateBusy);
                 tryCompare(main, "selectedPaths", []);
+
+                // the menu of a file opens at the pointer
+                const tile = item(0), context = findChild(main, "fileMenu"), at = tile.mapToItem(main, 20, 20);
+                mouseClick(tile, 20, 20, Qt.RightButton);
+                tryCompare(context, "visible", true);
+                const opened = context.mapToItem(main, 0, 0);
+                verify(Math.abs(opened.x - at.x) < 2 && Math.abs(opened.y - at.y) < 2, "the menu is at " + opened + ", the pointer at " + at);
+                keyClick(Qt.Key_Escape);
+                tryCompare(context, "visible", false);
 
                 // a step of the path takes files too
                 drop(2, findChild(main, "step-" + above));

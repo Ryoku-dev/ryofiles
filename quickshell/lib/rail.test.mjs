@@ -19,5 +19,6 @@ assert.deepEqual(texts(400), ["A", "B", "C", "D", "Z"]);
 // at 5 px a file C has no room, but D goes on long enough to be pushed down
 assert.deepEqual(texts(100), ["A", "B", "D"]);
 assert.deepEqual(marks([..."ABCD", ..."LLLLLLLLLLLLLLLL"], i => i / 20, 100, 12), [{ text: "A", y: 0 }, { text: "D", y: 15 }, { text: "L", y: 27 }]);
-assert.deepEqual(marks(["", "", "24", "24"], i => i / 4, 100, 12), [{ text: "24", y: 50 }]);
+assert.deepEqual(marks(["", "23", "24", "24"], i => i / 4, 100, 12), [{ text: "23", y: 25 }, { text: "24", y: 50 }]);
+assert.deepEqual(marks([..."FFFF"], i => i / 4, 100, 12), []);
 console.log("rail tests passed");

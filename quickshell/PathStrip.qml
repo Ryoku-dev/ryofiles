@@ -116,7 +116,7 @@ Item {
                 parent: root.stage
                 anchorItem: leaf
                 text: !leaf.step ? leaf.Accessible.name : leaf.here ? I18n.tr("%1. Click to type a path.").arg(leaf.step.path) : leaf.step.path
-                visible: leaf.hovered && !root.transfer.active && !more.visible
+                visible: leaf.hovered && root.transfer.enabled && !root.transfer.active && !more.visible
             }
             FileDropArea {
                 id: drop

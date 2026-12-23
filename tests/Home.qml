@@ -5,6 +5,7 @@
 import QtQuick
 import QtTest
 import Quickshell
+import Lithic
 import "Singletons"
 
 ShellRoot {
@@ -93,6 +94,30 @@ ShellRoot {
                 tryCompare(main, "currentPath", root + "/Pictures");
                 tryVerify(() => !stage.turning && !home.visible && stage.front.opacity === 1);
                 compare(stage.front.pose.w, stage.place.width);
+
+                // The habit of a double click opens the folder and touches no file
+                // that lies there now.
+                const covers = (x, y) => stage.board.entries.some(file => { const it = stage.board.itemAtIndex(stage.board.indexOf(file.path)); return it && it.contains(it.mapFromItem(main, x, y)); });
+                Lithic.reduceMotion = true;
+                main.navigate(root);
+                tryVerify(() => main.overview && !stage.turning && home.opacity === 1);
+                const door = home.folder(root + "/Pictures").mapToItem(main, 0, 0, art.width, art.height);
+                main.navigate(root + "/Pictures");
+                tryVerify(() => main.currentPath === root + "/Pictures" && !stage.turning && main.shownFiles.length > 0);
+                // tiles have taken their places, and any size of them leaves gaps
+                main.Window.window.width = 1000;
+                wait(300);
+                let hit = null;
+                for (let y = door.y + 4; !hit && y < door.y + door.height; y += 6) for (let x = door.x + 4; !hit && x < door.x + door.width; x += 6) if (covers(x, y)) hit = { x: x, y: y };
+                verify(hit, "a file lies where the folder was: " + door + ", " + stage.board.entries.map(file => { const it = stage.board.itemAtIndex(stage.board.indexOf(file.path)); return it ? it.mapToItem(main, 0, 0, it.width, it.height) : null; }));
+                main.navigate(root);
+                tryVerify(() => main.overview && !stage.turning && home.opacity === 1);
+                mouseClick(main, hit.x, hit.y);
+                tryVerify(() => main.currentPath === root + "/Pictures" && !stage.turning && covers(hit.x, hit.y), 380);
+                mouseClick(main, hit.x, hit.y);
+                wait(100);
+                compare(main.selectedPaths, []);
+                Lithic.reduceMotion = false;
 
                 // 4. One click tells about a file and opens nothing. The panel comes in
                 // and the files move, but a second click at the same place still means

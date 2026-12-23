@@ -272,7 +272,7 @@ Item {
                 parent: root.stage
                 anchorItem: leaf
                 text: leaf.model.tip
-                visible: leaf.hovered && !root.dragging && !root.transfer.active
+                visible: leaf.hovered && root.transfer.enabled && !root.dragging && !root.transfer.active
                 function calculatePlacement() {
                     const at = leaf.mapToItem(parent, 0, 0);
                     return { x: I18n.rtl ? at.x - width - 8 : at.x + leaf.width + 8, y: at.y + 8, above: false };

@@ -29,9 +29,16 @@ T.ScrollBar {
     readonly property bool telling: asked || long && _far
     property bool _far: false
     property real _from: 0
+    // Where the list goes when the bar is pressed at y, 0 to 1. On the thumb it
+    // is where the list already stands.
+    function shareAt(y) {
+        const free = Math.max(1, availableHeight * (1 - visualSize)), top = y - topPadding;
+        const at = visualPosition * availableHeight;
+        return top >= at && top <= at + visualSize * availableHeight ? position / Math.max(0.0001, 1 - size)
+            : Math.max(0, Math.min(1, (top - visualSize * availableHeight / 2) / free));
+    }
     readonly property int told: !telling ? -1
-        : Rail.indexAt(hovered && !pressed ? (pointer.point.position.y - topPadding) / Math.max(1, availableHeight)
-            : position / Math.max(0.0001, 1 - size), files.length)
+        : Rail.indexAt(hovered && !pressed ? shareAt(pointer.point.position.y) : position / Math.max(0.0001, 1 - size), files.length)
     onPositionChanged: {
         if (!long || pressed) return;
         if (!rest.running) _from = view.contentY;
@@ -117,7 +124,7 @@ T.ScrollBar {
         height: bar.availableHeight
         sourceComponent: Item {
             Repeater {
-                model: bar.placeOf ? Rail.marks(bar.files.map(bar.sign), i => bar.placeOf(i) / Math.max(1, bar.view.contentHeight), letters.height, 14) : []
+                model: bar.placeOf ? Rail.marks(bar.files.map(bar.sign), i => ((Math.min(1, bar.placeOf(i) / Math.max(1, bar.view.contentHeight - bar.view.height))) * (1 - bar.visualSize) + bar.visualSize / 2) - 5 / Math.max(1, letters.height), letters.height, 14) : []
                 Label {
                     required property var modelData
                     readonly property bool here: bar.told >= 0 && bar.sign(bar.files[bar.told]) === modelData.text

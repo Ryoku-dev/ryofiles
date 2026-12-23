@@ -97,9 +97,17 @@ ShellRoot {
                 const tag = findChild(bar, "railTag");
                 verify(Math.abs(bar.told - 1500) < 60, "the middle of the bar is the middle of the folder: " + bar.told);
                 compare(tag.title, main.shownFiles[bar.told].name);
-                const told = bar.told;
-                mouseClick(rail, 8, rail.height / 2);
-                tryVerify(() => told >= board.firstIndex && told <= board.lastIndex, 1000, "a press goes to what the bar said");
+                // before the press and after it, wherever on the bar
+                for (const share of [0.5, 0.2, 0.9, 0.35]) {
+                    mouseMove(rail, 8, rail.height * share);
+                    wait(50);
+                    const told = bar.told;
+                    mouseClick(rail, 8, rail.height * share);
+                    tryVerify(() => told >= board.firstIndex && told <= board.lastIndex, 1000, "a press goes to what the bar said");
+                    mouseMove(rail, 8, rail.height * share + 8);
+                    wait(50);
+                    verify(bar.told >= board.firstIndex && bar.told <= board.lastIndex, "on its thumb the bar names what is in view: " + bar.told);
+                }
                 mouseMove(main, 300, 300);
                 tryVerify(() => findChild(bar, "railTag") === null, 2000);
                 for (let i = 0; i < 30; i++) { board.contentY += 60; wait(10); }
