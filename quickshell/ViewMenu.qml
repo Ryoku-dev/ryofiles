@@ -16,6 +16,7 @@ Popover {
     signal chosen(int columns)
     signal chooseColumns()
     signal sortOrder(bool ascending)
+    signal sortBy(string key)
     signal toggleHidden()
     signal togglePreview()
     signal refresh()
@@ -37,7 +38,11 @@ Popover {
     readonly property string layoutSummary: currentLayout === Config.detailsLayout ? I18n.tr("Details")
         : currentLayout === 0 ? I18n.tr("Grid")
         : currentLayout === 1 ? I18n.tr("1 column") : I18n.tr("%1 columns").arg(currentLayout)
-    readonly property string sortSummary: sortAscending ? I18n.tr("A to Z") : I18n.tr("Z to A")
+    readonly property var sortTitles: ({
+        name: I18n.tr("Name"), type: I18n.tr("Type"), size: I18n.tr("Size"), modified: I18n.tr("Modified"),
+        owner: I18n.tr("Owner"), permissions: I18n.tr("Permissions")
+    })
+    readonly property string sortSummary: sortTitles[Config.sortKey] + (sortAscending ? " \u2191" : " \u2193")
 
     anchorItem: parent
     keysOpened: anchorItem && anchorItem.visualFocus
@@ -51,6 +56,11 @@ Popover {
     Menu {
         id: mainMenu
         objectName: "viewMenuItems"
+        // every row and its shortcut in one piece, as far as the window allows
+        menuWidth: 360
+        implicitHeight: Math.min(_itemsHeight + topPadding + bottomPadding,
+            popup.anchorItem && popup.anchorItem.Window.window
+                ? popup.anchorItem.Window.window.height - popup.anchorItem.height - 32 : 10000)
         readonly property string arrow: I18n.rtl ? "chevron_right" : "chevron_left"
         items: [{
             label: I18n.tr("New Tab"),
@@ -203,15 +213,17 @@ Popover {
 
             Menu {
                 objectName: "sortSubmenuItems"
-                items: [{
-                    label: I18n.tr("Ascending (A to Z)"),
+                items: ["name", "type", "size", "modified"].map(key => ({
+                    label: popup.sortTitles[key], sortKey: key, checked: Config.sortKey === key
+                })).concat([{ divider: true }, {
+                    label: I18n.tr("Ascending"),
                     ascending: true,
                     checked: popup.sortAscending
                 }, {
-                    label: I18n.tr("Descending (Z to A)"),
+                    label: I18n.tr("Descending"),
                     ascending: false,
                     checked: !popup.sortAscending
-                }]
+                }])
                 Keys.onPressed: event => {
                     if (event.key === (I18n.rtl ? Qt.Key_Left : Qt.Key_Right)) {
                         sortMenu.close();
@@ -220,9 +232,10 @@ Popover {
                     }
                 }
                 onTriggered: index => {
-                    const ascending = items[index].ascending;
+                    const item = items[index];
                     popup.close();
-                    popup.sortOrder(ascending);
+                    if (item.sortKey) popup.sortBy(item.sortKey);
+                    else popup.sortOrder(item.ascending);
                 }
             }
         }

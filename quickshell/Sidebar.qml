@@ -270,22 +270,19 @@ Rectangle {
                 break;
             }
         }
-        if (!chosen) {
-            for (var j = 0; j < sidebar.rows.length; j++) {
-                if (sidebar.rows[j].depth === 0) {
-                    chosen = sidebar.rows[j];
-                    break;
-                }
-            }
+        // a folder that is not in the tree lights no row
+        if (!chosen || !chosen.row || typeof chosen.row.mapToItem !== "function") {
+            sidebar.markH = 0;
+            sidebar.markPlaced = false;
+            return;
         }
-        if (!chosen || !chosen.row || typeof chosen.row.mapToItem !== "function") return;
         var y = chosen.row.mapToItem(tree.contentItem, 0, 0).y;
         sidebar.markY = y;
         sidebar.markH = chosen.row.height;
         // The engraved style's wash starts past the branch; a round design's
         // chosen line spans the row's own plane.
-        sidebar.markInset = Tone.engraved ? (chosen.depth > 0 ? 26 : 4) : Tone.navEdge;
-        if (chosen.depth > 0) Qt.callLater(() => sidebar.markPlaced = true);
+        sidebar.markInset = Tone.engraved ? 26 : Tone.navEdge;
+        Qt.callLater(() => sidebar.markPlaced = true);
     }
 
     onCurrentPathChanged: markSync.restart()

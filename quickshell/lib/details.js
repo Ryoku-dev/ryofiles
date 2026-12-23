@@ -37,7 +37,7 @@ function layout(keys, saved, available, icon) {
     const min = minWidth(keys, available, icon);
     const preview = Math.min(icon, available);
     let remaining = available;
-    const minName = Math.max(128, icon + 100);
+    const minName = Math.max(128, icon + 160);
     const minimum = minName + compact.type + compact.size + compact.modified;
     const normal = minName + widths.type + widths.size + widths.modified;
     const fraction = Math.max(0, Math.min(1, (available - minimum) / (normal - minimum)));

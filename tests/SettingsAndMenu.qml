@@ -77,7 +77,15 @@ ShellRoot {
                 sortSubmenu = findChild(main, "sortSubmenu");
                 sortSubmenuItems = findChild(main, "sortSubmenuItems");
                 verify(main.settingsWindow === null, "Settings waits until it is asked for");
+                // The menu builds it in the background, where the page's row can
+                // come after the highlight that belongs behind it.
+                openViewMenu();
+                tryVerify(() => main.settingsWindow !== null);
+                keyClick(Qt.Key_Escape);
+                tryCompare(viewMenu, "visible", false);
                 main.openSettings(0);
+                const pageMark = findChild(main.settingsWindow.contentItem, "settingsNavMark");
+                tryVerify(() => pageMark.visible && pageMark.height > 0);
                 settingsWin = main.settingsWindow;
                 settingsWin.visible = false;
                 main.Window.window.requestActivate();
@@ -130,7 +138,7 @@ ShellRoot {
                 verify(sortIdx >= 0);
                 viewMenuItems.triggered(sortIdx);
                 tryCompare(sortSubmenu, "opened", true);
-                sortSubmenuItems.triggered(1);
+                sortSubmenuItems.triggered(sortSubmenuItems.items.findIndex(item => item.ascending === false));
                 tryCompare(viewMenu, "visible", false);
                 compare(main.sortAscending, false);
 

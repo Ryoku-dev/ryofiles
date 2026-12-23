@@ -17,6 +17,8 @@ QtObject {
     readonly property int sizeCount: ViewSize.modes.length
     readonly property string sizeSummary: sizeStep + " / " + sizeCount
     readonly property bool sortAscending: layout.sortAscending
+    readonly property string sortKey: ["type", "size", "modified", "owner", "permissions"].includes(layout.sortKey)
+        ? layout.sortKey : "name"
     readonly property bool showHidden: layout.showHidden
     readonly property bool showPreview: layout.showPreview
     readonly property bool autoUpdate: layout.autoUpdate
@@ -36,6 +38,7 @@ QtObject {
         property bool detailsView: false
         property string viewSize: "normal"
         property bool sortAscending: true
+        property string sortKey: "name"
         property bool showHidden: false
         property bool showPreview: false
         property bool autoUpdate: true

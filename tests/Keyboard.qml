@@ -81,6 +81,45 @@ ShellRoot {
                 tryVerify(() => main.noticeIsError);
                 compare(main.history.join(), before);
                 compare(main.history[main.historyIndex], main.currentPath);
+                // a name already in the folder keeps the rename open
+                main.navigate(root);
+                tryCompare(main, "currentPath", root);
+                keyClick(Qt.Key_N);
+                chosen("notes.txt");
+                keyClick(Qt.Key_F2);
+                const dialog = findChild(main, "operationDialog");
+                tryCompare(dialog, "opened", true);
+                const name = dialog.contentItem.Window.activeFocusItem;
+                compare(name.selectedText, "notes");
+                name.text = "item 1";
+                keyClick(Qt.Key_Return);
+                wait(100);
+                verify(dialog.visible);
+                keyClick(Qt.Key_Escape);
+                tryCompare(dialog, "visible", false);
+                // date order in every layout, newest first
+                Config.setSortAscending(false);
+                for (const layout of [0, 1, Config.detailsLayout]) {
+                    main.chooseLayout(layout);
+                    Config.layout.sortKey = "modified";
+                    tryVerify(() => main.shownFiles.map(file => file.name).slice(-2).join() === "item 2,item 1");
+                    Config.layout.sortKey = "name";
+                    compare(main.shownFiles[0].name, "notes.txt");
+                }
+                Config.setSortAscending(true);
+                // a folder outside the tree lights no row of it
+                main.navigate(root + "/alpha");
+                tryVerify(() => findChild(main, "ryofilesSidebar").markH === 0);
+                main.goBack();
+                tryVerify(() => findChild(main, "ryofilesSidebar").markH > 0);
+                // Back from a search hit returns to the results
+                main.runSearch("inside", main.emptySearchFilters(), false);
+                tryVerify(() => main.searchActive && !main.searchPending && main.shownFiles.length === 1);
+                main.navigate(root + "/alpha");
+                tryVerify(() => !main.searchActive && main.currentPath === root + "/alpha");
+                main.goBack();
+                tryVerify(() => main.searchActive && !main.searchPending && main.shownFiles.length === 1);
+                main.clearSearch();
                 // Recent lists what changed in Home, one row for each period
                 main.showRecent("today");
                 tryVerify(() => main.searchActive && !main.searchPending);

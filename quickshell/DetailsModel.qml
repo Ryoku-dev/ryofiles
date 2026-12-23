@@ -16,7 +16,7 @@ QtObject {
     required property int visibleRows
     required property bool ascending
     required property bool showMetadata
-    property string sortKey: "name"
+    readonly property string sortKey: Config.sortKey
     signal unavailable(string message)
 
     property var stats: ({})
@@ -62,14 +62,16 @@ QtObject {
         const snapshot = stats;
         const paths = [];
         const queued = new Set();
-        let room = Protocol.statBatchCodeUnits - 128;
+        // a full sort waits for every row, so it asks for far more at once
+        const most = sorting ? 1024 : 48;
+        let room = (sorting ? 16 : 1) * Protocol.statBatchCodeUnits - 128;
         function add(index) {
             const path = ordered[index].path;
             if (snapshot[path] || queued.has(path)) return true;
             const length = JSON.stringify(path).length + 1;
             // A single oversize path goes through the normal rejection path
             // so it receives an error and cannot block the remaining rows.
-            if (paths.length >= 48 || (paths.length && length > room)) return false;
+            if (paths.length >= most || (paths.length && length > room)) return false;
             room -= length;
             paths.push(path);
             queued.add(path);

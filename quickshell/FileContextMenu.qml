@@ -49,10 +49,11 @@ FocusScope {
                 { label: fileMenu.undoLabel, action: "undo", disabled: !fileMenu.canUndo },
                 { label: fileMenu.redoLabel, action: "redo", disabled: !fileMenu.canRedo }
             );
+            list.push({ divider: true }, { label: I18n.tr("Select All"), action: "selectAll" });
             if (fileMenu.canPinCurrent) {
                 list.push({ divider: true });
                 list.push({
-                    label: I18n.tr("Add Current Folder to Places"), action: "pinCurrent"
+                    label: I18n.tr("Add Folder to Places"), action: "pinCurrent"
                 });
             }
             if (fileMenu.atTrash) {

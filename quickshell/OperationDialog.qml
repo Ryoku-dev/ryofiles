@@ -18,6 +18,8 @@ Dialog {
     property string cancelLabel: I18n.tr("Cancel")
     property bool needsText: true
     property bool busy: false
+    // names already used here; typing one keeps the dialog open and says so
+    property var taken: []
 
     signal confirmed(string text)
     // Closing without confirming (Cancel, Escape or an outside press) tells
@@ -46,6 +48,7 @@ Dialog {
         dialog.cancelLabel = cancel || I18n.tr("Cancel");
         dialog.needsText = withField !== false;
         field.text = dialog.initialText;
+        field.errorText = "";
         dialog.open();
         if (dialog.needsText)
             field.forceActiveFocus();
@@ -55,6 +58,11 @@ Dialog {
     }
 
     function submit() {
+        if (dialog.needsText && field.text !== dialog.initialText && dialog.taken.includes(field.text)) {
+            field.errorText = I18n.tr("Something with that name is already there");
+            field.forceActiveFocus();
+            return;
+        }
         dialog._submitted = true;
         dialog.close();
         dialog.confirmed(field.text);
@@ -76,7 +84,8 @@ Dialog {
             typeRole: "body"
             inkRole: "fg2"
             // RF-003: confirmations have no field, so show the label when it has text.
-            visible: dialog.fieldLabel.length > 0
+            // The field shows it itself.
+            visible: dialog.fieldLabel.length > 0 && !dialog.needsText
             wrapMode: Text.Wrap
             elide: Text.ElideNone
         }
@@ -86,6 +95,7 @@ Dialog {
             width: parent.width
             label: dialog.fieldLabel
             text: dialog.initialText
+            onTextEdited: errorText = ""
             visible: dialog.needsText
             onAccepted: dialog.submit()
         }

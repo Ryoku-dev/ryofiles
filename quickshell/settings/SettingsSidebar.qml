@@ -163,7 +163,11 @@ Rectangle {
             LiquidMark {
                 id: mark
                 objectName: "settingsNavMark"
+                // built rows are counted: Settings loads in the background, so
+                // the first look can come before the row exists
+                property int built: 0
                 readonly property Item activeHolder: {
+                    void mark.built;
                     for (let i = 0; i < pageRepeater.count; i++) {
                         const holder = pageRepeater.itemAt(i);
                         if (holder && holder.pageTab === root.currentTab)
@@ -189,6 +193,7 @@ Rectangle {
                 Repeater {
                     id: pageRepeater
                     model: root.pages.filter(p => p.tab !== 2)
+                    onItemAdded: mark.built++
 
                     delegate: Column {
                         id: pageBlock

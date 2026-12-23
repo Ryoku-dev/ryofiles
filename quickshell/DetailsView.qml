@@ -52,7 +52,7 @@ Item {
 
     function sortBy(key) {
         if (metadata.sortKey === key || !ascending) reverseOrder();
-        metadata.sortKey = key;
+        Config.layout.sortKey = key;
     }
 
     function chooseColumns() {
@@ -72,7 +72,7 @@ Item {
                                                  : columnKeys.concat(key);
             Config.layout.detailColumns = keys.join(",");
         }
-        if (!columnKeys.includes(metadata.sortKey)) metadata.sortKey = "name";
+        if (!columnKeys.includes(metadata.sortKey)) Config.layout.sortKey = "name";
     }
 
     DetailsModel {
@@ -81,7 +81,7 @@ Item {
         firstRow: details.firstRow
         visibleRows: Math.max(0, Math.ceil(list.height / details.rowHeight))
         ascending: details.ascending
-        showMetadata: details.columnKeys.some(key => Details.needsStat(key))
+        showMetadata: details.visible && details.columnKeys.some(key => Details.needsStat(key))
         onUnavailable: message => details.unavailable(message)
     }
 
@@ -116,7 +116,8 @@ Item {
             parent: details.scrollTrack
             view: list
         }
-        model: metadata.ordered
+        // List and Grid borrow the order, not the rows
+        model: details.visible ? metadata.ordered : []
         delegate: DetailsRow {
             table: details
             stat: metadata.lookup(modelData.path)

@@ -14,6 +14,12 @@
 - **Names sort the way you count.** "file 2" comes before "file 10".
 - **Recent works.** Modified Today and Modified This Week list what changed in your home folder. The rows did nothing before.
 - **Back always leads somewhere.** A folder that fails to open leaves no entry in the history, and a long session keeps the newest hundred folders instead of the first.
+- **Sort by name, type, size or date in every layout.** The Sort menu had only A to Z, and dates needed the Details view. Sorting a large folder by date or size is much faster.
+- **Drop files on a tab** to move, copy or link them into its folder.
+- **The menu shows all of itself**, toolbar buttons say what they do when you hover, and Select All is in the menu for blank space. Space opens the preview pane.
+- **Search results come back.** Down or Enter goes from the search field to the results, and Back returns to them after you open one.
+- **A taken name keeps the rename open** and says so, with what you typed still there.
+- **The sidebar highlight stays on real rows.** In a folder outside the sidebar it covered the Places heading. Details gives names more room in a narrow window.
 - **Rename selects the name and leaves the extension alone.** Clicking the sidebar or the preview no longer clears the selection.
 - **Ryofiles opens at once.** The window appears right away and fills with your files a moment later. Settings, the drawer for narrow windows and the preview pane are built when you first need them.
 - **The status line counts what you see.** It says how many items are hidden, and "1 item" for one.

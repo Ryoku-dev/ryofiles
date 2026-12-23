@@ -13,6 +13,7 @@ Item {
     id: root
     objectName: "tabBar"
 
+    required property FileDrag transfer
     property var tabs: []
     // The ListView only rebuilds its delegates when the tab ids, order or
     // titles change. Window snapshots replace `tabs` on every listing or
@@ -39,12 +40,13 @@ Item {
     function _syncTabModel() {
         const next = [];
         for (let i = 0; i < root.tabs.length; ++i) {
-            next.push({ id: root.tabs[i].id, title: root.tabs[i].title });
+            next.push({ id: root.tabs[i].id, title: root.tabs[i].title, path: root.tabs[i].path });
         }
         if (next.length === root.tabModel.length) {
             let same = true;
             for (let i = 0; i < next.length; ++i) {
                 if (next[i].id !== root.tabModel[i].id
+                    || next[i].path !== root.tabModel[i].path
                     || next[i].title !== root.tabModel[i].title) {
                     same = false;
                     break;
@@ -257,6 +259,12 @@ Item {
                         onClicked: root.tabClosed(tab.modelData.id)
                     }
                 }
+            }
+
+            FileDropArea {
+                anchors.fill: parent
+                transfer: root.transfer
+                folder: tab.modelData.path.startsWith("/") ? tab.modelData.path : ""
             }
 
             DragHandler {

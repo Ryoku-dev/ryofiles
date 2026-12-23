@@ -153,7 +153,7 @@ than fixed ad hoc.
   Small stills use Go's memory-safe decoders under fixed caps. There is no
   unsandboxed C decoder fallback.
 - A few trusted-session helper lookups are not pinned: the launcher chain
-  resolves `ryoku-summon` through `PATH`, and the icon index runs
+  calls `ryoku` through `PATH` to raise an open window, and the icon index runs
   `ryoku-shell icons` through `PATH` from QML. The process-wide
   `QML_XHR_ALLOW_FILE_READ` flag is kept for Lithic startup and guarded
   against untrusted QML paths.

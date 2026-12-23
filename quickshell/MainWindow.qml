@@ -190,7 +190,10 @@ DesignScope {
     readonly property real tabBarTop: window.fieldHeight + window.toolbarGap
     readonly property real panesTop: window.tabBarTop
         + (window.tabBarVisible ? window.tabBarHeight + window.toolbarGap : 0)
-    onCurrentPathChanged: window._syncActiveTab()
+    onCurrentPathChanged: {
+        window.typedName = "";
+        window._syncActiveTab();
+    }
     onHistoryChanged: window._syncActiveTab()
     onHistoryIndexChanged: window._syncActiveTab()
     onSearchTextChanged: window._syncActiveTab()
@@ -1202,7 +1205,9 @@ DesignScope {
         window.clipboard = Clipboard.make(mode, paths);
         window.publishClipboard();
         if (window.clipboard)
-            window.setNotice(I18n.tr(mode === "copy" ? "Copied %1 items" : "Cut %1 items")
+            window.setNotice(I18n.tr(window.clipboard.paths.length === 1
+                    ? (mode === "copy" ? "Copied 1 item" : "Cut 1 item")
+                    : mode === "copy" ? "Copied %1 items" : "Cut %1 items")
                 .arg(window.clipboard.paths.length), false);
     }
 
@@ -1326,6 +1331,7 @@ DesignScope {
     }
 
     function moveCursor(move, extend) {
+        window.typedName = "";
         const view = window.detailsView ? fileDetails.rows : window.activeListing;
         const rowHeight = window.detailsView ? fileDetails.rowHeight : view.cellHeight;
         const columns = window.detailsView ? 1 : view.sizing.columns;
@@ -1391,6 +1397,8 @@ DesignScope {
             window.goUp();
         } else if (moves[event.key]) {
             window.moveCursor(moves[event.key], !!(event.modifiers & Qt.ShiftModifier));
+        } else if (event.key === Qt.Key_Space && !window.typedName) {
+            window.togglePreviewPane();
         } else if (event.key === Qt.Key_Backspace) {
             window.goUp();
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -1442,6 +1450,7 @@ DesignScope {
         const sole = window.onlyPath(paths);
         if (!sole) return;
         const name = Files.basename(sole);
+        operationDialog.taken = window.searchActive ? [] : window.files.map(file => file.name);
         operationDialog.openFor(I18n.tr("Rename"), I18n.tr("New name for %1").arg(name),
             name, I18n.tr("Rename"), true, "",
             window.selectedEntry && window.selectedEntry.kind !== "dir" && name.lastIndexOf(".") > 0
@@ -1546,6 +1555,10 @@ DesignScope {
         }
         // Pinning is a view action, not a file operation, so it never reaches
         // the confirmation flow. The rail owns the settings write.
+        if (kind === "selectAll") {
+            window.selectAll();
+            return;
+        }
         if (kind === "pin" || kind === "pinCurrent") {
             const target = kind === "pin" ? path : window.currentPath;
             (drawerLoader.item || placesSidebar).pin(target);
@@ -1664,6 +1677,20 @@ DesignScope {
         });
     }
 
+    component BarButton: Plaque {
+        id: barButton
+        part: "iconButton"
+        width: window.fieldHeight
+        height: window.fieldHeight
+        kind: "quiet"
+        Tooltip {
+            parent: window
+            anchorItem: barButton
+            text: barButton.accessibleName
+            visible: barButton.hovered && !viewMenu.visible && !sizePopup.visible
+        }
+    }
+
     // Menus are exclusive: a new context menu dismisses any other open menu
     // so two popups cannot stack or hide the row being right-clicked.
     function closeOtherMenus() {
@@ -1750,8 +1777,14 @@ DesignScope {
         });
     }
 
+    // the search a folder was opened from, for Back
+    property var leftSearch: null
+
     function navigate(path) {
         window.arrival = null;
+        window.leftSearch = window.searchActive ? {
+            tab: window.activeTabId, at: window.historyIndex, query: window.searchText, filters: window.searchFilters
+        } : null;
         if (!path) return;
         if (path === "~" || path.startsWith("~/")) path = window.homePath + path.slice(1);
         if (path === window.currentPath) {
@@ -1775,7 +1808,9 @@ DesignScope {
         Backend.cancelThumbnails();
         Backend.resetThumbnails();
         window.historyIndex--;
-        window.arrival = { select: window.currentPath };
+        const left = window.leftSearch;
+        window.arrival = left && left.tab === window.activeTabId && left.at === window.historyIndex
+            ? { query: left.query, filters: left.filters } : { select: window.currentPath };
         window._resetSearchState();
         window.searchText = "";
         window._stopLiveRefresh();
@@ -1864,7 +1899,7 @@ DesignScope {
                 window.arrival = null;
                 const from = window.shownFiles.find(entry => entry.path === arrival.select);
                 if (from) window.selectShown(from);
-                if (arrival.filters) window.runSearch("", arrival.filters, false);
+                if (arrival.filters) window.runSearch(arrival.query || "", arrival.filters, false);
             }
             if (window.askedPath) {
                 const asked = window.askedPath;
@@ -2147,7 +2182,7 @@ DesignScope {
         Config.setShowHidden(!window.showHidden);
         window.setNotice(window.showHidden
             ? I18n.tr("Hidden files shown")
-            : I18n.tr("Hidden files hidden"), false);
+            : I18n.tr("Hidden files no longer shown"), false);
         if (window.searchActive) window.refreshCurrentView(true);
     }
 
@@ -2265,7 +2300,7 @@ DesignScope {
         }
     }
 
-    readonly property var shownFiles: window.detailsView ? fileDetails.ordered
+    readonly property var shownFiles: window.detailsView || Config.sortKey !== "name" ? fileDetails.ordered
         : Details.sort(window.filteredFiles, "name", window.sortAscending, null)
 
     implicitWidth: 820
@@ -2361,18 +2396,14 @@ DesignScope {
                         anchors.verticalCenter: parent.verticalCenter
                         color: Tone.guide
                     }
-                    Plaque {
-                        part: "iconButton"
-                        width: window.fieldHeight; height: window.fieldHeight
-                        kind: "quiet"; glyph: "arrow_back"; accessibleName: I18n.tr("Back")
+                    BarButton {
+                        glyph: "arrow_back"; accessibleName: I18n.tr("Back")
                         focusPolicy: Qt.NoFocus
                         enabled: window.historyIndex > 0
                         onClicked: window.goBack()
                     }
-                    Plaque {
-                        part: "iconButton"
-                        width: window.fieldHeight; height: window.fieldHeight
-                        kind: "quiet"; glyph: "arrow_forward"; accessibleName: I18n.tr("Forward")
+                    BarButton {
+                        glyph: "arrow_forward"; accessibleName: I18n.tr("Forward")
                         focusPolicy: Qt.NoFocus
                         enabled: window.historyIndex < window.history.length - 1
                         onClicked: window.goForward()
@@ -2398,7 +2429,7 @@ DesignScope {
                         Keys.onReturnPressed: {
                             const typed = pathField.text;
                             window.navigate(typed);
-                            pathField.focus = false;
+                            fileListPane.forceActiveFocus();
                         }
                         // An abandoned edit must not break the path binding or
                         // leave a half-typed path in the bar.
@@ -2416,32 +2447,24 @@ DesignScope {
                     id: actionGroup
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: window.fieldGap
-                    Plaque {
-                        part: "iconButton"
+                    BarButton {
                         id: searchButton
                         objectName: "searchButton"
-                        width: window.fieldHeight; height: window.fieldHeight
                         kind: window.searchBarOpen ? "gold" : "quiet"
                         glyph: "search"
                         accessibleName: I18n.tr("Search files")
                         focusPolicy: Qt.NoFocus
                         onClicked: window.openSearchBar()
                     }
-                    Plaque {
-                        part: "iconButton"
-                        width: window.fieldHeight; height: window.fieldHeight
-                        kind: "quiet"
+                    BarButton {
                         glyph: Config.layoutGlyph(Config.nextLayout)
                         accessibleName: Config.nextLayout === Config.detailsLayout ? I18n.tr("Details view")
                             : Config.nextLayout === 0 ? I18n.tr("Grid view") : I18n.tr("List view")
                         focusPolicy: Qt.NoFocus
                         onClicked: window.chooseLayout(Config.nextLayout)
                     }
-                    Plaque {
-                        part: "iconButton"
+                    BarButton {
                         id: sizeButton
-                        width: window.fieldHeight; height: window.fieldHeight
-                        kind: "quiet"
                         glyph: "text_fields"
                         accessibleName: I18n.tr("View size: %1").arg(Config.sizeSummary)
                         focusPolicy: Qt.TabFocus
@@ -2453,23 +2476,17 @@ DesignScope {
                             opener: sizeButton
                         }
                     }
-                    Plaque {
-                        part: "iconButton"
+                    BarButton {
                         id: emptyTrashButton
-                        width: window.fieldHeight; height: window.fieldHeight
-                        kind: "quiet"
                         glyph: "delete_forever"
                         accessibleName: I18n.tr("Empty Trash")
                         visible: window.atTrash
                         focusPolicy: Qt.NoFocus
                         onClicked: window.startOperation("emptyTrash", "")
                     }
-                    Plaque {
-                        part: "iconButton"
+                    BarButton {
                         id: menuButton
                         objectName: "menuButton"
-                        width: window.fieldHeight; height: window.fieldHeight
-                        kind: "quiet"
                         glyph: "more_vert"
                         accessibleName: I18n.tr("Menu")
                         focusPolicy: Qt.TabFocus
@@ -2486,6 +2503,11 @@ DesignScope {
                             redoLabel: window.redoLabel
                             onChosen: columns => window.chooseLayout(columns)
                             onChooseColumns: fileDetails.chooseColumns()
+                            // the biggest and the newest are what those two are for
+                            onSortBy: key => {
+                                Config.layout.sortKey = key;
+                                Config.setSortAscending(key !== "size" && key !== "modified");
+                            }
                             onSortOrder: ascending => Config.setSortAscending(ascending)
                             onToggleHidden: window.toggleHiddenFiles()
                             onTogglePreview: window.togglePreviewPane()
@@ -2511,6 +2533,7 @@ DesignScope {
             width: fileColumn.width
             y: window.tabBarTop
             height: window.tabBarHeight
+            transfer: fileDrag
             tabs: window.tabs
             activeTabId: window.activeTabId
             onTabSelected: id => window.selectTab(id)
@@ -2929,7 +2952,7 @@ DesignScope {
                             width: listingPane.filesWidth
                             height: parent.height
                             visible: window.detailsView
-                            entries: window.detailsView ? window.filteredFiles : []
+                            entries: window.detailsView || Config.sortKey !== "name" ? window.filteredFiles : []
                             highlighted: window.highlighted
                             ascending: window.sortAscending
                             onReverseOrder: Config.setSortAscending(!window.sortAscending)
