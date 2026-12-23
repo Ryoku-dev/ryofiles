@@ -69,11 +69,7 @@ Rectangle {
             { label: I18n.tr("Modified Today"), icon: "today", path: "" },
             { label: I18n.tr("Modified Yesterday"), icon: "history", path: "" }
         ] },
-        { num: "04", hue: 4, label: I18n.tr("Devices"), gloss: "装", folder: true, children: [
-            { label: "ryoku", icon: "computer", path: "/" },
-            { label: I18n.tr("Files"), icon: "storage", path: "/home" },
-            { label: I18n.tr("Basic data partition"), icon: "hard_drive", path: "/mnt/storage" }
-        ] }
+        { num: "04", hue: 4, label: I18n.tr("Devices"), gloss: "装", folder: true, children: [] }
     ]
 
     function resolved(path) {
@@ -243,6 +239,8 @@ Rectangle {
     property real markY: 0
     property real markH: 0
     property real markInset: 4
+    // the wash takes its first place at once and travels from then on
+    property bool markPlaced: false
     property var rows: []
 
     // OB-023: resync after layout so the mark follows the visible row.
@@ -286,6 +284,7 @@ Rectangle {
         // The engraved style's wash starts past the branch; a round design's
         // chosen line spans the row's own plane.
         sidebar.markInset = Tone.engraved ? (chosen.depth > 0 ? 26 : 4) : Tone.navEdge;
+        if (chosen.depth > 0) Qt.callLater(() => sidebar.markPlaced = true);
     }
 
     onCurrentPathChanged: markSync.restart()
@@ -334,9 +333,9 @@ Rectangle {
             part: "nav"
             fill: Tone.select
             opacity: sidebar.markH > 0 ? 1 : 0
-            Behavior on y { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
-            Behavior on height { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
-            Behavior on anchors.leftMargin { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
+            Behavior on y { enabled: sidebar.markPlaced; NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
+            Behavior on height { enabled: sidebar.markPlaced; NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
+            Behavior on anchors.leftMargin { enabled: sidebar.markPlaced; NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
         }
 
         Column {

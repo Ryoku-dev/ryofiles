@@ -16,6 +16,7 @@ import Quickshell
 import Quickshell.Io
 import Lithic
 import Ryoku.Ui.Singletons
+import "Singletons"
 
 ShellRoot {
     id: root
@@ -36,6 +37,10 @@ ShellRoot {
     PaletteFile { path: root.cacheHome + "/ryoku/colors.json" }
     PaletteFile { path: root.configHome + "/ryoku/matugen.json" }
 
+    // The backend and the icon index are processes of their own. Naming them here
+    // starts both while the app compiles, so the first listing finds them ready.
+    readonly property var warm: [Backend, Icons]
+
     Component.onCompleted: Quickshell.watchFiles = !Quickshell.shellDir.startsWith(
         (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/quickshell/")
 
@@ -48,8 +53,28 @@ ShellRoot {
         minimumSize: Qt.size(480, 560)
         onClosed: Qt.quit()
 
-        MainWindow {
+        color: Lithic.planes().side
+
+        // The window opens on its first frame, in the desktop's own colour, and the
+        // app fills it. Its files compile off this thread while that frame is drawn.
+        readonly property Component app: Qt.createComponent("MainWindow.qml", Component.Asynchronous)
+        property bool shown: false
+
+        Item {
+            id: stage
             anchors.fill: parent
+            Connections {
+                target: stage.Window.window
+                enabled: !window.shown
+                function onFrameSwapped() { window.shown = true; }
+            }
+            Loader {
+                anchors.fill: parent
+                active: window.shown && window.app.status !== Component.Loading
+                sourceComponent: window.app
+                onLoaded: item.forceActiveFocus()
+                Component.onCompleted: if (window.app.status === Component.Error) console.error(window.app.errorString())
+            }
         }
     }
 }

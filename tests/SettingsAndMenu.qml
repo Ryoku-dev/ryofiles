@@ -76,7 +76,12 @@ ShellRoot {
                 viewMenuItems = findChild(main, "viewMenuItems");
                 sortSubmenu = findChild(main, "sortSubmenu");
                 sortSubmenuItems = findChild(main, "sortSubmenuItems");
-                settingsWin = findChild(main, "settingsWindow");
+                verify(main.settingsWindow === null, "Settings waits until it is asked for");
+                main.openSettings(0);
+                settingsWin = main.settingsWindow;
+                settingsWin.visible = false;
+                main.Window.window.requestActivate();
+                tryCompare(main.Window.window, "active", true);
 
                 if (phase === "verify") {
                     compare(Config.sizeStep, 4);

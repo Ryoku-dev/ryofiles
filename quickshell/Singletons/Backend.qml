@@ -29,8 +29,6 @@ Singleton {
     property var thumbnails: ({})
     property var _queue: []
     property int _nextId: 1
-    property string _buffer: ""
-    property int _consumed: 0
     property int _restarts: 0
 
     Timer {
@@ -55,9 +53,10 @@ Singleton {
         running: true
         stdinEnabled: true
 
-        stdout: StdioCollector {
-            waitForEnd: false
-            onTextChanged: backend._read(this.text)
+        // One reply per line. A collector would keep every reply of the session
+        // and hand all of it over again on each chunk.
+        stdout: SplitParser {
+            onRead: line => backend._dispatch(line)
         }
         stderr: StdioCollector {
             waitForEnd: false
@@ -66,8 +65,6 @@ Singleton {
         onStarted: {
             backend._started = true;
             backend._restarts = 0;
-            backend._consumed = 0;
-            backend._buffer = "";
             const queued = backend._queue;
             backend._queue = [];
             for (const line of queued)
@@ -76,8 +73,6 @@ Singleton {
         }
         onExited: (exitCode, exitStatus) => {
             backend._started = false;
-            backend._consumed = 0;
-            backend._buffer = "";
             backend._thumbIds = ({});
             const stranded = backend._pending;
             backend._pending = ({});
@@ -355,19 +350,6 @@ Singleton {
 
     function ping() {
         backend._send(Protocol.kinds.ping, {});
-    }
-
-    // StdioCollector keeps the whole stream, so consume only the new slice.
-    function _read(text) {
-        backend._buffer += text.slice(backend._consumed);
-        backend._consumed = text.length;
-
-        let newline;
-        while ((newline = backend._buffer.indexOf("\n")) >= 0) {
-            const line = backend._buffer.slice(0, newline);
-            backend._buffer = backend._buffer.slice(newline + 1);
-            backend._dispatch(line);
-        }
     }
 
     // Only the request that still owns the key may clear it.

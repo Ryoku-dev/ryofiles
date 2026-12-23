@@ -213,7 +213,7 @@ DesignScope {
     property bool updatePending: false
     readonly property bool updateBusy: createDialog.busy || window.tasks.some(task => !task.finished)
     property int nextTaskId: 1
-    property int nowMs: Date.now()
+    property real nowMs: Date.now()
     property string operationKind: ""
     property string operationPath: ""
     property var selectedPaths: []
@@ -309,7 +309,10 @@ DesignScope {
                 text += "    " + I18n.tr("Skipped %1 large files for content").arg(window.searchContentSkipped);
             return text;
         }
-        return I18n.tr("%1 items").arg(window.files.length);
+        const count = window.shownFiles.length;
+        const hidden = window.files.length - count;
+        const text = count === 1 ? I18n.tr("1 item") : I18n.tr("%1 items").arg(count);
+        return hidden > 0 && !window.showHidden ? text + "    " + I18n.tr("%1 hidden").arg(hidden) : text;
     }
 
     readonly property string selectionStatus: {
@@ -1440,7 +1443,7 @@ DesignScope {
         // the confirmation flow. The rail owns the settings write.
         if (kind === "pin" || kind === "pinCurrent") {
             const target = kind === "pin" ? path : window.currentPath;
-            (window.isCompact ? drawerSidebar : placesSidebar).pin(target);
+            (drawerLoader.item || placesSidebar).pin(target);
             return;
         }
         if (kind === "openInNewTab") {
@@ -1572,13 +1575,13 @@ DesignScope {
         sizePopup.close();
         if (fileDetails.columnsOpen) fileDetails.closeColumns();
         placesSidebar.closeMenus();
-        drawerSidebar.closeMenus();
+        if (drawerLoader.item) drawerLoader.item.closeMenus();
     }
 
     function closeAllMenus() {
         window.closeOtherMenus();
         placesSidebar.closeMenus();
-        drawerSidebar.closeMenus();
+        if (drawerLoader.item) drawerLoader.item.closeMenus();
     }
 
     function showContextMenu(path, source, x, y) {
@@ -1589,7 +1592,7 @@ DesignScope {
         }
         fileMenu.invocation = source.mapToItem(fileListPane, x, y);
         const entry = path ? window.findEntry(path) : null;
-        const rail = window.isCompact ? drawerSidebar : placesSidebar;
+        const rail = drawerLoader.item || placesSidebar;
         fileMenu.filePath = path;
         fileMenu.selectionCount = window.selectedPaths.length;
         fileMenu.canPaste = window.hasClipboard() && !window.atTrash;
@@ -1761,7 +1764,10 @@ DesignScope {
             }
             if (listing) {
                 window.liveRefreshPending = true;
-                liveRefreshTimer.restart();
+                // Wait for a quiet moment, but never longer than a second, or a
+                // running download would hold the refresh back until it ends.
+                if (!liveRefreshTimer.running) liveRefreshTimer.since = Date.now();
+                if (Date.now() - liveRefreshTimer.since < 1000) liveRefreshTimer.restart();
             }
         }
         function onStarted() {
@@ -1799,6 +1805,7 @@ DesignScope {
 
     Timer {
         id: liveRefreshTimer
+        property real since: 0
         interval: 150
         repeat: false
         onTriggered: window.applyLiveRefresh()
@@ -2362,8 +2369,9 @@ DesignScope {
                             onRefresh: window.refreshFolder()
                             onUndo: window.undo()
                             onRedo: window.redo()
-                            onShowShortcuts: settingsWindow.openTab(3)
-                            onShowSettings: settingsWindow.openTab(0)
+                            onVisibleChanged: if (visible) settingsLoader.loading = true
+                            onShowShortcuts: window.openSettings(3)
+                            onShowSettings: window.openSettings(0)
                             onShowAbout: aboutDialog.open()
                             onNewTab: window.newTab()
                             onSearch: window.openSearchBar()
@@ -2635,7 +2643,8 @@ DesignScope {
                             cacheBuffer: Math.max(0, height * 2)
                             cellWidth: sizing.cellWidth
                             cellHeight: sizing.cellHeight
-                            model: window.detailsView ? [] : window.shownFiles
+                            // the hidden layout holds no rows, so it builds and draws none
+                            model: window.activeListing === listing ? window.shownFiles : []
 
                             // View-driven prefetch. The delegate asks only for
                             // what it renders; this warms the rows a fast
@@ -2877,7 +2886,8 @@ DesignScope {
                     anchors.topMargin: window.fileHeaderHeight
                     width: 264
                     height: listingPane.height
-                    path: window.selectedPath
+                    // a hidden pane decodes and reads nothing
+                    path: window.previewPaneVisible ? window.selectedPath : ""
                     entry: window.selectedEntry
                     stat: window.selectedStats
                     folderSize: window.selectedFolderSize
@@ -2946,11 +2956,16 @@ DesignScope {
                     easing.type: Easing.OutCubic
                 }
             }
-            PlacesRail {
-                id: drawerSidebar
+            // A second rail costs as much as the first, so only a narrow
+            // window builds one.
+            Loader {
+                id: drawerLoader
                 anchors.fill: parent
-                showBrand: true
-                closeOnNavigate: true
+                active: window.isCompact
+                sourceComponent: PlacesRail {
+                    showBrand: true
+                    closeOnNavigate: true
+                }
             }
         }
 
@@ -3038,14 +3053,14 @@ DesignScope {
         context: Qt.WindowShortcut
         enabled: !window.actionsBlocked && !window.textInputActive && !viewMenu.visible
             && !sizePopup.visible && !fileDetails.columnsOpen && !fileMenu.visible && !nav.drawerOpen
-        onActivated: settingsWindow.openTab(0)
+        onActivated: window.openSettings(0)
     }
     Shortcut {
         sequence: "Ctrl+/"
         context: Qt.WindowShortcut
         enabled: !window.actionsBlocked && !window.textInputActive && !viewMenu.visible
             && !sizePopup.visible && !fileDetails.columnsOpen && !fileMenu.visible && !nav.drawerOpen
-        onActivated: settingsWindow.openTab(3)
+        onActivated: window.openSettings(3)
     }
     Shortcut {
         sequence: "Ctrl+Shift+N"
@@ -3310,13 +3325,22 @@ DesignScope {
         onPermissionsRequested: (paths, mode) => window.setPermissions(paths, mode)
     }
 
-    SettingsWindow {
-        id: settingsWindow
-        selectedPath: window.selectedPath
-        selectedCount: window.selectedPaths.length
-        updateNoticeFor: window.updateNotice
-        onRefreshRequested: window.refreshListing()
-        onToggleDetailColumn: key => fileDetails.toggleColumn(key)
-        onApplyUpdateRequested: window.acceptUpdate()
+    // Settings is a whole second window. Opening the menu starts building it,
+    // so it is ready by the time its row is clicked and never slows the launch.
+    LazyLoader {
+        id: settingsLoader
+        SettingsWindow {
+            selectedPath: window.selectedPath
+            selectedCount: window.selectedPaths.length
+            updateNoticeFor: window.updateNotice
+            onRefreshRequested: window.refreshListing()
+            onToggleDetailColumn: key => fileDetails.toggleColumn(key)
+            onApplyUpdateRequested: window.acceptUpdate()
+        }
+    }
+    readonly property var settingsWindow: settingsLoader.item
+    function openSettings(tab) {
+        settingsLoader.active = true;
+        settingsLoader.item.openTab(tab);
     }
 }

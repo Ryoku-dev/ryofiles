@@ -119,7 +119,7 @@ ShellRoot {
 
                 // 8. Settings has a matching search entry and toggle.
                 keyClick(Qt.Key_Comma, Qt.ControlModifier);
-                const settingsWin = findChild(main, "settingsWindow");
+                const settingsWin = main.settingsWindow;
                 tryCompare(settingsWin, "visible", true);
                 compare(settingsWin.currentTab, 0);
                 const previewEntry = settingsWin.searchEntries.find(e => e.rowId === "view-preview");

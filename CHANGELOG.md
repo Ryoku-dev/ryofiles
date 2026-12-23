@@ -9,6 +9,10 @@
 - **Names that are not valid UTF-8 are refused, never guessed.** A look-alike name could have received the operation instead.
 - **Eject never powers off the disk the system runs from.** Long copies no longer hold up mounting or listing folders, and one operation takes up to 16384 items.
 
+- **Ryofiles opens at once.** The window appears right away and fills with your files a moment later. Settings, the drawer for narrow windows and the preview pane are built when you first need them.
+- **The status line counts what you see.** It says how many items are hidden, and "1 item" for one.
+- **Folders refresh during a long download.** Constant changes used to hold the refresh back until they stopped.
+
 ## 0.36.1 pre-alpha (2026-12-16)
 
 - **Prepare version bumps on a release branch.** Running `./scripts/release.sh VERSION --push` from `unstable` pushes a separate branch for review. The helper refuses to bump the frozen `main` branch.
