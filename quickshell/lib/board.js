@@ -18,6 +18,11 @@ function ratio(width, height, kind) {
     return Math.max(narrowest, Math.min(widest, width / height));
 }
 
+function _cell(ratio, height, look, x, y, row) {
+    const w = Math.max(ratio, look.least / look.tall) * height;
+    return { x: x, y: y, w: w, h: height + look.foot, ax: 0, ay: 0, aw: Math.min(w, ratio * height), ah: height, nx: 1, ny: height + look.name, nw: w - 2, row: row };
+}
+
 // Rows of equal height that fill the width. The last one keeps the plain
 // height, so two files do not grow over the whole sheet.
 // look: { width, inset, gap, tall, tallest, least, name, foot }
@@ -40,12 +45,8 @@ function _rows(ratios, look, top, first, out) {
         // even the flattest file stays inside the sheet
         let x = look.inset;
         for (let i = from; i < to; i++) {
-            const w = of(ratios[i]) * height, art = Math.min(w, ratios[i] * height);
-            out.cells[first + i] = {
-                x: x, y: y, w: w, h: height + look.foot, ax: 0, ay: 0, aw: art, ah: height,
-                nx: 1, ny: height + look.name, nw: w - 2, row: out.rows.length
-            };
-            x += w + look.gap;
+            out.cells[first + i] = _cell(ratios[i], height, look, x, y, out.rows.length);
+            x += out.cells[first + i].w + look.gap;
         }
         out.rows.push({ first: first + from, last: first + to - 1, y: y, height: height + look.foot });
         y += height + look.foot + look.between;
@@ -54,42 +55,74 @@ function _rows(ratios, look, top, first, out) {
     return y;
 }
 
-// tiles: all files in one run.   groups: [{ title, count }], one run each.
+// tiles: all files in one run.   groups: [{ title, count, wide }], each under
+// its heading, which is wide pixels long. Groups that need less than a row
+// stand side by side, so a day with one file does not take the whole width.
 function tiles(ratios, look, groups) {
     const out = { cells: [], rows: [], heads: [], height: 0 };
     let y = look.top;
     if (!groups) y = _rows(ratios, look, y, 0, out);
     else {
+        const wide = Math.max(1, look.width - 2 * look.inset), apart = look.apart || 40;
         let first = 0;
-        for (const group of groups) {
-            out.heads.push({ title: group.title, y: y, first: first });
-            y = _rows(ratios.slice(first, first + group.count), look, y + look.head, first, out) + look.after;
+        const all = groups.map(group => {
+            const own = ratios.slice(first, first + group.count).reduce((sum, ratio) => sum + Math.max(ratio, look.least / look.tall), 0) * look.tall
+                + look.gap * (group.count - 1);
+            const at = { title: group.title, count: group.count, first: first, own: own, wide: Math.max(own, group.wide || 0) };
             first += group.count;
+            return at;
+        });
+        for (let i = 0; i < all.length;) {
+            let to = i, room = wide;
+            while (to < all.length && all[to].wide <= room) room -= all[to++].wide + apart;
+            if (to - i < 2) {
+                out.heads.push({ title: all[i].title, x: look.inset, y: y, first: all[i].first });
+                y = _rows(ratios.slice(all[i].first, all[i].first + all[i].count), look, y + look.head, all[i].first, out) + look.after;
+                i++;
+                continue;
+            }
+            let x = look.inset;
+            const at = y + look.head, row = out.rows.length;
+            for (let g = i; g < to; g++) {
+                const group = all[g];
+                out.heads.push({ title: group.title, x: x, y: y, first: group.first });
+                let left = x;
+                for (let k = group.first; k < group.first + group.count; k++) {
+                    const cell = _cell(ratios[k], look.tall, look, left, at, row);
+                    out.cells[k] = cell;
+                    left += cell.w + look.gap;
+                }
+                x += group.wide + apart;
+            }
+            out.rows.push({ first: all[i].first, last: all[to - 1].first + all[to - 1].count - 1, y: at, height: look.tall + look.foot });
+            y = at + look.tall + look.foot + look.between + look.after;
+            i = to;
         }
     }
     out.height = Math.max(0, y);
     return out;
 }
 
-// One file to a line: its art small, its name, and room for the facts.
-// look adds: { line, step, thumb: [width, height], facts, label }
+// One file to a line: its art small, its name, and room for the facts. A wide
+// sheet has two files to a line, and is read across like the tiles.
+// look adds: { line, step, thumb: [width, height], facts, label, across }
 function lines(ratios, look) {
     const out = { cells: [], rows: [], heads: [], height: 0 };
     // the scroll bar has the end of the sheet to itself
-    const left = look.inset / 2;
-    const w = Math.max(1, look.width - left - look.inset);
+    const left = look.inset / 2, across = look.across || 1, apart = 24;
+    const w = Math.max(1, (look.width - left - look.inset - apart * (across - 1)) / across);
+    const at = look.thumb[0] + 22;
     for (let i = 0; i < ratios.length; i++) {
         const k = Math.min(look.thumb[0] / ratios[i], look.thumb[1]);
-        const aw = ratios[i] * k;
-        const y = look.top / 2 + i * look.step;
-        const at = look.thumb[0] + 22;
+        const aw = ratios[i] * k, row = Math.floor(i / across), y = look.top / 2 + row * look.step;
         out.cells[i] = {
-            x: left, y: y, w: w, h: look.line, ax: 10 + (look.thumb[0] - aw) / 2, ay: (look.line - k) / 2, aw: aw, ah: k,
-            nx: at, ny: (look.line - look.label) / 2, nw: Math.max(20, w - at - look.facts - 12), row: i
+            x: left + (i % across) * (w + apart), y: y, w: w, h: look.line, ax: 10 + (look.thumb[0] - aw) / 2, ay: (look.line - k) / 2, aw: aw, ah: k,
+            nx: at, ny: (look.line - look.label) / 2, nw: Math.max(20, w - at - look.facts - 12), row: row
         };
-        out.rows.push({ first: i, last: i, y: y, height: look.line });
+        if (out.rows.length === row) out.rows.push({ first: i, last: i, y: y, height: look.line });
+        else out.rows[row].last = i;
     }
-    out.height = look.top + ratios.length * look.step;
+    out.height = look.top + out.rows.length * look.step;
     return out;
 }
 

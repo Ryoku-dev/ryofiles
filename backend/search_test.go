@@ -355,3 +355,26 @@ func TestDateSearchKeepsTheNewest(t *testing.T) {
 		t.Fatalf("entries = %d truncated = %v first = %q", len(result.Entries), result.Truncated, result.Entries[0].Name)
 	}
 }
+
+// Home and the clock in the sidebar show what changed lately. A build or a
+// fetched package writes thousands of files, which hid the reader's own.
+func TestRecentFilesLeaveOutWhatToolsMade(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"letter.txt", "go/pkg/mod/cache/v1.info", "site/node_modules/a/letter.js", "app/target/debug/letter.o", "app/src/mod/main.rs"} {
+		writeSearchFile(t, filepath.Join(dir, filepath.FromSlash(name)), []byte("x"))
+	}
+	writeSearchFile(t, filepath.Join(dir, "app", "target", "CACHEDIR.TAG"), []byte("Signature: 8a477f597d28d172789f06886806bc55"))
+
+	recent, apiErr := searchFiles(context.Background(), Request{Path: dir, FilterType: "file", ModifiedAfter: 1})
+	if apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	names := searchNames(recent.Entries)
+	if _, own := names["letter.txt"]; !own || len(names) != 2 {
+		t.Errorf("recent files = %v", names)
+	}
+	named, apiErr := searchFiles(context.Background(), Request{Path: dir, Query: "letter", ModifiedAfter: 1})
+	if apiErr != nil || len(named.Entries) != 3 {
+		t.Errorf("a search by name finds %v, %v", named.Entries, apiErr)
+	}
+}

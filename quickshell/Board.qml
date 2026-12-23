@@ -42,6 +42,9 @@ Flickable {
     readonly property bool listed: layout > 0
     readonly property bool dated: layout === Config.daysLayout
     readonly property bool narrow: width < 600
+    // a wide list has two files to a line, and no room to name their kind
+    readonly property bool twice: width >= 1360
+    readonly property bool brief: twice && width < 1700
     property var plan: ({ cells: [], rows: [], heads: [], height: 0 })
     readonly property var look: {
         const m = Config.viewMetrics;
@@ -49,7 +52,8 @@ Flickable {
         return {
             width: board.width, inset: 20, gap: 16, tall: 122 * z, tallest: 158 * z, least: 6.5 * m.labelSize, top: 18,
             name: 6, foot: 8 + m.labelLine + (board.places ? m.captionLine : 0), between: 14, head: 30, after: 2, label: m.labelLine,
-            line: Math.round(36 * l), step: Math.round(36 * l) + 1, thumb: [32 * l, 24 * l], facts: board.narrow ? 110 : 350
+            line: Math.round(36 * l), step: Math.round(36 * l) + 1, thumb: [32 * l, 24 * l], across: board.twice ? 2 : 1,
+            facts: board.narrow ? 160 : board.brief ? 250 : 360
         };
     }
 
@@ -118,7 +122,7 @@ Flickable {
         if (board.listed) plan = Plan.lines(ratios, board.look);
         else if (board.dated && files.every(file => board.statOf(file.path)))
             plan = Plan.tiles(ratios, board.look, Plan.days(files, path => (board.statOf(path) || {}).modified || 0, new Date())
-                .map(group => ({ title: board._title(group), count: group.count })));
+                .map(group => { const title = board._title(group); return { title: title, count: group.count, wide: heading.advanceWidth(title) }; }));
         else plan = Plan.tiles(ratios, board.look);
         if (I18n.rtl) for (const cell of plan.cells) {
             cell.x = board.width - cell.x - cell.w;
@@ -162,7 +166,7 @@ Flickable {
         if (!was || was.path !== entry.path || was.name !== entry.name || was.kind !== entry.kind || was.linkKind !== entry.linkKind
             || was.relative !== entry.relative) tile.modelData = entry;
         tile.row = board.listed;
-        tile.narrow = board.narrow;
+        tile.known = board.narrow ? [0, 0, 150] : [board.brief ? 0 : 110, 90, 150];
         tile.places = board.places;
         tile.pictureSize = board.pictureSize(entry);
         tile.isSelected = board.marked.has(entry.path);
@@ -389,11 +393,12 @@ Flickable {
     }
     function positionViewAtBeginning() { board.flush(); board.contentY = 0; }
 
+    FontMetrics { id: heading; font.family: Lithic.font.sans; font.pixelSize: 14; font.weight: Font.Bold }
     Repeater {
         model: board.plan.heads
         Label {
             required property var modelData
-            x: 20
+            x: I18n.rtl ? board.width - modelData.x - width : modelData.x
             y: modelData.y
             text: modelData.title
             typeRole: "row"

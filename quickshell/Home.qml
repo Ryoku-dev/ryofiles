@@ -13,6 +13,7 @@ import Ryoku.Ui.Singletons
 import "Singletons"
 import "lib/files.js" as Files
 import "lib/folio.js" as Folio
+import "lib/home.js" as Plan
 import "lib/places.js" as Places
 import "lib/search.js" as FileSearch
 import "lib/urls.js" as Urls
@@ -24,6 +25,8 @@ Item {
     required property FileDrag transfer
     property string root: ""
     property bool live: false
+    // what lies in it, for the folders beside the well known ones
+    property var entries: []
     // paths that were cut and wait to be put down
     property var carried: []
     // the bar, from this item's left edge, and the room it takes at the foot
@@ -52,7 +55,7 @@ Item {
     property var last: ({})          // { path, title, at, file, count, prints }
     property var disk: null          // { total, free }
     property var parts: []           // [{ name, path, size, files }]
-    property var old: null           // { count, size, pictures }
+    property var old: null           // { count, size, largest: [{ path, kind, size }] }
     property var lately: []          // [{ entry, when }]
     property bool today: true
     property var kept: []            // [{ path, name }]
@@ -90,6 +93,8 @@ Item {
             });
         }, () => {});
         const places = Config.pinnedPlaces.concat(["Projects", "Pictures", "Downloads", "Documents", "Music", "Videos", "Desktop"].map(name => home.root + "/" + name));
+        for (const entry of home.entries)
+            if (places.length < 30 && entry.kind === "dir" && !entry.hidden && places.indexOf(entry.path) < 0) places.push(entry.path);
         const seen = [];
         let left = places.length;
         places.forEach((path, i) => Backend.cover(path, cover => {
@@ -128,7 +133,7 @@ Item {
             home._sized = Date.now();
             const found = [];
             const next = list => {
-                if (!list.length) return home.parts = found.filter(part => part.size > 0).sort((a, b) => b.size - a.size).slice(0, 3);
+                if (!list.length) return home.parts = found.filter(part => part.size > 0).sort((a, b) => b.size - a.size).slice(0, 4);
                 const [path, name] = list[0];
                 Backend.folderSize([path], sizes => {
                     const got = sizes && sizes[0];
@@ -144,7 +149,7 @@ Item {
         if (!home.disk) return [];
         const used = home.disk.total - home.disk.free;
         // the ink closest to the accent would make two parts look like one
-        const inks = [Tone.accent].concat(Files.apart(Tone.accent, [Lithic.jade, Lithic.lapis, Lithic.amber]));
+        const inks = [Tone.accent].concat(Files.apart(Tone.accent, [Lithic.jade, Lithic.lapis, Lithic.amber, Lithic.jasper]));
         const list = home.parts.filter(part => part.size < used).map((part, i) => Object.assign({ ink: inks[i] }, part));
         const rest = Math.max(0, used - list.reduce((sum, part) => sum + part.size, 0));
         return list.concat([{ name: list.length ? I18n.tr("Rest") : I18n.tr("In use"), path: "", size: rest, ink: Lithic.mix(Tone.pane, Lithic.fg, 0.52) }]);
@@ -160,19 +165,8 @@ Item {
     }
 
     // ── where they lie ──
-    readonly property bool wide: width >= 700 && height >= 540
-    readonly property int gap: 8
-    readonly property var plan: {
-        const W = home.width, H = home.height, g = home.gap;
-        if (home.wide) {
-            const w = Math.round(W * 0.585), h = Math.round(H * 0.516), t = Math.round(Math.max(215, Math.min(320, W * 0.258))), r = Math.round(h * 0.47);
-            return { left: [0, 0, w, h], disk: [w + g, 0, W - w - g, r], old: [w + g, r + g, W - w - g, h - r - g], today: [0, h + g, t, H - h - g], kept: [t + g, h + g, W - t - g, H - h - g], tall: H };
-        }
-        const half = W >= 500 ? Math.floor((W - g) / 2) : W, two = half < W;
-        const y = 300 + g, below = y + (two ? 158 : 2 * 158 + g) + g;
-        return { left: [0, 0, W, 300], disk: [0, y, half, 158], old: [two ? half + g : 0, two ? y : y + 158 + g, half, 158],
-            today: [0, below, W, 250], kept: [0, below + 250 + g, W, 210], tall: below + 250 + g + 210 };
-    }
+    readonly property bool wide: plan.wide
+    readonly property var plan: Plan.tiles(home.width, home.height, { folders: home.kept.length, parts: home.bars.length, bay: home.depth })
 
     // the tile the bar and the view switch lie on
     readonly property rect foot: Qt.rect(keptTile.x, keptTile.y - scroll.contentY, keptTile.width, keptTile.height)
@@ -423,7 +417,51 @@ Item {
                     }
                 }
                 Item { width: 1; height: 10 }
+                // with room for it every part has a line of its own
+                Repeater {
+                    model: home.plan.lines ? home.bars.slice(0, home.plan.lines) : []
+                    T.AbstractButton {
+                        id: share
+                        required property int index
+                        required property var modelData
+                        x: -8
+                        width: gauge.width + 16
+                        height: Plan.line
+                        enabled: modelData.path !== ""
+                        hoverEnabled: true
+                        focusPolicy: Qt.TabFocus
+                        Accessible.name: I18n.tr("Open %1").arg(I18n.tr(modelData.name))
+                        onHoveredChanged: diskTile.picked = hovered ? index : -1
+                        onClicked: home.opened(modelData.path)
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        background: CutRect { cut: 6; fill: share.hovered ? Tone.warmed : "transparent"; FocusRing { keyboardFocusVisible: share.visualFocus; part: "row" } }
+                        contentItem: Item {
+                            Rectangle { x: 8; width: 9; height: 9; color: share.modelData.ink; anchors.verticalCenter: parent.verticalCenter }
+                            Label {
+                                x: 26
+                                width: Math.min(implicitWidth, parent.width - 26 - weight.width - 16)
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: share.modelData.path ? I18n.tr(share.modelData.name) : home.bars.length > 1 ? I18n.tr("Apps, the system and other folders") : I18n.tr("In use")
+                                typeRole: "detail"
+                                font.pixelSize: 13
+                                inkRole: share.hovered ? "fg" : "fg2"
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                id: weight
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: Files.formatSize(share.modelData.size)
+                                typeRole: "monoSm"
+                                font.pixelSize: 11
+                                inkRole: "fg3"
+                            }
+                        }
+                    }
+                }
                 Flow {
+                    visible: !home.plan.lines
                     width: parent.width
                     spacing: 16
                     height: 18
@@ -440,6 +478,7 @@ Item {
                 }
                 Item { width: 1; height: 7 }
                 Say {
+                    visible: !home.plan.lines
                     width: parent.width
                     readonly property var part: diskTile.picked >= 0 ? home.bars[diskTile.picked] : undefined
                     text: !part ? (home.parts.length ? I18n.tr("Press a colour to see what fills it.") : "")
@@ -465,31 +504,79 @@ Item {
                 Head { width: parent.width; text: !oldTile.any ? I18n.tr("Downloads is tidy") : home.old.count === 1 ? I18n.tr("1 download older than a month") : I18n.tr("%1 downloads older than a month").arg(home.old.count) }
                 Say { width: parent.width; text: oldTile.any ? I18n.tr("%1 that nothing has changed since.").arg(Files.formatSize(home.old.size)) : I18n.tr("Nothing in it is older than a month.") }
             }
+            // the largest of them, as many and as high as there is room for
             Row {
-                x: 18
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 18
+                id: unused
+                readonly property bool beside: oldTile.height < 210
+                readonly property real tall: beside ? 42 : Math.min(240, oldTile.height - 158)
+                readonly property real broad: beside ? 54 : tall * 0.92
+                readonly property real room: oldTile.width - 36 - (beside ? through.width + 14 : 0)
+                x: I18n.rtl ? parent.width - width - 18 : 18
+                y: beside ? parent.height - height - 18 : 74
                 spacing: 8
                 Repeater {
-                    model: oldTile.any ? home.old.pictures.map(path => ({ path: path, name: Places.label(path), kind: "image" })) : []
-                    FilePreview {
-                        rich: true
-                        corner: 5
-                        width: 54
-                        height: 42
-                        imageSize: 54
-                        pictureSize: 128
-                        nearViewport: home.live
+                    model: oldTile.any ? home.old.largest.slice(0, Math.max(0, Math.floor((unused.room + 8) / (unused.broad + 8)))) : []
+                    T.AbstractButton {
+                        id: stale
+                        required property var modelData
+                        // with few of them they share the width
+                        width: unused.beside ? unused.broad : Math.min(unused.tall * 1.7, (unused.room + 8) / Math.min(home.old.largest.length, Math.floor((unused.room + 8) / (unused.broad + 8))) - 8)
+                        height: unused.tall + (unused.beside ? 0 : 20)
+                        hoverEnabled: true
+                        focusPolicy: Qt.TabFocus
+                        Accessible.name: Places.label(modelData.path)
+                        onClicked: home.shown(modelData.path)
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        Tooltip { parent: home; anchorItem: stale; text: Places.label(stale.modelData.path); visible: stale.hovered }
+                        contentItem: Item {
+                            FilePreview {
+                                rich: true
+                                corner: unused.beside ? 5 : 8
+                                width: parent.width
+                                height: unused.tall
+                                y: -3 * lifted
+                                imageSize: Math.round(Math.min(width, height))
+                                pictureSize: unused.beside ? 128 : 256
+                                nearViewport: home.live
+                                lifted: stale.hovered ? 1 : 0
+                                Behavior on lifted { NumberAnimation { duration: Tone.move; easing.type: Easing.OutBack } }
+                                modelData: ({ path: stale.modelData.path, name: Places.label(stale.modelData.path), kind: stale.modelData.kind })
+                            }
+                            Label {
+                                visible: !unused.beside && width > 30
+                                y: unused.tall + 4
+                                x: I18n.rtl ? heavy.width + 8 : 1
+                                width: parent.width - heavy.width - 10
+                                text: Places.label(stale.modelData.path)
+                                typeRole: "detail"
+                                font.pixelSize: 12
+                                inkRole: stale.hovered ? "fg" : "fg2"
+                                elide: Text.ElideMiddle
+                                horizontalAlignment: Text.AlignLeft
+                            }
+                            Label {
+                                id: heavy
+                                visible: !unused.beside
+                                y: unused.tall + 5
+                                anchors.right: parent.right
+                                anchors.rightMargin: 1
+                                text: Files.formatSize(stale.modelData.size)
+                                typeRole: "monoSm"
+                                font.pixelSize: 11
+                                inkRole: "fg3"
+                            }
+                        }
                     }
                 }
             }
             PaneButton {
+                id: through
                 objectName: "home-downloads"
                 visible: oldTile.any
                 anchors.right: parent.right
                 anchors.rightMargin: 18
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 22
+                anchors.bottomMargin: 20
                 text: I18n.tr("Go through them")
                 onClicked: home.opened(home.downloads)
             }
@@ -586,10 +673,11 @@ Item {
             readonly property real bay: home.wide ? home.depth : 0
             points: Folio.points({ width: width, height: height, tab: 0, lid: 0,
                 bay: bay > 2 ? { x: (I18n.rtl ? home.width - home.barX - home.barWidth : home.barX) - at[0] - FrameMetrics.bayGap, width: home.barWidth + 2 * FrameMetrics.bayGap, depth: bay } : null }, look)
-            readonly property real side: Math.max(96, Math.min(150, (width - 72) / 4))
-            readonly property int across: Math.max(1, Math.floor((width - 36 + 12) / (side + 12)))
-            readonly property int down: Math.max(1, Math.floor((height - 52 - bay) / (side * 0.82 + 40)))
-            Head { x: 18; y: 16; text: I18n.tr("Kept close") }
+            readonly property var fits: Plan.shelf(width, home.wide ? height - Plan.head - 16 - home.depth : 1e4, home.kept.length)
+            readonly property real side: fits.side
+            readonly property int across: fits.across
+            readonly property int down: fits.down
+            Head { x: 18; y: 16; text: I18n.tr("Folders") }
             Grid {
                 x: 18
                 y: 52

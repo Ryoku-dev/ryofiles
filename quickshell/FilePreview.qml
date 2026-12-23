@@ -265,7 +265,7 @@ Item {
                 active: leaf.page !== null
                 anchors.fill: parent
                 anchors.margins: Math.round(leaf.height * 0.09)
-                sourceComponent: TextPage { small: true; page: leaf.page; paper: leaf.prose; scale: Math.max(0.6, leaf.height / 128) }
+                sourceComponent: TextPage { small: true; page: leaf.page; paper: leaf.prose; scale: Math.max(0.6, Math.min(1.5, leaf.height / 128)) }
             }
             // sound: a wave that runs while the pointer is on it
             Loader {

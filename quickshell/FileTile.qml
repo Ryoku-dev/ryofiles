@@ -28,7 +28,8 @@ Item {
     // one line of a list, with its facts at the end
     property bool row: false
     property var facts: ["", "", ""]
-    property bool narrow: false
+    // how wide each of them is; 0 is left out
+    property var known: [0, 0, 0]
     // a line under the name says where a search result lies
     property bool places: false
     property int pictureSize: 200
@@ -192,8 +193,8 @@ Item {
                 model: 3
                 Label {
                     required property int index
-                    visible: index === 1 || !tile.narrow
-                    width: tile.narrow ? 90 : 120
+                    visible: width > 0
+                    width: tile.known[index]
                     height: meta.height
                     horizontalAlignment: Text.AlignRight
                     verticalAlignment: Text.AlignVCenter

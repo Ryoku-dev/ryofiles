@@ -75,7 +75,11 @@ func TestOverviewCountsWhatIsOld(t *testing.T) {
 	}
 	for name, days := range map[string]int{"a.zip": 60, "b.jpg": 50, "c.jpg": 40, "d.jpg": 45, "new.jpg": 2, ".hidden": 90} {
 		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, []byte("12345"), 0o644); err != nil {
+		body := "1234"
+		if name == "a.zip" {
+			body = "12345678"
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		when := now.AddDate(0, 0, -days)
@@ -90,9 +94,13 @@ func TestOverviewCountsWhatIsOld(t *testing.T) {
 	if got.Total <= 0 || got.Free < 0 || got.Free > got.Total {
 		t.Errorf("disk = %d free of %d", got.Free, got.Total)
 	}
-	if got.Old.Count != 4 || got.Old.Size != 20 || len(got.Old.Pictures) != 2 ||
-		filepath.Base(got.Old.Pictures[0]) != "c.jpg" || filepath.Base(got.Old.Pictures[1]) != "d.jpg" {
+	if got.Old.Count != 4 || got.Old.Size != 20 || len(got.Old.Largest) != 4 ||
+		filepath.Base(got.Old.Largest[0].Path) != "a.zip" || got.Old.Largest[0].Size != 8 || got.Old.Largest[0].Kind != KindArchive {
 		t.Errorf("old = %+v", got.Old)
+	}
+
+	if len(got.Newest) != 5 || filepath.Base(got.Newest[0].Path) != "new.jpg" || filepath.Base(got.Newest[1].Path) != "c.jpg" {
+		t.Errorf("newest = %+v", got.Newest)
 	}
 
 	if got, apiErr := overview(filepath.Join(dir, "none"), now); apiErr != nil || got.Total <= 0 || got.Old.Count != 0 {

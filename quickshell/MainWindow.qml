@@ -2711,6 +2711,7 @@ DesignScope {
                 Binding { target: home; when: window.overview && !stage.fromHome; restoreMode: Binding.RestoreNone; property: "width"; value: frame.place.width }
                 height: frame.place.height
                 root: window.homePath
+                entries: window.overview ? window.files : []
                 transfer: fileDrag
                 live: window.overview
                 visible: window.overview || stage.leavingHome
@@ -3001,6 +3002,7 @@ DesignScope {
                 else window.startOperation(kind, window.selectedPath);
             }
             onLooked: window.lookAt(window.selectedPath)
+            onPointed: path => { const entry = window.shownFiles.find(file => file.path === path); if (entry) window.selectShown(entry); }
         }
 
         Glide { id: lifted; target: window.asking ? 100 : 0 }

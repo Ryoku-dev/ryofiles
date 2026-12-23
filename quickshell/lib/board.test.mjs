@@ -31,11 +31,35 @@ for (const width of [220, 480, 900, 1700, 3000]) {
 assert.equal(Board.tiles([1.5, 1.5], look).cells[0].ah, look.tall, "two files are not stretched");
 assert.equal(Board.tiles([], look).rows.length, 0);
 
-// days: every group starts a row of its own under its heading
+// days: a group that needs the width has its own rows under its heading
 const grouped = Board.tiles(shapes, look, [{ title: "a", count: 3 }, { title: "b", count: 13 }]);
 assert.deepEqual(grouped.heads.map(head => head.first), [0, 3]);
 assert.equal(grouped.rows[0].last, 2);
 assert.equal(grouped.cells[3].y, grouped.heads[1].y + look.head);
+
+// small days share a row, in order, each with its files under its own heading
+for (const width of [400, 900, 1800]) {
+    const counts = [1, 1, 2, 3, 1, 5, 3], wide = { ...look, width };
+    const shared = Board.tiles(shapes, wide, counts.map((count, i) => ({ title: "g" + i, count, wide: 90 })));
+    assert.equal(shared.heads.length, counts.length);
+    assert.equal(shared.cells.filter(cell => cell).length, shapes.length);
+    if (width > 800) assert.ok(shared.rows.length < counts.length, `${width}: ${shared.rows.length} rows for ${counts.length} days`);
+    shared.heads.forEach((head, i) => {
+        const own = shared.cells.slice(head.first, head.first + counts[i]);
+        assert.ok(Math.abs(own[0].x - head.x) < 0.01 && Math.abs(own[0].y - head.y - look.head) < 0.01, "the files start under their heading");
+        const next = shared.heads[i + 1];
+        if (next && next.y === head.y) assert.ok(next.x >= head.x + 90 && next.x >= own.at(-1).x + own.at(-1).w + look.gap, "headings do not meet");
+    });
+    shared.cells.forEach(cell => assert.ok(cell.x + cell.w <= width - look.inset + 0.01));
+    shared.rows.forEach((row, i) => { if (i) assert.ok(row.first === shared.rows[i - 1].last + 1 && row.y >= shared.rows[i - 1].y + shared.rows[i - 1].height); });
+}
+
+// two files to a line on a wide sheet, read across
+const pairs = Board.lines(shapes, { ...look, width: 1700, across: 2 });
+assert.equal(pairs.rows.length, 8);
+assert.ok(pairs.cells[1].y === pairs.cells[0].y && pairs.cells[1].x > pairs.cells[0].x + pairs.cells[0].w && pairs.cells[1].x + pairs.cells[1].w <= 1700 - look.inset + 0.01);
+assert.equal(Board.step(pairs, 0, "down"), 2);
+assert.equal(Board.step(pairs, 0, "right"), 1);
 
 // list: the art keeps its shape in its small frame
 const list = Board.lines(shapes, look);

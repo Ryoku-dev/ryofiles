@@ -6,6 +6,7 @@
 // Qt never decodes the source file; the preview is the backend's validated
 // PNG and the metadata comes from the backend's mediaInfo reply.
 import QtQuick
+import QtQuick.Templates as T
 import Lithic
 import Ryoku.Ui.Singletons
 import "Singletons"
@@ -33,7 +34,7 @@ Item {
     property var _disk: null
     onPlaceChanged: {
         const path = pane.place ? pane.place.path : "";
-        if (path.charAt(0) === "/" && (!pane._disk || pane._disk.path !== path)) Backend.overview(path, got => pane._disk = got);
+        if (path.charAt(0) === "/") Backend.overview(path, got => { if (pane.place && pane.place.path === path) pane._disk = got; });
     }
     // up to three chosen pictures, for the fan
     property var chosen: []
@@ -43,6 +44,7 @@ Item {
 
     signal acted(string kind)
     signal looked()
+    signal pointed(string path)
 
     // the first lines of a text file
     property var page: null
@@ -210,7 +212,7 @@ Item {
     property bool awaited: false
     // where it lands, in this item's own pixels
     function seat(ratio) { return Qt.rect(16, 16, width - 32, pane._tall(ratio)); }
-    function _tall(ratio) { return Math.round(Math.max(110, Math.min(200, (width - 32) / Math.max(0.1, ratio)))); }
+    function _tall(ratio) { return Math.round(Math.max(110, Math.min(Math.max(200, height * 0.36), (width - 32) / Math.max(0.1, ratio)))); }
 
     // Something new is on show: its words come up one after another.
     readonly property string showing: pane.place ? pane.place.path : pane.selectedCount > 1 ? String(pane.selectedCount) : pane.path
@@ -249,7 +251,7 @@ Item {
             Item {
                 id: stage
                 width: parent.width
-                height: generated.visible ? pane._tall(generated.ratio) : 170
+                height: generated.visible ? pane._tall(generated.ratio) : pane.readable ? Math.max(170, Math.round(pane.height * 0.36)) : 170
 
                 Print {
                     id: generated
@@ -409,6 +411,63 @@ Item {
                         main: index === 0
                         text: modelData[0]
                         onClicked: modelData[1] === "open" && pane.lookable ? pane.looked() : pane.acted(modelData[1])
+                    }
+                }
+            }
+
+            // ── what changed last in the open folder ──
+            Column {
+                id: latest
+                objectName: "paneLatest"
+                readonly property var list: pane.place && pane._disk && pane._disk.path === pane.place.path && pane._disk.newest.length > 3 ? pane._disk.newest : []
+                visible: list.length > 0
+                x: -8
+                width: parent.width + 16
+                topPadding: 22
+                Label { x: 8; bottomPadding: 6; text: I18n.tr("Changed last"); typeRole: "row"; font.pixelSize: 14; font.weight: Font.Bold }
+                Repeater {
+                    model: latest.list
+                    T.AbstractButton {
+                        id: fresh
+                        required property var modelData
+                        required property int index
+                        readonly property var when: Files.when(modelData.modified, new Date())
+                        width: latest.width
+                        height: 34
+                        hoverEnabled: true
+                        focusPolicy: Qt.TabFocus
+                        opacity: pane._came(6 + index)
+                        Accessible.name: Files.basename(modelData.path)
+                        onClicked: pane.pointed(modelData.path)
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        background: CutRect { cut: 6; fill: fresh.hovered ? Tone.warmed : "transparent"; FocusRing { keyboardFocusVisible: fresh.visualFocus; part: "row" } }
+                        contentItem: Item {
+                            Glyph { x: 8; anchors.verticalCenter: parent.verticalCenter; name: fresh.modelData.kind === "dir" ? "folder" : Files.glyphFor(fresh.modelData.kind); size: 16; ink: Lithic.fg3 }
+                            Label {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 32
+                                anchors.right: day.left
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                horizontalAlignment: Text.AlignLeft
+                                text: Files.basename(fresh.modelData.path)
+                                typeRole: "detail"
+                                font.pixelSize: 13
+                                inkRole: fresh.hovered ? "fg" : "fg2"
+                                elide: Text.ElideMiddle
+                                maximumLineCount: 1
+                            }
+                            Label {
+                                id: day
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: fresh.when.day === "Today" && fresh.when.time ? fresh.when.time : I18n.tr(fresh.when.day)
+                                typeRole: "monoSm"
+                                font.pixelSize: 11
+                                inkRole: "fg3"
+                            }
+                        }
                     }
                 }
             }

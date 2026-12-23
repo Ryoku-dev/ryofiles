@@ -7,6 +7,9 @@
 - **Nothing moves on a click.** The sheet, its tab and the buttons keep their place from folder to folder, and the panel at the right is there from the start: it tells about the open folder until you choose a file.
 - **Opened pictures are large and sharp.** They are made for the size of your window from the full picture, where they were blown up from a small preview. The next one is ready before you ask.
 - **Every folder shows what is in it,** not only one with pictures: pages, songs, films and other folders look out of it, and come up when the pointer is on it. An empty folder says so.
+- **The room is used.** Home sizes its tiles by what they hold: every part of your disk with its size, the largest of the old downloads to look at, and all your folders, drawn as large as they fit. Small days share a row, a wide list has two files to a line, and pages keep a readable size on large tiles.
+- **"Today" shows your own files.** Packages and builds that programs write by the thousand are left out there and under the clock. A search by name still finds them.
+- **The panel says what changed last** in the open folder. A click goes to that file.
 - **A window that meets an older background process says so** and starts the right one. It answered "unknown command" for text files, and Home and the previews stayed empty.
 
 - **The outlines light up around the pointer** on Home and on the panel too, in your accent, as they do round an open folder. In light mode the accent is deep enough to read, and the parts of your disk never share a colour.

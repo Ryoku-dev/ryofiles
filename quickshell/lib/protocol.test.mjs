@@ -305,9 +305,9 @@ check("validates shapes and an overview", () => {
     assert.deepEqual(validateShapesResult({ shapes: [{ path: "/a", width: 3, height: 2, more: 1 }] }), { shapes: [{ path: "/a", width: 3, height: 2 }] });
     for (const bad of [null, {}, { shapes: [null] }, { shapes: [{ path: "/a", width: -1, height: 2 }] }, { shapes: [{ path: "/a", width: 1.5, height: 2 }] }])
         assert.equal(validateShapesResult(bad), null);
-    const good = { path: "/a", total: 10, free: 4, old: { count: 1, size: 5, pictures: ["/a/1", "/a/2", "/a/3"] } };
-    assert.equal(validateOverviewResult(good).old.pictures.length, 2);
-    for (const bad of [null, {}, { ...good, free: "4" }, { ...good, old: null }, { ...good, old: { count: 1, size: 5, pictures: ["b"] } }])
+    const good = { path: "/a", total: 10, free: 4, newest: [{ path: "/a/1", kind: "dir", modified: 7 }], old: { count: 1, size: 5, largest: Array(9).fill({ path: "/a/1", kind: "image", size: 4 }) } };
+    assert.equal(validateOverviewResult(good).old.largest.length, 8);
+    for (const bad of [null, {}, { ...good, free: "4" }, { ...good, old: null }, { ...good, newest: undefined }, { ...good, newest: [{ path: "/a/1", kind: "dir" }] }, { ...good, old: { count: 1, size: 5, largest: [{ path: "b", kind: "file", size: 1 }] } }])
         assert.equal(validateOverviewResult(bad), null);
 });
 

@@ -1893,10 +1893,11 @@ can be laid out before any is decoded.
   decoded. A file nobody can read is 0 by 0 and keeps a plain shape.
 
 `overview`: one folder in; the size and free space of its disk out, with the
-count, size and two picture paths of what has not changed there for 30 days.
+count and size of what has not changed there for 30 days.
 
 - It reads names, sizes and dates of at most 4096 entries, opens no file and
-  enters no folder. Hidden names are left out.
+  enters no folder. Hidden names are left out. It also names the six entries
+  that changed last and the eight largest old files, as path, kind and number.
 - Home shows the paths through the existing thumbnail command and its sandbox.
   What fills the disk comes from the existing `folderSize`, one folder at a
   time and at most every ten minutes.
@@ -1932,6 +1933,10 @@ the fixed list, where it returned pictures only. It still reads names alone, at
 most 513, behind the same `O_NOFOLLOW` and file system checks. The window reads
 the first lines of a text file through `readText`, and only once the pointer is
 on its folder. `protocol.js` checks each card.
+
+A search that asks only for a date leaves out folders that tools fill: known
+names such as `node_modules`, and any that holds a `CACHEDIR.TAG`. The mark is
+looked up with `lstat` and never opened.
 
 `ping` answers with the number of the protocol. The window asks it before
 anything else, so new window files never talk to a process that is older than

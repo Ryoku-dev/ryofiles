@@ -183,10 +183,13 @@ function validateShapesResult(result) {
 function validateOverviewResult(result) {
     const size = value => typeof value === "number" && Number.isFinite(value) && value >= 0;
     if (!result || typeof result.path !== "string" || !size(result.total) || !size(result.free) || !result.old
-        || !Number.isInteger(result.old.count) || result.old.count < 0 || !size(result.old.size) || !Array.isArray(result.old.pictures)
-        || !result.old.pictures.every(path => typeof path === "string" && path.charAt(0) === "/")) return null;
+        || !Number.isInteger(result.old.count) || result.old.count < 0 || !size(result.old.size) || !Array.isArray(result.old.largest)
+        || !result.old.largest.every(file => file && typeof file.path === "string" && file.path.charAt(0) === "/" && typeof file.kind === "string" && size(file.size))
+        || !Array.isArray(result.newest)
+        || !result.newest.every(file => file && typeof file.path === "string" && file.path.charAt(0) === "/" && typeof file.kind === "string" && Number.isInteger(file.modified))) return null;
     return { path: result.path, total: result.total, free: result.free,
-        old: { count: result.old.count, size: result.old.size, pictures: result.old.pictures.slice(0, 2) } };
+        newest: result.newest.slice(0, 6).map(file => ({ path: file.path, kind: file.kind, modified: file.modified })),
+        old: { count: result.old.count, size: result.old.size, largest: result.old.largest.slice(0, 8).map(file => ({ path: file.path, kind: file.kind, size: file.size })) } };
 }
 
 // A mediaInfo result into plain numbers and EXIF text, or null when

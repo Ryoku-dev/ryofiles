@@ -201,7 +201,7 @@ Item {
         Words {
             pieces: parent ? parent.item_.pieces : []
             readonly property int level: parent ? parent.item_.level || 1 : 1
-            font.pixelSize: Math.round(root.wordSize * [1.9, 1.5, 1.22, 1.08, 1, 1][level - 1])
+            font.pixelSize: Math.round(root.wordSize * (root.small ? [1.35, 1.2, 1.1, 1, 1, 1] : [1.9, 1.5, 1.22, 1.08, 1, 1])[level - 1])
             font.weight: level < 3 ? Font.Bold : Font.DemiBold
             lineHeight: 1.2
         }

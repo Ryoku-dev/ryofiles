@@ -43,7 +43,9 @@ function layout(keys, saved, available, icon) {
     const fraction = Math.max(0, Math.min(1, (available - minimum) / (normal - minimum)));
     for (const key of keys.slice(1)) {
         const small = compact[key] || widths[key];
-        const preferred = Math.floor(small + fraction * (widths[key] - small));
+        // a wide table shares its room, or the facts would lie far from the names
+        const ample = 1 + Math.max(0, Math.min(0.7, (available - 1000) / 1100));
+        const preferred = Math.floor((small + fraction * (widths[key] - small)) * ample);
         result[key] = Math.max(min, saved[key] || preferred);
         remaining -= result[key];
     }

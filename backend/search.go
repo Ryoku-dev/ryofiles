@@ -100,6 +100,7 @@ func searchFiles(ctx context.Context, req Request) (SearchResult, *APIError) {
 	// "What changed lately" means the newest, so a date search walks on past
 	// the limit and drops the oldest at the end.
 	newest := req.ModifiedAfter > 0
+	recent := newest && lowerQuery == "" && content == ""
 	changed := make(map[string]int64)
 	walkErr := filepath.WalkDir(actualRoot, func(path string, entry fs.DirEntry, err error) error {
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -132,6 +133,10 @@ func searchFiles(ctx context.Context, req Request) (SearchResult, *APIError) {
 				return fs.SkipDir
 			}
 			return nil
+		}
+
+		if recent && entry.IsDir() && madeByTools(path) {
+			return fs.SkipDir
 		}
 
 		visited++
@@ -248,6 +253,21 @@ func searchSkipVirtualDir(actualRoot, path string, entry fs.DirEntry) bool {
 	default:
 		return false
 	}
+}
+
+// madeByTools tells folders that programs fill by themselves: packages they
+// fetched and what they built. Nobody looks for those under what changed
+// lately. A search by name still finds everything in them.
+func madeByTools(dir string) bool {
+	switch filepath.Base(dir) {
+	case "node_modules", "__pycache__", "site-packages":
+		return true
+	case "mod":
+		return filepath.Base(filepath.Dir(dir)) == "pkg"
+	}
+	// the mark that Cargo and others leave, https://bford.info/cachedir/
+	info, err := os.Lstat(filepath.Join(dir, "CACHEDIR.TAG"))
+	return err == nil && info.Mode().IsRegular()
 }
 
 func validSearchType(filter string) bool {

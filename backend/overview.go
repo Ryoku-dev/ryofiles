@@ -16,14 +16,29 @@ import (
 const (
 	overviewMaxEntries = 4096
 	overviewOld        = 30 * 24 * time.Hour
-	overviewPictures   = 2
+	overviewLargest    = 8
+	overviewNewest     = 6
 )
 
 // OldFiles is what lies in a folder and has not changed for a month.
 type OldFiles struct {
-	Count    int      `json:"count"`
-	Size     int64    `json:"size"`
-	Pictures []string `json:"pictures"`
+	Count   int       `json:"count"`
+	Size    int64     `json:"size"`
+	Largest []OldFile `json:"largest"`
+}
+
+// NewFile is an entry and when it changed, in Unix seconds.
+type NewFile struct {
+	Path     string `json:"path"`
+	Kind     Kind   `json:"kind"`
+	Modified int64  `json:"modified"`
+}
+
+// OldFile is one of the files that would free the most.
+type OldFile struct {
+	Path string `json:"path"`
+	Kind Kind   `json:"kind"`
+	Size int64  `json:"size"`
 }
 
 // OverviewResult is the reply to overview: the disk a folder is on, and what
@@ -33,6 +48,8 @@ type OverviewResult struct {
 	Total int64    `json:"total"`
 	Free  int64    `json:"free"`
 	Old   OldFiles `json:"old"`
+	// what changed last, folders too
+	Newest []NewFile `json:"newest"`
 }
 
 // overview reads one folder and the disk it is on. It looks at names, sizes and
@@ -43,7 +60,7 @@ func overview(path string, now time.Time) (OverviewResult, *APIError) {
 	if pathErr != nil {
 		return OverviewResult{}, pathErr
 	}
-	result := OverviewResult{Path: clean, Old: OldFiles{Pictures: []string{}}}
+	result := OverviewResult{Path: clean, Old: OldFiles{Largest: []OldFile{}}, Newest: []NewFile{}}
 	var disk syscall.Statfs_t
 	if err := syscall.Statfs(clean, &disk); err != nil {
 		// the folder may not exist yet; the disk above it does
@@ -63,30 +80,27 @@ func overview(path string, now time.Time) (OverviewResult, *APIError) {
 	if err != nil && err != io.EOF {
 		return result, nil
 	}
-	type picture struct {
-		path    string
-		changed time.Time
-	}
-	var pictures []picture
 	for _, entry := range entries {
 		if strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}
 		info, err := entry.Info()
-		if err != nil || now.Sub(info.ModTime()) < overviewOld {
+		if err != nil {
+			continue
+		}
+		result.Newest = append(result.Newest, NewFile{filepath.Join(clean, entry.Name()), kindOf(entry), info.ModTime().Unix()})
+		if now.Sub(info.ModTime()) < overviewOld {
 			continue
 		}
 		result.Old.Count++
 		if info.Mode().IsRegular() {
 			result.Old.Size += info.Size()
-		}
-		if kindOf(entry) == KindImage {
-			pictures = append(pictures, picture{filepath.Join(clean, entry.Name()), info.ModTime()})
+			result.Old.Largest = append(result.Old.Largest, OldFile{filepath.Join(clean, entry.Name()), kindOf(entry), info.Size()})
 		}
 	}
-	sort.Slice(pictures, func(a, b int) bool { return pictures[a].changed.After(pictures[b].changed) })
-	for i := 0; i < len(pictures) && i < overviewPictures; i++ {
-		result.Old.Pictures = append(result.Old.Pictures, pictures[i].path)
-	}
+	sort.SliceStable(result.Newest, func(a, b int) bool { return result.Newest[a].Modified > result.Newest[b].Modified })
+	result.Newest = result.Newest[:min(len(result.Newest), overviewNewest)]
+	sort.SliceStable(result.Old.Largest, func(a, b int) bool { return result.Old.Largest[a].Size > result.Old.Largest[b].Size })
+	result.Old.Largest = result.Old.Largest[:min(len(result.Old.Largest), overviewLargest)]
 	return result, nil
 }
