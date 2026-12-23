@@ -265,7 +265,8 @@ Item {
                 }
                 function go() {
                     if (!root.goes) return root.firstWanted();
-                    const typed = field.text;
+                    // "/" opened the field, and "~" begins a path as well
+                    const typed = field.text.replace(/^\/~(?=\/|$)/, "~");
                     root._put("");
                     root.wentTo(typed);
                 }

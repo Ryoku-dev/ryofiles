@@ -129,6 +129,16 @@ ShellRoot {
                     checkWheel(view, label);
                     checkPad(view, label);
                 }
+                // files of less than two years are marked by their months
+                Config.chooseLayout(Config.daysLayout);
+                tryVerify(() => !stage.turning && stage.board.plan.heads.length > 3);
+                const rail = findChild(stage.front, "fileScrollRail"), bar = stage.board.T.ScrollBar.vertical;
+                mouseMove(rail, 8, 200);
+                tryVerify(() => bar.monthly);
+                compare([main.shownFiles[0], main.shownFiles[2999]].map(bar.sign), ["Nov", "Dec"]);
+                // and they have an order of their own, which the menu says
+                compare(findChild(main, "viewMenu").sortSummary, "Newest first");
+                mouseMove(main, 300, 300);
                 Config.chooseLayout(Config.tilesLayout);
                 wait(700);
                 checkRail();

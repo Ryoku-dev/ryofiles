@@ -327,7 +327,7 @@ Item {
                         Behavior on lifted { NumberAnimation { duration: Tone.move; easing.type: Easing.OutBack } }
                         // the pane asks for the picture itself
                         nearViewport: isFolder
-                        modelData: pane.place ? { path: pane.place.path, name: pane.place.title, kind: "dir" } : pane.entry
+                        modelData: pane.place ? { path: pane.place.path, name: pane.place.title, kind: "dir", count: pane.place.count } : pane.entry
                         HoverHandler { id: signHover }
                     }
                 }
@@ -441,7 +441,7 @@ Item {
                         Accessible.name: Files.basename(modelData.path)
                         onClicked: pane.pointed(modelData.path)
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
-                        background: CutRect { cut: 6; fill: fresh.hovered ? Tone.warmed : "transparent"; FocusRing { keyboardFocusVisible: fresh.visualFocus; part: "row" } }
+                        background: CutRect { cut: 6; fill: fresh.hovered ? Tone.warmed : "transparent"; FocusRing { anchors.fill: parent; anchors.margins: -outset; keyboardFocusVisible: fresh.visualFocus; part: "row" } }
                         contentItem: Item {
                             Glyph { anchors.left: parent.left; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter; name: fresh.modelData.kind === "dir" ? "folder" : Files.glyphFor(fresh.modelData.kind); size: 16; ink: Lithic.fg3 }
                             Label {

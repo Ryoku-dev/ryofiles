@@ -42,7 +42,9 @@ Popover {
         name: I18n.tr("Name"), type: I18n.tr("Type"), size: I18n.tr("Size"), modified: I18n.tr("Modified"),
         owner: I18n.tr("Owner"), permissions: I18n.tr("Permissions")
     })
-    readonly property string sortSummary: sortTitles[Config.sortKey] + (sortAscending ? " \u2191" : " \u2193")
+    // days have an order of their own
+    readonly property bool byDay: currentLayout === Config.daysLayout
+    readonly property string sortSummary: byDay ? I18n.tr("Newest first") : sortTitles[Config.sortKey] + (sortAscending ? " \u2191" : " \u2193")
 
     anchorItem: parent
     keysOpened: anchorItem && anchorItem.visualFocus
@@ -81,6 +83,7 @@ Popover {
             label: I18n.tr("Sort"),
             glyph: arrow,
             shortcut: popup.sortSummary,
+            disabled: popup.byDay,
             submenuIndex: 2
         }, {
             label: I18n.tr("Search files..."),
@@ -139,7 +142,7 @@ Popover {
         function showChoices(index, toggle) {
             // New Tab sits above Layout, so the three submenu rows start at 1.
             const panelIndex = index - 1;
-            if (panelIndex < 0 || panelIndex > 2) return;
+            if (panelIndex < 0 || panelIndex > 2 || items[index].disabled) return;
             const panels = [layouts, sizes, sortMenu];
             const target = panels[panelIndex];
             for (let i = 0; i < panels.length; ++i) {

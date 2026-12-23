@@ -73,15 +73,28 @@ Flickable {
     onLookChanged: _soon()
     onLayoutChanged: _soon()
     onNewFactsChanged: if (dated) _soon(); else if (listed) _tell()
-    onMarkedChanged: { for (const path in _tiles) _tiles[path].isSelected = marked.has(path) }
+    onMarkedChanged: { for (const path in _tiles) _tiles[path].isSelected = marked.has(path); _note(); }
     onCutChanged: { for (const path in _tiles) _tiles[path].carried = cut.has(path) }
-    onContentYChanged: _follow()
-    onHeightChanged: _follow()
+    onContentYChanged: { _note(); _follow(); }
+    onHeightChanged: { _keep(held); _follow(); }
     Component.onDestruction: Clock.stop(_move)
 
     function _soon() {
         board._stale = true;
         Qt.callLater(board.flush);
+    }
+    // The chosen file, for as long as the reader has it on screen: it is still
+    // there when the window or the size of the files changes.
+    property string held: ""
+    function _note() {
+        if (board._stale) return;
+        const path = board.marked.size === 1 ? board.marked.values().next().value : "";
+        const cell = path ? board.plan.cells[board._at[path]] : undefined;
+        board.held = cell && cell.y + cell.h > board.contentY && cell.y < board.contentY + board.height - board.footRoom ? path : "";
+    }
+    function _keep(path) {
+        if (!board._stale && path && board._at[path] !== undefined) board.positionViewAtIndex(board._at[path], GridView.Contain);
+        if (!board._stale) board.held = path;
     }
     function flush() {
         if (board._stale && board.width > 0) board._lay({});
@@ -106,6 +119,7 @@ Flickable {
     // how: { fresh: another folder, quiet: nothing rises, born: { path: file } }.
     // Returns the tiles that were born with the places they go to.
     function _lay(how) {
+        const held = board.held;
         board._stale = false;
         const files = board.entries;
         const ratios = files.map(board._ratio);
@@ -137,9 +151,14 @@ Flickable {
         if (how.fresh) board.contentY = 0;
         else if (anchored !== undefined && at[anchored] !== undefined)
             board.contentY = Math.max(0, Math.min(plan.cells[at[anchored]].y - from, board.contentHeight - board.height));
+        const were = how.fresh ? undefined : old.cells[known[held]], will = plan.cells[at[held]];
+        if (were && will && Math.abs(were.y - top - will.y + board.contentY) > 1) board._keep(held);
+        else board._note();
 
         const moves = [];
-        for (const path in board._tiles) {
+        // Over a list of its keys: Qt's for-in now and then loses its place in an
+        // object that is deleted from, and files of the last folder stayed here.
+        for (const path of Object.keys(board._tiles)) {
             const tile = board._tiles[path];
             const i = at[path];
             if (i === undefined || how.fresh) { board._leave(path, tile, how.fresh); continue; }
@@ -253,11 +272,11 @@ Flickable {
             Clock.run(Clock.name(), Clock.small, v => tile.pos.rise = 14 * (1 - v), null, wait);
             Clock.run(Clock.name(), [1, 26], v => { if (!tile.idle) tile.opacity = v; }, null, wait);
         }
-        for (const path in board._tiles) {
+        for (const path of Object.keys(board._tiles)) {
             const i = board._at[path];
             // one that is held is the hand's: without it the drag would end
             if (board._tiles[path].hitArea && board._tiles[path].hitArea.pressed) continue;
-            if (i < near.first || i > near.last) { board._put(board._tiles[path]); delete board._tiles[path]; }
+            if (i === undefined || i < near.first || i > near.last) { board._put(board._tiles[path]); delete board._tiles[path]; }
         }
         surroundings.span = near;
         surroundings.restart();
@@ -317,7 +336,9 @@ Flickable {
             // The window had those of the first screens before it opened the
             // folder, so one new plan at the end moves nothing the reader sees.
             if (board.entries.some(entry => entry.kind === "image" && !Backend.shapes[entry.path])) board.measure();
-            else board._soon();
+            else return board._soon();
+            // what is on screen gets its own shape at once
+            if (paths.some(path => board._tiles[path])) board._soon();
         });
     }
 

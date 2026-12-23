@@ -79,7 +79,7 @@ QtObject {
     }
 
     // the last folder the reader was in, and what they looked at there:
-    // { path, file, at }, at in seconds
+    // { path, file, kind, at }, kind of the file, at in seconds
     readonly property var leftOff: {
         try {
             const last = JSON.parse(layout.leftOff);
@@ -88,8 +88,8 @@ QtObject {
             return ({});
         }
     }
-    function setLeftOff(path, file, at) {
-        layout.leftOff = JSON.stringify({ path: path, file: file, at: at });
+    function setLeftOff(path, file, kind, at) {
+        layout.leftOff = JSON.stringify({ path: path, file: file, kind: kind, at: at });
     }
 
     function pinPlace(path) {

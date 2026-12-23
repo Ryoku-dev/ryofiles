@@ -130,7 +130,7 @@ Item {
                 pressInk: Lithic.fg
                 ChiselColorBehavior on fill { duration: button.hovered ? Lithic.style.motion.hoverIn : Lithic.style.motion.hoverOut }
             }
-            FocusRing { keyboardFocusVisible: button.visualFocus; part: "iconButton" }
+            FocusRing { anchors.fill: parent; anchors.margins: -outset; keyboardFocusVisible: button.visualFocus; part: "iconButton" }
         }
         contentItem: Item {
             scale: button.down ? 0.86 : button.hovered ? 1.1 : 1

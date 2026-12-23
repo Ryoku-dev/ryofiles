@@ -4,7 +4,7 @@
 
 - **Drag and drop holds.** A drag ended by itself, without a word, whenever something in the open folder changed, such as a running download. The list now waits for the drop. The card of a folder counts what you put into it at once, the sheet shows a frame while files from another app hang over it, and a file held near the edge moves a long folder along.
 - **The bar says what was done, with Undo beside it.** "Moved 1 item to Papers" was wiped away the moment the list was read again. A quick move no longer shows a progress bar for three seconds after it is over.
-- **Find your place in a large folder.** Point at the scroll bar and it shows the letters or the years, with the name or the date of the file there and its number: "2,518 of 6,381". A press goes to exactly that file, and a long way down says where you are. Dragging the bar is smooth with thousands of files. Typing the first letters of a name still goes straight to it, and the bar now shows what you type.
+- **Find your place in a large folder.** Point at the scroll bar and it shows the letters, the months or the years, with the name or the date of the file there and its number: "2,518 of 6,381". A press goes to exactly that file, and a long way down says where you are. Dragging the bar is smooth with thousands of files. Typing the first letters of a name still goes straight to it, and the bar now shows what you type.
 - **A touchpad moves files as it does in other apps.** They follow your fingers at two and a half times the old pace, coast on when you let go, and stop under a press or the next touch.
 - **The wheel and the touchpad work over text files too.** The small page on a card took every turn of the wheel for itself, so tiles of text files did not move at all.
 - **A new window size no longer breaks what is in it.** Making the window large and small again put an empty sheet over Home. Every view now holds at any size, and a test goes through them all.
@@ -16,7 +16,10 @@
 - **"Today" shows your own files.** Packages and builds that programs write by the thousand are left out there and under the clock. A search by name still finds them.
 - **The panel says what changed last** in the open folder. A click goes to that file.
 - **Arabic and other languages from right to left** have their words side by side again on Home, in the panel and in the search sheet, where sizes and dates lay on the names.
-- **Small things that were off.** The right-click menu opens at the pointer, not some way beside it. A double click on a folder on Home no longer opens a file inside it as well. A tall photo shows its whole name, and "By day" shows tall photos tall. Markdown, scripts, tables and code are called what they are instead of "Text file".
+- **Small things that were off.** The right-click menu opens at the pointer, not some way beside it. A double click on a folder on Home no longer opens a file inside it as well. A tall photo shows its whole name, and "By day" shows tall photos tall. Markdown, scripts, tables and code are called what they are instead of "Text file". Now and then files of the last folder lay over the next one; they are gone. Home shows the file it names first.
+- **The keyboard shows where it is.** Steps of the path, the view buttons, the places at the left and the rows on Home have a ring when Tab reaches them, and Enter presses that button instead of opening the chosen file. An arrow key goes back to the files.
+- **The chosen file stays in sight** when the window or the view changes.
+- **A path that leads nowhere says so:** "There is no folder at that path".
 - **A window that meets an older background process says so** and starts the right one. It answered "unknown command" for text files, and Home and the previews stayed empty.
 
 - **The outlines light up around the pointer** on Home and on the panel too, in your accent, as they do round an open folder. In light mode the accent is deep enough to read, and the parts of your disk never share a colour.

@@ -93,6 +93,7 @@ func TestErrorMessageContract(t *testing.T) {
 		msgInvalidPreview:       "Invalid preview",
 		msgCouldNotRead:         "Could not read that file",
 		msgCouldNotOpenFolder:   "This folder cannot be opened",
+		msgNoSuchFolder:         "There is no folder at that path",
 		msgUnsupported:          "no preview for this file",
 		msgBadDecoder:           "unknown decoder",
 		msgResolvePath:          "cannot resolve path",

@@ -84,7 +84,7 @@ Item {
                     part: Tone.engraved ? "" : "row"
                     cut: Tone.engraved ? 5 : partCut(part, "")
                     fill: option.hovered && !option.on ? Tone.hover : "transparent"
-                    FocusRing { visible: option.visualFocus }
+                    FocusRing { anchors.fill: parent; anchors.margins: -outset; keyboardFocusVisible: option.visualFocus; part: "row" }
                 }
                 contentItem: Item {
                     Label {

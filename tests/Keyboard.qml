@@ -25,6 +25,16 @@ ShellRoot {
                     5000, main.selectedPaths.join());
             }
 
+            // the ring round what the keys are on
+            function ring(item) {
+                if (item.keyboardFocusVisible !== undefined && item.outset !== undefined) return item;
+                for (let i = 0; i < item.children.length; i++) {
+                    const found = ring(item.children[i]);
+                    if (found) return found;
+                }
+                return null;
+            }
+
             // Qt's own engine: a Map here took seconds, where Node took none.
             function test_sort_speed() {
                 const many = Array.from({ length: 8000 }, (_, i) => ({ name: "file-" + i * 7919 % 8000 + ".md", path: "/" + i, detail: "" }));
@@ -85,6 +95,38 @@ ShellRoot {
                     tryVerify(() => !words.activeFocus && words.text === "");
                     findChild(main, "fileListPane").forceActiveFocus();
                 }
+                // with "~" after it that is still the home folder
+                keyClick("/");
+                tryVerify(() => words.activeFocus);
+                keyClick("~");
+                keyClick(Qt.Key_Return);
+                tryCompare(main, "currentPath", main.homePath);
+                main.navigate(root);
+                tryCompare(main, "currentPath", root);
+                // Where the keys are has a ring, and Enter is for that and not
+                // for the chosen file.
+                keyClick(Qt.Key_End);
+                chosen("notes.txt");
+                for (const name of ["menuButton", "layout-days", "step-" + main.homePath, "trashPlace"]) {
+                    const button = findChild(main, name);
+                    button.forceActiveFocus(Qt.TabFocusReason);
+                    const line = ring(button);
+                    verify(line !== null, name + " has a ring");
+                    tryVerify(() => line.visible && line.width > 12 && line.height > 12, 1000, name + " shows the keys are on it");
+                    findChild(main, "fileListPane").forceActiveFocus();
+                    tryVerify(() => !line.visible, 1000, name + " lets go");
+                }
+                findChild(main, "step-" + main.homePath).forceActiveFocus(Qt.TabFocusReason);
+                keyClick(Qt.Key_Return);
+                tryCompare(main, "currentPath", main.homePath);
+                verify(!findChild(main, "look").open);
+                main.navigate(root);
+                tryCompare(main, "currentPath", root);
+                // an arrow key takes them back to the files
+                findChild(main, "menuButton").forceActiveFocus(Qt.TabFocusReason);
+                keyClick(Qt.Key_Home);
+                chosen("alpha");
+                verify(findChild(main, "fileListPane").activeFocus);
                 // into a folder and out of it, which stays selected
                 keyClick(Qt.Key_Home);
                 keyClick(Qt.Key_Return);

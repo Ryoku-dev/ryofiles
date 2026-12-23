@@ -15,7 +15,7 @@ import os, sys
 for i in range(3000):
     path = f"{sys.argv[1]}/{chr(97 + i * 26 // 3000)}{i:04}.txt"
     open(path, "w").write("x\n")
-    os.utime(path, (1700000000 - i * 40000,) * 2)
+    os.utime(path, (1700000000 - i * 20000,) * 2)
 EOF
 printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"],"historyIndex":0}]}\n' "$many" "$many" > "$scratch/config/ryofiles/session.json"
 

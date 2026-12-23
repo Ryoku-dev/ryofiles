@@ -110,7 +110,8 @@ Item {
                     elide: Text.ElideMiddle
                 }
             }
-            FocusRing { keyboardFocusVisible: leaf.visualFocus; part: "row" }
+            // inside its own leaf: the next one lies over its edge
+            FocusRing { anchors.fill: parent; anchors.margins: 4; anchors.rightMargin: root.run; keyboardFocusVisible: leaf.visualFocus; part: "row" }
 
             Tooltip {
                 parent: root.stage

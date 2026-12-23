@@ -183,7 +183,7 @@ Item {
                     strokeColor: Tone.paneStroke
                     ChiselColorBehavior on fill { duration: leaf.hovered ? Lithic.style.motion.hoverIn : Lithic.style.motion.hoverOut }
                 }
-                FocusRing { keyboardFocusVisible: leaf.visualFocus; part: "card" }
+                FocusRing { anchors.fill: parent; anchors.margins: -outset; keyboardFocusVisible: leaf.visualFocus; part: "card" }
             }
 
             contentItem: Item {

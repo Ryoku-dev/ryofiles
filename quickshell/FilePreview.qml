@@ -205,6 +205,7 @@ Item {
             glyph: preview.modelData ? Places.mark(preview.modelData.path, Quickshell.env("HOME") || "") : ""
             open: preview.lifted
             chosen: preview.rich && preview.chosen
+            whole: preview.modelData && preview.modelData.count !== undefined ? preview.modelData.count : -1
             readonly property string path: preview.modelData ? preview.modelData.path : ""
             property bool asked: false
             Component.onCompleted: drawn.recall()

@@ -49,10 +49,21 @@ T.ScrollBar {
     Timer { id: rest; interval: 600; onTriggered: bar._far = false }
     HoverHandler { id: pointer }
 
+    // files of two years or less are told by their months
+    readonly property bool monthly: {
+        if (!asked || order !== "modified" || !facts) return false;
+        let first = Infinity, last = 0;
+        for (const file of files) {
+            const when = (facts.lookup(file.path) || {}).modified || 0;
+            if (when > 0) { first = Math.min(first, when); last = Math.max(last, when); }
+        }
+        return last - first < 2 * 366 * 86400;
+    }
     function sign(file) {
         if (order === "name") return Rail.letter(file.name);
         const stat = order === "modified" && facts ? facts.lookup(file.path) : undefined;
-        return stat && stat.modified > 0 ? String(new Date(stat.modified * 1000).getFullYear() % 100).padStart(2, "0") : "";
+        return stat && stat.modified > 0 ? monthly ? Qt.locale().standaloneMonthName(new Date(stat.modified * 1000).getMonth(), Locale.ShortFormat).slice(0, 3)
+            : String(new Date(stat.modified * 1000).getFullYear() % 100).padStart(2, "0") : "";
     }
     // what is at a place, in the words of the order the files stand in
     function words(file) {
@@ -93,10 +104,14 @@ T.ScrollBar {
         }
     }
 
-    background: Rectangle {
-        color: Tone.engraved
-            ? (bar.hovered || bar.pressed ? Tone.hover : "transparent")
-            : "transparent"
+    background: Item {
+        Rectangle {
+            anchors.fill: parent
+            // the months are wider than the bar
+            anchors.leftMargin: bar.monthly && !I18n.rtl ? -10 : 0
+            anchors.rightMargin: bar.monthly && I18n.rtl ? -10 : 0
+            color: Tone.engraved && (bar.hovered || bar.pressed) ? Tone.hover : "transparent"
+        }
     }
     contentItem: Item {
       CutRect {
@@ -130,7 +145,9 @@ T.ScrollBar {
                     readonly property bool here: bar.told >= 0 && bar.sign(bar.files[bar.told]) === modelData.text
                     width: parent.width
                     y: modelData.y
-                    horizontalAlignment: Text.AlignHCenter
+                    x: !bar.monthly ? 0 : I18n.rtl ? 3 : -3
+                    // a word ends beside the thumb and not under it
+                    horizontalAlignment: !bar.monthly ? Text.AlignHCenter : I18n.rtl ? Text.AlignLeft : Text.AlignRight
                     elide: Text.ElideNone
                     typeRole: "monoSm"
                     font.pixelSize: 9
@@ -148,7 +165,8 @@ T.ScrollBar {
         opacity: bar.telling && bar.told >= 0 ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Tone.quick } }
         readonly property real at: bar.hovered && !bar.pressed ? pointer.point.position.y : bar.topPadding + (bar.visualPosition + bar.visualSize / 2) * bar.availableHeight
-        x: I18n.rtl ? bar.width + 10 : -width - 10
+        readonly property int off: bar.monthly ? 20 : 10
+        x: I18n.rtl ? bar.width + off : -width - off
         y: Math.max(0, Math.min(bar.height - height, at - height / 2))
         sourceComponent: CutRect {
             id: sheet

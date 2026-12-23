@@ -125,6 +125,10 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
 - Qt's JavaScript engine searches `Map` and `Set` one entry at a time. Never
   look things up in one inside a sort or a loop over a folder; a plain object
   is fast. `tests/Keyboard.qml` times this in the real engine, Node hides it.
+- Its `for (key in object)` skips entries of a long-lived object while the loop
+  deletes from it. Loop over `Object.keys()` there; `lib/forin.test.mjs` checks.
+- `FocusRing` has no size of its own: `anchors.fill: parent; anchors.margins:
+  -outset`. Enter presses the button the ring is on (`MainWindow.fileKey`).
 - What stays on screen keeps its place on a click and between folders: the way,
   the view buttons, the panel. `tests/layout.sh` holds that and every view at
   every window size, `tests/home.sh` that no words lie on words, also from right
@@ -777,7 +781,8 @@ files. `backend/userdirs.go` adds a `startPath` command (XDG
 `XDG_DOCUMENTS_DIR`, then `~/Documents`, `~/Pictures`, `~/Downloads`, then
 home, first existing directory wins) and `MainWindow.qml` asks for it at
 startup instead of hardcoding a guess. No failure draws the mockup: a failed
-read leaves the pane empty and shows "This folder cannot be opened" in the
+read leaves the pane empty and shows "This folder cannot be opened" (or, since
+2026-12-23, "There is no folder at that path") in the
 pane and the status strip, and the next good listing clears the notice. A
 `startPath` failure, for example an installed backend older than the command,
 silently falls back to listing the default folder, so new QML never dies

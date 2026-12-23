@@ -21,6 +21,8 @@ Item {
 
     // a peekFolder reply, or nothing for a plain folder
     property var peek: null
+    // how many lie in it, when the caller has counted them all
+    property int whole: -1
     // the cards behind the flap: { path, kind, file }; one without a file has no picture
     property var prints: []
     property string glyph: ""
@@ -156,7 +158,7 @@ Item {
             typeRole: "monoSm"
             font.pixelSize: Math.max(8, Math.round(11 * art.u))
             inkRole: "fg3"
-            text: !art.peek ? "" : art.peek.count === 0 ? I18n.tr("empty") : art.peek.count + (art.peek.more ? "+" : "")
+            text: art.whole > 0 ? art.whole : !art.peek ? "" : art.peek.count === 0 ? I18n.tr("empty") : art.peek.count + (art.peek.more ? "+" : "")
         }
     }
 }

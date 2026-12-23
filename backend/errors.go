@@ -98,6 +98,7 @@ const (
 	// A directory read failure says folder, not file, so the notice at the
 	// bottom of an empty pane cannot be mistaken for a file problem.
 	msgCouldNotOpenFolder = "This folder cannot be opened"
+	msgNoSuchFolder       = "There is no folder at that path"
 	msgUnsupported        = "no preview for this file"
 	msgBadDecoder         = "unknown decoder"
 	msgResolvePath        = "cannot resolve path"

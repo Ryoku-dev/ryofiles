@@ -290,7 +290,8 @@ Singleton {
     // Folders may hold something else by now: every card on screen asks again.
     signal reopened()
     function lookAgain() {
-        for (const key in backend._glances) if (key.startsWith("peek|") && !backend._glances[key].waiting) delete backend._glances[key];
+        // a list of the keys: for-in loses its place in an object that is deleted from
+        for (const key of Object.keys(backend._glances)) if (key.startsWith("peek|") && !backend._glances[key].waiting) delete backend._glances[key];
         backend.reopened();
     }
     function cover(path, callback) {
@@ -442,7 +443,7 @@ Singleton {
     function cancelThumbnails() {
         const waiting = [];
         let any = false;
-        for (const key in backend._pending) {
+        for (const key of Object.keys(backend._pending)) {
             const pending = backend._pending[key];
             if (pending.kind !== Protocol.kinds.thumbnail) continue;
             waiting.push(...pending.callbacks);

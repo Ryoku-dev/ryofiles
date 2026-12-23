@@ -185,10 +185,10 @@ DesignScope {
     function _noteLeftOff() {
         const path = window.currentPath;
         if (!window.usingBackend || path === window.homePath || path.charAt(0) !== "/" || path === "/") return;
-        const file = window.selectedPaths.length === 1 && Files.dirname(window.selectedPaths[0]) === path
-            && (window.findEntry(window.selectedPaths[0]) || { kind: "dir" }).kind !== "dir" ? window.selectedPaths[0] : "";
+        const entry = window.selectedPaths.length === 1 && Files.dirname(window.selectedPaths[0]) === path ? window.findEntry(window.selectedPaths[0]) : null;
         const known = Config.leftOff;
-        Config.setLeftOff(path, file || (known.path === path ? known.file || "" : ""), Math.floor(Date.now() / 1000));
+        const file = entry && entry.kind !== "dir" ? entry : known.path === path && known.file ? { path: known.file, kind: known.kind || "file" } : { path: "", kind: "" };
+        Config.setLeftOff(path, file.path, file.kind, Math.floor(Date.now() / 1000));
     }
     onCurrentPathChanged: {
         if (!window._onTrail(window.currentPath)) window.trail = window.currentPath;
@@ -249,7 +249,7 @@ DesignScope {
         if (!window.previewPaneVisible || window.selectedPaths.length || window.showsResults) return null;
         const counts = {};
         for (const file of window.shownFiles) counts[file.kind] = (counts[file.kind] || 0) + 1;
-        return { path: window.currentPath, title: window.folderTitle, counts: counts };
+        return { path: window.currentPath, title: window.folderTitle, counts: counts, count: window.shownFiles.length };
     }
     property int previewRefresh: 0
     property string selectionAnchor: ""
@@ -818,14 +818,19 @@ DesignScope {
         const entry = window.shownFiles[window.detailsView ? fileDetails.firstRow : stage.board.firstIndex];
         const files = window.filteredFiles;
         const atTop = !window.detailsView && stage.board.contentY < 4;
+        const held = window.detailsView ? "" : stage.board.held;
         Config.chooseLayout(columns);
-        // another order can move the file that was on top; keep it in sight
+        // another order can move the file that was on top; keep it in sight,
+        // and the chosen one before that
         Qt.callLater(() => {
-            if (!entry || atTop || files !== window.filteredFiles) return;
+            if (!entry || files !== window.filteredFiles) return;
+            const chosen = held ? window.shownFiles.findIndex(file => file.path === held) : -1;
+            if (atTop) return chosen < 0 ? undefined : window.revealIndex(chosen);
             const index = window.shownFiles.indexOf(entry);
             if (index < 0) return;
             if (window.detailsView) fileDetails.reveal(index);
             else stage.board.positionViewAtIndex(index, GridView.Beginning);
+            if (chosen >= 0) window.revealIndex(chosen);
         });
     }
     function chooseView(value) {
@@ -1569,7 +1574,18 @@ DesignScope {
     }
 
     // Keys reach here only when the focused control did not want them.
+    // the button the keys are on, if they are on one
+    function _heldButton() {
+        const item = window.Window.activeFocusItem;
+        return item && item.visualFocus && typeof item.click === "function" ? item : null;
+    }
     function fileKey(event) {
+        const button = window._heldButton();
+        if (button && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !event.modifiers) {
+            button.click();
+            event.accepted = true;
+            return;
+        }
         if (!window.fileShortcutsEnabled) return;
         const ctrl = event.modifiers & (Qt.ControlModifier | Qt.MetaModifier);
         const alt = event.modifiers & Qt.AltModifier;
@@ -1582,6 +1598,8 @@ DesignScope {
             if (event.key !== Qt.Key_Up) return;
             window.goUp();
         } else if (moves[event.key]) {
+            // the keys are at the files again, and so is Enter
+            if (button) fileListPane.forceActiveFocus();
             window.moveCursor(moves[event.key], !!(event.modifiers & Qt.ShiftModifier));
         } else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
             window.openMenuFromKeys();

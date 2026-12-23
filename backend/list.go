@@ -4,8 +4,11 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 )
 
 // listDir reads one directory. os.ReadDir gets the entry type from the
@@ -20,6 +23,9 @@ func listDir(path string) (ListResult, *APIError) {
 	}
 
 	entries, err := os.ReadDir(clean)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return ListResult{}, apiError(errReadFailed, msgNoSuchFolder)
+	}
 	if err != nil {
 		return ListResult{}, apiError(errReadFailed, msgCouldNotOpenFolder)
 	}

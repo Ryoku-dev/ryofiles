@@ -114,6 +114,43 @@ ShellRoot {
                 through("with the panel");
             }
 
+            // The chosen file stays in sight, clear of the bar, whatever the window
+            // or the view does.
+            function checkChosen(root) {
+                Config.setShowPreview(false);
+                at(root + "/Pictures");
+                const board = stage.board, last = main.shownFiles.length - 1;
+                const seen = label => {
+                    rested();
+                    const cell = board.plan.cells[board.indexOf(main.selectedPath)];
+                    verify(cell.y >= board.contentY - 0.5 && cell.y + Math.min(cell.h, 60) <= board.contentY + board.height - board.footRoom + 0.5,
+                        label + ": the chosen file is in sight: " + cell.y + " of " + board.contentY + " + " + board.height);
+                };
+                for (const i of [last, last - 6, 9]) {
+                    main.pickFile(main.shownFiles[i].path, Qt.NoModifier);
+                    main.revealIndex(i);
+                    seen("chosen " + i);
+                    size(1908, 1000);
+                    seen(i + " in a larger window");
+                    size(940, 700);
+                    seen(i + " in a smaller window");
+                    main.chooseLayout(1);
+                    seen(i + " as a list");
+                    main.chooseLayout(0);
+                    seen(i + " as tiles");
+                    size(940, 900);
+                }
+                // but one that was scrolled away does not call the reader back
+                main.pickFile(main.shownFiles[last].path, Qt.NoModifier);
+                board.contentY = 0;
+                rested();
+                size(1908, 1000);
+                rested();
+                compare(board.contentY, 0);
+                size(940, 900);
+                main.clearSelection();
+            }
+
             function shut() {
                 keyClick(Qt.Key_Escape);
                 tryVerify(() => !look.open);
@@ -252,6 +289,7 @@ ShellRoot {
                 strip = findChild(main, "pathStrip");
                 const root = Quickshell.env("HOME");
                 checkSizes(root);
+                checkChosen(root);
                 checkLook(root);
                 checkFolders(root);
                 checkWay(root);

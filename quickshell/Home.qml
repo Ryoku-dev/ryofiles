@@ -111,6 +111,10 @@ Item {
             if (!cover) return home.last = {};
             const next = { path: path, title: Places.label(path), at: left.path ? left.at || 0 : 0, known: !!left.path, file: left.file || "",
                 count: cover.peek.count, more: cover.peek.more, prints: cover.prints };
+            // the file it names is the one it shows largest
+            if (left.file) next.prints = [{ path: left.file, kind: left.kind || "file", file: "" }]
+                .concat(cover.prints.filter(print => print.path !== left.file)).slice(0, Math.max(3, cover.prints.length))
+                .map(print => cover.prints.find(known => known.path === print.path) || print);
             home._keep("last", next);
             // the small ones stand in until the right size is made
             cover.prints.filter(print => print.file).forEach(print => Backend.thumbnail(print.path, 512, 0, file => {
@@ -443,7 +447,7 @@ Item {
                         onHoveredChanged: diskTile.picked = hovered ? index : -1
                         onClicked: home.opened(modelData.path)
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
-                        background: CutRect { cut: 6; fill: share.hovered ? Tone.warmed : "transparent"; FocusRing { keyboardFocusVisible: share.visualFocus; part: "row" } }
+                        background: CutRect { cut: 6; fill: share.hovered ? Tone.warmed : "transparent"; FocusRing { anchors.fill: parent; anchors.margins: -outset; keyboardFocusVisible: share.visualFocus; part: "row" } }
                         contentItem: Item {
                             Rectangle { anchors.left: parent.left; anchors.leftMargin: 8; width: 9; height: 9; color: share.modelData.ink; anchors.verticalCenter: parent.verticalCenter }
                             Label {
@@ -622,7 +626,7 @@ Item {
                             cut: 6
                             fill: row.hovered ? Tone.warmed : "transparent"
                             Behavior on fill { ColorAnimation { duration: Tone.quick } }
-                            FocusRing { keyboardFocusVisible: row.visualFocus; part: "row" }
+                            FocusRing { anchors.fill: parent; anchors.margins: -outset; keyboardFocusVisible: row.visualFocus; part: "row" }
                         }
                         contentItem: Item {
                             CutRect {
