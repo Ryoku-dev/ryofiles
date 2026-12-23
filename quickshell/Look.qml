@@ -88,11 +88,15 @@ FocusScope {
             return;
         }
         root.file = "";
-        Backend.readText(next.path, 0, page => {
+        root._read(next.path, ticket, false);
+    }
+    // reveal: the reader asked for the words of a file that keeps a secret
+    function _read(path, ticket, reveal) {
+        Backend.readText(path, 0, page => {
             if (!ticket.dead) root.page = page;
         }, message => {
             if (!ticket.dead) root.problem = message || I18n.tr("Could not read that file");
-        });
+        }, reveal);
     }
 
     // One size for a range of windows, so that a window that changes a little
@@ -302,6 +306,7 @@ FocusScope {
             page: root.page
             source: root.source
             scale: root.textScale
+            onRevealed: root._read(root.entry.path, root._ticket, true)
             onLinkOpened: link => { if (Reader.webAddress(link)) Qt.openUrlExternally(link); }
         }
     }

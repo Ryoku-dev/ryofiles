@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A drop moves the files at once,** with Undo in the bar. Hold Ctrl to copy, or Alt to be asked. A drop on another disk and files from another app still ask what you want.
+- **Keys and passwords stay covered.** The tile, the panel and the large view of a key file, an `.env`, a VPN profile or a settings file with a password show a closed eye. "Show it" in the large view opens the words.
+
 - **Drag and drop holds.** A drag ended by itself, without a word, whenever something in the open folder changed, such as a running download. The list now waits for the drop. The card of a folder counts what you put into it at once, the sheet shows a frame while files from another app hang over it, and a file held near the edge moves a long folder along.
 - **The bar says what was done, with Undo beside it.** "Moved 1 item to Papers" was wiped away the moment the list was read again. A quick move no longer shows a progress bar for three seconds after it is over.
 - **Find your place in a large folder.** Point at the scroll bar and it shows the letters, the months or the years, with the name or the date of the file there and its number: "2,518 of 6,381". A press goes to exactly that file, and a long way down shows the same. Dragging the bar is smooth with thousands of files. Typing the first letters of a name still goes straight to it, and the bar now shows what you type.

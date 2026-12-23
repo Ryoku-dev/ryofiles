@@ -77,7 +77,7 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 	case "overview":
 		return overview(req.Path, time.Now())
 	case "readText":
-		return readTextFor(ctx, req.Path, req.Size)
+		return readTextFor(ctx, req.Path, req.Size, req.Mode == modeReveal)
 	case "refreshThumbnail":
 		return struct{}{}, refreshThumbnail(req.Path)
 	case "clearThumbnailCache":

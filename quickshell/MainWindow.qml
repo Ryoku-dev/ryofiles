@@ -16,6 +16,7 @@ import "Singletons"
 import "lib/files.js" as Files
 import "lib/folio.js" as Folio
 import "lib/details.js" as Details
+import "lib/drop.js" as Drop
 import "lib/ask.js" as Ask
 import "lib/search.js" as FileSearch
 import "lib/clipboard.js" as Clipboard
@@ -1410,6 +1411,13 @@ DesignScope {
         });
     }
 
+    // Only what is still chosen is touched, however long the answer took.
+    function moveDropped(command, paths, folder) {
+        const selected = window.operationPaths("");
+        if (window.atTrash || selected.length !== paths.length || paths.some((path, i) => path !== selected[i]))
+            return window.setNotice(I18n.tr("The selection changed. Drag the items again."), true);
+        window.transferFiles(command, paths, folder);
+    }
     function transferFiles(command, paths, target, onSuccess) {
         const fieldsList = window.pathFields(paths, { target: target });
         const success = command === "link"
@@ -3505,8 +3513,13 @@ DesignScope {
         onRefused: message => window.setNotice(message, true)
         onImported: (paths, folder, position) => dropMenu.openFor(paths, folder, position, true)
         onRequested: (paths, folder, copy, position) => {
-            if (copy) window.transferFiles("copy", paths, folder);
-            else dropMenu.openFor(paths, folder, position);
+            if (copy) return window.transferFiles("copy", paths, folder);
+            const askFirst = () => dropMenu.openFor(paths, folder, position);
+            if (fileDrag.ask) return askFirst();
+            // On one disk a move is a rename that Undo takes back. To another
+            // disk it copies and then removes, so the reader says so first.
+            Backend.stat(paths.concat([folder]),
+                stats => Drop.oneDisk(stats) ? window.moveDropped("move", paths, folder) : askFirst(), askFirst);
         }
     }
 
@@ -3520,13 +3533,7 @@ DesignScope {
                 transferDialog.openFor(paths, folder, command === "move" ? "cut" : command, "drop");
                 return;
             }
-            const selected = window.operationPaths("");
-            if (window.atTrash || selected.length !== paths.length
-                || paths.some((path, i) => path !== selected[i])) {
-                window.setNotice(I18n.tr("The selection changed. Drag the items again."), true);
-                return;
-            }
-            window.transferFiles(command, paths, folder);
+            window.moveDropped(command, paths, folder);
         }
     }
 

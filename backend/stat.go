@@ -105,9 +105,18 @@ func statPaths(paths []string) (StatResult, *APIError) {
 			Folders:     folders,
 			Target:      target,
 			TargetKind:  targetKind,
+			Disk:        diskOf(info),
 		})
 	}
 	return result, nil
+}
+
+// diskOf is the file system info lies on, or 0 when it is not known.
+func diskOf(info os.FileInfo) uint64 {
+	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
+		return uint64(stat.Dev)
+	}
+	return 0
 }
 
 // targetKindOf follows a link with one metadata call to learn what its target

@@ -19,6 +19,8 @@ Item {
     property var paths: []
     property bool canPin: false
     property bool copy: false
+    // Alt asks what to do, for a link or when in doubt
+    property bool ask: false
     property var snapshot: null
     readonly property int edge: owner ? owner.artwork.imageSize : 0
     // Offset the artwork so it stays distinct from the folder underneath.
@@ -49,6 +51,7 @@ Item {
         if (owner !== pointer) return;
         const p = pointer.mapToItem(parent, mouse.x, mouse.y);
         copy = !!(mouse.modifiers & Qt.ControlModifier);
+        ask = !!(mouse.modifiers & Qt.AltModifier);
         x = p.x;
         y = p.y;
         // Only crossing the window boundary starts a desktop drag. It can

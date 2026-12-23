@@ -21,7 +21,7 @@ func readFixture(t *testing.T, name, body string, limit int) ReadTextResult {
 	if err := os.WriteFile(path, []byte(body), 0600); err != nil {
 		t.Fatal(err)
 	}
-	got, apiErr := readTextFor(context.Background(), path, limit)
+	got, apiErr := readTextFor(context.Background(), path, limit, false)
 	if apiErr != nil {
 		t.Fatalf("%s: %v", name, apiErr)
 	}
@@ -62,11 +62,11 @@ func TestReadTextRefusesWhatIsNotText(t *testing.T) {
 	path := filepath.Join(dir, "a.txt")
 	for name, body := range map[string][]byte{"zero": {'a', 0, 'b'}, "noise": {1, 2, 3, 0xff, 0xfe, 5, 6, 7, 8, 0x80, 0x81, 0x82}} {
 		os.WriteFile(path, body, 0600)
-		if _, apiErr := readTextFor(context.Background(), path, 0); apiErr == nil || apiErr.Message != msgNotText {
+		if _, apiErr := readTextFor(context.Background(), path, 0, false); apiErr == nil || apiErr.Message != msgNotText {
 			t.Errorf("%s: %v", name, apiErr)
 		}
 	}
-	if _, apiErr := readTextFor(context.Background(), dir, 0); apiErr == nil {
+	if _, apiErr := readTextFor(context.Background(), dir, 0, false); apiErr == nil {
 		t.Error("read a folder")
 	}
 	fifo := filepath.Join(dir, "pipe.txt")
@@ -74,7 +74,7 @@ func TestReadTextRefusesWhatIsNotText(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan *APIError, 1)
-	go func() { _, apiErr := readTextFor(context.Background(), fifo, 0); done <- apiErr }()
+	go func() { _, apiErr := readTextFor(context.Background(), fifo, 0, false); done <- apiErr }()
 	select {
 	case apiErr := <-done:
 		if apiErr == nil {

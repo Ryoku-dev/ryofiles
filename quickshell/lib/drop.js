@@ -15,6 +15,12 @@ function accepts(paths, folder, current) {
     return true;
 }
 
+// Whether every one of these lies on one disk, so a move is a rename and one
+// Undo brings it back. What is not known counts as another disk.
+function oneDisk(stats) {
+    return stats.length > 1 && stats.every(stat => !stat.error && stat.disk > 0 && stat.disk === stats[0].disk);
+}
+
 // Decode each URI once. Never turn hosts, relative paths, or a malformed
 // member of a group into a different local copy request.
 function localPaths(text) {
@@ -48,4 +54,4 @@ function displayPath(path) {
 }
 
 if (typeof module !== "undefined" && module.exports)
-    module.exports = { accepts: accepts, localPaths: localPaths, displayPath: displayPath };
+    module.exports = { accepts: accepts, oneDisk: oneDisk, localPaths: localPaths, displayPath: displayPath };

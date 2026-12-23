@@ -122,6 +122,7 @@ function validateStatResult(result) {
             folders: typeof stat.folders === "number" ? stat.folders : 0,
             target: typeof stat.target === "string" ? stat.target : "",
             targetKind: typeof stat.targetKind === "string" ? stat.targetKind : "",
+            disk: typeof stat.disk === "number" ? stat.disk : 0,
             error: typeof stat.error === "string" ? stat.error : ""
         });
     }
@@ -152,7 +153,7 @@ function validateReadTextResult(result) {
     }
     return {
         path: result.path,
-        form: result.form === "code" || result.form === "markdown" ? result.form : "text",
+        form: ["code", "markdown", "secret"].includes(result.form) ? result.form : "text",
         language: typeof result.language === "string" ? result.language : "",
         lines: result.lines,
         blocks: blocks,
@@ -356,7 +357,7 @@ function validateClipboardResult(result) {
 // 4 MiB byte limit without needing a Web API like TextEncoder in QML.
 var maxRequestCodeUnits = 1000000;
 // The same number as apiVersion in backend/model.go: raise both together.
-var apiVersion = 2;
+var apiVersion = 3;
 // Metadata is asked for in small batches, so visible rows never wait for all.
 var statBatchCodeUnits = 16000;
 var codes = { requestTooLarge: "request_too_large", unknownCommand: "unknown_command" };

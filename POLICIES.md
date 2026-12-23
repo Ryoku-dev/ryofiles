@@ -86,8 +86,10 @@ moment in the app's day, so it gets the strictest rules.
 
 - Removals walk pinned directory descriptors (`unlinkat`, `os.Root`), never
   re-resolved path strings, and never follow symlinks.
-- A drop can move originals only after the user explicitly chooses Move Here.
-  Drops from another app show the same menu and confirm every source path and
+- A drop moves originals at once only when they and the folder lie on one disk,
+  where a move is a rename and one Undo takes it back (the owner, 2026-12-23).
+  To another disk, or with Alt held, the user chooses Move Here first. A name
+  that is taken is always asked about. Drops from another app show the same menu and confirm every source path and
   destination before running; the drag protocol from other apps is accepted as
   copy-only, and drags out of Ryofiles offer copy only.
 - Cancellation reports what actually happened. Stopping during a copy

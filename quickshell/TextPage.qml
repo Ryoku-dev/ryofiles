@@ -23,6 +23,9 @@ Item {
     property bool small: false
     property real sideInset: small ? 0 : 28
     signal linkOpened(string link)
+    // the reader wants to see what is covered
+    signal revealed()
+    readonly property bool covered: root.page !== null && root.page.form === "secret"
     readonly property string hoveredLink: _link
     property string _link: ""
 
@@ -116,8 +119,39 @@ Item {
             .map(line => Reader.codeLine(line || [], Ink.code)).join("<br>") : ""
     }
 
+    // a key or a password: a closed eye, and never a word of it
+    Column {
+        objectName: "covered"
+        visible: root.covered
+        anchors.centerIn: parent
+        width: parent.width
+        spacing: 10
+        Glyph {
+            anchors.horizontalCenter: parent.horizontalCenter
+            name: "visibility_off"
+            size: root.small ? Math.round(Math.max(16, Math.min(40, Math.min(root.width, root.height) * 0.42))) : 40
+            ink: root.faint
+        }
+        Label {
+            visible: !root.small
+            width: Math.min(parent.width - 32, 340)
+            anchors.horizontalCenter: parent.horizontalCenter
+            horizontalAlignment: Text.AlignHCenter
+            text: I18n.tr("This file holds a key or a password")
+            typeRole: "row"
+            wrapMode: Text.Wrap
+        }
+        PaneButton {
+            objectName: "revealButton"
+            visible: !root.small
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: I18n.tr("Show it")
+            onClicked: root.revealed()
+        }
+    }
+
     ScrollRail {
-        visible: !root.small
+        visible: !root.small && !root.covered
         flickable: list
         anchors.top: parent.top
         anchors.bottom: parent.bottom

@@ -1958,6 +1958,25 @@ with the selection once more, moves need Move Here, and drags out offer copies.
 
 Verified with `tests/file-gestures.sh`, which changes the folder in mid-drag.
 
+### 2026-12-23, drops without a question, and covered secrets
+
+A drop inside the window on the same disk now moves at once. The rule that made
+it ask was there because a move could lose files; since then a move never
+replaces anything without the conflict question, and Undo puts it back. Before
+it runs, the backend tells the disk of every dragged path and of the folder
+(`stat` replies carry `disk`). Anything else asks as before: another disk, an
+error in one of the stats, Alt held, and every drop that comes from another app.
+
+A preview can be seen by whoever looks at the screen, or by a shared one.
+`readText` now answers the form `secret`, without a single word of the file, for
+key files, `.env` files, VPN profiles, credential stores and settings that hold
+a password or a token (`backend/secret.go`). Only a request with the mode
+`reveal`, which the button in the large view sends, gets the words. This hides
+words from a glance. It is not a protection against a program of the same user.
+
+Verified with `TestSecretsStayCovered`, `lib/drop.test.mjs` and
+`tests/file-gestures.sh`.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

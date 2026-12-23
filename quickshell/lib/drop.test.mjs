@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { accepts, localPaths, displayPath } = require("./drop.js");
+const { accepts, oneDisk, localPaths, displayPath } = require("./drop.js");
 
 const paths = ["/a/x", "/a/y"];
 assert.equal(accepts(paths, "/b", "/a"), true);
@@ -29,3 +29,10 @@ assert.equal(localPaths(Array.from({ length: 1025 }, (_, i) => "file:///" + i).j
 assert.equal(localPaths("file:///a" + "a".repeat(4096)).error, "long");
 assert.equal(localPaths("a".repeat(1024 * 1024 + 1)).error, "limit");
 assert.equal(displayPath("/a/力\nb\u202ec"), "/a/力\\u000ab\\u202ec");
+
+// a move inside one disk needs no question; anything unsure does
+{
+    const on = (disk, error = "") => ({ disk, error });
+    assert.equal(oneDisk([on(7), on(7)]), true);
+    for (const stats of [[on(7), on(8)], [on(0), on(0)], [on(7), on(7, "gone")], [on(7)], []]) assert.equal(oneDisk(stats), false);
+}

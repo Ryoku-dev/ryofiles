@@ -244,12 +244,25 @@ ShellRoot {
                     mouseMove(goal, goal.width / 2 + 1, goal.height / 2, 10, Qt.LeftButton);
                     tryVerify(() => goal.dropping);
                     mouseRelease(goal, goal.width / 2, goal.height / 2);
+                    // on one disk it moves at once, and Undo brings it back
+                    // what clashes there is asked about
+                    const clash = findChild(main, "conflictDialog");
+                    tryVerify(() => clash.visible);
+                    clash.choose("skip");
+                    tryVerify(() => !clash.visible && !main.updateBusy && main.files.length === 3);
+                    verify(!menu.visible);
+                    main.undo();
+                    tryVerify(() => !main.undoBusy && main.files.length === 4 && !main.updateBusy);
+                    wait(700);
+                    select(0);
+                    select(1, Qt.ControlModifier);
+                    drop(0, item(2), Qt.AltModifier);
                     tryCompare(menu, "opened", true);
                     compare(menu.sources, [a, b]);
                     compare(menu.destination, folder + "/target");
                     keyClick(Qt.Key_Escape);
                     tryCompare(menu, "visible", false);
-                    compare(main.tasks.length, 0);
+                    verify(!main.updateBusy);
                     select(0);
                     compare(main.selectedPaths, [a]);
                     const pane = main.activeListing;
@@ -265,16 +278,16 @@ ShellRoot {
                 const choices = findChild(menu, "dropChoices");
                 const above = folder.replace(/\/Documents$/, "");
                 const home = findChild(sidebar, "place-~");
-                drop(2, home);
+                drop(2, home, Qt.AltModifier);
                 tryCompare(menu, "opened", true);
                 keyClick(Qt.Key_End);
                 compare(choices.items[choices.focusedIndex].action, "cancel");
                 keyClick(Qt.Key_Return);
                 tryCompare(menu, "visible", false);
-                compare(main.tasks.length, 0);
+                verify(!main.updateBusy);
                 // two presses at once in one place are a double click
                 wait(500);
-                drop(2, home);
+                drop(2, home, Qt.AltModifier);
                 tryCompare(menu, "opened", true);
                 keyClick(Qt.Key_Home);
                 keyClick(Qt.Key_Down);
@@ -286,7 +299,7 @@ ShellRoot {
                 keyClick(Qt.Key_Return);
                 tryVerify(() => main.lastListingId > listing && !main.updateBusy && !menu.visible);
                 verify(!main.noticeIsError);
-                drop(0, home);
+                drop(0, home, Qt.AltModifier);
                 tryCompare(menu, "opened", true);
                 listing = main.lastListingId;
                 mouseClick(choices, choices.width / 2, choices.height / 8);
@@ -316,7 +329,7 @@ ShellRoot {
                 tryCompare(context, "visible", false);
 
                 // a step of the path takes files too
-                drop(2, findChild(main, "step-" + above));
+                drop(2, findChild(main, "step-" + above), Qt.AltModifier);
                 tryCompare(menu, "opened", true);
                 compare(menu.destination, above);
                 keyClick(Qt.Key_Escape);
@@ -332,8 +345,6 @@ ShellRoot {
                 select(0);
                 select(1, Qt.ControlModifier);
                 drop(0, findChild(sidebar, "place-" + folder + "/target"));
-                tryCompare(menu, "opened", true);
-                mouseClick(choices, choices.width / 2, choices.height * 3 / 8);
                 const conflictDialog = findChild(main, "conflictDialog");
                 tryVerify(() => conflictDialog.visible);
                 compare(conflictDialog.command, "move");

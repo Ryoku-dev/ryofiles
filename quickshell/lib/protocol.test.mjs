@@ -28,7 +28,7 @@ check("a new command raises the number", () => {
         if (kind !== "operation") assert.ok(code.includes('"' + kind + '"'), kind + " is known to the backend");
     const handled = go("handler.go").match(/case ("\w+"(?:, "\w+")*|commandThumbnail)/g).join();
     // Changed on purpose? Raise apiVersion on both sides, then write the new pair here.
-    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "2 023f1fac458e");
+    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "3 023f1fac458e");
 });
 
 check("parses a successful reply", () => {
@@ -140,7 +140,7 @@ check("validates stat properties", () => {
     assert.deepEqual(stats.stats[0], {
         path: "/home/clem/notes", kind: "dir", size: 4096, modified: 1700000000,
         owner: "clem", group: "clem", permissions: "drwxr-xr-x", mode: -1,
-        files: 3, folders: 2, target: "", targetKind: "", error: ""
+        files: 3, folders: 2, target: "", targetKind: "", disk: 0, error: ""
     });
     const withMode = validateStatResult({
         stats: [{

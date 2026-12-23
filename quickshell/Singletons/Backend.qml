@@ -229,8 +229,10 @@ Singleton {
 
     // The start of a text file, in coloured pieces. lines is the most to answer
     // with; 0 asks for all the backend is willing to read.
-    function readText(path, lines, callback, onFailure) {
-        backend._send(Protocol.kinds.readText, { path: path, size: lines },
+    // A file that keeps a key or a password answers as "secret", without its
+    // words, unless the reader asked to see them.
+    function readText(path, lines, callback, onFailure, reveal = false) {
+        backend._send(Protocol.kinds.readText, Object.assign({ path: path, size: lines }, reveal ? { mode: "reveal" } : {}),
             { callback: callback, onFailure: onFailure });
     }
 

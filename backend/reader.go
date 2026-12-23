@@ -45,7 +45,7 @@ type TextBlock struct {
 // Blocks is the page a Markdown file describes.
 type ReadTextResult struct {
 	Path     string      `json:"path"`
-	Form     string      `json:"form"` // text, code or markdown
+	Form     string      `json:"form"` // text, code, markdown or secret
 	Language string      `json:"language"`
 	Lines    [][]piece   `json:"lines"`
 	Blocks   []TextBlock `json:"blocks,omitempty"`
@@ -56,8 +56,9 @@ type ReadTextResult struct {
 }
 
 // readTextFor reads the start of a text file for the reader. limit is the most
-// lines to answer with, so a small preview costs a small read.
-func readTextFor(ctx context.Context, path string, limit int) (ReadTextResult, *APIError) {
+// lines to answer with, so a small preview costs a small read. A file that keeps
+// a secret answers without its words until reveal is asked for.
+func readTextFor(ctx context.Context, path string, limit int, reveal bool) (ReadTextResult, *APIError) {
 	clean, pathErr := expandPath(path)
 	if pathErr != nil {
 		return ReadTextResult{}, pathErr
@@ -97,6 +98,9 @@ func readTextFor(ctx context.Context, path string, limit int) (ReadTextResult, *
 	}
 
 	spec := languageFor(clean, text)
+	if !reveal && keepsSecret(clean, text, spec) {
+		return ReadTextResult{Path: clean, Form: formSecret, Lines: [][]piece{}}, nil
+	}
 	result := ReadTextResult{Path: clean, Form: "text", Partial: partial}
 	if spec != nil {
 		result.Form, result.Language = "code", spec.name
