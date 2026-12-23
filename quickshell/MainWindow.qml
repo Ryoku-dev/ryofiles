@@ -21,6 +21,7 @@ import "lib/ask.js" as Ask
 import "lib/search.js" as FileSearch
 import "lib/clipboard.js" as Clipboard
 import "lib/history.js" as History
+import "lib/git.js" as Git
 import "lib/conflict.js" as Conflict
 import "lib/selection.js" as Selection
 import "lib/operations.js" as Operations
@@ -255,7 +256,7 @@ DesignScope {
     // moves nothing. Without a chosen file it tells about the open folder.
     readonly property bool previewPaneVisible: Config.showPreview && !window.isCompact && !window.overview
     // ── the drawer: what grows out of the panel to show more ──
-    // "" is the panel itself; read shows the chosen file
+    // "" is the panel itself; read shows the chosen file, changes what git says
     property string drawer: ""
     property bool drawerExpanded: false
     readonly property bool panelShown: window.previewPaneVisible || window.drawer !== ""
@@ -348,6 +349,8 @@ DesignScope {
             return undo ? I18n.tr("Undo Extract") : I18n.tr("Redo Extract");
         if (entry.kind === "compress")
             return undo ? I18n.tr("Undo Compress") : I18n.tr("Redo Compress");
+        if (entry.kind === "commit")
+            return undo ? I18n.tr("Undo Commit") : I18n.tr("Redo Commit");
         return undo ? I18n.tr("Undo") : I18n.tr("Redo");
     }
     readonly property string undoLabel: window.historyLabel(true, History.peekUndo(window.operationHistory))
@@ -1256,6 +1259,7 @@ DesignScope {
         const entry = direction === "undo"
             ? History.peekUndo(window.operationHistory)
             : History.peekRedo(window.operationHistory);
+        if (entry && entry.kind === "commit") return window._applyCommit(direction, entry.items[0]);
         const plan = History.stepsFor(entry, direction);
         if (!plan || !plan.steps.length) return;
 
@@ -1371,6 +1375,50 @@ DesignScope {
                     else window.partialRefresh = window._requestListing(window.currentPath);
                 }
             });
+    }
+
+    // Git answers for a commit: it is the reader's work too, so one Undo takes
+    // it back and leaves its files ticked.
+    function _applyCommit(direction, item) {
+        window.undoBusy = true;
+        const over = (items, text) => {
+            window.undoBusy = false;
+            window.operationHistory = History.applyResult(window.operationHistory, direction, items);
+            window._lateHistory.splice(0).forEach(window.record);
+            window.setNotice(text, !items.length);
+        };
+        const fail = message => over([], I18n.tr(message));
+        if (direction === "undo") repository.uncommit(item.from, item.to, () => over([item], I18n.tr("Took the commit back")), fail);
+        else repository.recommit(item.from, item.fields.text, commit => over([Object.assign({}, item, { to: commit })], I18n.tr("Committed again")), fail);
+    }
+
+    // ── the repository of the open folder ──
+    Repository {
+        id: repository
+        folder: window.usingBackend && !window.overview && !window.atTrash ? window.currentPath : ""
+        onTroubled: text => window.setNotice(I18n.tr(text), true)
+        onAsked: (root, programs, again) => {
+            window.operationKind = "trust";
+            window._trust = () => { Config.trust(root); again(); };
+            operationDialog.openFor(I18n.tr("Let %1 run its programs?").arg(Files.basename(root)),
+                I18n.tr("Git would start these for it: %1. Say yes only if you know where it comes from.").arg(programs.join(", ")), "", I18n.tr("Let them run"), false);
+        }
+        // the drawer goes when the reader leaves the repository for good
+        onHereChanged: departed.restart()
+    }
+    Timer { id: departed; interval: 500; onTriggered: if (!repository.here && window.drawer === "changes") window.closeDrawer() }
+    property var _trust: null
+    function openChanges(path) {
+        if (path && window.selectedPath !== path) window.pickFile(path, Qt.NoModifier);
+        window.openDrawer("changes");
+    }
+    // A file of the repository, wherever it lies in it.
+    function lookInside(path) {
+        const folder = Files.dirname(path);
+        if (window.findEntry(path)) return window.activateEntry(path);
+        if (folder !== window.currentPath) window.navigate(folder);
+        window.arrival = { select: path, look: true };
+        if (folder === window.currentPath) window.refreshListing();
     }
 
     function undo() {
@@ -1984,6 +2032,10 @@ DesignScope {
             window.startCompress(paths);
             return;
         }
+        if (kind === "changes") {
+            window.openChanges(window.onlyPath(paths));
+            return;
+        }
         console.warn("Unknown file operation", kind);
     }
 
@@ -2022,6 +2074,10 @@ DesignScope {
         const command = window.operationKind;
         if (command === "extract") {
             window.runOperations("extract", [Object.assign({}, window._locked.fields, { text: text })], window._locked.success);
+            return;
+        }
+        if (command === "trust") {
+            window._trust();
             return;
         }
         if (command === "compress") {
@@ -2108,6 +2164,7 @@ DesignScope {
         // Only a real directory can be pinned; Trash item paths are virtual.
         fileMenu.isFolder = !!entry && entry.kind === "dir" && path.charAt(0) === "/";
         fileMenu.isArchive = !!entry && entry.kind === "archive";
+        fileMenu.differs = !!entry && !window.showsResults && Git.markOf(repository.marks, entry.name) !== "";
         fileMenu.alreadyPlaced = fileMenu.isFolder && rail.hasPlace(path);
         fileMenu.canPinCurrent = window.currentPath.charAt(0) === "/"
             && !rail.hasPlace(window.currentPath);
@@ -2280,6 +2337,7 @@ DesignScope {
             const found = window.shownFiles.filter(entry => wanted[entry.path]);
             if (found.length) window.selectShown(found[0]);
             if (found.length > 1) window.selectedPaths = found.map(entry => entry.path);
+            if (arrival.look && found.length) window.lookAt(found[0].path);
             if (arrival.filters) window.runSearch(arrival.query || "", arrival.filters, false);
         }
         stage.land();
@@ -2374,7 +2432,7 @@ DesignScope {
             // no action of the reader: it stays plain and quiet.
             if (kind === "thumbnail" || kind === "stat" || kind === "mediaInfo" || kind === "readText"
                 || kind === Protocol.kinds.peekFolder || kind === Protocol.kinds.shapes || kind === Protocol.kinds.overview
-                || kind === Protocol.kinds.search
+                || kind === Protocol.kinds.search || kind === Protocol.kinds.listArchive || kind.startsWith("git")
                 || kind === Protocol.kinds.watchDir
                 || kind === Protocol.kinds.unwatchDir) return;
             console.warn("ryofiles request failed:", kind, code, message);
@@ -2954,6 +3012,7 @@ DesignScope {
                 entries: window.detailsView || window.overview ? [] : window.shownFiles
                 marked: window.highlighted
                 cut: window.cutPaths
+                signs: repository.marks
                 layout: Math.max(Config.daysLayout, Config.currentLayout)
                 places: window.showsResults
                 facts: fileDetails
@@ -3077,6 +3136,7 @@ DesignScope {
                     order: window.daysView ? "modified" : Config.sortKey
                     highlighted: window.highlighted
                     cutPaths: window.cutPaths
+                    signs: window.showsResults ? ({}) : repository.marks
                     ascending: !window.daysView && window.sortAscending
                     onReverseOrder: Config.setSortAscending(!window.sortAscending)
                     onPicked: (path, modifiers) => window.pressFile(path, modifiers)
@@ -3154,6 +3214,12 @@ DesignScope {
                 glyph: "eject"
                 accessibleName: window.openDisk && window.openDisk.removable ? I18n.tr("Eject") : I18n.tr("Unmount")
                 onClicked: window.openDisk.removable ? window.requestEjectDevice(window.openDisk) : window.unmountDevice(window.openDisk)
+            }
+            BranchChip {
+                repo: repository
+                short: tools.short
+                open: window.drawer === "changes"
+                onClicked: open ? window.closeDrawer() : window.openChanges("")
             }
             ViewSwitch {
                 id: viewSwitch
@@ -3252,7 +3318,7 @@ DesignScope {
                 id: previewPane
                 objectName: "previewPane"
                 anchors.fill: parent
-                opacity: textPane.shown || archivePane.shown ? 0 : 1
+                opacity: textPane.shown || archivePane.shown || changesPane.shown ? 0 : 1
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: Tone.quick } }
                 wide: window.drawer === "read"
@@ -3288,7 +3354,7 @@ DesignScope {
             TextPane {
                 id: textPane
                 // laid out at the width it is going to have, so no line folds on the way
-                width: window.drawer === "read" ? (window.drawerExpanded ? frame.width - frame.start : window.drawerWidth) : side.width
+                width: window.drawer !== "" ? (window.drawerExpanded ? frame.width - frame.start : window.drawerWidth) : side.width
                 x: I18n.rtl ? 0 : side.width - width
                 height: parent.height
                 readonly property bool shown: window.drawer === "read" && entry !== null
@@ -3324,6 +3390,32 @@ DesignScope {
                 onOpened: path => window.activateEntry(path, true)
                 onExited: fileListPane.forceActiveFocus()
                 onExtractWanted: (path, only) => window.extract(path, only)
+            }
+
+            ChangesPane {
+                id: changesPane
+                repo: repository
+                width: textPane.width
+                x: textPane.x
+                height: parent.height
+                shown: window.drawer === "changes"
+                opacity: shown ? 1 : 0
+                visible: opacity > 0
+                enabled: shown
+                Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                expanded: window.drawerExpanded
+                follows: {
+                    const entry = window.selectedPaths.length === 1 && !window.showsResults ? window.selectedEntry : null;
+                    return !entry || !repository.here ? "" : repository.inside === "" ? entry.name : repository.inside + "/" + entry.name;
+                }
+                onCloseWanted: window.closeDrawer()
+                onExpandWanted: window.drawerExpanded = !window.drawerExpanded
+                onOpened: path => window.lookInside(path)
+                onExited: fileListPane.forceActiveFocus()
+                onCommitted: (root, commit, words, count) => {
+                    window.record({ kind: "commit", items: [{ from: root, to: commit, fields: { text: words } }] });
+                    window.setNotice(count === 1 ? I18n.tr("Committed 1 file") : I18n.tr("Committed %1 files").arg(count), false);
+                }
             }
 
             // the edge towards the files can be taken along
@@ -3516,7 +3608,7 @@ DesignScope {
     readonly property bool dialogVisible: look.open || transferDialog.visible || createDialog.visible
         || operationDialog.visible || propertiesDialog.visible || aboutDialog.visible
         || conflictDialog.visible
-    readonly property bool textInputActive: findBar.searchField.activeFocus || textPane.typing
+    readonly property bool textInputActive: findBar.searchField.activeFocus || textPane.typing || changesPane.typing
     readonly property bool fileShortcutsEnabled: !window.actionsBlocked && !window.textInputActive
         && !viewMenu.visible && !fileDetails.columnsOpen
         && !fileMenu.visible
@@ -3737,6 +3829,7 @@ DesignScope {
                 return;
             }
             if (textPane.shown && textPane.stepOut()) return;
+            if (changesPane.shown && changesPane.stepOut()) return;
             if (window.textInputActive) {
                 fileListPane.forceActiveFocus();
                 return;
@@ -3851,6 +3944,7 @@ DesignScope {
     Window.onActiveChanged: if (window.windowActive) {
         window.syncDesktopClipboard();
         window.refreshDevices();
+        repository.refresh();
     }
 
     Connections {

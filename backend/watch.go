@@ -87,6 +87,21 @@ func (w *dirWatcher) watch(rawPath string) (WatchResult, *APIError) {
 	return WatchResult{Path: clean, Watching: true}, nil
 }
 
+// follow watches a folder the backend chose, or none, and does nothing if it does.
+func (w *dirWatcher) follow(path string) {
+	w.mu.Lock()
+	same := w.path == path
+	w.mu.Unlock()
+	if same {
+		return
+	}
+	if path == "" {
+		w.unwatch()
+		return
+	}
+	_, _ = w.watch(path)
+}
+
 func (w *dirWatcher) unwatch() {
 	w.mu.Lock()
 	defer w.mu.Unlock()

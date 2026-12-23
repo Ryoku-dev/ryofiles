@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { apiVersion, validatePingResult, parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validateArchiveResult, validateEditTextResult, validateSaveTextResult, validateInkTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { apiVersion, validatePingResult, parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validateArchiveResult, validateGitStatusResult, validateGitDiffResult, validateGitDoneResult, validateEditTextResult, validateSaveTextResult, validateInkTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
@@ -28,7 +28,7 @@ check("a new command raises the number", () => {
         if (kind !== "operation") assert.ok(code.includes('"' + kind + '"'), kind + " is known to the backend");
     const handled = go("handler.go").match(/case ("\w+"(?:, "\w+")*|commandThumbnail)/g).join();
     // Changed on purpose? Raise apiVersion on both sides, then write the new pair here.
-    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "3 ebcc2805b2b4");
+    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "3 6c8e91a81e42");
 });
 
 check("parses a successful reply", () => {
@@ -323,6 +323,12 @@ check("every declared reply kind maps to a validator", () => {
         mediaInfo: validateMediaInfoResult,
         readText: validateReadTextResult,
         listArchive: validateArchiveResult,
+        gitStatus: validateGitStatusResult,
+        gitDiff: validateGitDiffResult,
+        gitAdd: validateGitDoneResult,
+        gitDrop: validateGitDoneResult,
+        gitCommit: validateGitDoneResult,
+        gitUncommit: validateGitDoneResult,
         editText: validateEditTextResult,
         saveText: validateSaveTextResult,
         inkText: validateInkTextResult,
@@ -427,3 +433,19 @@ const far = line => parseLine(JSON.stringify(Object.assign({ id: 0, event: "prog
 assert.deepEqual(far({ request: 7, done: 3, total: 4 }), { id: 0, ok: true, event: "progress", request: 7, part: 0.75 });
 assert.equal(far({ request: 7, done: 9, total: 4 }).part, 1);
 for (const bad of [{ request: 7, done: 3, total: 0 }, { request: -1, done: 3, total: 4 }, { request: 7, done: 0.5, total: 4 }, {}]) assert.equal(far(bad), null);
+
+// A repository: names stay inside it, and every file says how it differs.
+const repo = { path: "/r/src", root: "/r", inside: "src", branch: "main", detached: false, upstream: true, ahead: 1, behind: 0,
+    entries: [{ name: "src/a", from: "old", kind: "text", staged: "moved" }] };
+assert.deepEqual(validateGitStatusResult(repo), Object.assign({}, repo, { partial: false,
+    entries: [{ name: "src/a", from: "old", kind: "text", staged: "moved", work: "" }] }));
+assert.equal(validateGitStatusResult({ path: "/x", root: "", inside: "", branch: "", ahead: 0, behind: 0, entries: [] }).root, "");
+for (const bad of [{ name: "/etc/x", kind: "file", work: "new" }, { name: "a", kind: "file" }, { name: "a", kind: "file", work: "odd" }, null])
+    assert.equal(validateGitStatusResult(Object.assign({}, repo, { entries: [bad] })), null);
+assert.deepEqual(validateGitDiffResult({ name: "a", added: 1, lines: [{ sign: "@", old: 1, new: 1, pieces: [] }, { sign: "+", new: 1, pieces: ["kif"] }] }),
+    { name: "a", added: 1, removed: 0, binary: false, partial: false,
+        lines: [{ sign: "@", old: 1, now: 1, pieces: [] }, { sign: "+", old: 0, now: 1, pieces: ["kif"] }] });
+for (const bad of [{ sign: "x", pieces: [] }, { sign: "+", pieces: [""] }, { sign: "+" }]) assert.equal(validateGitDiffResult({ name: "a", lines: [bad] }), null);
+assert.deepEqual(validateGitDoneResult({}), { commit: "", programs: [], said: "" });
+assert.equal(validateGitDoneResult({ programs: [1] }), null);
+assert.deepEqual(parseLine('{"id":0,"event":"gitChanged"}'), { id: 0, ok: true, event: "gitChanged" });

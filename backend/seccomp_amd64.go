@@ -25,3 +25,5 @@ func seccompSyscalls() []int {
 func unpackLegacySyscalls() []int {
 	return []int{unix.SYS_MKDIR, unix.SYS_RMDIR, unix.SYS_SYMLINK, unix.SYS_MKNOD, unix.SYS_LSTAT}
 }
+
+func gitLegacySyscalls() []int { return []int{unix.SYS_LSTAT} }

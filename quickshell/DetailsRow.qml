@@ -8,6 +8,7 @@ import Lithic
 import Ryoku.Ui.Singletons
 import "Singletons"
 import "lib/files.js" as Files
+import "lib/git.js" as Git
 import "lib/viewport.js" as Viewport
 
 Item {
@@ -99,6 +100,16 @@ Item {
         nearViewport: Viewport.nearViewport(row.view, row.y, row.height)
         priority: Viewport.onScreen(row.view, row.y, row.height) ? 0 : 1
         opacity: Files.contentOpacity(row.modelData.hidden)
+    }
+
+    GitSign {
+        anchors.right: filePreview.right
+        anchors.bottom: filePreview.bottom
+        anchors.margins: -4
+        state_: Git.markOf(row.table.signs, row.modelData.name)
+        visible: scale > 0
+        size: 13
+        ringed: true
     }
 
     FilePointer {

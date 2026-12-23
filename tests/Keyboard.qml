@@ -266,6 +266,8 @@ ShellRoot {
                 tryVerify(() => main.shownFiles.every(file => file.name !== "notes.txt"));
                 main.undo();
                 chosen("notes.txt");
+                // a dialog gives the keys back when it has faded away
+                tryCompare(dialog, "visible", false);
                 // Down in the search field takes the first result, and the
                 // menu shows a result in its folder
                 main.openSearchBar(true);

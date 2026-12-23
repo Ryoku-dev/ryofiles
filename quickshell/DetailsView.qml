@@ -17,6 +17,7 @@ Item {
     required property var entries
     required property var highlighted
     required property var cutPaths
+    property var signs: ({})
     required property bool ascending
     // another view may need its own order, and the facts of the files it shows
     property string order: Config.sortKey

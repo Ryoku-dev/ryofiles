@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sync"
 )
 
@@ -36,7 +37,7 @@ type activeRequest struct {
 func cancelableCommand(cmd string) bool {
 	switch cmd {
 	case commandThumbnail, "mediaInfo", "readText", "shapes", "search", "trash", "emptyTrash", "deleteTrashItem", "restoreTrashItem", "copy", "move", "open",
-		"listArchive", "extract", "compress":
+		"listArchive", "extract", "compress", "gitStatus", "gitDiff", "gitAdd", "gitDrop", "gitCommit":
 		return true
 	default:
 		return false
@@ -46,7 +47,7 @@ func cancelableCommand(cmd string) bool {
 // longCommand lists the commands that can run for as long as the data is big.
 func longCommand(cmd string) bool {
 	switch cmd {
-	case "copy", "move", "listArchive", "extract", "compress", "folderSize", "search", "trash", "emptyTrash", "deleteTrashItem", "restoreTrashItem":
+	case "copy", "move", "listArchive", "extract", "compress", "gitAdd", "gitDrop", "gitCommit", "folderSize", "search", "trash", "emptyTrash", "deleteTrashItem", "restoreTrashItem":
 		return true
 	default:
 		return false
@@ -205,6 +206,13 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 		writeLine(raw)
 	})
 	defer watcher.close()
+	// a commit or a stage done elsewhere shows in the folder git keeps
+	gitWatcher := newDirWatcher(func(ev dirEvent) {
+		if slices.ContainsFunc(ev.Names, func(name string) bool { return name == "index" || name == "HEAD" }) {
+			writeLine([]byte(`{"id":0,"event":"gitChanged"}`))
+		}
+	})
+	defer gitWatcher.close()
 	wrapped := func(ctx context.Context, req Request) (any, *APIError) {
 		switch req.Cmd {
 		case "copy", "move", "extract", "compress":
@@ -216,6 +224,12 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 			return handle(ctx, req)
 		case "watchDir":
 			return watcher.watch(req.Path)
+		case "gitStatus":
+			result, apiErr := handle(ctx, req)
+			if status, ok := result.(GitStatusResult); ok && apiErr == nil {
+				gitWatcher.follow(status.folder)
+			}
+			return result, apiErr
 		case "unwatchDir":
 			watcher.unwatch()
 			return WatchResult{Path: "", Watching: false}, nil

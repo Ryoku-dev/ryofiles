@@ -152,6 +152,10 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
   drawer. `sandboxWith` takes limits and extra system calls; a new tool that dies
   with exit 159 lacks one (`gdb`, `catch syscall`). `progress` in the context
   tells the window how far a job is: set a total, add bytes.
+- Git: `backend/git.go` asks in the sandbox and writes outside of it, after the
+  reader allowed the programs a repository names (`Config.trusted`). `Repository`
+  asks and queues the writes, since git locks its index; `BranchChip`, `GitSign`
+  and `ChangesPane` only draw. `lib/git.js` shapes the answers.
 - `Backend` compares its version with the window's and starts the right one.
   Tests that build their own backend never meet an old one: `tests/old-backend.sh`.
 - Tarball installs still update from Clem's releases, which lack this work,

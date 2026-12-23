@@ -21,6 +21,9 @@ const (
 	// dictionary in memory. It is stopped by the reader, not by the clock.
 	archiveMemory = "4294967296"
 	archiveCPU    = "86400"
+	// git maps whole packs of a history into memory without reading them.
+	gitMemory = "68719476736"
+	gitCPU    = "20"
 	// Each tmpfs mount is capped separately; bwrap's default /dev/shm is
 	// several GiB.
 	sandboxTmpfsBytes = "67108864"
@@ -64,7 +67,8 @@ func sandboxProcess(ctx context.Context, program string, args []string, source, 
 type sandboxLimits struct {
 	memory, cpu string
 	fileSize    int64
-	calls       []int // system calls besides the shared list
+	calls       []int    // system calls besides the shared list
+	more        []string // what else the sandbox shows, as options of bwrap
 }
 
 // sandboxWith is the sandbox with other ceilings. Without an output directory
@@ -140,11 +144,14 @@ func sandboxWith(ctx context.Context, program string, args []string, source, out
 		"--add-seccomp-fd", "3",
 		"--add-seccomp-fd", "4",
 		"--add-seccomp-fd", "5",
-		"--ro-bind", source, "/in",
 	)
+	if source != "" {
+		argv = append(argv, "--ro-bind", source, "/in")
+	}
 	if outputDir != "" {
 		argv = append(argv, "--bind", outputDir, "/out")
 	}
+	argv = append(argv, limits.more...)
 	argv = append(argv, "--", program)
 	argv = append(argv, args...)
 

@@ -105,6 +105,13 @@ moment in the app's day, so it gets the strictest rules.
   whole. It never lands on something that is there. Packing fails as a whole if
   one file cannot be read: an archive that lacks something without a word is
   worse than none. Undo puts the result in the Trash and touches nothing else.
+- Git: a tick changes only what goes into the next commit, never a file. Undo
+  takes back the last commit alone, only while nothing came after it and no
+  server has it, and its files wait ticked. There is no way in here to throw
+  changes away, to push or to fetch.
+- What a repository can start by itself (hooks, filters, signing) runs only
+  after the reader said yes to that repository, and the question names it. The
+  words of a check that refused are shown as its words, not as ours.
 - Words that are not saved stay on screen until the reader saves them or gives
   them up. Another file, another folder and closing the window all ask.
 - Mount, unmount and eject act only on devices shown in Devices; hidden boot,
@@ -115,8 +122,8 @@ moment in the app's day, so it gets the strictest rules.
   it off. Running work in the app blocks eject, and the backend checks the
   drive again before running the pinned `udisksctl` helper.
 
-Enforcement: `movedev_test.go`, `ob029_test.go`, `edit_test.go`, `archive_test.go`,
-`tests/file-gestures.sh`, `tests/text-editor.sh`, `tests/archive.sh`,
+Enforcement: `movedev_test.go`, `ob029_test.go`, `edit_test.go`, `archive_test.go`, `git_test.go`,
+`tests/file-gestures.sh`, `tests/text-editor.sh`, `tests/archive.sh`, `tests/git.sh`,
 the sandbox isolation test and the race suite.
 
 ## P5 Updates are transactional or they do not happen

@@ -24,7 +24,7 @@ Item {
 
     implicitHeight: 54
 
-    Glyph {
+    Sign {
         id: mark
         anchors.left: parent.left
         anchors.leftMargin: 16
@@ -59,6 +59,7 @@ Item {
                 radius: 3.5
                 color: Tone.accent
                 scale: root.marked ? 1 : 0
+                visible: scale > 0
                 Behavior on scale { NumberAnimation { duration: Tone.move; easing.type: Easing.OutBack } }
             }
         }

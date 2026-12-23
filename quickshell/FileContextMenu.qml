@@ -29,6 +29,8 @@ FocusScope {
     // already shows it.
     property bool isFolder: false
     property bool isArchive: false
+    // git has something to say about it
+    property bool differs: false
     property bool alreadyPlaced: false
     // Blank space can pin the open folder unless it is Trash or already pinned.
     property bool canPinCurrent: false
@@ -115,6 +117,8 @@ FocusScope {
             list.push({ label: I18n.tr("Open in New Tab"), action: "openInNewTab" });
         if (fileMenu.isArchive && !fileMenu.atTrash)
             list.push({ label: I18n.tr("Extract"), action: "extract" });
+        if (fileMenu.differs)
+            list.push({ label: I18n.tr("Show Changes"), action: "changes" });
         if (fileMenu.inSearch)
             list.push({ label: I18n.tr("Show in Folder"), action: "reveal" });
         list.push({ divider: true });

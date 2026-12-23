@@ -147,6 +147,9 @@ func unpackSyscalls() []int {
 		unix.SYS_MKNODAT, unix.SYS_FCHMOD, unix.SYS_FCHMODAT2, unix.SYS_UTIMENSAT)
 }
 
+// gitSyscalls lets git look at files. It gets nothing that changes one.
+func gitSyscalls() []int { return gitLegacySyscalls() }
+
 // seccompRefusedSyscalls are probed by libraries a decoder links, where a
 // kill would stop a harmless startup check. They are not allowed: the call
 // fails with ENOSYS, as on a kernel built without the feature.

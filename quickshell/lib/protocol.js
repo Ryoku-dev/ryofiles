@@ -34,6 +34,7 @@ function parseLine(line) {
                 listing: value.listing === true, content: value.content === true
             };
         }
+        if (value.event === "gitChanged") return { id: 0, ok: true, event: "gitChanged" };
         if (value.event === "progress") {
             const whole = number => Number.isSafeInteger(number) && number >= 0;
             return whole(value.request) && whole(value.done) && whole(value.total) && value.total > 0
@@ -151,6 +152,41 @@ function validateArchiveResult(result) {
             && typeof entry.kind === "string" && size(entry.size))) return null;
     return { path: result.path, files: result.files, size: result.size, partial: result.partial === true,
         entries: result.entries.map(entry => ({ name: entry.name, kind: entry.kind, size: Math.max(0, entry.size) })) };
+}
+
+// What a repository says about its files. An empty root is no repository.
+function validateGitStatusResult(result) {
+    const whole = value => Number.isInteger(value) && value >= 0;
+    const how = value => ["changed", "new", "gone", "moved", "clash"].includes(value) ? value : "";
+    if (!result || typeof result.path !== "string" || result.path === "" || typeof result.root !== "string"
+        || result.root !== "" && result.root.charAt(0) !== "/" || typeof result.inside !== "string" || typeof result.branch !== "string"
+        || !whole(result.ahead) || !whole(result.behind) || !Array.isArray(result.entries)
+        || !result.entries.every(entry => entry && typeof entry.name === "string" && entry.name !== "" && entry.name.charAt(0) !== "/"
+            && typeof entry.kind === "string" && how(entry.staged) + how(entry.work) !== "")) return null;
+    return {
+        path: result.path, root: result.root, inside: result.inside, branch: result.branch,
+        detached: result.detached === true, upstream: result.upstream === true, ahead: result.ahead, behind: result.behind,
+        partial: result.partial === true,
+        entries: result.entries.map(entry => ({ name: entry.name, from: typeof entry.from === "string" ? entry.from : "",
+            kind: entry.kind, staged: how(entry.staged), work: how(entry.work) }))
+    };
+}
+
+// The lines of a file that went and came, in coloured pieces like readText's.
+function validateGitDiffResult(result) {
+    const whole = value => value === undefined || Number.isInteger(value) && value >= 0;
+    if (!result || typeof result.name !== "string" || !whole(result.added) || !whole(result.removed) || !Array.isArray(result.lines)
+        || !result.lines.every(line => line && [" ", "+", "-", "@"].includes(line.sign) && whole(line.old) && whole(line.new)
+            && Array.isArray(line.pieces) && line.pieces.every(piece => typeof piece === "string" && piece.length > 1))) return null;
+    return { name: result.name, added: result.added || 0, removed: result.removed || 0, binary: result.binary === true, partial: result.partial === true,
+        lines: result.lines.map(line => ({ sign: line.sign, old: line.old || 0, now: line.new || 0, pieces: line.pieces })) };
+}
+
+// Programs that wait for the reader's word mean nothing was done.
+function validateGitDoneResult(result) {
+    if (!result || result.programs !== undefined && !(Array.isArray(result.programs) && result.programs.every(name => typeof name === "string"))) return null;
+    return { commit: typeof result.commit === "string" ? result.commit : "", programs: result.programs || [],
+        said: typeof result.said === "string" ? result.said : "" };
 }
 
 // A whole file for the editor. One that keeps a secret comes without its words.
@@ -430,6 +466,12 @@ var kinds = {
     mediaInfo: "mediaInfo",
     readText: "readText",
     listArchive: "listArchive",
+    gitStatus: "gitStatus",
+    gitDiff: "gitDiff",
+    gitAdd: "gitAdd",
+    gitDrop: "gitDrop",
+    gitCommit: "gitCommit",
+    gitUncommit: "gitUncommit",
     editText: "editText",
     saveText: "saveText",
     inkText: "inkText",
@@ -467,6 +509,9 @@ function validatorFor(kind) {
     if (kind === kinds.mediaInfo) return validateMediaInfoResult;
     if (kind === kinds.readText) return validateReadTextResult;
     if (kind === kinds.listArchive) return validateArchiveResult;
+    if (kind === kinds.gitStatus) return validateGitStatusResult;
+    if (kind === kinds.gitDiff) return validateGitDiffResult;
+    if ([kinds.gitAdd, kinds.gitDrop, kinds.gitCommit, kinds.gitUncommit].includes(kind)) return validateGitDoneResult;
     if (kind === kinds.editText) return validateEditTextResult;
     if (kind === kinds.saveText) return validateSaveTextResult;
     if (kind === kinds.inkText) return validateInkTextResult;
@@ -498,6 +543,9 @@ if (typeof module !== "undefined" && module.exports) {
         validateMediaInfoResult: validateMediaInfoResult,
         validateReadTextResult: validateReadTextResult,
         validateArchiveResult: validateArchiveResult,
+        validateGitStatusResult: validateGitStatusResult,
+        validateGitDiffResult: validateGitDiffResult,
+        validateGitDoneResult: validateGitDoneResult,
         validateEditTextResult: validateEditTextResult,
         validateSaveTextResult: validateSaveTextResult,
         validateInkTextResult: validateInkTextResult,

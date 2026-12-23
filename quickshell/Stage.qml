@@ -18,6 +18,7 @@ Item {
     property var entries: []
     property var marked: new Set()
     property var cut: new Set()
+    property var signs: ({})
     property int layout: 0
     property var facts: null
     property int newFacts: 0
@@ -75,6 +76,7 @@ Item {
         Binding { target: side.board; when: side.front; restoreMode: Binding.RestoreNone; property: "facts"; value: stage.facts }
         Binding { target: side.board; when: side.front; restoreMode: Binding.RestoreNone; property: "marked"; value: stage.marked }
         Binding { target: side.board; when: side.front; restoreMode: Binding.RestoreNone; property: "cut"; value: stage.cut }
+        Binding { target: side.board; when: side.front; restoreMode: Binding.RestoreNone; property: "signs"; value: stage.signs }
         Binding { target: side.board; when: side.front; restoreMode: Binding.RestoreNone; property: "entries"; value: stage.entries }
         Binding { target: side.board; when: side.front; restoreMode: Binding.RestoreNone; property: "newFacts"; value: stage.newFacts }
         Binding { target: side.board; when: side.front; restoreMode: Binding.RestoreNone; property: "footRoom"; value: stage.footRoom }

@@ -18,6 +18,7 @@
   ffmpeg-headless,
   poppler-utils,
   libarchive,
+  gitMinimal,
   glib,
   bash,
   coreutils,
@@ -40,6 +41,7 @@ let
   pdftoppm = lib.getExe' poppler-utils "pdftoppm";
   bsdtar = lib.getExe' libarchive "bsdtar";
   bsdcat = lib.getExe' libarchive "bsdcat";
+  git = lib.getExe' gitMinimal "git";
   gio = lib.getExe' glib "gio";
 
   # qs with Ryoku's QML modules on the import path. The launcher uses it, and
@@ -78,6 +80,7 @@ let
       ffmpeg-headless
       poppler-utils
       libarchive
+      gitMinimal
     ];
   };
 
@@ -93,6 +96,7 @@ let
       "-X ${pkg}.pdftoppmBin=${pdftoppm}"
       "-X ${pkg}.bsdtarBin=${bsdtar}"
       "-X ${pkg}.bsdcatBin=${bsdcat}"
+      "-X ${pkg}.gitBin=${git}"
       "-X ${pkg}.gioBin=${gio}"
       "-X ${pkg}.lsblkBin=${lsblk}"
       "-X ${pkg}.udisksctlBin=${udisksctl}"
@@ -115,6 +119,7 @@ let
       ffmpeg-headless
       poppler-utils
       libarchive
+      gitMinimal
       testTools
     ];
   };

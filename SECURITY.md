@@ -2026,6 +2026,37 @@ Verified with `archive_test.go` (round trip, `..` and links that lead out,
 folders nobody may write in, locked and broken archives, a stop halfway, names
 that are taken) and `tests/archive.sh`.
 
+### 2026-12-23, git
+
+A repository can name programs in its own files: hooks, filters, a diff or a
+file watcher, a signing tool. Looking into a downloaded folder must start none of
+them, and the backend must stay without a network.
+
+- What the window asks by itself (`gitStatus`, `gitDiff`) runs the pinned `git`
+  in the sandbox: no network, a cleared environment, the repository and its git
+  folder read-only, a limit on time and memory. The settings of the system and
+  of the reader are left out, but for the ones about line ends and the list of
+  ignored files. If the sandbox is missing there is no git, never one without.
+- A repository of another user is not opened, as git itself has it, and neither
+  is `/`. Every name from the window must lie inside the repository, and git
+  takes it as a name, never as a pattern (`GIT_LITERAL_PATHSPECS`).
+- `gitAdd`, `gitDrop`, `gitCommit` and `gitUncommit` write, as the reader, and only
+  after a click. Before, the backend looks for all the programs the repository
+  would start and answers with their names and nothing done. The window asks, for
+  each repository once, and only then sends the mode `trust`. Transport is off
+  there too (`GIT_ALLOW_PROTOCOL=none`), and git never asks for a password.
+- Names and words go to git's standard input, not into arguments. The words of a
+  check that refused are bounded, plain text, and no error message of ours.
+- Lines of a difference go through the same cleaning as the text reader, so
+  marks that turn the order of the words around are visible signs.
+- `gitUncommit` moves only the branch, and only if the named commit is still the
+  last one and no remote branch holds it. Files are never touched.
+- One more folder is watched: the one git keeps its state in.
+
+Verified with `git_test.go` (`TestGitRunsNothingUnasked` plants a hook, a filter,
+a file watcher and a diff tool, and none of them runs; names that lead out;
+linked work trees) and `tests/git.sh`.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

@@ -241,6 +241,22 @@ Singleton {
         return backend._send(Protocol.kinds.listArchive, { path: path }, { callback: callback, onFailure: onFailure });
     }
 
+    // A folder's repository, what changed in one of its files, and the four
+    // things that write. Each of those can answer with programs that wait for
+    // the reader's word; trusted says it was given.
+    signal gitChanged()
+    function gitStatus(path, callback, onFailure) {
+        return backend._send(Protocol.kinds.gitStatus, { path: path }, { callback: callback, onFailure: onFailure });
+    }
+    function gitDiff(path, names, fresh, callback, onFailure) {
+        return backend._send(Protocol.kinds.gitDiff, Object.assign({ path: path, paths: names }, fresh ? { mode: "new" } : {}),
+            { callback: callback, onFailure: onFailure });
+    }
+    function gitWrite(kind, path, fields, trusted, callback, onFailure) {
+        return backend._send(Protocol.kinds[kind], Object.assign({ path: path }, fields, trusted ? { mode: "trust" } : {}),
+            { callback: callback, onFailure: onFailure });
+    }
+
     // A whole file to write in, and the way back to the disk. stamp names the
     // version that was opened; force writes over another one.
     function editText(path, callback, onFailure, reveal = false) {
@@ -556,6 +572,10 @@ Singleton {
         if (reply.id === 0) {
             if (reply.event === "dirChanged") {
                 backend.dirChanged(reply.path, reply.names, reply.listing, reply.content);
+                return;
+            }
+            if (reply.event === "gitChanged") {
+                backend.gitChanged();
                 return;
             }
             if (reply.event === "progress") {

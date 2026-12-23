@@ -80,6 +80,12 @@ than fixed ad hoc.
 - Archives: a zip can be opened with its password, a locked 7z or rar cannot.
   Names in an old archive that are not UTF-8 are left out of the look inside,
   and Compress makes no locked archives. The look inside lists 5000 entries.
+- Git: no push, fetch, branch change, merge or throwing changes away. Whole
+  files are committed, not parts of one. A repository of another user is left
+  alone. Files kept with git-lfs or another filter can show as changed when
+  they are not, because the filter does not run for a look. The list holds
+  2000 files, and a repository git needs more than 8 seconds for is not asked
+  again.
 - There are no tags, ratings or colour labels, no checksum tool, no manifest export, no
   duplicate finder and no image upscaling.
 - Drops from other apps always ask for confirmation. There is no setting to

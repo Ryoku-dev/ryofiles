@@ -25,6 +25,8 @@ Item {
     property bool isSelected: false
     // files that are cut wait half faded
     property bool carried: false
+    // how it differs from the last commit of its repository, "" for not at all
+    property string mark: ""
     // one line of a list, with its facts at the end
     property bool row: false
     property var facts: ["", "", ""]
@@ -149,6 +151,23 @@ Item {
                 onShaped: ratio => tile.shaped(ratio)
                 // a half faded folder must not show its pictures through the flap
                 layer.enabled: preview.isFolder && (opacity < 1 || tile.opacity < 1)
+            }
+            Loader {
+                // it stays until its sign has gone
+                property bool stays: false
+                active: tile.mark !== "" || stays
+                onLoaded: stays = true
+                x: I18n.rtl ? -5 : pos.width - width + 5
+                y: tile.row ? pos.height - height + 4 : -5
+                sourceComponent: GitSign {
+                    objectName: "gitSign"
+                    state_: tile.mark
+                    size: tile.row ? 13 : 18
+                    ringed: true
+                    onScaleChanged: if (scale === 0 && tile.mark === "") parent.stays = false
+                    // it comes up as a sign too, not only a new one
+                    Component.onCompleted: { const now = Qt.binding(() => tile.mark); state_ = ""; state_ = now; }
+                }
             }
         }
     }

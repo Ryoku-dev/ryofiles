@@ -232,4 +232,15 @@ for (let i = 0; i < History.MAX_ENTRIES + 10; i++) {
 assert.equal(full.undo.length, History.MAX_ENTRIES);
 assert.equal(full.undo[0].items[0].from, "/d/10");
 
+
+// A commit is remembered with its words, and never becomes a file operation.
+{
+    const entry = { kind: "commit", items: [{ from: "/repo", to: "abc", fields: { text: "words" } }] };
+    const state = History.push(History.make(), entry);
+    assert.deepEqual(History.peekUndo(state), entry);
+    assert.equal(History.stepsFor(entry, "undo"), null);
+    assert.equal(History.stepsFor(entry, "redo"), null);
+    assert.equal(History.canUndo(History.push(History.make(), { kind: "commit", items: [{ from: "/repo", to: "abc" }] })), false);
+    assert.deepEqual(History.applyResult(state, "undo", entry.items).redo, [entry]);
+}
 console.log("ok history");

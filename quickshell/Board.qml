@@ -11,6 +11,7 @@ import Ryoku.Ui.Singletons
 import "Singletons"
 import "lib/board.js" as Plan
 import "lib/files.js" as Files
+import "lib/git.js" as Git
 import "lib/prefetch.js" as Prefetch
 
 Flickable {
@@ -21,6 +22,10 @@ Flickable {
     // sets of paths
     property var marked: new Set()
     property var cut: new Set()
+    // what git says about them, name to state
+    property var signs: ({})
+    function _sign(entry) { return board.places ? "" : Git.markOf(board.signs, entry.name); }
+    onSignsChanged: { for (const path in _tiles) _tiles[path].mark = board._sign(_tiles[path].modelData) }
     // 0 tiles, above 0 a list, Config.daysLayout days
     property int layout: 0
     // knows about files by lookup(path); newFacts tells there is more
@@ -191,6 +196,7 @@ Flickable {
         tile.pictureSize = board.pictureSize(entry);
         tile.isSelected = board.marked.has(entry.path);
         tile.carried = board.cut.has(entry.path);
+        tile.mark = board._sign(entry);
         tile.settle(board.plan.cells[i], board.look.tall);
         if (board.listed) board._state(tile);
     }

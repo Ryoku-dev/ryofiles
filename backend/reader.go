@@ -118,9 +118,7 @@ func readTextFor(ctx context.Context, path string, limit int, reveal bool) (Read
 	return result, nil
 }
 
-// decodeText turns bytes into text, or reports that they are not text. Tabs
-// become spaces; other control characters, and the marks that make code read
-// in another order than it runs, become a visible sign.
+// decodeText turns bytes into text, or reports that they are not text.
 func decodeText(data []byte) (string, bool) {
 	switch {
 	case bytes.HasPrefix(data, []byte{0xff, 0xfe}):
@@ -146,7 +144,13 @@ func decodeText(data []byte) (string, bool) {
 		return "", false
 	}
 
-	text := strings.ReplaceAll(string(data), "\r\n", "\n")
+	return strings.TrimRight(shownText(strings.ReplaceAll(string(data), "\r\n", "\n")), "\n"), true
+}
+
+// shownText makes text safe to look at. Tabs become spaces; other control
+// characters, and the marks that make code read in another order than it runs,
+// become a visible sign.
+func shownText(text string) string {
 	var out strings.Builder
 	out.Grow(len(text))
 	for _, r := range text {
@@ -163,7 +167,7 @@ func decodeText(data []byte) (string, bool) {
 			out.WriteRune(r)
 		}
 	}
-	return strings.TrimRight(out.String(), "\n"), true
+	return out.String()
 }
 
 func fromUTF16(data []byte, low, high int) []byte {

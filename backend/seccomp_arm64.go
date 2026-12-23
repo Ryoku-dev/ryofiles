@@ -19,3 +19,5 @@ func seccompSyscalls() []int {
 }
 
 func unpackLegacySyscalls() []int { return nil }
+
+func gitLegacySyscalls() []int { return nil }

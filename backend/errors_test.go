@@ -126,6 +126,10 @@ func TestErrorMessageContract(t *testing.T) {
 		msgArchiveBroken:        "This archive is damaged or not complete",
 		msgArchiveEmpty:         "There is nothing in this archive",
 		msgArchiveName:          "Choose a name that ends in .zip or .tar.gz",
+		msgGit:                  "Git could not answer for this folder",
+		msgGitWords:             "Say what changed first",
+		msgGitMoved:             "Something else was committed since",
+		msgGitSent:              "This commit is on a server already, so it stays",
 		msgPackUnreadable:       "One of the files cannot be read, so nothing was packed",
 	}
 	for got, want := range messages {

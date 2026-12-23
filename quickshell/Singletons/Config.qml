@@ -54,6 +54,7 @@ QtObject {
         property string detailWidths: "{}"
         property string customPlaces: "[]"
         property string leftOff: "{}"
+        property string trusted: "[]"
     }
     readonly property var pinnedPlaces: Places.parse(layout.customPlaces)
     // the ways to look at a folder
@@ -93,6 +94,19 @@ QtObject {
     }
     function setLeftOff(path, file, kind, at) {
         layout.leftOff = JSON.stringify({ path: path, file: file, kind: kind, at: at });
+    }
+
+    // repositories that may run their own programs when the reader commits
+    readonly property var trusted: {
+        try {
+            const list = JSON.parse(layout.trusted);
+            return Array.isArray(list) ? list.filter(Places.valid) : [];
+        } catch (error) {
+            return [];
+        }
+    }
+    function trust(root) {
+        if (!trusted.includes(root)) layout.trusted = JSON.stringify(trusted.concat([root]).slice(-100));
     }
 
     function pinPlace(path) {

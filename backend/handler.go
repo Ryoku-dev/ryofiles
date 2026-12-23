@@ -52,6 +52,16 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return extractArchive(ctx, req.Path, req.Target, req.Name, req.Text)
 	case "compress":
 		return compressEntries(ctx, req.Paths, req.Target, req.Name)
+	case "gitStatus":
+		return gitStatus(ctx, req.Path)
+	case "gitDiff":
+		return gitDiff(ctx, req.Path, req.Paths, req.Mode == "new")
+	case "gitAdd", "gitDrop":
+		return gitPick(ctx, req.Path, req.Paths, req.Cmd == "gitAdd", req.Mode)
+	case "gitCommit":
+		return gitCommit(ctx, req.Path, req.Text, req.Mode)
+	case "gitUncommit":
+		return gitUncommit(ctx, req.Path, req.Name, req.Mode)
 	case "link":
 		return linkEntry(req.Path, req.Target)
 	case "move":
