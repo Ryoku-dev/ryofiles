@@ -103,6 +103,11 @@ func systemInstall(root string) bool {
 	if stat, ok := info.Sys().(*syscall.Stat_t); ok && int(stat.Uid) != os.Geteuid() {
 		return true
 	}
+	// A tree staged with --prefix ~/.local has the same files, and swapping it
+	// would delete everything else in ~/.local. Only our own folder is ours.
+	if !strings.HasPrefix(filepath.Base(root), "ryofiles") {
+		return true
+	}
 	return !insideDir(root, os.Getenv("HOME")) && !insideDir(root, dataHome())
 }
 

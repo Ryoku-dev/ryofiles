@@ -1807,6 +1807,25 @@ validation and that the helper never pushed to either protected branch.
 The updater still accepts numeric pre-releases. A separate stable update
 channel is needed before stable promotion.
 
+### 2026-12-22, data loss in moves, replace, names and eject
+
+A full scan of the backend found four ways to lose data without an attacker:
+
+- a move across filesystems deleted the source tree by path after the copy,
+  including files written there meanwhile. It now removes only entries whose
+  size and time still match what it copied, after a `syncfs`.
+- Replace could trash a folder that contained the source of the same move.
+- a name with invalid bytes arrives from JSON as U+FFFD and could match
+  another file. Paths holding U+FFFD are refused.
+- eject checked the partition, not the drive, so it could power off the drive
+  that holds `/`.
+
+The request limit is now 4 MiB and 16384 clipboard paths, still bounded, so a
+large selection is not refused. `backend/dataloss_test.go` covers each one and
+was seen to fail without its fix. The updater also refuses an install root
+whose folder name does not start with `ryofiles`, since the swap replaces the
+whole folder.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);
