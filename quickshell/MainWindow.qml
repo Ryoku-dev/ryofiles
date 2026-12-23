@@ -1989,7 +1989,7 @@ DesignScope {
             if (path !== window.currentPath) arrived.restart();
             window.files = decorated;
             window.currentPath = path;
-            window.folderCounts = Object.assign({}, window.folderCounts, { [path]: decorated.length });
+            window.folderCounts = Object.assign({}, window.folderCounts, { [path]: decorated.filter(file => window.showHidden || !file.hidden).length });
             window.history[window.historyIndex] = path;
             window.usingBackend = true;
             window.syncWatch();
