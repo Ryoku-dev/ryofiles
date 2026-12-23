@@ -261,13 +261,19 @@ Item {
 
                 CutRect {
                     anchors.fill: parent
-                    visible: !generated.visible || generated.paintedWidth < width - 1
+                    visible: !generated.visible
                     part: "card"
                     fill: Lithic.mix(Tone.pane, Lithic.fg, 0.045)
                 }
 
                 CutClip {
-                    anchors.fill: parent
+                    // a very tall or wide picture is shown whole, with its own corners
+                    readonly property real ratio: generated.implicitWidth / Math.max(1, generated.implicitHeight)
+                    readonly property bool whole: generated.visible && (ratio < 0.87 || ratio > 2.6)
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: whole ? Math.round(Math.min(parent.width, parent.height * ratio)) : parent.width
+                    height: whole ? Math.round(width / ratio) : parent.height
                     cut: Lithic.partCorner("card", width, height)
                     behind: Tone.pane
                     Image {
@@ -275,8 +281,7 @@ Item {
                         objectName: "previewImage"
                         anchors.fill: parent
                         source: pane.previewFile !== "" ? Urls.fileUrl(pane.previewFile) : ""
-                        fillMode: implicitHeight > implicitWidth * 1.15 || implicitWidth > implicitHeight * 2.6
-                            ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+                        fillMode: Image.PreserveAspectCrop
                         visible: status === Image.Ready
                         cache: true
                         // a small answer to the pointer: there is more to see
