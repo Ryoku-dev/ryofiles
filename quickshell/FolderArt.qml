@@ -15,6 +15,10 @@ import "lib/urls.js" as Urls
 Item {
     id: art
 
+    // a drawing reads the same way in every language
+    LayoutMirroring.enabled: false
+    LayoutMirroring.childrenInherit: true
+
     // a peekFolder reply, or nothing for a plain folder
     property var peek: null
     // the cards behind the flap: { path, kind, file }; one without a file has no picture

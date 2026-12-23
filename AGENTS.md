@@ -97,7 +97,7 @@ did not follow all of them.
   changelog entry, and verify it on a running system before proposing it.
 - Do not push until the maintainer says to.
 
-## Current state of the Ryoku fork, 2026-12-22
+## Current state of the Ryoku fork, 2026-12-23
 
 `Ryoku-dev/ryofiles`, branch `unstable-dev`, holds Clem's `v0.36.1` plus
 Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
@@ -105,7 +105,8 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
 - The window shows first. Anything heavy is built when it is first needed, so
   bindings that reach into a lazy part must wait for its items to exist.
 - The frame, 2026-12-23: `Sidebar` is the rail of places, `Spine` the long line
-  of folders above with the other tabs under it, `FindBar` the one bar at the
+  at the left with the other tabs, `PathStrip` the way to the open folder beside
+  its tab, one step for each folder and each a place to drop, `FindBar` the one bar at the
   foot and `Answer` the sheet it grows into. `lib/ask.js` reads what is typed.
   `lib/folio.js` holds every outline. The owner wants no panels, meters or
   lists at the left. The right-click menu lies over the bar on purpose.
@@ -124,6 +125,19 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
 - Qt's JavaScript engine searches `Map` and `Set` one entry at a time. Never
   look things up in one inside a sort or a loop over a folder; a plain object
   is fast. `tests/Keyboard.qml` times this in the real engine, Node hides it.
+- What stays on screen keeps its place on a click and between folders: the way,
+  the view buttons, the panel. `tests/layout.sh` holds that and every view at
+  every window size, `tests/home.sh` that no words lie on words, also from right
+  to left. Place things with anchors, never `x`, or they do not mirror.
+- `PadScroll` with `lib/coast.js` moves a list by touchpad pixels; a wheel goes
+  through `WheelScroll`. A small preview must not hold a wheel handler of its
+  own, it takes the turn from the list. A real touchpad is untested.
+- `FileScrollBar` with `lib/rail.js` says where the reader is. `lib/home.js`
+  gives the tiles of Home their room.
+- While something is dragged the list waits with its refresh. A drop asks Copy,
+  Move or Link, since `POLICIES.md` wants a move to be chosen.
+- `Backend` compares its version with the window's and starts the right one.
+  Tests that build their own backend never meet an old one: `tests/old-backend.sh`.
 - Tarball installs still update from Clem's releases, which lack this work,
   and `scripts/release.sh --push` targets that repo. Ryoku users get the
   package the desktop repo pins.

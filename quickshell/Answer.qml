@@ -283,6 +283,7 @@ Item {
                 Segmented {
                     id: scopes
                     objectName: "searchScope"
+                    anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
                     model: [I18n.tr("Here"), I18n.tr("Everywhere")]
                     currentIndex: root.scope === "everywhere" ? 1 : 0

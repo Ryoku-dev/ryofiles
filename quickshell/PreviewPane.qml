@@ -425,7 +425,7 @@ Item {
                 x: -8
                 width: parent.width + 16
                 topPadding: 22
-                Label { x: 8; bottomPadding: 6; text: I18n.tr("Changed last"); typeRole: "row"; font.pixelSize: 14; font.weight: Font.Bold }
+                Label { x: 8; width: latest.width - 16; horizontalAlignment: Text.AlignLeft; bottomPadding: 6; text: I18n.tr("Changed last"); typeRole: "row"; font.pixelSize: 14; font.weight: Font.Bold }
                 Repeater {
                     model: latest.list
                     T.AbstractButton {
@@ -443,7 +443,7 @@ Item {
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         background: CutRect { cut: 6; fill: fresh.hovered ? Tone.warmed : "transparent"; FocusRing { keyboardFocusVisible: fresh.visualFocus; part: "row" } }
                         contentItem: Item {
-                            Glyph { x: 8; anchors.verticalCenter: parent.verticalCenter; name: fresh.modelData.kind === "dir" ? "folder" : Files.glyphFor(fresh.modelData.kind); size: 16; ink: Lithic.fg3 }
+                            Glyph { anchors.left: parent.left; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter; name: fresh.modelData.kind === "dir" ? "folder" : Files.glyphFor(fresh.modelData.kind); size: 16; ink: Lithic.fg3 }
                             Label {
                                 anchors.left: parent.left
                                 anchors.leftMargin: 32

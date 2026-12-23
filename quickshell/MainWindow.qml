@@ -2909,7 +2909,7 @@ DesignScope {
             height: window.lid - y
             visible: opacity > 0
             enabled: !window.overview
-            opacity: stage.head
+            opacity: stage.beside
             transfer: fileDrag
             stage: window
             steps: window.pathSteps
@@ -2928,7 +2928,7 @@ DesignScope {
             x: atHome ? home.x + home.foot.x + (I18n.rtl ? 8 : home.foot.width - width - 8)
                 : I18n.rtl ? 5 : parent.width - width - 5
             y: atHome ? home.foot.y + 8 : 5
-            opacity: atHome ? Math.max(0, Math.min(1, home.risen * 2 - 1)) : stage.head
+            opacity: atHome ? Math.max(0, Math.min(1, home.risen * 2 - 1)) : stage.beside
             visible: opacity > 0
             spacing: 2
             // First, so the others keep their place when Trash opens.

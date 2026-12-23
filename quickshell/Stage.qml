@@ -48,6 +48,8 @@ Item {
     readonly property Board board: front.board
     // the buttons over the sheet come and go with its words
     readonly property real head: overview ? 0 : front.head * front.opacity
+    // what lies beside the sheet, the way and the view, stays while folders change
+    readonly property real beside: leavingHome ? head : overview ? 0 : 1
     readonly property real edge: front.grown === 1 ? front.pose.x + front.pose.w : place.x + place.width
     readonly property bool turning: _turn !== null
     readonly property bool fromHome: _turn !== null && _turn.home

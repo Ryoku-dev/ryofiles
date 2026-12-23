@@ -442,9 +442,11 @@ Item {
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         background: CutRect { cut: 6; fill: share.hovered ? Tone.warmed : "transparent"; FocusRing { keyboardFocusVisible: share.visualFocus; part: "row" } }
                         contentItem: Item {
-                            Rectangle { x: 8; width: 9; height: 9; color: share.modelData.ink; anchors.verticalCenter: parent.verticalCenter }
+                            Rectangle { anchors.left: parent.left; anchors.leftMargin: 8; width: 9; height: 9; color: share.modelData.ink; anchors.verticalCenter: parent.verticalCenter }
                             Label {
-                                x: 26
+                                anchors.left: parent.left
+                                anchors.leftMargin: 26
+                                horizontalAlignment: Text.AlignLeft
                                 width: Math.min(implicitWidth, parent.width - 26 - weight.width - 16)
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: share.modelData.path ? I18n.tr(share.modelData.name) : home.bars.length > 1 ? I18n.tr("Apps, the system and other folders") : I18n.tr("In use")
@@ -594,7 +596,7 @@ Item {
             at: home.plan.today
             turn: 3
             id: todayTile
-            Head { x: 18; y: 16; text: home.today ? I18n.tr("Today") : I18n.tr("Lately") }
+            Head { anchors.left: parent.left; anchors.leftMargin: 18; y: 16; text: home.today ? I18n.tr("Today") : I18n.tr("Lately") }
             Say { visible: home.lately.length === 0; x: 18; y: 42; width: parent.width - 36; text: I18n.tr("Nothing changed this week.") }
             Column {
                 x: 10
@@ -621,7 +623,8 @@ Item {
                         }
                         contentItem: Item {
                             CutRect {
-                                x: 8
+                                anchors.left: parent.left
+                                anchors.leftMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 36
                                 height: 28
@@ -683,9 +686,10 @@ Item {
             readonly property real side: fits.side
             readonly property int across: fits.across
             readonly property int down: fits.down
-            Head { x: 18; y: 16; text: I18n.tr("Folders") }
+            Head { anchors.left: parent.left; anchors.leftMargin: 18; y: 16; text: I18n.tr("Folders") }
             Grid {
-                x: 18
+                anchors.left: parent.left
+                anchors.leftMargin: 18
                 y: 52
                 columns: keptTile.across
                 columnSpacing: 12

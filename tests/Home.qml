@@ -25,6 +25,25 @@ ShellRoot {
                 tryVerify(() => !findChild(main, "stage").turning && main.shownFiles.length > 0);
             }
 
+            // Words and signs that lie over other words, in the parts that are drawn.
+            function covered(item, seen) {
+                for (const child of Array.from(item.children)) {
+                    if (!child.visible || child.opacity === 0 || child.prints !== undefined) continue; // papers in a folder do lie on each other
+                    const text = child.paintedWidth !== undefined && child.text !== undefined;
+                    if (text && child.text !== "") {
+                        const left = child.effectiveHorizontalAlignment === Text.AlignRight ? child.width - child.paintedWidth
+                            : child.effectiveHorizontalAlignment === Text.AlignHCenter ? (child.width - child.paintedWidth) / 2 : 0;
+                        const r = child.mapToItem(main, left, 0, child.paintedWidth, child.height);
+                        for (const [words, q] of seen)
+                            if (Math.min(r.x + r.width, q.x + q.width) - Math.max(r.x, q.x) > 1 && Math.min(r.y + r.height, q.y + q.height) - Math.max(r.y, q.y) > 3)
+                                { console.warn("'" + child.text + "' lies on '" + words + "'"); fail("words lie on words"); }
+                        seen.push([child.text, r]);
+                    }
+                    covered(child, seen);
+                }
+                return seen;
+            }
+
             function test_home() {
                 const root = Quickshell.env("HOME");
                 const home = findChild(main, "home");
@@ -39,6 +58,9 @@ ShellRoot {
                 compare(home.kept.map(place => place.name), ["Pictures", "Documents"]);
                 tryVerify(() => home.disk !== null && home.disk.total > 0);
                 compare(main.notice, "");
+                tryCompare(home, "risen", 1);
+                wait(300);
+                verify(covered(main, []).length > 8);
 
                 // The outlines beside the pointer light up on Home too, in Lithic alone.
                 const lights = item => (item.lit === true && item.points ? 1 : 0) + Array.from(item.children).reduce((sum, child) => sum + lights(child), 0);
@@ -96,6 +118,20 @@ ShellRoot {
                 tryVerify(() => !stage.turning && stage.front.opacity === 1 && !home.visible);
                 compare(stage.front.pose.w, stage.place.width);
                 compare(stage.back.opacity, 0);
+
+                // 7. The panel of a folder and a search keep their words apart too.
+                main.Window.window.width = 1400;
+                main.navigate(root + "/Pictures/deep");
+                tryVerify(() => main.currentPath === root + "/Pictures/deep" && !stage.turning && pane.visible);
+                tryVerify(() => findChild(main, "paneLatest").list.length > 3);
+                wait(700);
+                verify(covered(pane, []).length > 8);
+                main.openSearchBar(true);
+                tryVerify(() => findChild(main, "searchField").activeFocus);
+                keyClick("o");
+                tryVerify(() => findChild(main, "showAll").visible);
+                wait(700);
+                verify(covered(findChild(main, "searchScope").parent, []).length >= 3);
                 console.log("Home passed");
                 Qt.quit();
             }

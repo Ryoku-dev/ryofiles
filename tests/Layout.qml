@@ -226,6 +226,22 @@ ShellRoot {
                 compare(main.selectedPaths.length, 1);
                 wait(700);
                 compare(places(), were);
+
+                // The way and the view stay while one folder turns into another,
+                // and take a click in the middle of it.
+                const tools = findChild(main, "viewTools"), seat = box(tools);
+                main.navigate(root + "/Pictures/" + main.shownFiles.find(file => file.kind === "dir").name);
+                tryVerify(() => stage.turning);
+                let least = 1;
+                for (let i = 0; i < 12 && stage.turning; i++) { least = Math.min(least, tools.opacity, strip.opacity); wait(16); }
+                compare(least, 1);
+                compare(box(tools), seat);
+                main.navigate(root + "/Pictures");
+                tryVerify(() => stage.turning);
+                mouseClick(findChild(main, "menuButton"));
+                tryCompare(findChild(main, "viewMenu"), "opened", true);
+                keyClick(Qt.Key_Escape);
+                rested();
             }
 
             function test_layout() {
