@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Ryofiles contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The long line beside the open sheet. The folders above it come first, one
-// under the other, then the other tabs, which can be dragged into another
-// order. It always fills its height: opening a folder puts the one before it
-// here, and everything else makes room.
+// The long line beside the open sheet: the folder one up, then the other tabs,
+// which can be dragged into another order. It is always there and always fills
+// its height, so nothing beside it moves when a folder opens.
 import QtQuick
 import QtQuick.Templates as T
 import Lithic
@@ -19,8 +18,8 @@ Item {
 
     required property FileDrag transfer
     required property Item stage
-    // the folders above the open one, from the root of its place: { path, title }
-    property var ups: []
+    // the folder above the open one: { path, title }
+    property var up: null
     // every open tab, and which one the sheet shows
     property var tabs: []
     property int activeTabId: 0
@@ -34,18 +33,12 @@ Item {
 
     readonly property int gap: 5
     readonly property var others: root.tabs.filter(tab => tab.id !== root.activeTabId)
-    readonly property bool filled: root.ups.length + root.others.length > 0
-    readonly property var plan: Folio.line(root.ups.length, root.others.length, root.height, root.gap)
+    readonly property var plan: Folio.line(root.up ? 1 : 0, root.others.length, root.height, root.gap)
 
     // What stands in the line, by key, so a part that stays moves and only a
     // new one is built.
-    readonly property var wanted: root.ups.slice(root.plan.hidden).map((up, i) => ({
-        key: "up:" + up.path, tab: 0, path: up.path, cover: "", folded: i === 0 && root.plan.hidden > 0,
-        title: i === 0 && root.plan.hidden > 0 ? "…" : up.title, tip: up.path
-    })).concat(root.others.map(tab => ({
-        key: "tab:" + tab.id, tab: tab.id, path: String(tab.path), folded: false, title: tab.title,
-        tip: tab.path, cover: root._cover(tab)
-    })))
+    readonly property var wanted: (root.up ? [{ key: "up", tab: 0, path: root.up.path, cover: "", title: root.up.title, tip: root.up.path }] : [])
+        .concat(root.others.map(tab => ({ key: "tab:" + tab.id, tab: tab.id, path: String(tab.path), title: tab.title, tip: tab.path, cover: root._cover(tab) })))
     onWantedChanged: root._sync()
     Component.onCompleted: root._sync()
 
@@ -92,11 +85,11 @@ Item {
     property real dragDelta: 0
     property int dropIndex: -1
     readonly property bool dragging: draggedId !== 0
-    readonly property int firstTab: root.plan.slots.length - root.others.length
+    readonly property int firstTab: root.plan.length - root.others.length
     function _dropAt(from, centre) {
         let to = from;
         for (let i = 0; i < root.others.length; i++) {
-            const slot = root.plan.slots[root.firstTab + i];
+            const slot = root.plan[root.firstTab + i];
             const middle = slot.y + slot.height / 2;
             if (i < from && centre < middle) { to = i; break; }
             if (i > from && centre > middle) to = i;
@@ -122,7 +115,7 @@ Item {
             required property var model
             required property int index
             readonly property int tab: model.tab
-            readonly property var slot: root.plan.slots[index] || ({ y: 0, height: 0 })
+            readonly property var slot: root.plan[index] || ({ y: 0, height: 0 })
             readonly property bool held: root.dragging && root.draggedId === tab
             // the others make room while one is carried past them
             readonly property real nudge: {
@@ -132,7 +125,7 @@ Item {
                 const room = slot.height + root.gap;
                 return me > from && me <= root.dropIndex ? -room : me < from && me >= root.dropIndex ? room : 0;
             }
-            objectName: tab ? "tab-" + tab : "up-" + model.path
+            objectName: tab ? "tab-" + tab : "one-up"
             width: root.width
             y: held ? slot.y + root.dragDelta : from + nudgeMove.value
             height: tall
@@ -140,7 +133,7 @@ Item {
             hoverEnabled: true
             focusPolicy: Qt.TabFocus
             Accessible.role: tab ? Accessible.PageTab : Accessible.Button
-            Accessible.name: model.title
+            Accessible.name: tab ? model.title : I18n.tr("Go to %1").arg(model.title)
             onClicked: tab ? root.tabSelected(tab) : root.climbed(model.path)
             Keys.onDeletePressed: if (tab) root.tabClosed(tab)
 
@@ -153,10 +146,10 @@ Item {
             property bool _here: false
             function _settle() {
                 // a call that was put off can find the part gone
-                if (!leaf) return;
+                if (!leaf || !root) return;
                 const to = leaf.slot;
                 if (!leaf._here) {
-                    const above = root.plan.slots[leaf.index - 1];
+                    const above = root.plan[leaf.index - 1];
                     leaf.from = above ? above.y + above.height : to.y;
                     leaf._here = true;
                     if (!root.settled) { leaf.from = to.y; leaf.tall = to.height; leaf.seen = 1; return; }
@@ -164,7 +157,7 @@ Item {
                 const y = leaf.from, h = leaf.tall, o = leaf.seen;
                 if (Math.abs(y - to.y) < 0.5 && Math.abs(h - to.height) < 0.5) { Clock.stop(leaf._go); leaf.from = to.y; leaf.tall = to.height; return; }
                 Clock.run(leaf._go, Clock.big, v => {
-                    if (!leaf) return;
+                    if (!leaf || !root) return;
                     leaf.from = y + (to.y - y) * v;
                     leaf.tall = Math.max(0, h + (to.height - h) * v);
                     leaf.seen = Math.min(1, o + (1 - o) * v * 2.5);
@@ -182,15 +175,8 @@ Item {
             background: Item {
                 CutRect {
                     anchors.fill: parent
-                    // parts of one line are joined: the full corner only at its ends
                     readonly property real full: Lithic.partCorner("card", width, height)
-                    readonly property real joined: Math.min(full, 4)
-                    readonly property bool upBefore: !leaf.tab && leaf.index > 0
-                    readonly property bool upAfter: !leaf.tab && leaf.index < root.firstTab - 1
-                    cutTopLeft: upBefore ? joined : full
-                    cutTopRight: cutTopLeft
-                    cutBottomLeft: upAfter ? joined : full
-                    cutBottomRight: cutBottomLeft
+                    cut: full
                     fill: Lithic.stateFill(leaf.held ? Tone.card : Lithic.mix(Tone.side, Tone.pane, 0.55), Lithic.fg,
                         leaf.hovered || leaf.visualFocus, leaf.down, leaf.visualFocus)
                     strokeWidth: 1
@@ -257,7 +243,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         LayoutMirroring.enabled: false
                         visible: text !== "" && words.width - name.width > implicitWidth + 12
-                        text: !leaf.tab && !leaf.model.folded && root.counts[leaf.model.path] !== undefined ? root.counts[leaf.model.path] : ""
+                        text: !leaf.tab && root.counts[leaf.model.path] !== undefined ? root.counts[leaf.model.path] : ""
                         typeRole: "monoSm"
                         numeric: true
                         inkRole: "fg3"

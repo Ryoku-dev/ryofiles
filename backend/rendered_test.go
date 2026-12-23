@@ -24,7 +24,7 @@ func TestReadRenderedRefusesPlantedSymlink(t *testing.T) {
 	if err := os.Symlink(private, link); err != nil {
 		t.Fatal(err)
 	}
-	if data, err := readRendered(link); err == nil || bytes.Equal(data, tinyPNG) {
+	if data, err := readRendered(link, maxCachedPNG); err == nil || bytes.Equal(data, tinyPNG) {
 		t.Fatal("followed a symlink out of the decoder's output directory")
 	}
 }
@@ -36,7 +36,7 @@ func TestReadRenderedRefusesFIFOWithoutBlocking(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := readRendered(fifo)
+		_, err := readRendered(fifo, maxCachedPNG)
 		done <- err
 	}()
 	select {
@@ -51,12 +51,12 @@ func TestReadRenderedRefusesFIFOWithoutBlocking(t *testing.T) {
 
 func TestReadRenderedRefusesDirectoryEmptyAndHuge(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := readRendered(dir); err == nil {
+	if _, err := readRendered(dir, maxCachedPNG); err == nil {
 		t.Error("read a directory")
 	}
 	empty := filepath.Join(dir, "empty.png")
 	writeTestFile(t, empty, "")
-	if _, err := readRendered(empty); err == nil {
+	if _, err := readRendered(empty, maxCachedPNG); err == nil {
 		t.Error("read an empty file")
 	}
 	huge := filepath.Join(dir, "huge.png")
@@ -66,7 +66,7 @@ func TestReadRenderedRefusesDirectoryEmptyAndHuge(t *testing.T) {
 	}
 	file.Truncate(maxCachedPNG + 1)
 	file.Close()
-	if _, err := readRendered(huge); err == nil {
+	if _, err := readRendered(huge, maxCachedPNG); err == nil {
 		t.Error("read past the cache cap")
 	}
 }
@@ -76,7 +76,7 @@ func TestReadRenderedReadsARealFile(t *testing.T) {
 	if err := os.WriteFile(path, tinyPNG, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	data, err := readRendered(path)
+	data, err := readRendered(path, maxCachedPNG)
 	if err != nil || !bytes.Equal(data, tinyPNG) {
 		t.Fatalf("data %d bytes, err %v", len(data), err)
 	}

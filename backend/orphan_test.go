@@ -102,7 +102,7 @@ func TestSandboxTeardownKillsDescendants(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	program, args := bashProbe("-c", orphanProbeScript, "orphan-probe", marker, "/out/ready")
-	cmd, err := sandboxProcess(ctx, program, args, source, out)
+	cmd, err := sandboxProcess(ctx, program, args, source, out, maxCachedPNG)
 	if err != nil {
 		t.Fatal(err)
 	}

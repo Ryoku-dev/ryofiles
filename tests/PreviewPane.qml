@@ -52,16 +52,16 @@ ShellRoot {
                 const tone = here + "/tone.wav";
                 const folder = here + "/folder";
 
-                // 1. On by default: it comes with the file that is picked, the
-                // sheet makes room for it, and it goes with it. The View menu
-                // turns it off.
+                // 1. On by default, and there before a file is picked: it tells
+                // about the open folder, so nothing moves on a click. The View
+                // menu turns it off.
                 verify(Config.showPreview);
-                verify(!pane.visible, "nothing is picked, so nothing is told");
+                verify(pane.visible && pane.x + pane.width <= main.width);
                 const listing = findChild(main, "stage");
                 const whole = listing.place.width;
+                tryVerify(() => listing.front.pose.w < main.width - pane.width);
                 select(note);
-                tryVerify(() => pane.visible && pane.x + pane.width <= main.width);
-                tryVerify(() => listing.front.pose.w < whole - 200);
+                compare(listing.place.width, whole);
                 const listingWidth = listing.place.width;
                 const toggle = () => {
                     mouseClick(findChild(main, "menuButton"));
@@ -149,9 +149,10 @@ ShellRoot {
 
                 // 7. Ctrl+I hides the pane and persists the preference.
                 main.clearSelection();
-                tryVerify(() => !pane.visible, 5000, "it goes when nothing is chosen");
+                wait(400);
+                verify(pane.visible, "it stays, and tells about the folder");
+                compare(listing.place.width, listingWidth);
                 select(photo);
-                tryVerify(() => pane.visible);
                 main.Window.window.requestActivate();
                 tryCompare(main.Window.window, "active", true);
                 keyClick(Qt.Key_I, Qt.ControlModifier);

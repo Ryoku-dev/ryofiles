@@ -23,7 +23,7 @@ func TestSandboxCmdStartsWithEmptyEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cmd, err := sandboxProcess(context.Background(), ffmpegBin, nil, source, out)
+	cmd, err := sandboxProcess(context.Background(), ffmpegBin, nil, source, out, maxCachedPNG)
 	if err != nil {
 		t.Fatal(err)
 	}

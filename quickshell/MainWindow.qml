@@ -45,7 +45,7 @@ DesignScope {
     readonly property real gap: FrameMetrics.gap
     readonly property int railWidth: FrameMetrics.railWidth
     readonly property int spineWidth: FrameMetrics.spineWidth
-    readonly property int panelWidth: FrameMetrics.panelWidth
+    readonly property int panelWidth: FrameMetrics.panelWidth(width)
     // the sheet's tab, and the strip beside it that holds the view buttons
     readonly property int lid: FrameMetrics.lid
     // files scroll under the bay, so the last row needs this much below it
@@ -58,8 +58,7 @@ DesignScope {
     readonly property Item activeListing: detailsView ? fileDetails : stage.board
     readonly property bool sortAscending: Config.sortAscending
     // ── responsive frame classes ────────────────────────────────────────
-    // The same class as Ryotunes: below this the details panel gives its room
-    // to the files.
+    // Below this the details panel gives its room to the files.
     readonly property bool isCompact: width < FrameMetrics.compactMax
 
     // A design fixture, no longer rendered. A failed read leaves the pane
@@ -92,6 +91,21 @@ DesignScope {
         .concat(window.devices.filter(device => device.path && device.path !== "/" && device.mounted !== false)
             .map(device => ({ path: device.path, title: device.name || window.tabTitle(device.path) })))
     readonly property var foldersAbove: Folio.above(window.currentPath, window.roots)
+    readonly property var folderUp: window.foldersAbove.length ? window.foldersAbove[window.foldersAbove.length - 1]
+        : window.currentPath === window.homePath ? window.roots[0] : window.roots[1]
+    // The way to the open folder, and on to where the reader was before going up.
+    property string trail: ""
+    function _onTrail(path) { return window.trail === path || window.trail.startsWith(path === "/" ? "/" : path + "/"); }
+    readonly property var pathSteps: {
+        const here = window.currentPath;
+        if (here.charAt(0) !== "/") return [];
+        const steps = window.foldersAbove.concat([{ path: here, title: window.folderTitle }]);
+        if (window._onTrail(here)) {
+            let at = here === "/" ? "" : here;
+            for (const name of window.trail.slice(at.length + 1).split("/")) if (name) steps.push({ path: at += "/" + name, title: name });
+        }
+        return steps;
+    }
     function placeTitle(path) {
         const root = window.roots.find(root => root.path === path || (path === "~" && root.path === window.homePath));
         return root ? root.title : window.tabTitle(path);
@@ -177,6 +191,7 @@ DesignScope {
         Config.setLeftOff(path, file || (known.path === path ? known.file || "" : ""), Math.floor(Date.now() / 1000));
     }
     onCurrentPathChanged: {
+        if (!window._onTrail(window.currentPath)) window.trail = window.currentPath;
         window._noteLeftOff();
         window.typedName = "";
         window._syncActiveTab();
@@ -227,11 +242,15 @@ DesignScope {
         }
         return null;
     }
-    // The panel comes with the file that was picked and goes with it. A folder
-    // you came out of is marked without it.
-    property bool _pickedByHand: false
+    // The panel stands beside every folder of a wide window, so choosing a file
+    // moves nothing. Without a chosen file it tells about the open folder.
     readonly property bool previewPaneVisible: Config.showPreview && !window.isCompact && !window.overview
-        && window.selectedPaths.length > 0 && window._pickedByHand
+    readonly property var openFolder: {
+        if (!window.previewPaneVisible || window.selectedPaths.length || window.showsResults) return null;
+        const counts = {};
+        for (const file of window.shownFiles) counts[file.kind] = (counts[file.kind] || 0) + 1;
+        return { path: window.currentPath, title: window.folderTitle, counts: counts };
+    }
     property int previewRefresh: 0
     property string selectionAnchor: ""
     property var pendingPaths: []
@@ -712,7 +731,6 @@ DesignScope {
         // does not see the previous tab's results against the new selection.
         window.selectedPaths = (tab.selectedPaths || []).slice();
         window.selectionAnchor = tab.selectionAnchor || "";
-        window._pickedByHand = window.selectedPaths.length > 0;
         window._switchingTab = false;
         stage.land();
         if (!window.searchBarOpen && findBar.searchField.activeFocus)
@@ -1424,6 +1442,11 @@ DesignScope {
         if (!window.noticeIsError) window.setNotice("", false);
     }
 
+    // Only a press that landed on a file may count as half of a double click.
+    function pressFile(path, modifiers) {
+        window.pickFile(path, modifiers);
+        outsideClickArea.picked = Object.assign({ path: path }, outsideClickArea.press);
+    }
     function pickFile(path, modifiers) {
         window.dropNotice();
         const before = window.selectedPath;
@@ -1434,9 +1457,7 @@ DesignScope {
             ctrlHeld, shiftHeld, visible, window.selectionAnchor);
         if (!shiftHeld || !window.selectionAnchor) window.selectionAnchor = path;
         window.cursorPath = path;
-        window._pickedByHand = true;
         if (path !== before) window._carryPicture(path);
-        outsideClickArea.picked = Object.assign({ path: path }, outsideClickArea.press);
         // the arrow keys belong to the files after a click on one
         fileListPane.forceActiveFocus();
     }
@@ -1505,12 +1526,13 @@ DesignScope {
         window.arrival = { select: here };
     }
 
-    // To a folder further up; the one that leads back here stays selected.
+    // To another folder on the way. From below, the one that leads back here
+    // stays selected.
     function climbTo(path) {
         const here = window.currentPath;
         window.navigate(path);
-        const rest = here.slice(path === "/" ? 1 : path.length + 1).split("/")[0];
-        window.arrival = { select: (path === "/" ? "" : path) + "/" + rest };
+        const base = path === "/" ? "" : path;
+        if (here !== path && here.startsWith(base + "/")) window.arrival = { select: base + "/" + here.slice(base.length + 1).split("/")[0] };
     }
 
     // A folder another program asked for gets its own tab; a file is shown
@@ -2017,6 +2039,65 @@ DesignScope {
         window.refreshListing(window.history[window.historyIndex]);
     }
 
+    Timer { id: patience; property var over: null; interval: 150; onTriggered: over() }
+    function _showListing(ownerId, id, path, entries) {
+        if (window._tabListingPending[ownerId] !== id) return;
+        let ownerTab = null;
+        for (let i = 0; i < window.tabs.length; i++) {
+            if (window.tabs[i].id === ownerId) ownerTab = window.tabs[i];
+        }
+        if (!ownerTab) return;
+        const decorated = Files.decorate(entries);
+        if (ownerId !== window.activeTabId) {
+            window.tabs = window.tabs.map(tab => tab.id === ownerId
+                ? Object.assign({}, tab, {
+                    path: path, title: window.tabTitle(path), files: decorated
+                })
+                : tab);
+            if (window.creationRefresh && window.creationRefresh.id === id)
+                window.creationRefresh = null;
+            return;
+        }
+        window.lastListingId = id;
+        const samePlace = window.currentPath === path;
+        if (!samePlace) fileMenu.visible = false;
+        if (!samePlace && createDialog.visible && !createDialog.busy) createDialog.close();
+        if (!samePlace) stage.turn(window.usingBackend && !window.showsResults ? window.currentPath : "", path);
+        window.files = decorated;
+        window.currentPath = path;
+        window.folderCounts = Object.assign({}, window.folderCounts, { [path]: decorated.filter(file => window.showHidden || !file.hidden).length });
+        window.history[window.historyIndex] = path;
+        window.usingBackend = true;
+        window.syncWatch();
+        // A good listing retires any stale error so a notice from an
+        // earlier failure cannot stick at the bottom of the pane. A
+        // listing older than the protected refresh must not clear it.
+        if (window.partialRefresh < 0 || id > window.partialRefresh)
+            window.setNotice("", false);
+        if (!samePlace) window.clearSelection();
+        if (window.arrival) {
+            const arrival = window.arrival;
+            window.arrival = null;
+            const wanted = {};
+            [].concat(arrival.select || []).forEach(path => wanted[path] = true);
+            const found = window.shownFiles.filter(entry => wanted[entry.path]);
+            if (found.length) window.selectShown(found[0]);
+            if (found.length > 1) window.selectedPaths = found.map(entry => entry.path);
+            if (arrival.filters) window.runSearch(arrival.query || "", arrival.filters, false);
+        }
+        stage.land();
+        if (window.askedPath) {
+            const asked = window.askedPath;
+            window.askedPath = "";
+            window.openFromOutside(asked);
+        }
+        if (window.creationRefresh && id >= window.creationRefresh.id) {
+            if (samePlace) window.showCreated(window.creationRefresh);
+            window.creationRefresh = null;
+        }
+        window._syncActiveTab();
+    }
+
     // Select only an entry actually returned by the matching refresh. A
     // search or hidden-file filter can legitimately exclude the new name.
     property var creationRefresh: null
@@ -2035,7 +2116,6 @@ DesignScope {
     }
 
     function selectShown(entry) {
-        window._pickedByHand = false;
         window.selectedPaths = [entry.path];
         window.selectionAnchor = entry.path;
         window.cursorPath = entry.path;
@@ -2051,62 +2131,16 @@ DesignScope {
             const owner = window._listingOwners[id];
             delete window._listingOwners[id];
             const ownerId = owner !== undefined ? owner : window.activeTabId;
-            if (window._tabListingPending[ownerId] !== id) return;
-            let ownerTab = null;
-            for (let i = 0; i < window.tabs.length; i++) {
-                if (window.tabs[i].id === ownerId) ownerTab = window.tabs[i];
-            }
-            if (!ownerTab) return;
-            const decorated = Files.decorate(entries);
-            if (ownerId !== window.activeTabId) {
-                window.tabs = window.tabs.map(tab => tab.id === ownerId
-                    ? Object.assign({}, tab, {
-                        path: path, title: window.tabTitle(path), files: decorated
-                    })
-                    : tab);
-                if (window.creationRefresh && window.creationRefresh.id === id)
-                    window.creationRefresh = null;
-                return;
-            }
-            window.lastListingId = id;
-            const samePlace = window.currentPath === path;
-            if (!samePlace) fileMenu.visible = false;
-            if (!samePlace && createDialog.visible && !createDialog.busy) createDialog.close();
-            if (!samePlace) stage.turn(window.usingBackend && !window.showsResults ? window.currentPath : "", path);
-            window.files = decorated;
-            window.currentPath = path;
-            window.folderCounts = Object.assign({}, window.folderCounts, { [path]: decorated.filter(file => window.showHidden || !file.hidden).length });
-            window.history[window.historyIndex] = path;
-            window.usingBackend = true;
-            window.syncWatch();
-            // A good listing retires any stale error so a notice from an
-            // earlier failure cannot stick at the bottom of the pane. A
-            // listing older than the protected refresh must not clear it.
-            if (window.partialRefresh < 0 || id > window.partialRefresh)
-                window.setNotice("", false);
-            if (!samePlace) window.clearSelection();
-            if (window.arrival) {
-                const arrival = window.arrival;
-                window.arrival = null;
-                const wanted = {};
-                [].concat(arrival.select || []).forEach(path => wanted[path] = true);
-                const found = window.shownFiles.filter(entry => wanted[entry.path]);
-                if (found.length) window.selectShown(found[0]);
-                if (arrival.byHand) window._pickedByHand = true;
-                if (found.length > 1) window.selectedPaths = found.map(entry => entry.path);
-                if (arrival.filters) window.runSearch(arrival.query || "", arrival.filters, false);
-            }
-            stage.land();
-            if (window.askedPath) {
-                const asked = window.askedPath;
-                window.askedPath = "";
-                window.openFromOutside(asked);
-            }
-            if (window.creationRefresh && id >= window.creationRefresh.id) {
-                if (samePlace) window.showCreated(window.creationRefresh);
-                window.creationRefresh = null;
-            }
-            window._syncActiveTab();
+            // The first pictures tell their shape before the folder opens, so
+            // no tile moves once it is there. A slow disk is not waited for.
+            const unknown = ownerId !== window.activeTabId || window.currentPath === path || window.detailsView ? []
+                : entries.filter(entry => entry.kind === "image" && !Backend.shapes[entry.path]).slice(0, Backend.shapesBatch).map(entry => entry.path);
+            let shown = false;
+            const show = () => { if (!shown) window._showListing(ownerId, id, path, entries); shown = true; };
+            if (!unknown.length) return show();
+            Backend.pictureShapes(unknown, show);
+            patience.over = show;
+            patience.restart();
         }
         function onDirChanged(path, names, listing, content) {
             if (path !== window.watchedPath) return;
@@ -2527,8 +2561,8 @@ DesignScope {
         cursorShape: undefined
         propagateComposedEvents: true
 
-        // The panel that opens on a click moves the files under the pointer.
-        // The second click of a double one still means the file of the first.
+        // A folder that refreshes can move the files between two clicks. The
+        // second one of a double click still means the file of the first.
         property var press: null
         property var picked: null
         onClicked: mouse => mouse.accepted = true
@@ -2606,7 +2640,7 @@ DesignScope {
             width: window.spineWidth
             stage: window
             transfer: fileDrag
-            ups: window.foldersAbove
+            up: window.folderUp
             tabs: window.tabs
             activeTabId: window.activeTabId
             counts: window.folderCounts
@@ -2619,7 +2653,7 @@ DesignScope {
 
         // Where the open folder lies when nothing moves. Everything that opens
         // or closes beside it changes this, and the sheet travels there.
-        readonly property real start: window.railWidth + window.gap + (spine.filled ? window.spineWidth + window.gap : 0)
+        readonly property real start: window.railWidth + window.gap + window.spineWidth + window.gap
         readonly property real panelRoom: window.previewPaneVisible ? window.panelWidth + window.gap : 0
         readonly property rect place: Qt.rect(I18n.rtl ? panelRoom : start, 0, Math.max(60, width - start - panelRoom), height)
 
@@ -2725,7 +2759,7 @@ DesignScope {
                 barWidth: findBar.width
                 depth: findBar.height + FrameMetrics.bayRoom
                 onOpened: path => window.activateEntry(path)
-                onPicked: (path, modifiers) => window.pickFile(path, modifiers)
+                onPicked: (path, modifiers) => window.pressFile(path, modifiers)
                 onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
                 onClosed: window.showsResults ? window.clearSearch()
                     : window.tabs.length > 1 ? window.closeTab(window.activeTabId) : window.navigate(window.homePath)
@@ -2798,7 +2832,7 @@ DesignScope {
                     cutPaths: window.cutPaths
                     ascending: !window.daysView && window.sortAscending
                     onReverseOrder: Config.setSortAscending(!window.sortAscending)
-                    onPicked: (path, modifiers) => window.pickFile(path, modifiers)
+                    onPicked: (path, modifiers) => window.pressFile(path, modifiers)
                     onOpened: path => window.activateEntry(path)
                     onClearSelection: window.clearSelection()
                     onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
@@ -2819,7 +2853,6 @@ DesignScope {
                     selectedPaths: window.selectedPaths
                     onFinished: paths => {
                         window.dropNotice();
-                        window._pickedByHand = true;
                         window.selectedPaths = paths;
                         window.selectionAnchor = paths.length ? paths[0] : "";
                     }
@@ -2827,14 +2860,35 @@ DesignScope {
             }
         }
 
+        // ── the way to it, behind the sheet ──
+        PathStrip {
+            id: pathStrip
+            readonly property real from: frame.start + FrameMetrics.tabWidth(window.width) + window.lid + 2
+            readonly property real to: frame.width - tools.width - 14
+            x: I18n.rtl ? frame.width - to : from
+            y: 9
+            width: Math.max(0, to - from)
+            height: window.lid - y
+            visible: opacity > 0
+            enabled: !window.overview
+            opacity: stage.head
+            transfer: fileDrag
+            stage: window
+            steps: window.pathSteps
+            current: window.foldersAbove.length
+            onClimbed: path => window.climbTo(path)
+            onOpened: path => window.newTab(path)
+            onEdited: findBar.editPath()
+        }
+
         // ── how the folder is shown ──
         Row {
             id: tools
             objectName: "viewTools"
-            readonly property bool short: (window.overview ? home.foot.width : frame.place.width) < 540
+            readonly property bool short: (window.overview ? home.foot.width : frame.width - frame.start) < 640
             readonly property bool atHome: window.overview
             x: atHome ? home.x + home.foot.x + (I18n.rtl ? 8 : home.foot.width - width - 8)
-                : I18n.rtl ? frame.place.x + frame.place.width - stage.edge + frame.place.x + 4 : stage.edge - width - 5
+                : I18n.rtl ? 5 : parent.width - width - 5
             y: atHome ? home.foot.y + 8 : 5
             opacity: atHome ? Math.max(0, Math.min(1, home.risen * 2 - 1)) : stage.head
             visible: opacity > 0
@@ -2940,6 +2994,8 @@ DesignScope {
             }
             refreshTick: window.previewRefresh
             atTrash: window.atTrash
+            place: window.openFolder
+            canCreate: window.canCreate
             onActed: kind => {
                 if (kind === "open") window.activateEntry(window.selectedPath, true);
                 else window.startOperation(kind, window.selectedPath);
@@ -3003,8 +3059,8 @@ DesignScope {
             filters: window.searchFilters
             canBack: window.historyIndex > 0
             canForward: window.historyIndex < window.history.length - 1
-            notice: selectionBox.dragging ? I18n.tr("%1 selected").arg(selectionBox.preview.size) : window.notice
-            noticeIsError: window.noticeIsError
+            notice: selectionBox.dragging ? I18n.tr("%1 selected").arg(selectionBox.preview.size) : window.notice || (Backend.outdated ? Backend.outdatedText : "")
+            noticeIsError: window.notice ? window.noticeIsError : Backend.outdated
             noticeUndo: window.noticeUndo && window.canUndo
             carried: window.atTrash ? null : window.clipboard
             canPaste: window.usingBackend

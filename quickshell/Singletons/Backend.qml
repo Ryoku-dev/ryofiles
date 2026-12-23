@@ -5,6 +5,8 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Ryoku.Ui.Singletons
+import "../lib/prefetch.js" as Prefetch
 import "../lib/protocol.js" as Protocol
 
 // The one process bridge to the Go backend. Requests go out as one JSON line
@@ -70,6 +72,7 @@ Singleton {
             backend._restarts = 0;
             const queued = backend._queue;
             backend._queue = [];
+            backend._checkAge();
             for (const line of queued)
                 process.write(line + "\n");
             backend.started();
@@ -278,24 +281,30 @@ Singleton {
         });
     }
 
-    // A folder's peek with the pictures it names, ready to draw. The last one
-    // stays, so a folder that closes has its pictures at once.
+    // What looks out of a folder: { peek, prints: [{ path, kind, file }] }. A card
+    // without a file has no picture. The last one stays, so a folder that closes
+    // has its cards at once.
     // ponytail: one small entry for each folder ever seen; drop the oldest if it matters
     property var covers: ({})
+    signal covered(string path)
     function cover(path, callback) {
         backend.peekFolder(path, peek => {
             if (!peek) return callback(null);
-            const made = [];
-            let left = peek.pictures.length;
+            const prints = peek.cards.map(card => ({ path: card.path, kind: card.kind, file: "" }));
+            const drawn = prints.filter(print => Prefetch.eligible(print.kind));
+            let left = drawn.length, dropped = false;
             const tell = () => {
-                backend.covers[path] = { peek: peek, prints: made.filter(print => print && print.file) };
+                if (dropped) return callback(undefined);
+                backend.covers[path] = { peek: peek, prints: prints };
                 callback(backend.covers[path]);
+                backend.covered(path);
             };
             if (!left) return tell();
-            peek.pictures.forEach((picture, i) => backend.thumbnail(picture, 128, 1, file => {
-                made[i] = { path: picture, file: file || "" };
+            for (const print of drawn) backend.thumbnail(print.path, 128, 1, file => {
+                print.file = file || "";
+                if (file === undefined) dropped = true;
                 if (--left === 0) tell();
-            }));
+            });
         });
     }
 
@@ -303,8 +312,12 @@ Singleton {
     // the screen, so they stay sharp on a dense one.
     property real pixelRatio: 1
     onPixelRatioChanged: backend.resetThumbnails()
+    // Above previewMost it is a whole window full, and counted in its pixels already.
+    readonly property int previewMost: 1024
+    readonly property int viewMost: 4096
     function _pixels(size) {
-        return Math.min(1024, Math.ceil(size * backend.pixelRatio / 32) * 32);
+        return size > backend.previewMost ? Math.min(backend.viewMost, size)
+            : Math.min(backend.previewMost, Math.ceil(size * backend.pixelRatio / 32) * 32);
     }
 
     function setClipboard(mode, paths, callback, onFailure) {
@@ -338,6 +351,18 @@ Singleton {
         return !!backend._thumbIds[backend.thumbnailKey(path, size)];
     }
 
+    // The largest picture there is of a file, to show until the right one is made.
+    function largest(path) {
+        const prefix = path + "|";
+        let size = 0, file = "";
+        for (const made of [backend.earlier, backend.thumbnails]) for (const key in made) {
+            if (!key.startsWith(prefix) || !made[key]) continue;
+            const has = Number(key.slice(prefix.length));
+            if (has >= size) { size = has; file = made[key]; }
+        }
+        return file;
+    }
+
     // Returns true only when a new request was sent, so a delegate that
     // merely joined a view-driven prefetch does not cancel it later.
     function thumbnail(path, size, priority, callback) {
@@ -355,7 +380,6 @@ Singleton {
             const existing = backend._pending[existingId];
             if (existing && (existing.priority || 0) <= (priority || 0)) {
                 if (callback) {
-                    if (!existing.callbacks) existing.callbacks = [];
                     existing.callbacks.push(callback);
                 }
                 return false;
@@ -376,9 +400,11 @@ Singleton {
         const id = backend._thumbIds[key];
         if (!id) return;
         delete backend._thumbIds[key];
-        if (backend._pending[id]) {
+        const pending = backend._pending[id];
+        if (pending) {
             delete backend._pending[id];
             backend._send(Protocol.kinds.cancel, { cancelId: id });
+            backend._dropped(pending.callbacks);
         }
     }
 
@@ -401,18 +427,26 @@ Singleton {
         backend.thumbnails = next;
     }
 
+    // undefined: not refused, only dropped. Who is still on screen asks again.
+    function _dropped(waiting) { Qt.callLater(() => { for (const tell of waiting) tell(undefined); }); }
+
     // Leaving a folder kills decoders that are still running for it. One bulk
     // request replaces one cancel line per tile, and the backend drains its
     // queue as well as cancelling the active jobs.
     function cancelThumbnails() {
-        const ids = [];
+        const waiting = [];
+        let any = false;
         for (const key in backend._pending) {
-            if (backend._pending[key].kind === Protocol.kinds.thumbnail) ids.push(Number(key));
+            const pending = backend._pending[key];
+            if (pending.kind !== Protocol.kinds.thumbnail) continue;
+            waiting.push(...pending.callbacks);
+            delete backend._pending[key];
+            any = true;
         }
-        if (ids.length === 0) return;
-        for (const id of ids) delete backend._pending[id];
         backend._thumbIds = ({});
+        if (!any) return;
         backend._send(Protocol.kinds.cancel, { cancelKind: "thumbnail" });
+        backend._dropped(waiting);
     }
 
     // Issue #9: a source edited outside the app must not keep its old preview
@@ -468,8 +502,13 @@ Singleton {
         return true;
     }
 
-    function ping() {
-        backend._send(Protocol.kinds.ping, {});
+    // Starting it again did not help: the program on the disk is the old one.
+    property bool outdated: false
+    readonly property string outdatedText: I18n.tr("Ryofiles is only partly updated: its helper program is older than this window. Update Ryofiles, or start a source copy with run.sh")
+    function _checkAge() {
+        backend._send(Protocol.kinds.ping, {}, { callback: result => {
+            backend.outdated = result.api < Protocol.apiVersion && !backend._renew();
+        } });
     }
 
     // Only the request that still owns the key may clear it.
@@ -493,7 +532,11 @@ Singleton {
         }
 
         const pending = backend._pending[reply.id];
-        if (pending && reply.code === Protocol.codes.unknownCommand && backend._renew()) return;
+        if (pending && reply.code === Protocol.codes.unknownCommand) {
+            if (backend._renew()) return;
+            backend.outdated = true;
+            reply.error = backend.outdatedText;
+        }
         const pendingKind = pending ? pending.kind : "unknown";
         delete backend._pending[reply.id];
 
@@ -520,7 +563,7 @@ Singleton {
             return;
         }
 
-        if (pendingKind === Protocol.kinds.ping || pendingKind === Protocol.kinds.cancel) {
+        if (pendingKind === Protocol.kinds.cancel) {
             if (pending.callback) pending.callback(reply.ok);
             return;
         }

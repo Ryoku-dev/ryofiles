@@ -13,7 +13,7 @@ import (
 // orientation afterwards. Orientation runs on the small result, so a 90 degree
 // rotation costs a thumbnail sized loop, not a full frame one.
 func thumbnailImage(src image.Image, size, orientation int) image.Image {
-	if size <= 0 || size > thumbnailMaxSize {
+	if size <= 0 || size > viewMaxSize {
 		size = thumbnailSize
 	}
 	bounds := src.Bounds()
@@ -22,6 +22,10 @@ func thumbnailImage(src image.Image, size, orientation int) image.Image {
 		return image.NewNRGBA(image.Rect(0, 0, 1, 1))
 	}
 	dw, dh := fitThumbnail(w, h, size)
+	if size > thumbnailMaxSize && max(w, h) <= size {
+		// a view shows the picture itself; blowing it up is the window's choice
+		dw, dh = w, h
+	}
 	var scaled image.Image
 	if dw == w && dh == h {
 		scaled = src

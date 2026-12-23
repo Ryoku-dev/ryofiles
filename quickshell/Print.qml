@@ -15,6 +15,8 @@ Item {
     property url source
     property real corner: 6
     property real zoom: 1
+    // shows through a picture that is partly clear, so it is never lost on the sheet
+    property color backing: "transparent"
     property alias asynchronous: image.asynchronous
     readonly property alias status: image.status
     readonly property bool ready: image.status === Image.Ready
@@ -38,6 +40,15 @@ Item {
         visible: root._drawn && image.implicitWidth > 0
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            fillColor: root.backing
+            strokeWidth: -1
+            // a little smaller, or it would line the edge of a full picture
+            PathSvg {
+                path: Folio.outline([[0.8, 0.8], [root.width - 0.8, 0.8], [root.width - 0.8, root.height - 0.8], [0.8, root.height - 0.8]],
+                    { cut: Lithic.style.shape !== "round", corner: Math.min(root.corner, root.width / 2, root.height / 2) })
+            }
+        }
         ShapePath {
             // the outline measures a texture in the screen's own pixels
             readonly property real cover: Math.max(root.width / Math.max(1, image.implicitWidth), root.height / Math.max(1, image.implicitHeight)) * root.zoom

@@ -56,6 +56,7 @@ Item {
     component Side: Paper {
         id: side
         transfer: stage.transfer
+        shown: !stage.overview
         floor: stage.height
         barX: stage.barX
         barWidth: stage.barWidth
@@ -168,7 +169,7 @@ Item {
         paper.head = 1;
         paper.z = 1;
         paper.settled = true;
-        paper.put(stage.overview ? Object.assign({}, paper.rest, { o: 0 }) : paper.rest);
+        paper.put(paper.rest);
         old.halt();
         old.put(Object.assign({}, old.pose, { o: 0 }));
         old.head = 1;
@@ -287,7 +288,7 @@ Item {
 
     // Home is not a paper: its tiles come up one after another
     function _landHome(turn, paper, old) {
-        paper.put(Object.assign({}, paper.rest, { o: 0 }));
+        paper.put(paper.rest);
         const card = !turn.aside && !turn.home && turn.from && stage.home && stage._under(turn.to, turn.from)
             ? stage.home.folder(stage._door(turn.to, turn.from)) : null;
         if (card && old.pose.o > 0.5) {

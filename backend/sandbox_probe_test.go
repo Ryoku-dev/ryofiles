@@ -23,7 +23,7 @@ func sandboxProbe(t *testing.T, dir, content, program string, args []string) (st
 	if err := os.Mkdir(out, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	cmd, err := sandboxProcess(context.Background(), program, args, secret, out)
+	cmd, err := sandboxProcess(context.Background(), program, args, secret, out, maxCachedPNG)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func sandboxProbe(t *testing.T, dir, content, program string, args []string) (st
 func sandboxCommandOutput(t *testing.T, tool string, args []string, source string) (string, error) {
 	t.Helper()
 	out := t.TempDir()
-	cmd, err := sandboxCommand(context.Background(), tool, args, source, out)
+	cmd, err := sandboxCommand(context.Background(), tool, args, source, out, maxCachedPNG)
 	if err != nil {
 		return "", err
 	}

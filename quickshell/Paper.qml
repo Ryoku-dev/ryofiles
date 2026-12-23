@@ -19,6 +19,8 @@ Sheet {
     required property FileDrag transfer
     // the paper the reader has in front of them
     property bool front: false
+    // Home lies here in its place, so a sheet that follows the window stays unseen
+    property bool shown: true
     property string title: ""
     property string count: ""
     property bool closable: false
@@ -37,9 +39,9 @@ Sheet {
     readonly property real _named: 20 + words.implicitWidth + (closable ? 34 : 0) + 26
     readonly property real _wide: place.width * 0.56
     // the count goes before the name is cut short
-    readonly property bool counted: count !== "" && _named + 12 + number.implicitWidth <= _wide
-    readonly property real tabWidth: Math.min(_wide, Math.max(150, _named + (counted ? 12 + number.implicitWidth : 0)))
-    readonly property var rest: ({ x: place.x, y: place.y, w: place.width, h: place.height, k: 1, o: 1, tab: tabWidth, bay: 1 })
+    readonly property bool counted: count !== "" && _named + 12 + number.implicitWidth <= tabWidth
+    readonly property real tabWidth: Math.min(_wide, FrameMetrics.tabWidth(board.windowWidth))
+    readonly property var rest: ({ x: place.x, y: place.y, w: place.width, h: place.height, k: 1, o: shown ? 1 : 0, tab: tabWidth, bay: 1 })
     property var pose: ({ x: 0, y: 0, w: 100, h: 100, k: 1, o: 0, tab: 0, bay: 0 })
     // the words of the lid come and go on their own
     property real head: 1
@@ -163,8 +165,9 @@ Sheet {
             Plaque {
                 objectName: "leaveFolder"
                 visible: paper.closable
-                anchors.left: paper.counted ? number.right : name.right
-                anchors.leftMargin: 8
+                // at the end of the tab, where it stays from folder to folder
+                anchors.right: parent.right
+                anchors.rightMargin: 14
                 anchors.verticalCenter: parent.verticalCenter
                 part: "iconButton"
                 kind: "quiet"

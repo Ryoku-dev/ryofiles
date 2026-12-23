@@ -93,7 +93,7 @@ Item {
         const seen = [];
         let left = places.length;
         places.forEach((path, i) => Backend.cover(path, cover => {
-            if (cover) seen[i] = { path: path, name: Places.label(path) };
+            if (cover !== null) seen[i] = { path: path, name: Places.label(path) };
             if (--left === 0 && now()) home._keep("kept", seen.filter((place, k) => place && places.indexOf(place.path) === k));
         }));
         sizing.restart();
@@ -108,13 +108,16 @@ Item {
                 count: cover.peek.count, more: cover.peek.more, prints: cover.prints };
             home._keep("last", next);
             // the small ones stand in until the right size is made
-            cover.prints.forEach((print, i) => Backend.thumbnail(print.path, 512, 0, file => {
+            cover.prints.filter(print => print.file).forEach(print => Backend.thumbnail(print.path, 512, 0, file => {
                 if (!file || home.last.path !== path) return;
                 home.sharper = Object.assign({}, home.sharper, { [print.path]: file });
             }));
         });
     }
     property var sharper: ({})
+    // counts the covers that came, for the folders on the shelf
+    property int news: 0
+    Connections { target: Backend; enabled: home.live; function onCovered() { home.news++; } }
     // What fills the disk takes a walk through the folders: later, one by one,
     // and not again for a while.
     Timer {
@@ -253,7 +256,7 @@ Item {
                 width: parent.width - 28
                 height: parent.height - 122
                 spacing: 8
-                readonly property var prints: home.last.prints || []
+                readonly property var prints: (home.last.prints || []).filter(print => print.kind !== "dir")
                 property int over: -1
                 HoverHandler { onHoveredChanged: if (!hovered) strip.over = -1 }
                 Repeater {
@@ -269,10 +272,24 @@ Item {
                         readonly property real all: { let sum = 0; for (let i = 0; i < flex.count; i++) { const it = flex.itemAt(i); sum += it ? it.share : 1; } return sum; }
                         width: (strip.width - strip.spacing * (flex.count - 1)) * share / Math.max(0.1, all)
                         height: strip.height
-                        Print {
+                        Loader {
+                            active: frame.modelData.file !== ""
                             anchors.fill: parent
-                            corner: 9
-                            source: Urls.fileUrl(home.sharper[frame.modelData.path] || frame.modelData.file)
+                            sourceComponent: Print {
+                                corner: 9
+                                backing: Tone.plate
+                                source: Urls.fileUrl(home.sharper[frame.modelData.path] || frame.modelData.file)
+                            }
+                        }
+                        Loader {
+                            active: frame.modelData.file === ""
+                            anchors.fill: parent
+                            sourceComponent: FilePreview {
+                                rich: true
+                                corner: 9
+                                imageSize: 128
+                                modelData: ({ path: frame.modelData.path, kind: frame.modelData.kind, name: Files.basename(frame.modelData.path) })
+                            }
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -601,7 +618,7 @@ Item {
                             Behavior on scale { NumberAnimation { duration: Tone.quick } }
                             open: place.lift
                             chosen: drop.containsDrag
-                            readonly property var cover: Backend.covers[place.modelData.path] || null
+                            readonly property var cover: { void home.news; return Backend.covers[place.modelData.path] || null; }
                             peek: cover ? cover.peek : null
                             prints: cover ? cover.prints : []
                             glyph: prints.length ? "" : Places.mark(place.modelData.path, home.root)

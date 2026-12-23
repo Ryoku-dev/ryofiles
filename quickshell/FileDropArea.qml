@@ -15,6 +15,8 @@ DropArea {
     required property FileDrag transfer
     property string folder: ""
     property bool pin: false
+    // its owner shows by itself that something hangs over it
+    property bool bare: false
     signal pinRequested(string path)
 
     keys: ["ryofiles-files", "text/uri-list"]
@@ -66,7 +68,7 @@ DropArea {
 
     CutRect {
         anchors.fill: parent
-        visible: area.containsDrag
+        visible: area.containsDrag && !area.bare
         cut: Tone.rowCut
         fill: Tone.hoverWash
         strokeWidth: 2 * LithicTokens.size.hairline

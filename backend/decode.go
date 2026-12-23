@@ -318,7 +318,7 @@ func decodeStill(ctx context.Context, source string, info os.FileInfo, size int,
 	if err := encoder.Encode(&buf, out); err != nil {
 		return nil, err
 	}
-	if buf.Len() > maxCachedPNG {
+	if int64(buf.Len()) > pngCap(size) {
 		return nil, fmt.Errorf("encoded thumbnail is too large")
 	}
 	return buf.Bytes(), nil

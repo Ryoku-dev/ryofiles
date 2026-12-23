@@ -85,7 +85,7 @@ func parsePNGText(payload []byte, meta map[string]string) {
 // verified; skipped chunks are never decoded here. The work is bounded by the
 // file size, the chunk size and the chunk count.
 func readPNGMetadataAt(r io.ReaderAt, size int64) (map[string]string, error) {
-	if size < int64(len(pngSignature)) || size > maxCachedPNG {
+	if size < int64(len(pngSignature)) || size > maxViewPNG {
 		return nil, errors.New("bad PNG size")
 	}
 	header := make([]byte, len(pngSignature))

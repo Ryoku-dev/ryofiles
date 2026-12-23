@@ -1912,6 +1912,34 @@ Replies are validated in `protocol.js`. A failure of either command, or of
 with `go test -run 'Shapes|Overview' ./...`, `protocol.test.mjs` and
 `tests/home.sh`.
 
+### 2026-12-23, pictures for the whole window, folder cards and the protocol's age
+
+An opened picture was a preview of 1024 pixels at the most. `thumbnail` now
+takes sizes up to 4096 for a picture that fills the window. The path of the
+bytes has not changed: Go decodes a still that fits its caps, everything else
+runs in the bwrap sandbox, and Qt only loads a PNG that Go has checked.
+
+- Nothing is made larger than the source, so a small file cannot ask for a
+  large result.
+- Results over 1024 pixels lie in a cache area of their own, `view`, private
+  like the others, with 64 entries and 256 MiB. One PNG there may be 48 MiB
+  (4 MiB for tiles). The sandbox's file limit is twice the cap that applies.
+  Memory, time and process limits are as before.
+- Clearing the cache and changing a file clear that area too.
+
+`peekFolder` returns up to three entries of any kind, as a path and a kind from
+the fixed list, where it returned pictures only. It still reads names alone, at
+most 513, behind the same `O_NOFOLLOW` and file system checks. The window reads
+the first lines of a text file through `readText`, and only once the pointer is
+on its folder. `protocol.js` checks each card.
+
+`ping` answers with the number of the protocol. The window asks it before
+anything else, so new window files never talk to a process that is older than
+they are: it is started anew once, and if it stays old the window says so.
+
+Verified with `go test -run 'View|Reduced|PeekFolder' ./...`,
+`protocol.test.mjs`, `tests/old-backend.sh` and `tests/layout.sh`.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

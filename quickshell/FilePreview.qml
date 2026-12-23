@@ -34,6 +34,8 @@ Item {
     // The owning view clears this while the tile is far outside the viewport,
     // so offscreen delegates do not queue decoder work.
     property bool nearViewport: true
+    // what lies on a sheet that is going asks for nothing more
+    property bool live: true
     // Visible tiles are served before the one row margin.
     property int priority: 0
 
@@ -116,6 +118,8 @@ Item {
             // the callback still fires when this request merely joins it.
             const sent = Backend.thumbnail(path, size, preview.priority, function (file) {
                 if (ticket.dead || preview.thumbKey !== ticket.key) return;
+                // dropped with everything else, but it is still wanted here
+                if (file === undefined) { if (preview.live) thumbRequest.restart(); return; }
                 preview.previewFile = file || "";
                 preview.failed = !file;
             });
@@ -159,6 +163,7 @@ Item {
         asynchronous: preview.standIn === ""
         source: preview.needsGenerated ? Urls.fileUrl(preview.previewFile || preview._until) : ""
         corner: preview.corner
+        backing: Tone.plate
         zoom: 1 + 0.045 * preview.zoom
         opacity: ready ? 1 : 0
         visible: opacity > 0
@@ -219,7 +224,9 @@ Item {
                     const path = drawn.path;
                     drawn.asked = true;
                     Backend.cover(path, answer => {
-                        if (!drawn || drawn.path !== path || !answer) return;
+                        if (!drawn || drawn.path !== path) return;
+                        if (answer === undefined) drawn.asked = !preview.live;
+                        if (!answer) return;
                         drawn.peek = answer.peek;
                         if (JSON.stringify(drawn.prints) !== JSON.stringify(answer.prints)) drawn.prints = answer.prints;
                     });

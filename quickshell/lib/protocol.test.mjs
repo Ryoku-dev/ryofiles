@@ -2,15 +2,34 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { apiVersion, validatePingResult, parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
     console.log(`ok ${name}`);
 }
+
+const go = name => readFileSync(new URL("../../backend/" + name, import.meta.url), "utf8");
+
+check("the window and the backend carry the same number", () => {
+    assert.equal(Number(/const apiVersion = (\d+)/.exec(go("model.go"))[1]), apiVersion);
+    assert.deepEqual(validatePingResult({ pong: true, api: 7 }), { api: 7 });
+    assert.deepEqual(validatePingResult({ pong: true }), { api: 1 }, "one from before the number existed");
+});
+
+check("a new command raises the number", () => {
+    const code = go("handler.go") + go("serve.go") + go("protocol.go");
+    for (const kind of Object.values(kinds))
+        if (kind !== "operation") assert.ok(code.includes('"' + kind + '"'), kind + " is known to the backend");
+    const handled = go("handler.go").match(/case ("\w+"(?:, "\w+")*|commandThumbnail)/g).join();
+    // Changed on purpose? Raise apiVersion on both sides, then write the new pair here.
+    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "2 023f1fac458e");
+});
 
 check("parses a successful reply", () => {
     const reply = parseLine('{"id":1,"ok":true,"result":{"path":"/home/clem","entries":[]}}');
@@ -274,9 +293,11 @@ check("validates pages to read", () => {
 });
 
 check("validates a look into a folder", () => {
-    assert.deepEqual(validatePeekResult({ path: "/a", count: 7, pictures: ["/a/1", "/a/2", "/a/3", "/a/4"] }),
-        { path: "/a", count: 7, more: false, pictures: ["/a/1", "/a/2", "/a/3"] });
-    for (const bad of [null, {}, { path: "/a", count: -1, pictures: [] }, { path: "/a", count: 1 }, { path: "/a", count: 1, pictures: ["b.jpg"] }])
+    const card = name => ({ path: "/a/" + name, kind: "image" });
+    assert.deepEqual(validatePeekResult({ path: "/a", count: 7, cards: [card(1), Object.assign({ size: 3 }, card(2)), card(3), card(4)] }),
+        { path: "/a", count: 7, more: false, cards: [card(1), card(2), card(3)] });
+    for (const bad of [null, {}, { path: "/a", count: -1, cards: [] }, { path: "/a", count: 1 }, { path: "/a", count: 1, cards: [{ path: "b.jpg", kind: "image" }] },
+        { path: "/a", count: 1, cards: [{ path: "/b.jpg" }] }])
         assert.equal(validatePeekResult(bad), null);
 });
 

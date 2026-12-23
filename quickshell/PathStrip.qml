@@ -1,0 +1,159 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The way to the open folder, as tabs of folders that stand behind its sheet.
+// Each one opens on a click and takes what is dropped on it. The folders the
+// reader just came up from stay at the end, fainter, so nothing moves on the
+// way up. What does not fit folds into one part that lists it.
+import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Shapes
+import QtQuick.Templates as T
+import Lithic
+import Ryoku.Ui.Singletons
+import "Singletons"
+import "lib/folio.js" as Folio
+
+Item {
+    id: root
+    objectName: "pathStrip"
+
+    required property FileDrag transfer
+    required property Item stage
+    // { path, title } from the root of the place down, and which one is open
+    property var steps: []
+    property int current: 0
+    signal climbed(string path)
+    signal opened(string path)
+    signal edited()
+
+    readonly property bool cut: Lithic.style.shape !== "round"
+    readonly property real run: cut ? height * 0.62 : height * 0.5
+    // a name, the slope at its end and the part of it under the tab before
+    readonly property real pad: 30 + run * 0.5
+    readonly property var plan: Folio.strip(root.steps.map(step => Math.min(150, fontOf.advanceWidth(step.title)) + root.pad),
+        root.current, root.width, root.run - 3, 44)
+
+    FontMetrics { id: fontOf; font.family: Lithic.font.sans; font.pixelSize: 13; font.weight: Font.DemiBold }
+
+    // The parts stay while the way changes; only what is new is built.
+    ListModel { id: parts }
+    readonly property int wanted: plan.slots.length
+    onWantedChanged: _count()
+    Component.onCompleted: _count()
+    function _count() {
+        while (parts.count < root.wanted) parts.append({ n: parts.count });
+        if (parts.count > root.wanted) parts.remove(root.wanted, parts.count - root.wanted);
+    }
+
+    Repeater {
+        model: parts
+        T.AbstractButton {
+            id: leaf
+            required property int index
+            readonly property var slot: root.plan.slots[index] || ({ step: -1, x: 0, width: 0 })
+            // -1 is the part that holds the others
+            readonly property var step: root.steps[slot.step] || null
+            readonly property bool here: step !== null && slot.step === root.current
+            readonly property bool past: slot.step > root.current
+            objectName: step ? "step-" + step.path : "step-more"
+            x: I18n.rtl ? root.width - slot.x - slot.width : slot.x
+            width: slot.width
+            height: root.height
+            z: here ? 100 : past ? 40 - index : index
+            hoverEnabled: true
+            focusPolicy: Qt.TabFocus
+            Accessible.role: Accessible.Button
+            Accessible.name: step ? step.title : I18n.tr("More folders of this path")
+            onClicked: here ? root.edited() : step ? root.climbed(step.path) : more.show()
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+            // it comes up from behind the sheet, and a little further under the pointer
+            property real up: 0
+            Component.onCompleted: up = 1
+            Behavior on up { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
+            property real raised: !here && (hovered || visualFocus || drop.containsDrag) ? 1 : 0
+            Behavior on raised { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutBack } }
+            readonly property color ink: here || raised > 0 ? Lithic.fg : past ? Lithic.fg3 : Lithic.fg2
+
+            background: Item {
+                clip: true
+                Shape {
+                    y: (leaf.here ? 0 : 5 - 4 * leaf.raised) + (1 - leaf.up) * leaf.height
+                    width: leaf.width
+                    height: leaf.height
+                    preferredRendererType: Shape.CurveRenderer
+                    transform: Scale { origin.x: leaf.width / 2; xScale: I18n.rtl ? -1 : 1 }
+                    ShapePath {
+                        fillColor: leaf.here ? Tone.pane : Lithic.mix(Tone.side, Tone.pane, drop.containsDrag ? 1 : leaf.raised > 0 ? 0.85 : leaf.past ? 0.3 : 0.55)
+                        strokeColor: drop.containsDrag ? Tone.accent : Tone.paneStroke
+                        strokeWidth: drop.containsDrag ? 2 : 1.1
+                        joinStyle: ShapePath.RoundJoin
+                        PathSvg {
+                            path: Folio.outline([[0.6, 0.6], [Math.max(2, leaf.width - root.run), 0.6], [leaf.width - 0.6, leaf.height + 8, 0], [0.6, leaf.height + 8, 0]],
+                                { cut: root.cut, corner: root.cut ? 7 : 9 })
+                        }
+                    }
+                }
+            }
+            contentItem: Item {
+                Label {
+                    x: I18n.rtl ? parent.width - width - 14 : 14
+                    y: (parent.height - height) / 2 + (leaf.here ? 0 : 2.5 - 3 * leaf.raised) + (1 - leaf.up) * leaf.height
+                    width: Math.max(0, leaf.width - root.pad + 4)
+                    horizontalAlignment: Text.AlignLeft
+                    text: leaf.step ? leaf.step.title : "…"
+                    typeRole: "detail"
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                    ink: leaf.ink
+                    elide: Text.ElideMiddle
+                }
+            }
+            FocusRing { keyboardFocusVisible: leaf.visualFocus; part: "row" }
+
+            Tooltip {
+                parent: root.stage
+                anchorItem: leaf
+                text: !leaf.step ? leaf.Accessible.name : leaf.here ? I18n.tr("%1. Click to type a path.").arg(leaf.step.path) : leaf.step.path
+                visible: leaf.hovered && !root.transfer.active && !more.visible
+            }
+            FileDropArea {
+                id: drop
+                anchors.fill: parent
+                transfer: root.transfer
+                folder: leaf.step ? leaf.step.path : ""
+                bare: true
+            }
+            TapHandler {
+                acceptedButtons: Qt.MiddleButton
+                onTapped: if (leaf.step) root.opened(leaf.step.path)
+            }
+        }
+    }
+
+    Controls.Popup {
+        id: more
+        objectName: "pathMore"
+        padding: 0
+        margins: 8
+        background: null
+        focus: true
+        closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
+        function show() {
+            const at = root.plan.slots.findIndex(slot => slot.step < 0);
+            const slot = root.plan.slots[at];
+            x = I18n.rtl ? root.width - slot.x - implicitWidth : slot.x;
+            y = root.height + 4;
+            hidden.visible = true;
+            open();
+        }
+        onOpened: hidden.forceActiveFocus(Qt.PopupFocusReason)
+        FileContextMenu {
+            id: hidden
+            objectName: "pathMoreList"
+            items: root.plan.folded.map(i => ({ label: root.steps[i].title, glyph: "folder", action: root.steps[i].path }))
+            onAction: path => { more.close(); root.climbed(path); }
+        }
+    }
+}

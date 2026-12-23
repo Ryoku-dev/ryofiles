@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A new window size no longer breaks what is in it.** Making the window large and small again put an empty sheet over Home. Every view now holds at any size, and a test goes through them all.
+- **The way to the open folder stands beside its tab,** one step for each folder. Click a step to go there, drop files on it, or click the last one to type a path. The folders you came up from stay, so the way back down is one click. In a small window the first steps fold into a list.
+- **Nothing moves on a click.** The sheet, its tab and the buttons keep their place from folder to folder, and the panel at the right is there from the start: it tells about the open folder until you choose a file.
+- **Opened pictures are large and sharp.** They are made for the size of your window from the full picture, where they were blown up from a small preview. The next one is ready before you ask.
+- **Every folder shows what is in it,** not only one with pictures: pages, songs, films and other folders look out of it, and come up when the pointer is on it. An empty folder says so.
+- **A window that meets an older background process says so** and starts the right one. It answered "unknown command" for text files, and Home and the previews stayed empty.
+
 - **The outlines light up around the pointer** on Home and on the panel too, in your accent, as they do round an open folder. In light mode the accent is deep enough to read, and the parts of your disk never share a colour.
 - **An update no longer breaks a window that is open.** It said "unknown command" and lost its folder pictures, because the new window files met the old background process. A packaged window now stays as it was opened, and one that is newer than its process starts the right one by itself.
 - **A new window.** The open folder is a sheet with its name on a folder tab, in a tone of its own beside the darker sidebar. The folders above it stand in one long line at its side, with your other tabs below them, so one click goes up any number of levels. Places are plain line icons at the edge.
@@ -13,7 +20,7 @@
 - **Text files show their first lines** as a small page, Markdown and code included. Films carry a play mark, and other files say what they are.
 - **Pictures are sharp on dense screens.**
 
-- **A click tells you about a file first.** The panel comes in at the right with the picture or the first lines, the facts, and what can be done with the file. It goes when nothing is chosen, and Ctrl+I turns it off.
+- **A click tells you about a file first.** The panel at the right has the picture or the first lines, the facts, and what can be done with the file. Ctrl+I turns it off.
 - **Look closer without leaving the folder.** Space or a double click grows a picture out of the panel, and the arrow keys go to the next one. Space or Escape puts it back.
 - **Read text here.** Markdown is laid out as a page, with its tables, tasks, code and pictures, or shown as written. Code is coloured in about thirty languages with line numbers, and JSON on one line is laid out to read. The first MiB is read, nothing from the web is loaded, and a link opens only when clicked.
 - **Settings > View > Open pictures and text here** turns that off, so a double click opens each file in its own app again.

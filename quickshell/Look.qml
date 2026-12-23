@@ -76,12 +76,14 @@ FocusScope {
         root.page = null;
         root.problem = "";
         if (Prefetch.eligible(next.kind)) {
+            root._measure(next, ticket);
             // the panel's or the tile's picture stands in until the large one is ready
-            root.file = Backend.thumbnails[Backend.thumbnailKey(next.path, 512)] || "";
-            Backend.thumbnail(next.path, 1024, 0, made => {
+            root.file = Backend.largest(next.path);
+            Backend.thumbnail(next.path, root.wanted, 0, made => {
                 if (ticket.dead) return;
                 if (made) root.file = made;
                 else if (root.file === "") root.problem = I18n.tr("No preview available");
+                root._ahead();
             });
             return;
         }
@@ -91,6 +93,26 @@ FocusScope {
         }, message => {
             if (!ticket.dead) root.problem = message || I18n.tr("Could not read that file");
         });
+    }
+
+    // One size for a range of windows, so that a window that changes a little
+    // finds the picture made. It counts in pixels of the screen.
+    readonly property int wanted: Math.max(1536, Math.min(Backend.viewMost, Math.ceil(Math.max(root.width, root.height) * Backend.pixelRatio / 512) * 512))
+    onWantedChanged: if (root.picture) resized.restart()
+    Timer { id: resized; interval: 300; onTriggered: if (root.picture) root._load(root.entry) }
+    // the next one is made while this one is looked at
+    function _ahead() {
+        const at = root.entries.findIndex(file => root.entry && file.path === root.entry.path);
+        const next = root.entries[at + (root.turn < 0 ? -1 : 1)];
+        if (at >= 0 && next && next.kind === "image") Backend.thumbnail(next.path, root.wanted, 1, null);
+    }
+
+    // the file's own size, when its header tells it
+    property var real: null
+    function _measure(entry, ticket) {
+        const told = () => { const known = Backend.shapes[entry.path]; return known && known.width > 0 && !known.guessed ? known : null; };
+        root.real = told();
+        if (entry.kind === "image" && root.real === null) Backend.pictureShapes([entry.path], () => { if (!ticket.dead) root.real = told(); });
     }
 
     Spring { id: grow; kind: "move"; target: root.open ? 1 : 0; duration: root.open ? 300 : 200 }
@@ -143,8 +165,11 @@ FocusScope {
     Item {
         id: shot
         visible: root.picture || (!root.open && root.last && root.file !== "")
-        readonly property real shape: image.implicitWidth > 0 ? image.implicitWidth / image.implicitHeight : 1.4
-        readonly property real h: Math.min(root.height - 132, (root.width - 168) / shape, image.implicitHeight > 0 ? Math.max(image.implicitHeight * 1.35, 240) : 1e6)
+        readonly property var real: root.real
+        readonly property real shape: image.implicitWidth > 0 ? image.implicitWidth / image.implicitHeight : real ? real.width / real.height : 1.4
+        // a small one grows to twice its size and no more: beyond that it is only blur
+        readonly property real most: real ? Math.max(160, 2 * real.height / Backend.pixelRatio) : 1e6
+        readonly property real h: Math.min(root.height - 104, (root.width - (root.width > 900 ? 120 : 40)) / shape, most)
         readonly property real w: h * shape
         readonly property real k: grow.value
         function mix(a, b) { return a + (b - a) * k; }
@@ -153,12 +178,15 @@ FocusScope {
         width: Math.max(1, mix(root.origin.width, w))
         height: Math.max(1, mix(root.origin.height, h))
         opacity: (root.open ? 1 : Math.min(1, k * 1.6)) * (0.2 + 0.8 * root.slid)
+        // a picture that is partly clear lies on something
+        Rectangle { anchors.fill: parent; anchors.margins: 1; visible: image.implicitWidth > 0; color: Tone.plate }
         Image {
             id: image
             objectName: "lookImage"
             anchors.fill: parent
             source: root.file !== "" ? Urls.fileUrl(root.file) : ""
             fillMode: Image.PreserveAspectCrop
+            retainWhileLoading: true
             smooth: true
             mipmap: true
         }

@@ -100,26 +100,55 @@ function foot(shape, look) {
     return outline(points, look);
 }
 
-// Where each part of the long line on the left stands. The folders above share
-// what the tabs leave; a folder too many folds the first ones into one part.
-// ups and tabs are counts; returns { hidden, slots: [{ y, height }] }
+// Where each part of the long line on the left stands: the folder one up, then
+// the other tabs. Together they always fill it. ups is 0 or 1.
 function line(ups, tabs, height, gap) {
-    const least = 72;
     // ponytail: past about 24 tabs the last ones run out of the window
-    const tabHeight = tabs ? clamp((height + gap - (ups ? least + gap : 0)) / tabs - gap, 28, ups ? 148 : height) : 0;
-    const tabRoom = tabs * (tabHeight + gap);
-    const room = Math.max(0, height + gap - tabRoom);
-    const fits = Math.max(1, Math.floor(room / (least + gap)));
-    const shown = Math.min(ups, fits);
-    const each = shown ? room / shown - gap : 0;
+    const tabHeight = tabs ? clamp((height + gap - (ups ? 72 + gap : 0)) / tabs - gap, 28, ups ? 148 : height) : 0;
     const slots = [];
     let y = 0;
-    for (let i = 0; i < shown + tabs; i++) {
-        const tall = Math.round(i < shown ? each : tabHeight);
-        slots.push({ y: Math.round(y), height: tall });
-        y += (i < shown ? each : tabHeight) + gap;
+    for (let i = 0; i < ups + tabs; i++) {
+        const tall = i < ups ? Math.max(0, height - tabs * (tabHeight + gap)) : tabHeight;
+        slots.push({ y: Math.round(y), height: Math.round(tall) });
+        y += tall + gap;
     }
-    return { hidden: ups - shown, slots: slots };
+    return slots;
+}
+
+// Where the parts of a path stand, side by side and each a little under the one
+// before it. When there is no room, first the folders after the open one go,
+// then those between the root and the open one fold into one part, then the root
+// too, and at last the open one gets shorter.
+// widths: one for each folder. returns { slots: [{ step, x, width }], folded }
+function strip(widths, current, room, lap, fold) {
+    const least = 62;
+    const wide = list => list.reduce((sum, step) => sum + (step < 0 ? fold : widths[step]) - lap, lap);
+    let last = widths.length - 1;
+    const all = (from, to) => { const list = []; for (let i = from; i <= to; i++) list.push(i); return list; };
+    let list = all(0, last);
+    while (last > current && wide(list) > room) list = all(0, --last);
+    const folded = [];
+    if (wide(list) > room) {
+        // the ones closest to the open folder stay the longest
+        for (let from = 2; from <= current; from++) {
+            list = [0, -1].concat(all(from, last));
+            if (wide(list) <= room) break;
+        }
+        if (wide(list) > room) list = current > 0 ? [-1, current] : [0];
+        for (let i = 0; i < widths.length; i++) if (list.indexOf(i) < 0) folded.push(i);
+    }
+    const over = Math.max(0, wide(list) - room);
+    const slots = [];
+    let x = 0;
+    for (const step of list) {
+        const width = step < 0 ? fold : step === current ? Math.max(least, widths[step] - over) : widths[step];
+        slots.push({ step: step, x: x, width: width });
+        x += width - lap;
+    }
+    // not even that fits: one part holds them all
+    if (slots.length && slots[slots.length - 1].x + slots[slots.length - 1].width > room + 0.5)
+        return { slots: room >= fold ? [{ step: -1, x: 0, width: fold }] : [], folded: all(0, widths.length - 1) };
+    return { slots: slots, folded: folded };
 }
 
 // The folders above a place, nearest root first: from Home, a mounted disk or
@@ -144,4 +173,4 @@ function above(path, roots) {
 }
 
 if (typeof module !== "undefined" && module.exports)
-    module.exports = { outline: outline, corners: corners, box: box, points: points, sheet: sheet, rim: rim, foot: foot, line: line, above: above };
+    module.exports = { outline: outline, corners: corners, box: box, points: points, sheet: sheet, rim: rim, foot: foot, line: line, strip: strip, above: above };

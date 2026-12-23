@@ -161,12 +161,14 @@ function validateReadTextResult(result) {
     };
 }
 
-// A look into a folder, for its icon: how much is inside and its first pictures.
+// A look into a folder, for its icon: how much is inside and what looks out.
 function validatePeekResult(result) {
     if (!result || typeof result.path !== "string" || result.path === ""
         || !Number.isInteger(result.count) || result.count < 0
-        || !Array.isArray(result.pictures) || !result.pictures.every(path => typeof path === "string" && path.charAt(0) === "/")) return null;
-    return { path: result.path, count: result.count, more: result.more === true, pictures: result.pictures.slice(0, 3) };
+        || !Array.isArray(result.cards)
+        || !result.cards.every(card => card && typeof card.path === "string" && card.path.charAt(0) === "/" && typeof card.kind === "string")) return null;
+    return { path: result.path, count: result.count, more: result.more === true,
+        cards: result.cards.slice(0, 3).map(card => ({ path: card.path, kind: card.kind })) };
 }
 
 // The sizes of pictures, read from their headers. Zero means nobody could tell.
@@ -350,6 +352,8 @@ function validateClipboardResult(result) {
 // bytes (RFC 3629), so this cap guarantees a line stays below the backend's
 // 4 MiB byte limit without needing a Web API like TextEncoder in QML.
 var maxRequestCodeUnits = 1000000;
+// The same number as apiVersion in backend/model.go: raise both together.
+var apiVersion = 2;
 // Metadata is asked for in small batches, so visible rows never wait for all.
 var statBatchCodeUnits = 16000;
 var codes = { requestTooLarge: "request_too_large", unknownCommand: "unknown_command" };
@@ -393,7 +397,13 @@ var kinds = {
     cancel: "cancel"
 };
 
+// What the backend speaks. One from before the number existed sends none.
+function validatePingResult(result) {
+    return { api: result && Number.isInteger(result.api) ? result.api : 1 };
+}
+
 function validatorFor(kind) {
+    if (kind === kinds.ping) return validatePingResult;
     if (kind === kinds.listDir) return validateListResult;
     if (kind === kinds.listTrash) return validateListResult;
     if (kind === kinds.search) return validateSearchResult;
@@ -420,6 +430,8 @@ function validatorFor(kind) {
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         parseLine: parseLine,
+        apiVersion: apiVersion,
+        validatePingResult: validatePingResult,
         validateListResult: validateListResult,
         validateSearchResult: validateSearchResult,
         validateWatchResult: validateWatchResult,

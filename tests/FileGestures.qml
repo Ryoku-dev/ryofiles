@@ -260,6 +260,8 @@ ShellRoot {
                 keyClick(Qt.Key_Return);
                 tryCompare(menu, "visible", false);
                 compare(main.tasks.length, 0);
+                // two presses at once in one place are a double click
+                wait(500);
                 drop(2, home);
                 tryCompare(menu, "opened", true);
                 keyClick(Qt.Key_Home);

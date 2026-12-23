@@ -177,14 +177,14 @@ func probeMedia(ctx context.Context, source string, wantDimensions bool) (int, i
 		"-show_entries", "format=duration:stream=codec_type,width,height,duration",
 		"-o", "/out/meta.json", "/in",
 	}
-	command, cmdErr := sandboxCommand(probeCtx, "ffprobe", args, source, out)
+	command, cmdErr := sandboxCommand(probeCtx, "ffprobe", args, source, out, maxCachedPNG)
 	if cmdErr != nil {
 		return 0, 0, 0
 	}
 	if runErr := runSandbox(command); runErr != nil {
 		return 0, 0, 0
 	}
-	data, readErr := readRendered(filepath.Join(out, "meta.json"))
+	data, readErr := readRendered(filepath.Join(out, "meta.json"), maxCachedPNG)
 	if readErr != nil {
 		return 0, 0, 0
 	}

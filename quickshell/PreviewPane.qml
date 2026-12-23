@@ -27,6 +27,14 @@ Item {
     property int selectedCount: 0
     property int refreshTick: 0
     property bool atTrash: false
+    // the open folder, told about while nothing is chosen: { path, title, counts }
+    property var place: null
+    property bool canCreate: false
+    property var _disk: null
+    onPlaceChanged: {
+        const path = pane.place ? pane.place.path : "";
+        if (path.charAt(0) === "/" && (!pane._disk || pane._disk.path !== path)) Backend.overview(path, got => pane._disk = got);
+    }
     // up to three chosen pictures, for the fan
     property var chosen: []
 
@@ -70,6 +78,7 @@ Item {
         return pane.path + "|" + pane.stat.size + "|" + pane.stat.modified;
     }
     readonly property var rows: {
+        if (pane.place) return pane._placeRows();
         if (!pane.single) return [];
         const out = [{
             label: "Type",
@@ -99,6 +108,17 @@ Item {
                 });
             }
         }
+        return out;
+    }
+
+    function _placeRows() {
+        const counts = pane.place.counts;
+        const out = [];
+        const names = { dir: "Folders", image: "Pictures", video: "Videos", audio: "Sounds", document: "Documents", text: "Texts", archive: "Archives", link: "Links", file: "Other files" };
+        for (const kind of Object.keys(names).filter(kind => counts[kind]).sort((a, b) => (b === "dir") - (a === "dir") || counts[b] - counts[a]))
+            out.push({ label: names[kind], value: String(counts[kind]), kind: "mono" });
+        if (pane._disk && pane._disk.path === pane.place.path)
+            out.push({ label: "Free on this disk", value: Files.formatSize(pane._disk.free), kind: "mono" });
         return out;
     }
 
@@ -193,7 +213,7 @@ Item {
     function _tall(ratio) { return Math.round(Math.max(110, Math.min(200, (width - 32) / Math.max(0.1, ratio)))); }
 
     // Something new is on show: its words come up one after another.
-    readonly property string showing: pane.selectedCount > 1 ? String(pane.selectedCount) : pane.path
+    readonly property string showing: pane.place ? pane.place.path : pane.selectedCount > 1 ? String(pane.selectedCount) : pane.path
     onShowingChanged: arrive()
     readonly property string _run: Clock.name()
     property real settled: 1
@@ -292,7 +312,7 @@ Item {
 
                 Loader {
                     anchors.centerIn: parent
-                    active: !generated.visible && !pane.readable && pane.single && pane.selectedCount < 2
+                    active: pane.place !== null || !generated.visible && !pane.readable && pane.single && pane.selectedCount < 2
                     opacity: pane._came(0)
                     sourceComponent: FilePreview {
                         readonly property real shape: Plan.shapeOf(artKind)
@@ -304,7 +324,7 @@ Item {
                         Behavior on lifted { NumberAnimation { duration: Tone.move; easing.type: Easing.OutBack } }
                         // the pane asks for the picture itself
                         nearViewport: isFolder
-                        modelData: pane.entry
+                        modelData: pane.place ? { path: pane.place.path, name: pane.place.title, kind: "dir" } : pane.entry
                         HoverHandler { id: signHover }
                     }
                 }
@@ -317,7 +337,7 @@ Item {
             Label {
                 width: parent.width
                 horizontalAlignment: Text.AlignLeft
-                text: pane.single && pane.selectedCount < 2 ? Files.basename(pane.path) : pane.placeholder
+                text: pane.place ? pane.place.title : pane.single && pane.selectedCount < 2 ? Files.basename(pane.path) : pane.placeholder
                 typeRole: "row"
                 font.pixelSize: 16
                 font.weight: Font.Bold
@@ -331,7 +351,7 @@ Item {
             Item { width: 1; height: 8 }
 
             Repeater {
-                model: pane.single && pane.selectedCount < 2 ? pane.rows : []
+                model: pane.place || pane.single && pane.selectedCount < 2 ? pane.rows : []
                 Item {
                     id: fact
                     required property var modelData
@@ -373,11 +393,12 @@ Item {
                 id: actions
                 width: parent.width
                 spacing: 6
-                visible: pane.selectedCount > 0
+                visible: pane.selectedCount > 0 || pane.place !== null && pane.canCreate
                 opacity: pane._came(5)
                 transform: Translate { y: (1 - pane._came(5)) * 10 }
                 Repeater {
-                    model: pane.atTrash ? [[I18n.tr("Restore"), "restore"], [I18n.tr("Delete"), "deleteTrashItem"]]
+                    model: pane.place ? [[I18n.tr("New folder"), "createFolder"], [I18n.tr("New file"), "createFile"]]
+                        : pane.atTrash ? [[I18n.tr("Restore"), "restore"], [I18n.tr("Delete"), "deleteTrashItem"]]
                         : [[I18n.tr("Carry"), "cut"]]
                             .concat(pane.single && pane.selectedCount < 2 ? [[I18n.tr("Open"), "open"], [I18n.tr("Copy"), "copy"], [I18n.tr("Rename"), "rename"]] : [[I18n.tr("Copy"), "copy"]])
                             .concat([[I18n.tr("Trash"), "trash"]])

@@ -24,7 +24,7 @@ import (
 //
 // Today seccomp already kills symlink(2); this keeps that from being the
 // only layer.
-func readRendered(path string) ([]byte, error) {
+func readRendered(path string, largest int64) ([]byte, error) {
 	file, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, err
@@ -34,14 +34,14 @@ func readRendered(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > maxCachedPNG {
+	if !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > largest {
 		return nil, errors.New("rendered output is not a usable file")
 	}
-	data, err := io.ReadAll(io.LimitReader(file, maxCachedPNG+1))
+	data, err := io.ReadAll(io.LimitReader(file, largest+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(data) == 0 || len(data) > maxCachedPNG {
+	if len(data) == 0 || int64(len(data)) > largest {
 		return nil, errors.New("rendered output has the wrong size")
 	}
 	return data, nil

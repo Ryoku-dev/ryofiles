@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 )
 
 // Resource ceilings for one thumbnail render. The address-space cap is 1 GiB:
@@ -15,7 +16,6 @@ import (
 // fail with EAGAIN even with -threads 1. Everything else is deliberately tight.
 const (
 	sandboxMemory = "1073741824"
-	sandboxFiles  = "8388608"
 	sandboxCPU    = "10"
 	// Each tmpfs mount is capped separately; bwrap's default /dev/shm is
 	// several GiB.
@@ -52,7 +52,7 @@ func sandboxReady(tool string) *APIError {
 //
 // It is separate from sandboxCommand so the isolation test can run a probe
 // program through the exact same sandbox a real decoder uses.
-func sandboxProcess(ctx context.Context, program string, args []string, source, outputDir string) (*exec.Cmd, error) {
+func sandboxProcess(ctx context.Context, program string, args []string, source, outputDir string, largest int64) (*exec.Cmd, error) {
 	if err := seccompSupported(); err != nil {
 		return nil, fmt.Errorf("%s", err.Message)
 	}
@@ -83,7 +83,8 @@ func sandboxProcess(ctx context.Context, program string, args []string, source, 
 	argv := []string{
 		prlimitBin,
 		"--as=" + sandboxMemory,
-		"--fsize=" + sandboxFiles,
+		// twice what is accepted, so a file over the cap is seen as one
+		"--fsize=" + strconv.FormatInt(2*largest, 10),
 		"--cpu=" + sandboxCPU,
 		"--",
 		bwrapBin,
@@ -165,9 +166,9 @@ func runSandbox(cmd *exec.Cmd) error {
 
 // sandboxCommand only allows the two pinned decoders and runs them by
 // absolute path, so the sandbox never depends on the inherited PATH.
-func sandboxCommand(ctx context.Context, tool string, args []string, source, outputDir string) (*exec.Cmd, error) {
+func sandboxCommand(ctx context.Context, tool string, args []string, source, outputDir string, largest int64) (*exec.Cmd, error) {
 	if err := sandboxReady(tool); err != nil {
 		return nil, fmt.Errorf("%s", err.Message)
 	}
-	return sandboxProcess(ctx, decoderPath(tool), args, source, outputDir)
+	return sandboxProcess(ctx, decoderPath(tool), args, source, outputDir, largest)
 }

@@ -28,7 +28,6 @@ Item {
     onAtChanged: Qt.callLater(slide)
     onShortChanged: Qt.callLater(jump)
     onChoicesChanged: Qt.callLater(jump)
-    onWidthChanged: if (_set && !Clock.busy(_head) && !Clock.busy(_tail)) jump()
     Component.onCompleted: Qt.callLater(jump)
 
     function _seat() { return root.at < 0 ? null : options.itemAt(root.at); }
@@ -43,11 +42,11 @@ Item {
     function slide() {
         const item = root._seat();
         if (!item || !root._set || root._to <= root._from) return root.jump();
-        const a = root._from, b = root._to, c = item.x, d = item.x + item.width;
-        const spring = Clock.small, on = c > a;
+        const a = root._from, b = root._to;
+        const spring = Clock.small, on = item.x > a;
         const quick = [Math.max(0.8, spring[0]), spring[1] * 1.25], slow = [Math.max(0.8, spring[0]), spring[1] * 0.72];
-        Clock.run(root._tail, on ? slow : quick, v => root._from = a + (c - a) * v);
-        Clock.run(root._head, on ? quick : slow, v => root._to = b + (d - b) * v);
+        Clock.run(root._tail, on ? slow : quick, v => root._from = a + (item.x - a) * v);
+        Clock.run(root._head, on ? quick : slow, v => root._to = b + (item.x + item.width - b) * v);
     }
 
     implicitWidth: words.implicitWidth
@@ -63,6 +62,8 @@ Item {
     }
     Row {
         id: words
+        // the words can settle after the choice did
+        onPositioningComplete: if (root._set && !Clock.busy(root._head) && !Clock.busy(root._tail)) root.jump()
         Repeater {
             id: options
             model: root.choices

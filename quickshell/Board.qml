@@ -186,7 +186,7 @@ Flickable {
         const entry = board.entries[i];
         let tile = board._pool.pop();
         if (!tile) {
-            tile = maker.createObject(board.contentItem, { transfer: board.transfer });
+            tile = maker.createObject(board.contentItem, { transfer: board.transfer, live: Qt.binding(() => board.live) });
             tile.opened.connect(() => board.opened(tile.modelData.path));
             tile.picked.connect(modifiers => board.picked(tile.modelData.path, modifiers));
             tile.contextRequested.connect((source, x, y) => board.contextRequested(tile.modelData.path, source, x, y));
@@ -278,15 +278,20 @@ Flickable {
         board._warm(false);
     }
 
-    // the real shape of a film or a page is known once its picture is there
+    // a list says how much is in a folder as soon as that is known
+    Connections {
+        target: Backend
+        enabled: board.listed
+        function onCovered(path) { if (board._tiles[path]) board._state(board._tiles[path]); }
+    }
+
+    // The real shape of a film or a page is known once its picture is there. It
+    // is for the next time the folder opens: a tile on screen never moves for it.
     function _learn(entry, ratio) {
         const known = Backend.shapes[entry.path];
-        if (known && known.width > 0 && Math.abs(known.width / known.height / ratio - 1) < 0.06) return;
-        Backend.shapes[entry.path] = { path: entry.path, width: ratio * 1000, height: 1000 };
-        settling.restart();
+        if (!(ratio > 0) || known && known.width > 0 && Math.abs(known.width / known.height / ratio - 1) < 0.06) return;
+        Backend.shapes[entry.path] = { path: entry.path, width: ratio * 1000, height: 1000, guessed: true };
     }
-    // several at a time, or every picture would push the others about
-    Timer { id: settling; interval: 160; onTriggered: board._soon() }
     // the shapes of the pictures further down, a batch at a time
     property bool _asking: false
     function measure() {
@@ -303,7 +308,10 @@ Flickable {
             board._asking = false;
             // one that cannot be read is not asked about again
             for (const path of paths) if (!Backend.shapes[path]) Backend.shapes[path] = { path: path, width: 0, height: 0 };
-            board._soon();
+            // The window had those of the first screens before it opened the
+            // folder, so one new plan at the end moves nothing the reader sees.
+            if (board.entries.some(entry => entry.kind === "image" && !Backend.shapes[entry.path])) board.measure();
+            else board._soon();
         });
     }
 

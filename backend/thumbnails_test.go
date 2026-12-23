@@ -210,7 +210,7 @@ func TestDecoderAllowlist(t *testing.T) {
 func TestSandboxCommandHasNoShellAndIsLockedDown(t *testing.T) {
 	source := "/home/clem/My Photos/clip.mp4"
 	out := t.TempDir()
-	cmd, err := sandboxCommand(context.Background(), "ffmpeg", []string{"-i", "/in", "/out/thumb.png"}, source, out)
+	cmd, err := sandboxCommand(context.Background(), "ffmpeg", []string{"-i", "/in", "/out/thumb.png"}, source, out, maxCachedPNG)
 	if err != nil {
 		t.Skipf("sandbox tools not installed: %v", err)
 	}

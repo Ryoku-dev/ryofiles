@@ -19,7 +19,25 @@ ShellRoot {
         TestCase {
             when: main.usingBackend && main.files.length === 3
 
+            // The program on the disk is the old one, so starting it again changes nothing.
+            function test_older_for_good() {
+                if (!Quickshell.env("STAYS_OLD")) return;
+                tryVerify(() => Backend.outdated, 8000, "the number tells it before anything fails");
+                let words = "";
+                Backend.readText(main.currentPath + "/alpha.txt", 0, () => {}, error => words = error);
+                tryVerify(() => words !== "");
+                compare(words, Backend.outdatedText, "a request it does not know says why");
+                main.setNotice("", false);
+                const bar = findChild(main, "searchBar");
+                compare(bar.notice, Backend.outdatedText, "and the bar goes on saying it");
+                verify(bar.noticeIsError);
+                compare(main.shownFiles.length, 3, "the files still list");
+                console.log("OldBackend passed");
+                Qt.quit();
+            }
+
             function test_old_backend() {
+                if (Quickshell.env("STAYS_OLD")) return;
                 let answer = null;
                 let sizes = null;
                 Backend.peekFolder(main.currentPath + "/sub", result => answer = result);

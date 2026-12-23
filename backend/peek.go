@@ -16,16 +16,27 @@ const (
 	// A folder icon asks this for every folder on screen, so a huge one is
 	// only opened at its start.
 	peekMaxEntries = 512
-	peekPictures   = 3
+	peekCards      = 3
 )
+
+// What says most about a folder looks out of it first.
+var peekOrder = map[Kind]int{
+	KindImage: 0, KindVideo: 1, KindDocument: 2, KindText: 3, KindAudio: 4, KindFile: 5, KindArchive: 6, KindDir: 7, KindLink: 8,
+}
+
+// PeekCard is one thing that looks out of a folder.
+type PeekCard struct {
+	Path string `json:"path"`
+	Kind Kind   `json:"kind"`
+}
 
 // PeekResult is the reply to peekFolder: enough to draw a folder that shows
 // what is in it.
 type PeekResult struct {
-	Path     string   `json:"path"`
-	Count    int      `json:"count"`
-	More     bool     `json:"more"`
-	Pictures []string `json:"pictures"`
+	Path  string     `json:"path"`
+	Count int        `json:"count"`
+	More  bool       `json:"more"`
+	Cards []PeekCard `json:"cards"`
 }
 
 func peekFolder(path string) (PeekResult, *APIError) {
@@ -55,7 +66,7 @@ func peekFolder(path string) (PeekResult, *APIError) {
 		return PeekResult{}, apiError(errReadFailed, msgCouldNotOpenFolder)
 	}
 
-	result := PeekResult{Path: clean, Pictures: []string{}}
+	result := PeekResult{Path: clean, Cards: []PeekCard{}}
 	if len(entries) > peekMaxEntries {
 		entries, result.More = entries[:peekMaxEntries], true
 	}
@@ -64,13 +75,17 @@ func peekFolder(path string) (PeekResult, *APIError) {
 			continue
 		}
 		result.Count++
-		if kindOf(entry) == KindImage {
-			result.Pictures = append(result.Pictures, filepath.Join(clean, entry.Name()))
-		}
+		result.Cards = append(result.Cards, PeekCard{Path: filepath.Join(clean, entry.Name()), Kind: kindOf(entry)})
 	}
-	sort.Strings(result.Pictures)
-	if len(result.Pictures) > peekPictures {
-		result.Pictures = result.Pictures[:peekPictures]
+	sort.Slice(result.Cards, func(i, j int) bool {
+		a, b := result.Cards[i], result.Cards[j]
+		if peekOrder[a.Kind] != peekOrder[b.Kind] {
+			return peekOrder[a.Kind] < peekOrder[b.Kind]
+		}
+		return a.Path < b.Path
+	})
+	if len(result.Cards) > peekCards {
+		result.Cards = result.Cards[:peekCards]
 	}
 	return result, nil
 }

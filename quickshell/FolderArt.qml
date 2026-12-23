@@ -8,6 +8,7 @@ import QtQuick.Shapes
 import Lithic
 import Ryoku.Ui.Singletons
 import "Singletons"
+import "lib/files.js" as Files
 import "lib/folio.js" as Folio
 import "lib/urls.js" as Urls
 
@@ -16,7 +17,7 @@ Item {
 
     // a peekFolder reply, or nothing for a plain folder
     property var peek: null
-    // the pictures behind the flap: { path, file }
+    // the cards behind the flap: { path, kind, file }; one without a file has no picture
     property var prints: []
     property string glyph: ""
     property real open: 0
@@ -50,22 +51,77 @@ Item {
 
     Repeater {
         model: art.prints
-        Print {
+        Item {
+            id: card
             required property int index
             required property var modelData
+            readonly property bool pictured: modelData.file !== ""
+            readonly property string name: Files.basename(modelData.path)
+            readonly property bool prose: Files.artKind({ kind: modelData.kind, name: name }) === "page"
             readonly property var seat: art.seat(index)
             // each a moment after the one before it
             readonly property real up: Math.max(0, Math.min(1.1, art.open * 1.12 - index * 0.06))
-            source: Urls.fileUrl(modelData.file)
-            asynchronous: true
-            corner: 4 * art.u
             width: seat.w
             height: seat.h
             x: seat.x
             y: seat.y - 15 * art.u * up
             rotation: seat.turn * (1 + 0.9 * up)
-            opacity: ready ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+            Loader {
+                active: card.pictured
+                anchors.fill: parent
+                sourceComponent: Print {
+                    source: Urls.fileUrl(card.modelData.file)
+                    asynchronous: true
+                    corner: 4 * art.u
+                    backing: Tone.plate
+                    opacity: ready ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                }
+            }
+            // anything else is a sheet of paper that says what it is
+            Loader {
+                active: !card.pictured
+                anchors.fill: parent
+                sourceComponent: CutRect {
+                    id: leaf
+                    design: Lithic.style.shape === "round" ? "native" : ""
+                    cut: 4 * art.u
+                    fill: card.prose ? Tone.paper : Lithic.mix(Tone.pane, Lithic.fg, 0.2)
+                    strokeWidth: 1
+                    strokeColor: Tone.folderLine
+                    // its own first lines, once somebody looks
+                    property var page: null
+                    Timer {
+                        interval: 40
+                        running: art.open > 0.2 && leaf.page === null && card.modelData.kind === "text"
+                        onTriggered: Backend.firstLines(card.modelData.path, answer => { if (leaf) leaf.page = answer; })
+                    }
+                    Loader {
+                        active: leaf.page !== null
+                        anchors.fill: parent
+                        anchors.margins: 6 * art.u
+                        sourceComponent: TextPage { small: true; page: leaf.page; paper: card.prose; scale: Math.max(0.5, 0.62 * art.u) }
+                    }
+                    Glyph {
+                        visible: leaf.page === null
+                        x: 5 * art.u
+                        y: 5 * art.u
+                        name: Files.glyphFor(card.modelData.kind)
+                        size: Math.max(8, Math.round(15 * art.u))
+                        ink: card.prose ? Tone.paperFaint : Lithic.fg2
+                    }
+                    Label {
+                        visible: leaf.page === null
+                        anchors.right: parent.right
+                        anchors.rightMargin: 6 * art.u
+                        y: 7 * art.u
+                        typeRole: "monoSm"
+                        font.pixelSize: Math.max(7, Math.round(9 * art.u))
+                        ink: card.prose ? Tone.paperFaint : Lithic.fg3
+                        text: card.modelData.kind === "dir" ? "" : Files.ending(card.name).toLowerCase()
+                    }
+                }
+            }
         }
     }
 
@@ -88,7 +144,7 @@ Item {
             ink: Lithic.fg3
         }
         Label {
-            visible: art.peek !== null && art.peek.count > 0
+            visible: art.peek !== null
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.rightMargin: 12 * art.u
@@ -96,7 +152,7 @@ Item {
             typeRole: "monoSm"
             font.pixelSize: Math.max(8, Math.round(11 * art.u))
             inkRole: "fg3"
-            text: !art.peek ? "" : art.peek.count + (art.peek.more ? "+" : "")
+            text: !art.peek ? "" : art.peek.count === 0 ? I18n.tr("empty") : art.peek.count + (art.peek.more ? "+" : "")
         }
     }
 }

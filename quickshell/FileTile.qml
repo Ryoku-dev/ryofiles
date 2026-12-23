@@ -20,6 +20,7 @@ Item {
     property int index: -1
     // waits in the pool, out of sight
     property bool idle: false
+    property alias live: preview.live
     readonly property Item hitArea: idle || modelData === null ? null : pointer
     property bool isSelected: false
     // files that are cut wait half faded
