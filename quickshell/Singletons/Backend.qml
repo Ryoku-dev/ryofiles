@@ -336,7 +336,14 @@ Singleton {
     // caller can close a dialog or show the failure.
     function operation(cmd, fields, callback) {
         const request = Object.assign({ cmd: cmd }, fields);
-        backend._send(Protocol.kinds.operation, request, { callback: callback });
+        return backend._send(Protocol.kinds.operation, request, { callback: callback });
+    }
+
+    // Ask a running operation to stop. Unlike cancel, its callback still runs:
+    // the reply says whether it finished first.
+    function stop(id) {
+        if (backend._pending[id])
+            backend._send(Protocol.kinds.cancel, { cancelId: id });
     }
 
     // A deliberate restart after an update swapped the binary. The exit

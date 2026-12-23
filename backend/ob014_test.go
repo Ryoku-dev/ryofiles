@@ -16,6 +16,7 @@ printf '%s\n' "$@" > "$RYOKU_FAKE_FLOCK_LOG"
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 		-n|-o|-x) shift ;;
+		-E) shift 2 ;;
 		-*) shift ;;
 		*) break ;;
 	esac

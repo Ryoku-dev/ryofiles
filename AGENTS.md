@@ -97,7 +97,22 @@ did not follow all of them.
   changelog entry, and verify it on a running system before proposing it.
 - Do not push until the maintainer says to.
 
-## Current state, 2026-12-16
+## Current state of the Ryoku fork, 2026-12-22
+
+`Ryoku-dev/ryofiles`, branch `unstable-dev`, holds Clem's `v0.36.1` plus
+Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
+
+- The window shows first. Anything heavy is built when it is first needed, so
+  bindings that reach into a lazy part must wait for its items to exist.
+- Qt's JavaScript engine searches `Map` and `Set` one entry at a time. Never
+  look things up in one inside a sort or a loop over a folder; a plain object
+  is fast. `tests/Keyboard.qml` times this in the real engine, Node hides it.
+- Tarball installs still update from Clem's releases, which lack this work,
+  and `scripts/release.sh --push` targets that repo. Ryoku users get the
+  package the desktop repo pins.
+- CI runs on Clem's branch names, not on `unstable-dev`: run the suites here.
+
+## Upstream state, 2026-12-16
 
 `unstable` is the default branch and the target for development PRs. GitHub
 requires a passing `test` check on an up-to-date branch. The protected

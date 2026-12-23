@@ -96,7 +96,7 @@ Rectangle {
             id: dismissHover
             anchors.fill: parent
             hoverEnabled: true
-            Accessible.name: I18n.tr("Close work item")
+            Accessible.name: task.finished ? I18n.tr("Close work item") : I18n.tr("Stop")
             onClicked: row.dismiss(task.id)
         }
     }

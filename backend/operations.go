@@ -93,7 +93,7 @@ func openDestinationFolder(target string) (*os.Root, string, *APIError) {
 // destinationFor checks that the destination folder is a real directory and
 // that the source's name is still free there.
 func destinationFor(path, target string) (*os.Root, string, string, *APIError) {
-	root, name, full, _, apiErr := destinationForConflict(context.Background(), path, target, conflictRefuse, "")
+	root, name, full, _, _, apiErr := destinationForConflict(context.Background(), path, target, conflictRefuse, "")
 	return root, name, full, apiErr
 }
 
@@ -180,67 +180,78 @@ func conflictDestinationName(root *os.Root, name, chosen string) (string, *APIEr
 // resolves the destination name according to the conflict choice. A skipped
 // copy or move returns skipped true with no error and no changes on disk.
 // chosenName is only accepted for keep-both, where empty means auto-number.
-func destinationForConflict(ctx context.Context, path, target, conflict, chosenName string) (*os.Root, string, string, bool, *APIError) {
+// The last string is where a replaced item went in the Trash.
+func destinationForConflict(ctx context.Context, path, target, conflict, chosenName string) (*os.Root, string, string, bool, string, *APIError) {
 	if conflictErr := validConflict(conflict); conflictErr != nil {
-		return nil, "", "", false, conflictErr
+		return nil, "", "", false, "", conflictErr
 	}
 	if chosenName != "" && conflict != conflictKeepBoth {
-		return nil, "", "", false, apiError(errBadRequest, msgBadConflict)
+		return nil, "", "", false, "", apiError(errBadRequest, msgBadConflict)
 	}
 	root, realTarget, apiErr := openDestinationFolder(target)
 	if apiErr != nil {
-		return nil, "", "", false, apiErr
+		return nil, "", "", false, "", apiErr
 	}
 	name := filepath.Base(filepath.Clean(path))
 	if name == "." || name == ".." || name == "" {
 		root.Close()
-		return nil, "", "", false, apiError(errBadName, msgBadName)
+		return nil, "", "", false, "", apiError(errBadName, msgBadName)
 	}
 	full := filepath.Join(realTarget, name)
 	if _, err := root.Lstat(name); err == nil {
 		switch conflict {
 		case conflictRefuse:
 			root.Close()
-			return nil, "", "", false, apiError(errExists, msgExists)
+			return nil, "", "", false, "", apiError(errExists, msgExists)
 		case conflictSkip:
-			return root, name, full, true, nil
+			return root, name, full, true, "", nil
 		case conflictKeepBoth:
 			chosen, nameErr := conflictDestinationName(root, name, chosenName)
 			if nameErr != nil {
 				root.Close()
-				return nil, "", "", false, nameErr
+				return nil, "", "", false, "", nameErr
 			}
-			return root, chosen, filepath.Join(realTarget, chosen), false, nil
+			return root, chosen, filepath.Join(realTarget, chosen), false, "", nil
 		case conflictReplace:
 			if sameLocation(path, realTarget, name) {
 				root.Close()
-				return nil, "", "", false, apiError(errBadTarget, msgSameItem)
+				return nil, "", "", false, "", apiError(errBadTarget, msgSameItem)
 			}
 			// Replacing dir/foo with dir/foo/foo would trash the source with
 			// the folder that holds it.
 			if info, err := root.Lstat(name); err == nil && info.IsDir() && targetInsideSource(full, filepath.Dir(path)) {
 				root.Close()
-				return nil, "", "", false, apiError(errBadTarget, msgReplaceHoldsSource)
+				return nil, "", "", false, "", apiError(errBadTarget, msgReplaceHoldsSource)
 			}
-			if _, trashErr := trashEntry(ctx, full); trashErr != nil {
+			trashed, trashErr := trashEntry(ctx, full)
+			if trashErr != nil {
 				root.Close()
-				return nil, "", "", false, trashErr
+				return nil, "", "", false, "", trashErr
 			}
 			if _, err := root.Lstat(name); err == nil {
 				root.Close()
-				return nil, "", "", false, apiError(errExists, msgExists)
+				return nil, "", "", false, "", apiError(errExists, msgExists)
 			} else if !os.IsNotExist(err) {
 				root.Close()
-				return nil, "", "", false, apiError(errBadTarget, msgCannotCheck)
+				return nil, "", "", false, "", apiError(errBadTarget, msgCannotCheck)
 			}
-			return root, name, full, false, nil
+			return root, name, full, false, trashed, nil
 		}
 	} else if !os.IsNotExist(err) {
 		// OB-007: only not-found means the name is free.
 		root.Close()
-		return nil, "", "", false, apiError(errBadTarget, msgCannotCheck)
+		return nil, "", "", false, "", apiError(errBadTarget, msgCannotCheck)
 	}
-	return root, name, full, false, nil
+	return root, name, full, false, "", nil
+}
+
+// putBack returns the item a replace moved to the Trash when what should have
+// taken its place never arrived. It runs even after a cancel, and a name that
+// is taken again leaves the item in the Trash.
+func putBack(ctx context.Context, trashed string, failure *APIError) {
+	if trashed != "" && failure != nil {
+		_, _ = restoreTrashItem(context.WithoutCancel(ctx), trashed)
+	}
 }
 
 // openDirNoSymlinks pins a directory before a rename. The path must already
@@ -366,7 +377,7 @@ func copyEntry(ctx context.Context, path, target string) (string, *APIError) {
 // copyEntryWithConflict applies the conflict choice to an occupied destination
 // name. A skipped copy returns an empty path and nil error. chosenName is the
 // requested keep-both name, empty for auto-numbering.
-func copyEntryWithConflict(ctx context.Context, path, target, conflict, chosenName string) (string, *APIError) {
+func copyEntryWithConflict(ctx context.Context, path, target, conflict, chosenName string) (_ string, failure *APIError) {
 	if conflictErr := validConflict(conflict); conflictErr != nil {
 		return "", conflictErr
 	}
@@ -387,11 +398,12 @@ func copyEntryWithConflict(ctx context.Context, path, target, conflict, chosenNa
 	if err := ctx.Err(); err != nil {
 		return "", apiError(errCancelled, msgCancelled)
 	}
-	root, name, full, skipped, destErr := destinationForConflict(ctx, clean, cleanTarget, conflict, chosenName)
+	root, name, full, skipped, trashed, destErr := destinationForConflict(ctx, clean, cleanTarget, conflict, chosenName)
 	if destErr != nil {
 		return "", destErr
 	}
 	defer root.Close()
+	defer func() { putBack(ctx, trashed, failure) }()
 	if skipped {
 		return "", nil
 	}
@@ -623,7 +635,7 @@ func moveEntry(ctx context.Context, path, target string) (string, *APIError) {
 	return full, apiErr
 }
 
-func moveEntryChecked(ctx context.Context, path, target string, noCrossDevice bool, conflict, chosenName string) (string, string, bool, *APIError) {
+func moveEntryChecked(ctx context.Context, path, target string, noCrossDevice bool, conflict, chosenName string) (_, _ string, _ bool, failure *APIError) {
 	if conflictErr := validConflict(conflict); conflictErr != nil {
 		return "", "", false, conflictErr
 	}
@@ -641,11 +653,12 @@ func moveEntryChecked(ctx context.Context, path, target string, noCrossDevice bo
 	if targetInsideSource(clean, cleanTarget) {
 		return "", "", false, apiError(errBadTarget, msgOutsideSource)
 	}
-	root, name, full, skipped, destErr := destinationForConflict(ctx, clean, cleanTarget, conflict, chosenName)
+	root, name, full, skipped, trashed, destErr := destinationForConflict(ctx, clean, cleanTarget, conflict, chosenName)
 	if destErr != nil {
 		return "", "", false, destErr
 	}
 	defer root.Close()
+	defer func() { putBack(ctx, trashed, failure) }()
 	if skipped {
 		return "", "", false, nil
 	}

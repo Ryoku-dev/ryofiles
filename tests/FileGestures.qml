@@ -306,6 +306,17 @@ ShellRoot {
                 main.transferFiles("copy", ["/" + "\u0001".repeat(200000)], folder);
                 tryVerify(() => !main.updateBusy);
                 compare(main.notice, "Request too large");
+
+                // The cross on a running copy stops it and leaves nothing behind.
+                const heavy = folder.replace(/\/Documents$/, "/heavy");
+                main.transferFiles("copy", [heavy], folder + "/target");
+                const work = main.tasks[main.tasks.length - 1];
+                verify(!work.finished, main.notice);
+                wait(50);
+                main.dismissTask(work.id);
+                tryVerify(() => !main.tasks.some(task => task.id === work.id));
+                tryCompare(main, "notice", "Stopped");
+                verify(!main.noticeIsError);
                 checkScrolling();
                 console.log("Gestures passed");
             }

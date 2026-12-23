@@ -9,6 +9,8 @@
 - **Names that are not valid UTF-8 are refused, never guessed.** A look-alike name could have received the operation instead.
 - **Eject never powers off the disk the system runs from.** Long copies no longer hold up mounting or listing folders, and one operation takes up to 16384 items.
 
+- **Stop a running copy.** The cross on a job in the sidebar stops it and removes the half-made copy. It used to hide the job while the copy went on.
+- **A replace that stops or fails puts the old item back** from the Trash.
 - **Other apps can open folders in Ryofiles.** It accepts a folder or file on the command line and from the desktop, so it can be your default file manager. Starting it again shows the open window, with the folder in a new tab.
 - **Browse with the keyboard.** Arrows, Home, End and Page keys move between files, Shift extends the selection, Enter opens, Backspace or Alt+Up goes to the parent folder, and typing a name jumps to it. The folder you came out of stays selected.
 - **Names sort the way you count.** "file 2" comes before "file 10".

@@ -133,3 +133,40 @@ func TestLongJobsLeaveBrowsingFree(t *testing.T) {
 	close(release)
 	<-done
 }
+
+// Stopping a replace, or a failed one, must not leave the folder without the
+// item it was going to replace.
+func TestStoppedReplacePutsTheOldItemBack(t *testing.T) {
+	for _, move := range []bool{false, true} {
+		home, trash := trashTestHome(t)
+		forceExdev(t)
+		source, target := filepath.Join(home, "file.txt"), filepath.Join(home, "target")
+		if err := os.Mkdir(target, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeTestFile(t, source, "new")
+		existing := filepath.Join(target, "file.txt")
+		writeTestFile(t, existing, "old")
+		ctx, stop := context.WithCancel(context.Background())
+		useFakeGio(t, func(context.Context, ...string) error {
+			defer stop()
+			writeTrashInfo(t, trash, "file.txt", "[Trash Info]\nPath="+existing+"\nDeletionDate=2026-12-22T10:00:00\n")
+			return os.Rename(existing, filepath.Join(trash, "file.txt"))
+		})
+
+		var apiErr *APIError
+		if move {
+			_, _, _, apiErr = moveEntryChecked(ctx, source, target, false, conflictReplace, "")
+		} else {
+			_, apiErr = copyEntryWithConflict(ctx, source, target, conflictReplace, "")
+		}
+		if apiErr == nil || apiErr.Code != errCancelled {
+			t.Fatalf("move %v: error = %+v, want cancelled", move, apiErr)
+		}
+		for path, want := range map[string]string{existing: "old", source: "new"} {
+			if body, err := os.ReadFile(path); err != nil || string(body) != want {
+				t.Fatalf("move %v: %s = %q, %v", move, path, body, err)
+			}
+		}
+	}
+}

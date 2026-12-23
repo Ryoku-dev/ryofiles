@@ -505,7 +505,8 @@ Rectangle {
         anchors.rightMargin: 12
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 8
-        height: 22
+        visible: Tone.engraved
+        height: visible ? 22 : 0
         Rectangle {
             anchors.top: parent.top
             width: parent.width

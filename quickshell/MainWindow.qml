@@ -791,7 +791,15 @@ DesignScope {
         window.tasks = Progress.finish(window.tasks, id, ok, Date.now());
     }
 
+    // How to stop each running task, by task id.
+    property var _taskStops: ({})
+
+    // Closing a task that still runs stops it; a finished one just goes.
     function dismissTask(id) {
+        if (window._taskStops[id]) {
+            window._taskStops[id]();
+            return;
+        }
         window.tasks = Progress.remove(window.tasks, id);
     }
 
@@ -858,7 +866,8 @@ DesignScope {
             window.pumpConflicts();
     }
 
-    function runOperations(command, fieldsList, success, onSuccess, recordHistory = true) {
+    function runOperations(command, requests, success, onSuccess, recordHistory = true) {
+        const fieldsList = requests.slice();
         const tracked = Progress.tracked(command);
         const taskId = tracked ? window.startTask(command, window.operationLabel(command), fieldsList.length) : 0;
         const moved = [];
@@ -868,6 +877,24 @@ DesignScope {
         let skipped = 0;
         let failedText = "";
         let finished = false;
+        let stopped = false;
+        const running = {};
+
+        // One request, remembered while it runs so a stop can reach it.
+        function send(fields, callback) {
+            const id = Backend.operation(command, fields, (ok, code, ...rest) => {
+                delete running[id];
+                callback(ok, code, ...rest);
+            });
+            running[id] = true;
+        }
+
+        if (tracked) window._taskStops[taskId] = () => {
+            stopped = true;
+            // What has not started never will.
+            fieldsList.length = 0;
+            for (const id in running) Backend.stop(Number(id));
+        };
 
         function noteSuccess(fields, result, crossDevice, source) {
             completed++;
@@ -895,14 +922,20 @@ DesignScope {
         function finish(ok, failed) {
             if (finished) return;
             finished = true;
-            if (tracked) window.finishTask(taskId, ok);
+            delete window._taskStops[taskId];
+            if (stopped) window.dismissTask(taskId);
+            else if (tracked) window.finishTask(taskId, ok);
             if (recordHistory && recorded.length) {
                 const historyKind = command === "restoreTrashItem" ? "restore" : command;
                 window.operationHistory = History.push(window.operationHistory,
                     { kind: historyKind, items: recorded });
             }
             let shown = success;
-            if (ok && skipped > 0) {
+            if (stopped) {
+                shown = completed === 0 ? I18n.tr("Stopped")
+                    : completed === 1 ? I18n.tr("Stopped after 1 item")
+                    : I18n.tr("Stopped after %1 items").arg(completed);
+            } else if (ok && skipped > 0) {
                 const skippedText = skipped === 1
                     ? I18n.tr("Skipped 1 item")
                     : I18n.tr("Skipped %1 items").arg(skipped);
@@ -918,7 +951,7 @@ DesignScope {
                 }
                 shown = base ? I18n.tr("%1; %2").arg(base).arg(skippedText) : skippedText;
             }
-            window.finishOperation(ok, failed, shown, ok && skipped > 0);
+            window.finishOperation(ok, failed, shown, ok && (stopped || skipped > 0));
             // A sibling can succeed even when one item fails. Refresh both
             // the listing and the selection without losing the cause.
             if (!ok && completed) {
@@ -926,7 +959,7 @@ DesignScope {
                 else if (window.atTrash || ["move", "copy", "link"].includes(command))
                     window.partialRefresh = window._requestListing(window.currentPath);
             }
-            if (ok && onSuccess) onSuccess({ skipped: skipped, completed: completed });
+            if (ok && !stopped && onSuccess) onSuccess({ skipped: skipped, completed: completed });
             if (moved.length) window.pruneClipboard(moved);
         }
 
@@ -956,11 +989,16 @@ DesignScope {
                     }
                     const retry = Object.assign({}, fields, { conflict: choice });
                     if (choice === "keep-both" && name) retry.name = name;
-                    Backend.operation(command, retry,
+                    send(retry,
                         (ok, code, message, result, crossDevice, source) => {
                             if (ok) {
                                 advance();
                                 noteSuccess(fields, result, crossDevice, source);
+                                done();
+                                next();
+                                return;
+                            }
+                            if (stopped && code === "cancelled") {
                                 done();
                                 next();
                                 return;
@@ -985,7 +1023,7 @@ DesignScope {
             }
 
             function next() {
-                if (index >= conflicts.length) {
+                if (stopped || index >= conflicts.length) {
                     finish(batchOk && !conflictFailed, failedText);
                     return;
                 }
@@ -996,7 +1034,11 @@ DesignScope {
 
         // RF-004: one request per file overflowed the 256-slot backend queue.
         Operations.runBatched(fieldsList, 4,
-            (fields, callback) => Backend.operation(command, fields, (ok, code, message, result, crossDevice, source) => {
+            (fields, callback) => send(fields, (ok, code, message, result, crossDevice, source) => {
+                if (stopped && code === "cancelled") {
+                    callback(true, "", "");
+                    return;
+                }
                 if (!ok && Conflict.isConflict(command, code)) {
                     // A name clash waits for the conflict dialog instead of
                     // failing the batch. The slot is released so siblings run.

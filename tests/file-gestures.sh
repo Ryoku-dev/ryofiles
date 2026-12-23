@@ -16,6 +16,7 @@ printf alpha > "$docs/a"
 printf beta > "$docs/b"
 printf original > "$docs/target/b"
 ln -s missing "$docs/z"
+truncate -s 3G "$scratch/home/heavy"
 mkdir "$scratch/home/many"
 touch "$scratch/home/many/file-01 with a long name that wraps across all three lines of the grid even at the largest size"
 for i in {02..60}; do touch "$scratch/home/many/file-$i"; done
@@ -35,4 +36,5 @@ grep -q 'Gestures passed' "$scratch/log"
 cmp "$docs/target/a" "$scratch/home/a"
 cmp "$docs/target/a" "$scratch/home/Downloads/a"
 cmp "$docs/b" "$scratch/home/Downloads/b"
+[[ ! -e "$docs/target/heavy" ]]
 [[ ! -e "$docs/a" && $(cat "$docs/target/a") == alpha && $(cat "$docs/target/b") == original ]]
