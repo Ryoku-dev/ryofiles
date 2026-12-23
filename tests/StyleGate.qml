@@ -7,6 +7,7 @@ import QtQuick
 import QtTest
 import Quickshell
 import Lithic
+import Ryoku.Ui.Singletons
 import "Singletons"
 
 ShellRoot {
@@ -67,6 +68,19 @@ ShellRoot {
                 verify(close && String(close).startsWith("Plaque"), "Close is a Plaque in " + design);
                 mouseClick(close);
                 tryVerify(() => values().length === 0, 3000, "properties closed in " + design);
+
+                // read from right to left, nothing in the frame runs into its neighbour
+                I18n.configLang = "ar";
+                tryVerify(() => main.LayoutMirroring.enabled, 1000, "mirrored");
+                const at = name => {
+                    const item = shown(main, []).find(one => one.objectName === name);
+                    verify(item, name + " shown in " + design);
+                    return { start: item.mapToItem(main, 0, 0).x, end: item.mapToItem(main, item.width, 0).x };
+                };
+                tryVerify(() => at("viewTools").end <= at("folderCount").start && at("folderCount").end <= at("folderName").start,
+                    2000, "folder name beside the tools in " + design);
+                tryVerify(() => at("searchField").end - at("searchField").start > 150, 2000, "room to type in " + design);
+                I18n.configLang = "en";
                 console.log("Style gate passed " + design);
             }
         }

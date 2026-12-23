@@ -2538,6 +2538,7 @@ DesignScope {
             // ── the folder's tab ──
             Item {
                 id: folderTab
+                anchors.left: parent.left
                 readonly property real most: Math.max(120, sheet.width - tools.width - sheet.look.slope * 2 - 40)
                 width: tabWidth.value
                 height: window.lid
@@ -2594,6 +2595,7 @@ DesignScope {
             // ── how the folder is shown ──
             Row {
                 id: tools
+                objectName: "viewTools"
                 anchors.right: parent.right
                 anchors.rightMargin: 2
                 y: (window.lid - height) / 2 - 1

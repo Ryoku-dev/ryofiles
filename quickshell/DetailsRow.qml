@@ -78,6 +78,7 @@ Item {
                         ? row.table.metrics.labelSize : row.table.metrics.detailSize
                     ink: row.isSelected && !Tone.engraved ? Tone.rowOnInk
                         : parent.isName ? Lithic.fg : Lithic.fg2
+                    horizontalAlignment: Text.AlignLeft
                     verticalAlignment: Text.AlignVCenter
                     maximumLineCount: 1
                     elide: Text.ElideRight

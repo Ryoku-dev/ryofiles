@@ -361,6 +361,7 @@ Item {
 
             Label {
                 width: parent.width
+                horizontalAlignment: Text.AlignLeft
                 text: pane.single ? Files.basename(pane.path) : pane.placeholder
                 typeRole: "row"
                 font.pixelSize: 16

@@ -219,6 +219,7 @@ Item {
 
             Row {
                 id: ways
+                anchors.left: parent.left
                 height: parent.height
                 Way { glyph: "arrow_back"; accessibleName: I18n.tr("Back"); enabled: root.canBack; onClicked: root.back() }
                 Way { glyph: "arrow_forward"; accessibleName: I18n.tr("Forward"); enabled: root.canForward; onClicked: root.forward() }
@@ -255,6 +256,7 @@ Item {
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width
+                    horizontalAlignment: Text.AlignLeft
                     visible: field.text === "" && field.preeditText === ""
                     text: I18n.tr("Find, or go to a path")
                     typeRole: "detail"

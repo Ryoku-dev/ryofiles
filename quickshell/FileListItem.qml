@@ -76,6 +76,7 @@ Item {
         anchors.rightMargin: Config.viewMetrics.inset
         anchors.top: highlight.top
         anchors.bottom: highlight.bottom
+        horizontalAlignment: Text.AlignLeft
         verticalAlignment: Text.AlignVCenter
         text: fileRow.fileName
         textFormat: Text.PlainText
