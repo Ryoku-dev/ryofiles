@@ -41,6 +41,7 @@ const (
 	errCache              = "cache_failed"
 	errWatch              = "watch_failed"
 	errChanged            = "changed"
+	errPassword           = "password"
 )
 
 const (
@@ -127,6 +128,14 @@ const (
 	msgReadHereOnly       = "This file can only be read here"
 	msgTooLargeToSave     = "This text is too large to save here"
 	msgChanged            = "This file changed on disk"
+	msgPassword           = "This archive is locked with a password"
+	msgWrongPassword      = "That password does not open this archive"
+	msgArchiveLocked      = "This archive is locked in a way Ryofiles cannot open"
+	msgArchiveUnknown     = "This is not an archive Ryofiles can open"
+	msgArchiveBroken      = "This archive is damaged or not complete"
+	msgArchiveEmpty       = "There is nothing in this archive"
+	msgArchiveName        = "Choose a name that ends in .zip or .tar.gz"
+	msgPackUnreadable     = "One of the files cannot be read, so nothing was packed"
 	msgSearchEmpty        = "Enter a search term or choose a filter"
 	msgBadSearch          = "Choose valid search filters"
 	msgInvalidPerm        = "Choose valid access permissions"

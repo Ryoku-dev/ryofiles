@@ -38,8 +38,8 @@ func seccompFilter() []unix.SockFilter {
 // for unlisted syscalls. Production always calls seccompFilter, which kills.
 // Tests use TRAP under strace to read SIGSYS syscall metadata; the syscall is
 // still blocked in that diagnostic run.
-func seccompFilterWithDefault(defaultAction uint32) []unix.SockFilter {
-	calls := seccompSyscalls()
+func seccompFilterWithDefault(defaultAction uint32, more ...int) []unix.SockFilter {
+	calls := append(seccompSyscalls(), more...)
 	refused := seccompRefusedSyscalls()
 	program := make([]unix.SockFilter, 0, 2*len(calls)+2*len(refused)+2)
 	program = append(program, unix.SockFilter{Code: bpfLoadAbs, K: 0})
@@ -63,8 +63,8 @@ func seccompFilterBytes() []byte {
 	return seccompFilterBytesFor(seccompFilter())
 }
 
-func seccompFilterBytesWithDefault(defaultAction uint32) []byte {
-	return seccompFilterBytesFor(seccompFilterWithDefault(defaultAction))
+func seccompFilterBytesWithDefault(defaultAction uint32, more ...int) []byte {
+	return seccompFilterBytesFor(seccompFilterWithDefault(defaultAction, more...))
 }
 
 func seccompFilterBytesFor(program []unix.SockFilter) []byte {
@@ -80,17 +80,18 @@ func seccompFilterBytesFor(program []unix.SockFilter) []byte {
 }
 
 // seccompFilterFile returns the read end of a pipe holding the compiled
-// filter. exec.Cmd passes it to bwrap as fd 3.
-func seccompFilterFile() (*os.File, error) {
-	return seccompFilterFileWithDefault(seccompKill)
+// filter. exec.Cmd passes it to bwrap as fd 3. more names what one tool needs
+// besides the shared list.
+func seccompFilterFile(more ...int) (*os.File, error) {
+	return seccompFilterFileWithDefault(seccompKill, more...)
 }
 
-func seccompFilterFileWithDefault(defaultAction uint32) (*os.File, error) {
+func seccompFilterFileWithDefault(defaultAction uint32, more ...int) (*os.File, error) {
 	reader, writer, err := os.Pipe()
 	if err != nil {
 		return nil, err
 	}
-	if _, err := writer.Write(seccompFilterBytesWithDefault(defaultAction)); err != nil {
+	if _, err := writer.Write(seccompFilterBytesWithDefault(defaultAction, more...)); err != nil {
 		reader.Close()
 		writer.Close()
 		return nil, err
@@ -137,6 +138,13 @@ func commonSeccompSyscalls() []int {
 		unix.SYS_TIMERFD_SETTIME, unix.SYS_UMASK, unix.SYS_UNAME, unix.SYS_UNLINKAT,
 		unix.SYS_WAIT4, unix.SYS_WRITE, unix.SYS_WRITEV,
 	}
+}
+
+// unpackSyscalls lets bsdtar make folders, links and dates in its one folder.
+// The thumbnail decoders have no use for them and do not get them.
+func unpackSyscalls() []int {
+	return append(unpackLegacySyscalls(), unix.SYS_MKDIRAT, unix.SYS_SYMLINKAT, unix.SYS_LINKAT,
+		unix.SYS_MKNODAT, unix.SYS_FCHMOD, unix.SYS_FCHMODAT2, unix.SYS_UTIMENSAT)
 }
 
 // seccompRefusedSyscalls are probed by libraries a decoder links, where a

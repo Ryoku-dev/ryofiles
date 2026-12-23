@@ -1999,6 +1999,33 @@ reader's own choice sends the mode `force`.
 Verified with `edit_test.go` and `tests/text-editor.sh`, which compares the files
 on disk byte for byte.
 
+### 2026-12-23, archives
+
+`listArchive` and `extract` read archives with libarchive's `bsdtar` and `bsdcat`,
+C code on hostile bytes, so both run only in the decoder sandbox (hard rules 4
+and 5): pinned binaries, no network, a cleared environment and the archive as
+the one input. The listing has no place to write at all.
+
+- `extract` can write into one place: a new folder `.ryofiles-<random>`, mode
+  0700, beside where the result goes. Only a whole result is renamed out of it,
+  without replacing anything, and the folder is removed in every other case.
+  Owners, setuid bits, ACLs, extended attributes and file flags of the archive
+  are not taken over. Names with `..` and paths through links are refused by
+  `bsdtar`, and there is nothing else in the sandbox they could reach.
+- The unpacker gets its own limits (`sandboxLimits`) and a few more system calls,
+  all of them about names and modes of files (`unpackSyscalls`). The thumbnail
+  decoders keep the list they had.
+- An archive that unpacks to far more than it is stops before it fills the disk:
+  256 MiB, or a fiftieth of a small disk, always stay free.
+- A password goes to the tool's standard input, never into an argument, a log, a
+  message, the session or the undo history. A redo asks for it again.
+- `compress` is Go's own zip and tar on the reader's files. Links stay links, and
+  a tar holds no user or group names.
+
+Verified with `archive_test.go` (round trip, `..` and links that lead out,
+folders nobody may write in, locked and broken archives, a stop halfway, names
+that are taken) and `tests/archive.sh`.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

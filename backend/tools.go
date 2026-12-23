@@ -16,6 +16,8 @@ var (
 	ffmpegBin   = "/usr/bin/ffmpeg"
 	ffprobeBin  = "/usr/bin/ffprobe"
 	pdftoppmBin = "/usr/bin/pdftoppm"
+	bsdtarBin   = "/usr/bin/bsdtar"
+	bsdcatBin   = "/usr/bin/bsdcat"
 	// OB-018: gio is pinned like lsblk and the decoders.
 	gioBin = "/usr/bin/gio"
 	// lsblkBin is pinned like the sandbox binaries. Tests replace it to
@@ -47,6 +49,10 @@ func decoderPath(tool string) string {
 		return ffprobeBin
 	case "pdftoppm":
 		return pdftoppmBin
+	case "bsdtar":
+		return bsdtarBin
+	case "bsdcat":
+		return bsdcatBin
 	}
 	return ""
 }

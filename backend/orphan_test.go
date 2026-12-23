@@ -15,8 +15,10 @@ import (
 )
 
 // Only the forked child signals readiness. The launcher also has the marker
-// in its argv, so pgrep cannot establish that the child has started.
-const orphanProbeScript = `bash -c ': > "$1" || exit; exec -a "$0" sleep 20' "$1" "$2" & wait`
+// in its argv, so pgrep cannot establish that the child has started. The child
+// stays bash: on Nix sleep is one of many names of a single program, which does
+// not start under the marker's name.
+const orphanProbeScript = `bash -c ': > "$1" || exit; sleep 20; :' "$1" "$2" & wait`
 
 func orphanMarker() string {
 	return "ryofiles-orphan-probe-" + strconv.FormatInt(time.Now().UnixNano(), 10)

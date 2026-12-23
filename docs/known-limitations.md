@@ -77,8 +77,10 @@ than fixed ad hoc.
 - Restore puts an item back under its original name without overwriting. It
   refuses when the original folder is gone or the Trash record is missing or
   corrupt. Permanent delete and Empty Trash cannot be undone.
-- There is no archive support (zip or tar browsing, extraction or creation),
-  no tags, ratings or colour labels, no checksum tool, no manifest export, no
+- Archives: a zip can be opened with its password, a locked 7z or rar cannot.
+  Names in an old archive that are not UTF-8 are left out of the look inside,
+  and Compress makes no locked archives. The look inside lists 5000 entries.
+- There are no tags, ratings or colour labels, no checksum tool, no manifest export, no
   duplicate finder and no image upscaling.
 - Drops from other apps always ask for confirmation. There is no setting to
   skip that confirmation yet. Drags out of Ryofiles are copy-only.

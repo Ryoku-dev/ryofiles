@@ -101,6 +101,10 @@ moment in the app's day, so it gets the strictest rules.
 - Saving a text replaces it whole or not at all, and only if the file is still
   the one that was opened. If another program changed or removed it, the reader
   decides. A text that would not come back byte for byte is shown, never saved.
+- An archive is unpacked in a folder of its own and gets its name when it is
+  whole. It never lands on something that is there. Packing fails as a whole if
+  one file cannot be read: an archive that lacks something without a word is
+  worse than none. Undo puts the result in the Trash and touches nothing else.
 - Words that are not saved stay on screen until the reader saves them or gives
   them up. Another file, another folder and closing the window all ask.
 - Mount, unmount and eject act only on devices shown in Devices; hidden boot,
@@ -111,8 +115,8 @@ moment in the app's day, so it gets the strictest rules.
   it off. Running work in the app blocks eject, and the backend checks the
   drive again before running the pinned `udisksctl` helper.
 
-Enforcement: `movedev_test.go`, `ob029_test.go`, `edit_test.go`,
-`tests/file-gestures.sh`, `tests/text-editor.sh`,
+Enforcement: `movedev_test.go`, `ob029_test.go`, `edit_test.go`, `archive_test.go`,
+`tests/file-gestures.sh`, `tests/text-editor.sh`, `tests/archive.sh`,
 the sandbox isolation test and the race suite.
 
 ## P5 Updates are transactional or they do not happen

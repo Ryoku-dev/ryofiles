@@ -34,7 +34,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             bubblewrap ffmpeg poppler-utils strace udisks2 libglib2.0-bin \
-            shared-mime-info jq
+            shared-mime-info jq libarchive-tools
           # Ubuntu 24.04 restricts unprivileged user namespaces. The sandbox
           # tests use bwrap for real, so lift it for this throwaway runner.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true

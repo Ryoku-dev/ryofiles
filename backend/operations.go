@@ -418,6 +418,7 @@ func copyEntryWithConflict(ctx context.Context, path, target, conflict, chosenNa
 	}
 	defer unix.Close(sourceFd)
 
+	defer measure(ctx, clean)()
 	sourceBase := filepath.Base(clean)
 	for {
 		// OB-004: walk by pinned directory fd, never by reopened path strings.
@@ -471,6 +472,7 @@ func safeLinkTarget(relative, target string) bool {
 // stop at a bounded granularity without wrapping the reader.
 func copyWithContext(ctx context.Context, dst io.Writer, src io.Reader) error {
 	buf := make([]byte, copyBufferBytes)
+	far := progressOf(ctx)
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -480,6 +482,7 @@ func copyWithContext(ctx context.Context, dst io.Writer, src io.Reader) error {
 			if _, err := dst.Write(buf[:n]); err != nil {
 				return err
 			}
+			far.add(int64(n))
 		}
 		if readErr == io.EOF {
 			return nil
@@ -613,6 +616,8 @@ func copyPathAt(ctx context.Context, dirFd int, name string, root *os.Root, rela
 		// any size in milliseconds. Elsewhere this fails and the bytes are read.
 		if unix.IoctlFileClone(int(out.Fd()), fd) != nil {
 			err = copyWithContext(ctx, out, in)
+		} else {
+			progressOf(ctx).add(stat.Size)
 		}
 		if err != nil {
 			out.Close()
@@ -733,6 +738,7 @@ func moveEntryChecked(ctx context.Context, path, target string, noCrossDevice bo
 // cancel arrived meanwhile, because stopping there would silently leave a
 // duplicate. A removal that fails says so instead of claiming a clean move.
 func moveAcrossDevices(ctx context.Context, clean string, sourceFd int, root *os.Root, name, full string) (string, *APIError) {
+	defer measure(ctx, clean)()
 	log := &copyLog{copied: map[string]copiedStamp{}}
 	created, err := copyPathAt(ctx, sourceFd, filepath.Base(clean), root, name, log)
 	if err != nil {

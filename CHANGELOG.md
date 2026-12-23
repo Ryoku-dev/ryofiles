@@ -7,6 +7,9 @@
 - **Words you have not saved are never lost.** Another file, the close button and closing the window all ask first. If another program changed the file in the meantime, you choose whose words stay.
 - **A drop moves the files at once,** with Undo in the bar. Hold Ctrl to copy, or Alt to be asked. A drop on another disk and files from another app still ask what you want.
 - **Keys and passwords stay covered.** The tile, the panel and the large view of a key file, an `.env`, a VPN profile or a settings file with a password show a closed eye. "Show it" in the large view opens the words.
+- **Look into an archive before you unpack it.** Space opens a zip, tar, 7z or rar in the drawer. Walk through its folders, see what everything takes, and take out one file or all of it.
+- **Extract and Compress,** in the panel and in the right-click menu. What comes out lands beside the archive under a free name, and nothing half done is ever left behind. A zip with a password asks for it. Compress makes a zip, or a tar.gz if the name ends so. One Undo takes either back.
+- **Large jobs show how far they are.** Copying, extracting and compressing one large thing counts in percent.
 
 - **Drag and drop holds.** A drag ended by itself, without a word, whenever something in the open folder changed, such as a running download. The list now waits for the drop. The card of a folder counts what you put into it at once, the sheet shows a frame while files from another app hang over it, and a file held near the edge moves a long folder along.
 - **The bar says what was done, with Undo beside it.** "Moved 1 item to Papers" was wiped away the moment the list was read again. A quick move no longer shows a progress bar for three seconds after it is over.

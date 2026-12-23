@@ -236,6 +236,11 @@ Singleton {
             { callback: callback, onFailure: onFailure });
     }
 
+    // What is in an archive. Answers with the request, to cancel a long one.
+    function listArchive(path, callback, onFailure) {
+        return backend._send(Protocol.kinds.listArchive, { path: path }, { callback: callback, onFailure: onFailure });
+    }
+
     // A whole file to write in, and the way back to the disk. stamp names the
     // version that was opened; force writes over another one.
     function editText(path, callback, onFailure, reveal = false) {
@@ -489,10 +494,11 @@ Singleton {
     }
 
     // A write operation. The callback receives (ok, code, message) so the
-    // caller can close a dialog or show the failure.
-    function operation(cmd, fields, callback) {
+    // caller can close a dialog or show the failure. onPart hears how far a
+    // long one is, from 0 to 1.
+    function operation(cmd, fields, callback, onPart) {
         const request = Object.assign({ cmd: cmd }, fields);
-        return backend._send(Protocol.kinds.operation, request, { callback: callback });
+        return backend._send(Protocol.kinds.operation, request, { callback: callback, onPart: onPart || null });
     }
 
     // Ask a running operation to stop. Unlike cancel, its callback still runs:
@@ -550,6 +556,11 @@ Singleton {
         if (reply.id === 0) {
             if (reply.event === "dirChanged") {
                 backend.dirChanged(reply.path, reply.names, reply.listing, reply.content);
+                return;
+            }
+            if (reply.event === "progress") {
+                const running = backend._pending[reply.request];
+                if (running && running.onPart) running.onPart(reply.part);
                 return;
             }
             backend.failed(reply.code, reply.error, "protocol");

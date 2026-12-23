@@ -75,6 +75,7 @@ project to try and to pick apart, not a daily driver.
 
 | Others | Ryofiles |
 | :--- | :--- |
+| Archives open in another program | Look inside, take out one file, extract and compress right here, with one Undo |
 | A thumbnail decoder runs with the app's permissions | Every C decoder runs in bwrap behind a syscall allowlist; small stills use Go's memory-safe decoders under fixed caps, with no unsandboxed fallback |
 | A corrupt image can hang or escape the previewer | Signatures are checked first, output is read without following links, and a failed preview never replaces the listing |
 | The app may have network code you did not notice | The Go backend has no network code at all |

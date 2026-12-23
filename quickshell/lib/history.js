@@ -6,7 +6,7 @@
 // undo or redo command runs.
 var MAX_ENTRIES = 50;
 
-var KINDS = ["rename", "move", "trash", "restore", "copy", "link", "create", "permissions"];
+var KINDS = ["rename", "move", "trash", "restore", "copy", "link", "create", "permissions", "extract", "compress"];
 
 function make() {
     return { undo: [], redo: [] };
@@ -33,6 +33,7 @@ function validItem(kind, item) {
     if (kind === "permissions")
         return isPath(item.path) && isMode(item.from) && isMode(item.to)
             && item.from !== item.to;
+    if ((kind === "extract" || kind === "compress") && !item.fields) return false;
     return isPath(item.from) && isPath(item.to) && item.from !== item.to;
 }
 
@@ -41,6 +42,9 @@ function normalizeItem(kind, item) {
         return { path: item.path, command: item.command };
     if (kind === "permissions")
         return { path: item.path, from: item.from, to: item.to };
+    // a new thing made from others: the request that makes it again
+    if (kind === "extract" || kind === "compress")
+        return { from: item.from, to: item.to, fields: item.fields };
     return { from: item.from, to: item.to };
 }
 
@@ -137,6 +141,23 @@ function stepsFor(entry, direction) {
                     ? { path: copyItem.to }
                     : { path: copyItem.from, target: dirname(copyItem.to) },
                 prune: isUndo ? copyItem.to : null
+            });
+        }
+        return { kind: kind, command: command, steps: steps };
+    }
+
+    if (kind === "extract" || kind === "compress") {
+        command = isUndo ? "trash" : kind;
+        for (var m = 0; m < normalized.items.length; m++) {
+            var made = normalized.items[m];
+            steps.push({
+                from: made.from,
+                to: made.to,
+                source: isUndo ? made.to : made.from,
+                dest: isUndo ? made.from : made.to,
+                fields: isUndo ? { path: made.to } : made.fields,
+                record: { from: made.from, to: made.to, fields: made.fields },
+                prune: isUndo ? made.to : null
             });
         }
         return { kind: kind, command: command, steps: steps };

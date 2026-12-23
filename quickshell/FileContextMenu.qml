@@ -28,6 +28,7 @@ FocusScope {
     // The target is a real folder that can be pinned, and whether the tree
     // already shows it.
     property bool isFolder: false
+    property bool isArchive: false
     property bool alreadyPlaced: false
     // Blank space can pin the open folder unless it is Trash or already pinned.
     property bool canPinCurrent: false
@@ -86,7 +87,11 @@ FocusScope {
             }
             list.push(
                 { label: I18n.tr("Copy"), action: "copy" },
-                { label: I18n.tr("Cut"), action: "cut" },
+                { label: I18n.tr("Cut"), action: "cut" }
+            );
+            if (!fileMenu.atTrash)
+                list.push({ label: I18n.tr("Compress"), action: "compress" });
+            list.push(
                 { divider: true },
                 { label: fileMenu.undoLabel, action: "undo", disabled: !fileMenu.canUndo },
                 { label: fileMenu.redoLabel, action: "redo", disabled: !fileMenu.canRedo },
@@ -108,6 +113,8 @@ FocusScope {
         list.push({ label: I18n.tr("Open"), action: "open" });
         if (fileMenu.isFolder)
             list.push({ label: I18n.tr("Open in New Tab"), action: "openInNewTab" });
+        if (fileMenu.isArchive && !fileMenu.atTrash)
+            list.push({ label: I18n.tr("Extract"), action: "extract" });
         if (fileMenu.inSearch)
             list.push({ label: I18n.tr("Show in Folder"), action: "reveal" });
         list.push({ divider: true });
@@ -120,6 +127,8 @@ FocusScope {
             { label: I18n.tr("Copy"), action: "copy" },
             { label: I18n.tr("Cut"), action: "cut" }
         );
+        if (!fileMenu.atTrash)
+            list.push({ label: I18n.tr("Compress"), action: "compress" });
         if (fileMenu.canPaste)
             list.push({ label: I18n.tr("Paste"), action: "paste" });
         if (fileMenu.isFolder)

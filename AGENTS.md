@@ -148,6 +148,10 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
   into a plain one, so `editor.words` is put together from the old words and the
   change (`lib/editor.js`); never save `field.text`. A signal may not be named
   `left` nor a function `escape`, and a `new Array(n)` in a property is empty.
+- Archives: `backend/archive.go` with `bsdtar` in the sandbox, `ArchivePane` in the
+  drawer. `sandboxWith` takes limits and extra system calls; a new tool that dies
+  with exit 159 lacks one (`gdb`, `catch syscall`). `progress` in the context
+  tells the window how far a job is: set a total, add bytes.
 - `Backend` compares its version with the window's and starts the right one.
   Tests that build their own backend never meet an old one: `tests/old-backend.sh`.
 - Tarball installs still update from Clem's releases, which lack this work,

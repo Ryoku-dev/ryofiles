@@ -9,6 +9,8 @@ function start(tasks, id, kind, label, total, now) {
         kind: kind,
         label: label,
         done: 0,
+        // how far those are that run now, together
+        part: 0,
         total: total || 0,
         failed: false,
         finished: false,
@@ -29,6 +31,10 @@ function advance(tasks, id, amount) {
             done: task.total > 0 ? Math.min(next, task.total) : next
         });
     });
+}
+
+function share(tasks, id, part) {
+    return update(tasks, id, task => Object.assign({}, task, { part: part }));
 }
 
 function finish(tasks, id, ok, now) {
@@ -82,10 +88,12 @@ function partition(tasks, expanded, viewportLimit) {
 function ratio(task) {
     if (!task.total || task.total <= 0) return -1;
     if (task.done >= task.total) return 1;
-    return Math.max(0, task.done / task.total);
+    return Math.max(0, Math.min(1, (task.done + task.part) / task.total));
 }
 
 function count(task) {
+    // one large thing counts in parts of itself
+    if (task.total === 1 && task.part > 0 && !task.finished) return Math.floor(task.part * 100) + "%";
     return task.total > 0 ? task.done + " / " + task.total : "";
 }
 
@@ -96,12 +104,13 @@ function elapsed(task, now) {
 
 function tracked(command) {
     return command === "copy" || command === "move" || command === "link"
-        || command === "trash" || command === "restoreTrashItem";
+        || command === "trash" || command === "restoreTrashItem"
+        || command === "extract" || command === "compress";
 }
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-        start: start, advance: advance, finish: finish,
+        start: start, advance: advance, share: share, finish: finish,
         remove: remove, clearCompleted: clearCompleted, prune: prune, shown: shown,
         partition: partition, ratio: ratio, count: count, elapsed: elapsed,
         tracked: tracked, collapsedLimit: collapsedLimit,

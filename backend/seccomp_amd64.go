@@ -20,3 +20,8 @@ func seccompSyscalls() []int {
 		unix.SYS_UNLINK,
 	)
 }
+
+// The calls that arm64 never had.
+func unpackLegacySyscalls() []int {
+	return []int{unix.SYS_MKDIR, unix.SYS_RMDIR, unix.SYS_SYMLINK, unix.SYS_MKNOD, unix.SYS_LSTAT}
+}

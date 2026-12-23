@@ -185,6 +185,18 @@ assert.equal(redoLink.command, "link");
 assert.deepEqual(redoLink.steps[0].fields, { path: "/docs/a.txt", target: "/docs/sub" });
 assert.equal(redoLink.steps[0].prune, null);
 
+// What was made from others goes to the Trash, and is made again as it was asked.
+const wish = { path: "/docs/a.zip", target: "/docs" };
+let madeState = History.push(History.make(), { kind: "extract", items: [{ from: "/docs/a.zip", to: "/docs/a", fields: wish }] });
+const undoMade = History.stepsFor(History.peekUndo(madeState), "undo");
+assert.equal(undoMade.command, "trash");
+assert.deepEqual(undoMade.steps[0].fields, { path: "/docs/a" });
+madeState = History.applyResult(madeState, "undo", undoMade.steps.map(s => s.record));
+const redoMade = History.stepsFor(History.peekRedo(madeState), "redo");
+assert.equal(redoMade.command, "extract");
+assert.deepEqual(redoMade.steps[0].fields, wish);
+assert.equal(History.push(History.make(), { kind: "compress", items: [{ from: "/a", to: "/a.zip" }] }).undo.length, 0);
+
 // Permission edits restore the previous mode on undo and reapply the new
 // mode on redo, for each item in a group.
 let permState = History.push(History.make(), {

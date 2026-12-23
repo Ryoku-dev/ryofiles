@@ -162,7 +162,9 @@ var kindByExtension = map[string]Kind{
 	".mp4": KindVideo, ".mkv": KindVideo, ".webm": KindVideo, ".avi": KindVideo,
 	".mov": KindVideo,
 	".zip": KindArchive, ".tar": KindArchive, ".gz": KindArchive, ".7z": KindArchive,
-	".rar": KindArchive, ".xz": KindArchive, ".zst": KindArchive,
+	".rar": KindArchive, ".xz": KindArchive, ".zst": KindArchive, ".bz2": KindArchive,
+	".tgz": KindArchive, ".tbz2": KindArchive, ".txz": KindArchive, ".tzst": KindArchive,
+	".lz4": KindArchive, ".lzma": KindArchive, ".cab": KindArchive, ".cpio": KindArchive,
 	".pdf": KindDocument,
 }
 
@@ -176,7 +178,11 @@ func kindOf(entry fs.DirEntry) Kind {
 	if entry.IsDir() {
 		return KindDir
 	}
-	if kind, ok := kindByExtension[strings.ToLower(filepath.Ext(entry.Name()))]; ok {
+	return kindOfName(entry.Name())
+}
+
+func kindOfName(name string) Kind {
+	if kind, ok := kindByExtension[strings.ToLower(filepath.Ext(name))]; ok {
 		return kind
 	}
 	return KindFile

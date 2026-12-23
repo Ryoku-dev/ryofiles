@@ -46,6 +46,12 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return createEntry(req)
 	case "copy":
 		return copyEntryWithConflict(ctx, req.Path, req.Target, req.Conflict, req.Name)
+	case "listArchive":
+		return listArchive(ctx, req.Path)
+	case "extract":
+		return extractArchive(ctx, req.Path, req.Target, req.Name, req.Text)
+	case "compress":
+		return compressEntries(ctx, req.Paths, req.Target, req.Name)
 	case "link":
 		return linkEntry(req.Path, req.Target)
 	case "move":

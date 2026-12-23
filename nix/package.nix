@@ -17,6 +17,7 @@
   udisks2,
   ffmpeg-headless,
   poppler-utils,
+  libarchive,
   glib,
   bash,
   coreutils,
@@ -37,6 +38,8 @@ let
   ffmpeg = lib.getExe' ffmpeg-headless "ffmpeg";
   ffprobe = lib.getExe' ffmpeg-headless "ffprobe";
   pdftoppm = lib.getExe' poppler-utils "pdftoppm";
+  bsdtar = lib.getExe' libarchive "bsdtar";
+  bsdcat = lib.getExe' libarchive "bsdcat";
   gio = lib.getExe' glib "gio";
 
   # qs with Ryoku's QML modules on the import path. The launcher uses it, and
@@ -69,11 +72,12 @@ let
     ];
   };
 
-  # Everything the two decoders load at run time, and nothing else.
+  # Everything the decoders load at run time, and nothing else.
   decoderClosure = closureInfo {
     rootPaths = [
       ffmpeg-headless
       poppler-utils
+      libarchive
     ];
   };
 
@@ -87,6 +91,8 @@ let
       "-X ${pkg}.ffmpegBin=${ffmpeg}"
       "-X ${pkg}.ffprobeBin=${ffprobe}"
       "-X ${pkg}.pdftoppmBin=${pdftoppm}"
+      "-X ${pkg}.bsdtarBin=${bsdtar}"
+      "-X ${pkg}.bsdcatBin=${bsdcat}"
       "-X ${pkg}.gioBin=${gio}"
       "-X ${pkg}.lsblkBin=${lsblk}"
       "-X ${pkg}.udisksctlBin=${udisksctl}"
@@ -108,6 +114,7 @@ let
     rootPaths = [
       ffmpeg-headless
       poppler-utils
+      libarchive
       testTools
     ];
   };

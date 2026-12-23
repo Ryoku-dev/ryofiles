@@ -18,6 +18,9 @@ Dialog {
     property string cancelLabel: I18n.tr("Cancel")
     property bool needsText: true
     property bool busy: false
+    // the field takes a password
+    property bool secret: false
+    property string help: ""
     // names already used here; typing one keeps the dialog open and says so
     property var taken: []
 
@@ -60,15 +63,18 @@ Dialog {
             field.select(0, selected);
     }
 
+    function complain(text) { field.errorText = text; }
+
     function submit() {
         if (dialog.needsText && field.text !== dialog.initialText && dialog.taken.includes(field.text)) {
             field.errorText = I18n.tr("Something with that name is already there");
             field.forceActiveFocus();
             return;
         }
+        const text = field.text;
         dialog._submitted = true;
         dialog.close();
-        dialog.confirmed(field.text);
+        dialog.confirmed(text);
     }
 
     // Without a field the keyboard starts on a button, and shows which one.
@@ -83,6 +89,10 @@ Dialog {
 
     onClosed: {
         dialog.undoable = false;
+        dialog.secret = false;
+        dialog.help = "";
+        dialog.taken = [];
+        field.text = "";
         if (!dialog._submitted)
             dialog.dismissed();
         dialog._submitted = false;
@@ -108,6 +118,8 @@ Dialog {
             id: field
             width: parent.width
             label: dialog.fieldLabel
+            helpText: dialog.help
+            secret: dialog.secret
             text: dialog.initialText
             onTextEdited: errorText = ""
             visible: dialog.needsText

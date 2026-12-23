@@ -10,3 +10,5 @@ package main
 func seccompSyscalls() []int { return nil }
 
 const seccompArch = 0
+
+func unpackLegacySyscalls() []int { return nil }

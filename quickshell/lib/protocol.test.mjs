@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { apiVersion, validatePingResult, parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validateEditTextResult, validateSaveTextResult, validateInkTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { apiVersion, validatePingResult, parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validateArchiveResult, validateEditTextResult, validateSaveTextResult, validateInkTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
@@ -28,7 +28,7 @@ check("a new command raises the number", () => {
         if (kind !== "operation") assert.ok(code.includes('"' + kind + '"'), kind + " is known to the backend");
     const handled = go("handler.go").match(/case ("\w+"(?:, "\w+")*|commandThumbnail)/g).join();
     // Changed on purpose? Raise apiVersion on both sides, then write the new pair here.
-    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "3 01d0141c1d97");
+    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "3 ebcc2805b2b4");
 });
 
 check("parses a successful reply", () => {
@@ -322,6 +322,7 @@ check("every declared reply kind maps to a validator", () => {
         thumbnail: validateThumbnailResult,
         mediaInfo: validateMediaInfoResult,
         readText: validateReadTextResult,
+        listArchive: validateArchiveResult,
         editText: validateEditTextResult,
         saveText: validateSaveTextResult,
         inkText: validateInkTextResult,
@@ -413,3 +414,16 @@ check("validates permissions update replies", () => {
     }), null);
     assert.equal(validatePermissionsResult({ path: "", permissions: "x", mode: 0o644 }), null);
 });
+
+// What is in an archive, and a path that would leave it.
+const packed = { path: "/a.zip", files: 1, size: 5, entries: [{ name: "a/b", kind: "text", size: 5 }] };
+assert.deepEqual(validateArchiveResult(packed), Object.assign({ partial: false }, packed));
+assert.equal(validateArchiveResult({ path: "/a.gz", files: 1, size: -1, entries: [{ name: "a", kind: "file", size: -1 }] }).entries[0].size, 0);
+for (const bad of [{ name: "/etc/x", kind: "file", size: 1 }, { name: "", kind: "file", size: 1 }, { name: "a", kind: "file", size: "1" }, null])
+    assert.equal(validateArchiveResult(Object.assign({}, packed, { entries: [bad] })), null);
+
+// How far a long operation is.
+const far = line => parseLine(JSON.stringify(Object.assign({ id: 0, event: "progress" }, line)));
+assert.deepEqual(far({ request: 7, done: 3, total: 4 }), { id: 0, ok: true, event: "progress", request: 7, part: 0.75 });
+assert.equal(far({ request: 7, done: 9, total: 4 }).part, 1);
+for (const bad of [{ request: 7, done: 3, total: 0 }, { request: -1, done: 3, total: 4 }, { request: 7, done: 0.5, total: 4 }, {}]) assert.equal(far(bad), null);

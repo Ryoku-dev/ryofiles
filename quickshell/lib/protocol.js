@@ -34,6 +34,11 @@ function parseLine(line) {
                 listing: value.listing === true, content: value.content === true
             };
         }
+        if (value.event === "progress") {
+            const whole = number => Number.isSafeInteger(number) && number >= 0;
+            return whole(value.request) && whole(value.done) && whole(value.total) && value.total > 0
+                ? { id: 0, ok: true, event: "progress", request: value.request, part: Math.min(1, value.done / value.total) } : null;
+        }
         if (value.ok !== false || value.code !== codes.requestTooLarge) return null;
     }
     if (value.ok !== true
@@ -135,6 +140,17 @@ function validateThumbnailResult(result) {
         || typeof result.file !== "string" || result.file === ""
         || !result.file.endsWith(".png")) return null;
     return { path: result.path, file: result.file };
+}
+
+// What is in an archive: whole paths, and the totals of all of them.
+function validateArchiveResult(result) {
+    const size = value => Number.isSafeInteger(value) && value >= -1;
+    if (!result || typeof result.path !== "string" || result.path === "" || !Array.isArray(result.entries)
+        || !Number.isInteger(result.files) || result.files < 0 || !size(result.size)
+        || !result.entries.every(entry => entry && typeof entry.name === "string" && entry.name !== "" && entry.name.charAt(0) !== "/"
+            && typeof entry.kind === "string" && size(entry.size))) return null;
+    return { path: result.path, files: result.files, size: result.size, partial: result.partial === true,
+        entries: result.entries.map(entry => ({ name: entry.name, kind: entry.kind, size: Math.max(0, entry.size) })) };
 }
 
 // A whole file for the editor. One that keeps a secret comes without its words.
@@ -387,7 +403,7 @@ var maxRequestCodeUnits = 1000000;
 var apiVersion = 3;
 // Metadata is asked for in small batches, so visible rows never wait for all.
 var statBatchCodeUnits = 16000;
-var codes = { requestTooLarge: "request_too_large", unknownCommand: "unknown_command", changed: "changed" };
+var codes = { requestTooLarge: "request_too_large", unknownCommand: "unknown_command", changed: "changed", password: "password" };
 
 function requestFits(line) {
     return typeof line === "string" && line.length <= maxRequestCodeUnits;
@@ -413,6 +429,7 @@ var kinds = {
     thumbnail: "thumbnail",
     mediaInfo: "mediaInfo",
     readText: "readText",
+    listArchive: "listArchive",
     editText: "editText",
     saveText: "saveText",
     inkText: "inkText",
@@ -449,6 +466,7 @@ function validatorFor(kind) {
     if (kind === kinds.thumbnail) return validateThumbnailResult;
     if (kind === kinds.mediaInfo) return validateMediaInfoResult;
     if (kind === kinds.readText) return validateReadTextResult;
+    if (kind === kinds.listArchive) return validateArchiveResult;
     if (kind === kinds.editText) return validateEditTextResult;
     if (kind === kinds.saveText) return validateSaveTextResult;
     if (kind === kinds.inkText) return validateInkTextResult;
@@ -479,6 +497,7 @@ if (typeof module !== "undefined" && module.exports) {
         validateThumbnailResult: validateThumbnailResult,
         validateMediaInfoResult: validateMediaInfoResult,
         validateReadTextResult: validateReadTextResult,
+        validateArchiveResult: validateArchiveResult,
         validateEditTextResult: validateEditTextResult,
         validateSaveTextResult: validateSaveTextResult,
         validateInkTextResult: validateInkTextResult,

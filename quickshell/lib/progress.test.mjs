@@ -11,11 +11,20 @@ const Progress = require("./progress.js");
     const tasks = Progress.start([], 7, "copy", "Copying", 3, 1000);
     assert.equal(tasks.length, 1);
     assert.deepEqual(tasks[0], {
-        id: 7, kind: "copy", label: "Copying", done: 0, total: 3,
+        id: 7, kind: "copy", label: "Copying", done: 0, part: 0, total: 3,
         failed: false, finished: false, startedAt: 1000, finishedAt: 0
     });
 }
 
+{
+    // one large file counts in parts of itself, many in files
+    let one = Progress.share(Progress.start([], 1, "extract", "Extracting", 1, 0), 1, 0.426);
+    assert.equal(Progress.count(one[0]), "42%");
+    assert.equal(Progress.ratio(one[0]), 0.426);
+    one = Progress.share(Progress.start([], 1, "copy", "Copying", 4, 0), 1, 1.5);
+    assert.equal(Progress.count(one[0]), "0 / 4");
+    assert.equal(Progress.ratio(one[0]), 0.375);
+}
 {
     let tasks = Progress.start([], 1, "copy", "Copying", 2, 0);
     tasks = Progress.advance(tasks, 1, 5);

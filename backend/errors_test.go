@@ -35,6 +35,7 @@ func TestErrorCodeContract(t *testing.T) {
 		errSeccomp:        "seccomp_unavailable",
 		errThumbnail:      "thumbnail_failed",
 		errCache:          "cache_failed",
+		errPassword:       "password",
 	}
 	for got, want := range codes {
 		if got != want {
@@ -118,6 +119,14 @@ func TestErrorMessageContract(t *testing.T) {
 		msgInvalidPerm:          "Choose valid access permissions",
 		msgPermSymlink:          "Permissions cannot be edited on a shortcut",
 		msgPermUnsupported:      "Permissions can only be changed on files and folders",
+		msgPassword:             "This archive is locked with a password",
+		msgWrongPassword:        "That password does not open this archive",
+		msgArchiveLocked:        "This archive is locked in a way Ryofiles cannot open",
+		msgArchiveUnknown:       "This is not an archive Ryofiles can open",
+		msgArchiveBroken:        "This archive is damaged or not complete",
+		msgArchiveEmpty:         "There is nothing in this archive",
+		msgArchiveName:          "Choose a name that ends in .zip or .tar.gz",
+		msgPackUnreadable:       "One of the files cannot be read, so nothing was packed",
 	}
 	for got, want := range messages {
 		if got != want {

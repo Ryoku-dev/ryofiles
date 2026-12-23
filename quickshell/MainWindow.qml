@@ -25,6 +25,7 @@ import "lib/conflict.js" as Conflict
 import "lib/selection.js" as Selection
 import "lib/operations.js" as Operations
 import "lib/progress.js" as Progress
+import "lib/archive.js" as Archive
 import "lib/properties.js" as Properties
 import "lib/protocol.js" as Protocol
 import "lib/prefetch.js" as Prefetch
@@ -343,6 +344,10 @@ DesignScope {
             return undo ? I18n.tr("Undo Link") : I18n.tr("Redo Link");
         if (entry.kind === "permissions")
             return undo ? I18n.tr("Undo Permissions") : I18n.tr("Redo Permissions");
+        if (entry.kind === "extract")
+            return undo ? I18n.tr("Undo Extract") : I18n.tr("Redo Extract");
+        if (entry.kind === "compress")
+            return undo ? I18n.tr("Undo Compress") : I18n.tr("Redo Compress");
         return undo ? I18n.tr("Undo") : I18n.tr("Redo");
     }
     readonly property string undoLabel: window.historyLabel(true, History.peekUndo(window.operationHistory))
@@ -942,6 +947,8 @@ DesignScope {
         if (command === "trash") return I18n.tr("Moving to Trash");
         if (command === "restoreTrashItem") return I18n.tr("Restoring");
         if (command === "setPermissions") return I18n.tr("Changing permissions");
+        if (command === "extract") return I18n.tr("Extracting");
+        if (command === "compress") return I18n.tr("Compressing");
         if (command === "createFile" || command === "createFolder" || command === "createDocument")
             return I18n.tr("Creating");
         return I18n.tr("Working");
@@ -1006,15 +1013,25 @@ DesignScope {
         let failedText = "";
         let finished = false;
         let stopped = false;
+        // the archive that waits for its password
+        let locked = null;
+        // how far each request is that runs now
         const running = {};
 
         // One request, remembered while it runs so a stop can reach it.
         function send(fields, callback) {
             const id = Backend.operation(command, fields, (ok, code, ...rest) => {
                 delete running[id];
+                if (tracked) share();
                 callback(ok, code, ...rest);
+            }, part => {
+                running[id] = part;
+                if (tracked) share();
             });
-            running[id] = true;
+            running[id] = 0;
+        }
+        function share() {
+            window.tasks = Progress.share(window.tasks, taskId, Object.values(running).reduce((sum, part) => sum + part, 0));
         }
 
         if (tracked) window._taskStops[taskId] = () => {
@@ -1044,6 +1061,9 @@ DesignScope {
             } else if (recordHistory && (command === "copy" || command === "link")
                 && typeof result === "string" && result) {
                 recorded.push({ from: fields.path, to: result });
+            } else if ((command === "extract" || command === "compress") && typeof result === "string" && result) {
+                // a password is not kept
+                recorded.push({ from: fields.path || fields.paths[0], to: result, fields: Object.assign({}, fields, { text: undefined }) });
             }
         }
 
@@ -1051,6 +1071,11 @@ DesignScope {
             if (finished) return;
             finished = true;
             delete window._taskStops[taskId];
+            if (locked) {
+                window.dismissTask(taskId);
+                window.askPassword(locked.fields, success, locked.message);
+                return;
+            }
             if (stopped) window.dismissTask(taskId);
             else if (tracked) window.finishTask(taskId, ok);
             if (recordHistory && recorded.length) {
@@ -1085,7 +1110,7 @@ DesignScope {
             }
             window.finishOperation(ok, failed, shown, ok && (stopped || skipped > 0));
             // What just landed in this folder is what you want to act on next.
-            if (ok && !window.searchActive && ["copy", "move", "link"].includes(command))
+            if (ok && !window.searchActive && ["copy", "move", "link", "extract", "compress"].includes(command))
                 window.arrival = { select: recorded.map(item => item.to) };
             // A sibling can succeed even when one item fails. Refresh both
             // the listing and the selection without losing the cause.
@@ -1174,6 +1199,11 @@ DesignScope {
                     callback(true, "", "");
                     return;
                 }
+                if (!ok && code === Protocol.codes.password) {
+                    locked = { fields: fields, message: message };
+                    callback(true, "", "");
+                    return;
+                }
                 if (!ok && Conflict.isConflict(command, code)) {
                     // A name clash waits for the conflict dialog instead of
                     // failing the batch. The slot is released so siblings run.
@@ -1242,7 +1272,10 @@ DesignScope {
                 if (ok) {
                     completed++;
                     if (step.record) {
-                        succeeded.push(Object.assign({}, step.record));
+                        const record = Object.assign({}, step.record);
+                        // made again, it may have got another free name
+                        if (step.record.fields && command === plan.kind && typeof result === "string" && result) record.to = result;
+                        succeeded.push(record);
                     } else {
                         let itemFrom = step.from;
                         let itemTo = step.to;
@@ -1309,6 +1342,9 @@ DesignScope {
                                 ? I18n.tr("Undid link of %1 items").arg(succeeded.length)
                                 : I18n.tr("Redid link of %1 items").arg(succeeded.length);
                         }
+                    } else if (plan.kind === "extract" || plan.kind === "compress") {
+                        success = direction === "undo" ? I18n.tr("Moved %1 to trash").arg(Files.basename(succeeded[0].to))
+                            : I18n.tr("Made %1 again").arg(Files.basename(succeeded[0].to));
                     } else if (plan.kind === "create") {
                         success = direction === "undo"
                             ? I18n.tr("Undid create")
@@ -1731,6 +1767,33 @@ DesignScope {
         window.confirmDestructive(I18n.tr("Delete permanently"), label);
     }
 
+    // ── archives ──
+    // The whole archive, or one thing in it, lands beside the archive.
+    function extract(path, only = "") {
+        if (!path || window.atTrash) return;
+        const fields = { path: path, target: Files.dirname(path) };
+        if (only) fields.name = only;
+        window.runOperations("extract", [fields], I18n.tr("Extracted %1").arg(Files.basename(only || path)));
+    }
+    property var _locked: null
+    function askPassword(fields, success, message) {
+        window._locked = { fields: fields, success: success };
+        window.operationKind = "extract";
+        operationDialog.secret = true;
+        operationDialog.openFor(I18n.tr("Extract %1").arg(Files.basename(fields.path)), I18n.tr("Password"), "", I18n.tr("Extract"), true);
+        if (fields.text) operationDialog.complain(I18n.tr(message));
+    }
+    // One question, the name. Its end chooses the kind.
+    function startCompress(paths) {
+        if (!paths.length || window.atTrash) return;
+        const target = window.showsResults ? Files.dirname(paths[0]) : window.currentPath;
+        operationDialog.taken = window.showsResults ? [] : window.files.map(file => file.name);
+        const name = Archive.suggest(paths, target, operationDialog.taken);
+        operationDialog.openFor(paths.length === 1 ? I18n.tr("Compress %1").arg(Files.basename(paths[0])) : I18n.tr("Compress %1 items").arg(paths.length),
+            I18n.tr("Name of the archive"), name, I18n.tr("Compress"), true, "", name.length - 4);
+        operationDialog.help = I18n.tr("End it in .tar.gz for a tar archive instead of a zip");
+    }
+
     function startRename(paths) {
         const sole = window.onlyPath(paths);
         if (!sole) return;
@@ -1913,6 +1976,14 @@ DesignScope {
             window.startRename(paths);
             return;
         }
+        if (kind === "extract") {
+            window.extract(window.onlyPath(paths));
+            return;
+        }
+        if (kind === "compress") {
+            window.startCompress(paths);
+            return;
+        }
         console.warn("Unknown file operation", kind);
     }
 
@@ -1949,6 +2020,16 @@ DesignScope {
 
     function submitOperation(text) {
         const command = window.operationKind;
+        if (command === "extract") {
+            window.runOperations("extract", [Object.assign({}, window._locked.fields, { text: text })], window._locked.success);
+            return;
+        }
+        if (command === "compress") {
+            const paths = window.pendingPaths.slice(), name = Archive.named(text);
+            window.runOperations("compress", [{ paths: paths, name: name, target: window.showsResults ? Files.dirname(paths[0]) : window.currentPath }],
+                I18n.tr("Made %1").arg(name));
+            return;
+        }
         const result = window.operationResult(command, window.pendingPaths, text);
         if (!result) {
             console.warn("Unknown confirmed operation", command);
@@ -2026,6 +2107,7 @@ DesignScope {
             });
         // Only a real directory can be pinned; Trash item paths are virtual.
         fileMenu.isFolder = !!entry && entry.kind === "dir" && path.charAt(0) === "/";
+        fileMenu.isArchive = !!entry && entry.kind === "archive";
         fileMenu.alreadyPlaced = fileMenu.isFolder && rail.hasPlace(path);
         fileMenu.canPinCurrent = window.currentPath.charAt(0) === "/"
             && !rail.hasPlace(window.currentPath);
@@ -2077,10 +2159,11 @@ DesignScope {
             window.navigate(path);
             return;
         }
-        if (!outside && Config.openHere && (entry.kind === "image" || entry.kind === "text")) {
+        if (!outside && Config.openHere && ["image", "text", "archive"].includes(entry.kind)) {
             // a second time goes further: into the words, or the whole window
             if (window.drawer !== "read" || window.selectedPath !== path) window.lookAt(path);
             else if (entry.kind === "image") window.lookLarge(path);
+            else if (entry.kind === "archive") archivePane.enter();
             else textPane.write();
             return;
         }
@@ -3169,7 +3252,7 @@ DesignScope {
                 id: previewPane
                 objectName: "previewPane"
                 anchors.fill: parent
-                opacity: textPane.shown ? 0 : 1
+                opacity: textPane.shown || archivePane.shown ? 0 : 1
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: Tone.quick } }
                 wide: window.drawer === "read"
@@ -3221,6 +3304,26 @@ DesignScope {
                 onExpandWanted: window.drawerExpanded = !window.drawerExpanded
                 onOpened: path => window.activateEntry(path, true)
                 onRefused: clear()
+            }
+
+            ArchivePane {
+                id: archivePane
+                width: textPane.width
+                x: textPane.x
+                height: parent.height
+                shown: window.drawer === "read" && window.selectedEntry !== null && window.selectedEntry.kind === "archive" && !window.atTrash
+                Binding { target: archivePane; when: archivePane.shown; restoreMode: Binding.RestoreNone; property: "entry"; value: window.selectedEntry }
+                opacity: shown ? 1 : 0
+                visible: opacity > 0
+                enabled: shown
+                Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                expanded: window.drawerExpanded
+                refreshTick: window.previewRefresh
+                onCloseWanted: window.closeDrawer()
+                onExpandWanted: window.drawerExpanded = !window.drawerExpanded
+                onOpened: path => window.activateEntry(path, true)
+                onExited: fileListPane.forceActiveFocus()
+                onExtractWanted: (path, only) => window.extract(path, only)
             }
 
             // the edge towards the files can be taken along
