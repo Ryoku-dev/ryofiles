@@ -1376,7 +1376,13 @@ DesignScope {
         return window.selectedPaths.indexOf(path) >= 0;
     }
 
+    // Picking other files ends the last success message, so the count shows.
+    function dropNotice() {
+        if (!window.noticeIsError) window.setNotice("", false);
+    }
+
     function pickFile(path, modifiers) {
+        window.dropNotice();
         const visible = window.visiblePaths();
         const ctrlHeld = !!(modifiers & Qt.ControlModifier);
         const shiftHeld = !!(modifiers & Qt.ShiftModifier);
@@ -1502,6 +1508,7 @@ DesignScope {
     Keys.onPressed: event => window.fileKey(event)
 
     function selectAll() {
+        window.dropNotice();
         window.selectedPaths = Selection.all(window.visiblePaths());
         window.selectionAnchor = window.selectedPaths.length ? window.selectedPaths[0] : "";
     }
@@ -3079,6 +3086,7 @@ DesignScope {
                             entries: window.shownFiles
                             selectedPaths: window.selectedPaths
                             onFinished: paths => {
+                                window.dropNotice();
                                 window.selectedPaths = paths;
                                 window.selectionAnchor = paths.length ? paths[0] : "";
                             }
@@ -3263,6 +3271,18 @@ DesignScope {
         enabled: window.fileShortcutsEnabled && window.shownFiles.length > 0
         onActivated: window.selectAll()
     }
+    Shortcut {
+        sequences: [StandardKey.ZoomIn, "Ctrl+="]
+        enabled: window.fileShortcutsEnabled
+        onActivated: Config.setSizeStep(Config.sizeStep + 1)
+    }
+
+    Shortcut {
+        sequences: [StandardKey.ZoomOut]
+        enabled: window.fileShortcutsEnabled
+        onActivated: Config.setSizeStep(Config.sizeStep - 1)
+    }
+
     Shortcut {
         sequence: "Ctrl+H"
         context: Qt.WindowShortcut

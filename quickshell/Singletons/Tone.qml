@@ -61,6 +61,9 @@ Singleton {
     readonly property color selectionWash: engraved ? Lithic.alpha(Lithic.sel, 0.32) : rowOn
     readonly property color selectionHoverWash: engraved ? Lithic.alpha(Lithic.sel, 0.40)
         : Lithic.mix(rowOn, rowOnInk, _style.alpha.hoverPlane)
+    // Adwaita's and Fluent's own grey is as faint as hover, lost among photos,
+    // so a chosen tile wears a ring as well.
+    readonly property bool ringedTiles: _style.id === "adwaita" || _style.id === "fluent"
     readonly property color boxWash: engraved ? Lithic.alpha(Lithic.sel, 0.12)
         : Lithic.alpha(accent, _style.look.layer ? 0.16 : 0.12)
     readonly property color hoverWash: engraved ? Lithic.alpha(Lithic.fg, 0.06)

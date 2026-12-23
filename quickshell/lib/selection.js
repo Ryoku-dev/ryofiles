@@ -53,17 +53,21 @@ function step(count, index, columns, move, page) {
 }
 
 // Typing a name jumps to the first match from the current item on. The same
-// letter again walks through every name that starts with it.
+// letter again walks through every name that starts with it. When no name
+// starts that way, 4237 still finds IMG_4237.
 function typed(names, text, index) {
     const wanted = text.toLowerCase();
     const same = wanted.split("").every(c => c === wanted[0]);
     const needle = same ? wanted[0] : wanted;
     const from = Math.max(0, index + (same ? 1 : 0));
+    let inside = -1;
     for (let i = 0; i < names.length; i++) {
         const at = (from + i) % names.length;
-        if (names[at].toLowerCase().startsWith(needle)) return at;
+        const found = names[at].toLowerCase().indexOf(needle);
+        if (found === 0) return at;
+        if (found > 0 && inside < 0) inside = at;
     }
-    return -1;
+    return inside;
 }
 
 // Each pass starts from the selection at press. Shrinking the box therefore

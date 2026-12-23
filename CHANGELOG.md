@@ -14,6 +14,11 @@
 - **The menu key and Shift+F10 open the menu** on the selected item. Escape closes it and keeps the selection.
 - **Enter answers Move to Trash with yes,** since one Undo brings the item back. Deleting for good starts on Cancel. The button Enter will press is marked.
 - **What you paste, link or bring back from the Trash is selected.**
+- **Typing part of a name finds the file.** `4237` jumps to `IMG_4237.jpg`.
+- **Ctrl+Plus and Ctrl+Minus change the item size.**
+- **Selected files stand out in Adwaita and Fluent.** A ring in your accent joins the grey, which was close to hover.
+- **Long names keep their extension whole.**
+- **The selection count shows again** once you pick other files after a message.
 - **Copies on one disk are instant.** On btrfs and xfs a copy shares the data until one side changes, so 4 GB takes milliseconds and no extra space.
 - **Stop a running copy.** The cross on a job in the sidebar stops it and removes the half-made copy. It used to hide the job while the copy went on.
 - **A replace that stops or fails puts the old item back** from the Trash.

@@ -67,5 +67,7 @@ assert.equal(typed(named, "b", 1), 2);
 assert.equal(typed(named, "bb", 2), 1);
 assert.equal(typed(named, "bi", 1), 2);
 assert.equal(typed(named, "q", 0), -1);
+assert.equal(typed(["IMG_4100", "IMG_4237", "scan 4237"], "4237", 0), 1);
+assert.equal(typed(["IMG_4237", "4237 copy"], "4237", 0), 1);
 assert.equal(typed([], "a", -1), -1);
 console.log("ok selection");

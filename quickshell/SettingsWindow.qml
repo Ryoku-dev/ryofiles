@@ -97,7 +97,7 @@ FloatingWindow {
         title: I18n.tr("Selection and view"),
         items: [
             { id: "sc-hidden", label: I18n.tr("Show or hide hidden files"), keys: "Ctrl+H", kw: "dotfiles" },
-            { id: "sc-size", label: I18n.tr("Increase or decrease item size"), keys: "Ctrl+Scroll up / Ctrl+Scroll down", kw: "zoom larger smaller view" },
+            { id: "sc-size", label: I18n.tr("Increase or decrease item size"), keys: "Ctrl+Plus / Ctrl+Minus / Ctrl+Scroll", kw: "zoom larger smaller view" },
             { id: "sc-preview", label: I18n.tr("Show or hide the preview pane"), keys: "Ctrl+I", kw: "info inspector metadata exif dimensions duration" },
             { id: "sc-all", label: I18n.tr("Select all visible items"), keys: "Ctrl+A", kw: "selection" },
             { id: "sc-clear", label: I18n.tr("Dismiss, clear selection, or close Settings"), keys: "Escape", kw: "cancel deselect" },

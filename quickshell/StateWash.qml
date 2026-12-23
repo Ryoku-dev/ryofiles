@@ -26,6 +26,9 @@ Item {
         fill: wash.selected
             ? (wash.hovered && !wash.held ? Tone.selectionHoverWash : Tone.selectionWash)
             : "transparent"
+        strokeColor: accentRing ? Tone.accent : "transparent"
+        strokeWidth: accentRing ? 2 : 0
+        readonly property bool accentRing: wash.part === "tile" && Tone.ringedTiles
         opacity: wash.selected ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Tone.quick } }
     }

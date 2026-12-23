@@ -28,6 +28,8 @@ assert.equal(layout("blue sky.png", 7, 3, metrics), "blue \nsky.png");
 assert.equal(layout("one_two_three", 6, 3, metrics), "one_\ntwo_\nthree");
 assert.equal(layout("gridNameLabel", 6, 3, metrics), "grid\nName\nLabel");
 assert.equal(layout(".longhidden", 6, 3, metrics), ".longh\nidden");
+assert.equal(layout("zebra-shore.jpg", 12, 3, metrics), "zebra-\nshore.jpg");
+assert.equal(layout("lighthouse.png", 11, 3, metrics), "lighthouse\n.png");
 assert.equal(layout("line\nbreak.txt", 18, 3, metrics), "line↵break.txt");
 assert.equal(layout("ABCDEFGHI0123456789abcdefghijklmnop.png", 9, 3, metrics),
     "ABCDEFGHI\n012345678\n9abc….png");

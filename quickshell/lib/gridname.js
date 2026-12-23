@@ -3,14 +3,20 @@
 
 // Display only. Keep the original name intact for selection and file operations.
 // Prefer filename separators and camelCase boundaries to splitting a word.
+// An extension stays with its dot, on the next line if it has to.
 function breakAt(text, fit, camelCase) {
+    var dot = 0;
     for (var i = fit; i > 1; --i) {
+        if (text[i - 1] === "." && /^[A-Za-z0-9]{1,5}$/.test(text.slice(i))) {
+            dot = i - 1;
+            continue;
+        }
         if (/[\s_.+&=,;:)\]}-]/.test(text[i - 1]) || /[([{]/.test(text[i]))
             return i;
         if (camelCase && /[a-z]/.test(text[i - 1]) && /[A-Z]/.test(text[i]))
             return i;
     }
-    return fit;
+    return dot || fit;
 }
 
 // Shaping changes at a line break, especially for joined letters. Check
