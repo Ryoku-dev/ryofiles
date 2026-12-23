@@ -56,6 +56,7 @@ QtObject {
         property string leftOff: "{}"
         property string trusted: "[]"
         property string shelf: "[]"
+        property string beside: ""
     }
     readonly property var pinnedPlaces: Places.parse(layout.customPlaces)
     // the ways to look at a folder
@@ -122,6 +123,10 @@ QtObject {
     function setShelf(paths) {
         layout.shelf = JSON.stringify(paths);
     }
+
+    // the second folder, while one stands beside the first
+    readonly property string beside: Places.valid(layout.beside) ? layout.beside : ""
+    function setBeside(path) { layout.beside = path; }
 
     function pinPlace(path) {
         const next = Places.add(pinnedPlaces, path);

@@ -47,6 +47,8 @@ Flickable {
     readonly property bool listed: layout > 0
     readonly property bool dated: layout === Config.daysLayout
     readonly property bool narrow: width < 600
+    // the names need all there is
+    readonly property bool slim: width < 340
     // a wide list has two files to a line, and no room to name their kind
     readonly property bool twice: width >= 1360
     readonly property bool brief: twice && width < 1700
@@ -59,7 +61,7 @@ Flickable {
             width: board.width - 4, inset: 20, gap: 16, tall: 122 * z, tallest: 158 * z, least: 9.2 * m.labelSize, top: 18,
             name: 6, foot: 8 + m.labelLine + (board.places ? m.captionLine : 0), between: 14, head: 30, after: 2, label: m.labelLine,
             line: Math.round(36 * l), step: Math.round(36 * l) + 1, thumb: [32 * l, 24 * l], across: board.twice ? 2 : 1,
-            facts: board.narrow ? 160 : board.brief ? 250 : 360
+            facts: board.slim ? 0 : board.narrow ? 160 : board.brief ? 250 : 360
         };
     }
 
@@ -191,7 +193,7 @@ Flickable {
         if (!was || was.path !== entry.path || was.name !== entry.name || was.kind !== entry.kind || was.linkKind !== entry.linkKind
             || was.relative !== entry.relative) tile.modelData = entry;
         tile.row = board.listed;
-        tile.known = board.narrow ? [0, 0, 150] : [board.brief ? 0 : 110, 90, 150];
+        tile.known = board.slim ? [0, 0, 0] : board.narrow ? [0, 0, 150] : [board.brief ? 0 : 110, 90, 150];
         tile.places = board.places;
         tile.pictureSize = board.pictureSize(entry);
         tile.isSelected = board.marked.has(entry.path);

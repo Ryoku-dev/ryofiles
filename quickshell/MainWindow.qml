@@ -199,10 +199,9 @@ DesignScope {
         window.typedName = "";
         window._syncActiveTab();
         // a drawer over the files would hide the folder that was just opened
-        if (window.drawerOver && !textPane.dirty) {
-            window.drawer = "";
-            window.drawerExpanded = false;
-        }
+        if (window.drawerOver && window.drawer !== "beside" && !textPane.dirty) window._draw(window._back ? "beside" : "");
+        // nothing can be put into the Trash from the side
+        if (window.drawer === "beside" && window.currentPath === Protocol.trashLocation) window._draw("");
     }
     onHistoryChanged: window._syncActiveTab()
     onHistoryIndexChanged: window._syncActiveTab()
@@ -239,6 +238,8 @@ DesignScope {
     readonly property var highlighted: selectionBox.dragging ? selectionBox.preview : new Set(window.selectedPaths)
     // cut files fade until they are pasted
     readonly property var cutPaths: new Set(window.clipboard && window.clipboard.mode === "cut" ? window.clipboard.paths : [])
+    // and so do those that are the same in both folders while they are compared
+    readonly property var fadedPaths: besidePane.verdict ? new Set(besidePane.verdict.same) : window.cutPaths
     readonly property string selectedPath: window.selectedPaths.length
         ? window.selectedPaths[window.selectedPaths.length - 1] : ""
     readonly property var selectedEntry: {
@@ -256,32 +257,38 @@ DesignScope {
     // moves nothing. Without a chosen file it tells about the open folder.
     readonly property bool previewPaneVisible: Config.showPreview && !window.isCompact && !window.overview
     // ── the drawer: what grows out of the panel to show more ──
-    // "" is the panel itself; read shows the chosen file, changes what git says
+    // "" is the panel itself; read shows the chosen file, changes what git says,
+    // beside is a second folder
     property string drawer: ""
     property bool drawerExpanded: false
     readonly property bool panelShown: window.previewPaneVisible || window.drawer !== ""
     // a small window and Home have no room beside, so it lies over them
-    readonly property bool drawerOver: window.drawer !== "" && (window.isCompact || window.overview)
+    // but two folders share it as long as they can
+    readonly property bool drawerOver: window.drawer !== "" && (window.overview
+        || window.isCompact && (window.drawer !== "beside" || frame.width - frame.start < 520))
     readonly property real drawerWidth: {
         const room = frame.width - frame.start;
         // the shelf takes the place of the panel, so the files stay where they are
         if (window.drawer === "" || window.drawer === "shelf" && !window.drawerOver) return window.panelWidth;
         if (window.drawer === "shelf") return Math.min(room, 320);
         if (window.drawerOver) return Math.min(room, 560);
-        return Math.round(Math.max(400, Math.min(room - 250, room * Config.drawerShare)));
+        return Math.round(Math.max(window.drawer === "beside" ? 250 : 400, Math.min(room - 250, room * Config.drawerShare)));
+    }
+    // What was opened over the second folder gives its place back to it.
+    property bool _back: false
+    function _draw(kind) {
+        window._back = kind !== "" && kind !== "beside" && (window._back || window.drawer === "beside");
+        window.drawerExpanded = false;
+        window.drawer = kind;
     }
 
     function openDrawer(kind) {
         if (window.drawer === kind) return;
-        textPane.leave(() => {
-            window.drawerExpanded = false;
-            window.drawer = kind;
-        });
+        textPane.leave(() => window._draw(kind));
     }
     function closeDrawer() {
         textPane.leave(() => {
-            window.drawer = "";
-            window.drawerExpanded = false;
+            window._draw(window._back ? "beside" : "");
             fileListPane.forceActiveFocus();
         });
     }
@@ -966,6 +973,7 @@ DesignScope {
         }
         window.setNotice(success, false);
         window.clearSelection();
+        besidePane.load();
         const id = window.refreshCurrentView();
         if (keepNotice && id) window.partialRefresh = id;
     }
@@ -1419,12 +1427,45 @@ DesignScope {
         window.setNotice(!put.added ? I18n.tr("Already on the shelf")
             : put.added === 1 ? I18n.tr("Put 1 item on the shelf") : I18n.tr("Put %1 items on the shelf").arg(put.added), false);
     }
-    function unshelve(command, paths) {
-        const target = window.currentPath;
-        // what lies here already need not be moved
+    function putInto(command, paths, target, after) {
+        // what lies there already need not be moved
         const away = command === "move" ? paths.filter(path => Files.dirname(path) !== target) : paths;
         if (!away.length) return window.setNotice(I18n.tr("Those items are already in this folder"), true);
-        window.transferFiles(command, away, target);
+        window.transferFiles(command, away, target, after);
+    }
+
+    // ── a second folder beside the first ──
+    // Keys and menus are meant for the side that had the keyboard last.
+    property bool besideLeads: false
+    readonly property bool atBeside: window.besideLeads && window.drawer === "beside"
+    readonly property var chosenPaths: window.atBeside ? besidePane.chosen : window.selectedPaths
+    readonly property string chosenPath: window.chosenPaths.length ? window.chosenPaths[window.chosenPaths.length - 1] : ""
+    readonly property string workPath: window.atBeside ? besidePane.path : window.currentPath
+    function openBeside(path) {
+        if (window.atTrash || !window.usingBackend) return;
+        // the last one that stood here, or one close to the open folder
+        besidePane.go(path || besidePane.path
+            || (window.currentPath === window.homePath ? Config.leftOff.path : window.folderUp.path) || window.homePath);
+        window.openDrawer("beside");
+    }
+    function toggleBeside() {
+        if (window.drawer === "beside") return window.closeDrawer();
+        const entry = window.selectedEntry;
+        window.openBeside(entry && entry.kind === "dir" ? entry.path : "");
+    }
+    function swapSides() {
+        const here = window.currentPath, there = besidePane.path;
+        besidePane.go(here);
+        window.navigate(there);
+    }
+    // It is there again when the window opens the next time.
+    readonly property string _besideNow: window.drawer === "beside" || window._back ? besidePane.path : ""
+    property bool _besideKept: false
+    on_BesideNowChanged: if (window._besideKept) Config.setBeside(window._besideNow)
+    onUsingBackendChanged: {
+        if (window._besideKept) return;
+        window._besideKept = true;
+        if (Config.beside && window.drawer === "") window.openBeside(Config.beside);
     }
     Timer { id: departed; interval: 500; onTriggered: if (!repository.here && window.drawer === "changes") window.closeDrawer() }
     property var _trust: null
@@ -1510,6 +1551,10 @@ DesignScope {
     }
 
     function dragPaths(path) {
+        if (window.drawer === "beside" && besidePane.find(path) && !window.visiblePaths().includes(path)) {
+            fileDrag.origin = besidePane.path;
+            return besidePane.dragged(path);
+        }
         if (window.atTrash || window.visiblePaths().indexOf(path) < 0) return [];
         if (!window.isSelectedPath(path)) window.pickFile(path, Qt.NoModifier);
         return window.operationPaths(path);
@@ -1523,7 +1568,7 @@ DesignScope {
         }
         const command = Clipboard.commandFor(item);
         const wasCut = item.mode === "cut";
-        const target = window.currentPath;
+        const target = window.workPath;
         // Cutting into the folder the items already live in is a no-op that
         // the destination's exists-check would report as a name clash. Say
         // the real thing instead.
@@ -1550,7 +1595,7 @@ DesignScope {
             window.setNotice(I18n.tr("You cannot paste into the Trash"), true);
             return;
         }
-        const target = window.currentPath;
+        const target = window.workPath;
         window.syncDesktopClipboard(res => {
             if (!res || !res.available || res.own) {
                 window.pasteLocal();
@@ -1572,11 +1617,12 @@ DesignScope {
         });
     }
 
-    // Only what is still chosen, or on the shelf, is touched, however long the
-    // answer took.
+    // Only what is still chosen on its side, or on the shelf, is touched, however
+    // long the answer took.
     function moveDropped(command, paths, folder) {
-        const selected = window.operationPaths("");
-        if (paths.every(path => shelf.paths.includes(path))) return window.transferFiles(command, paths, folder);
+        const selected = Selection.visibleOnly(window.selectedPaths, window.visiblePaths());
+        if (paths.every(path => shelf.paths.includes(path))
+            || window.drawer === "beside" && paths.join("/\n") === besidePane.chosen.join("/\n")) return window.transferFiles(command, paths, folder);
         if (window.atTrash || selected.length !== paths.length || paths.some((path, i) => path !== selected[i]))
             return window.setNotice(I18n.tr("The selection changed. Drag the items again."), true);
         window.transferFiles(command, paths, folder);
@@ -1596,7 +1642,7 @@ DesignScope {
     // trash, copy or move will touch.
     function operationPaths(path) {
         // OB-026: a filter must not hide part of what an action will touch.
-        const shown = Selection.visibleOnly(window.selectedPaths, window.visiblePaths());
+        const shown = window.atBeside ? besidePane.chosen : Selection.visibleOnly(window.selectedPaths, window.visiblePaths());
         return shown.length ? shown : (path ? [path] : []);
     }
 
@@ -1675,6 +1721,11 @@ DesignScope {
     // The menu key and Shift+F10 open the menu on the current item, or on the
     // folder when nothing is selected.
     function openMenuFromKeys() {
+        if (window.atBeside) {
+            const tile = window.chosenPath ? besidePane.tileOf(window.chosenPath) : null;
+            return tile ? window.showContextMenu(window.chosenPath, tile, tile.width / 2, tile.height / 2, true)
+                : window.showContextMenu("", besidePane, 24, 100, true);
+        }
         const path = window.isSelectedPath(window.cursorPath) ? window.cursorPath : window.selectedPath;
         const index = path ? window.shownFiles.findIndex(entry => entry.path === path) : -1;
         const view = window.detailsView ? fileDetails.rows : window.activeListing;
@@ -1771,9 +1822,10 @@ DesignScope {
         if (ctrl) return;
         if (alt) {
             if (event.key !== Qt.Key_Up) return;
-            window.goUp();
+            window.atBeside ? besidePane.up() : window.goUp();
         } else if (moves[event.key]) {
-            if (window.overview) home.step(moves[event.key]);
+            if (window.atBeside) besidePane.step(moves[event.key], !!(event.modifiers & Qt.ShiftModifier));
+            else if (window.overview) home.step(moves[event.key]);
             else {
                 // the keys are at the files again, and so is Enter
                 if (button) fileListPane.forceActiveFocus();
@@ -1783,13 +1835,14 @@ DesignScope {
             window.openMenuFromKeys();
         } else if (event.key === Qt.Key_Space && !window.typedName) {
             if (window.drawer === "read") window.closeDrawer();
+            else if (window.atBeside) window.lookBeside(window.chosenPath);
             else if (window.selectedPaths.length === 1) window.lookAt(window.selectedPath);
         } else if (event.key === Qt.Key_Backspace) {
-            window.goUp();
+            window.atBeside ? besidePane.up() : window.goUp();
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             // Enter after a name that is not here opens nothing else instead
-            if (window.selectedPaths.length !== 1 || window.typedName && window.typedMiss) return;
-            window.activateEntry(window.selectedPath);
+            if (window.chosenPaths.length !== 1 || window.typedName && window.typedMiss) return;
+            window.atBeside ? besidePane.open(window.chosenPath) : window.activateEntry(window.selectedPath);
         } else if (event.text.length === 1 && event.text >= (window.typedName ? " " : "!")
             && event.key !== Qt.Key_Delete) {
             if (!window.typedName && (event.text === "/" || event.text === "~")) {
@@ -1799,6 +1852,11 @@ DesignScope {
             }
             window.typedName += event.text;
             typedNameTimer.restart();
+            if (window.atBeside) {
+                window.typedMiss = !besidePane.type(window.typedName);
+                event.accepted = true;
+                return;
+            }
             const at = Selection.typed(window.shownFiles.map(entry => entry.name), window.typedName, window.cursorIndex());
             window.typedMiss = at < 0;
             if (button) fileListPane.forceActiveFocus();
@@ -1816,6 +1874,7 @@ DesignScope {
 
     function selectAll() {
         window.dropNotice();
+        if (window.atBeside) return besidePane.chooseAll();
         window.selectedPaths = Selection.all(window.visiblePaths());
         window.selectionAnchor = window.selectedPaths.length ? window.selectedPaths[0] : "";
     }
@@ -1861,22 +1920,29 @@ DesignScope {
     // One question, the name. Its end chooses the kind.
     function startCompress(paths) {
         if (!paths.length || window.atTrash) return;
-        const target = window.showsResults ? Files.dirname(paths[0]) : window.currentPath;
-        operationDialog.taken = window.showsResults ? [] : window.files.map(file => file.name);
+        const target = Files.dirname(paths[0]);
+        operationDialog.taken = window.namesIn(target);
         const name = Archive.suggest(paths, target, operationDialog.taken);
         operationDialog.openFor(paths.length === 1 ? I18n.tr("Compress %1").arg(Files.basename(paths[0])) : I18n.tr("Compress %1 items").arg(paths.length),
             I18n.tr("Name of the archive"), name, I18n.tr("Compress"), true, "", name.length - 4);
         operationDialog.help = I18n.tr("End it in .tar.gz for a tar archive instead of a zip");
     }
 
+    // The names a folder holds, as far as one of the two sides shows it.
+    function namesIn(folder) {
+        const files = window.drawer === "beside" && folder === besidePane.path ? besidePane.files
+            : folder === window.currentPath && !window.showsResults ? window.files : [];
+        return files.map(file => file.name);
+    }
     function startRename(paths) {
         const sole = window.onlyPath(paths);
         if (!sole) return;
         const name = Files.basename(sole);
-        operationDialog.taken = window.showsResults ? [] : window.files.map(file => file.name);
+        const entry = window.atBeside ? besidePane.find(sole) : window.selectedEntry;
+        operationDialog.taken = window.namesIn(Files.dirname(sole));
         operationDialog.openFor(I18n.tr("Rename"), I18n.tr("New name for %1").arg(name),
             name, I18n.tr("Rename"), true, "",
-            window.selectedEntry && window.selectedEntry.kind !== "dir" && name.lastIndexOf(".") > 0
+            entry && entry.kind !== "dir" && name.lastIndexOf(".") > 0
                 ? name.lastIndexOf(".") : name.length);
     }
 
@@ -1970,9 +2036,9 @@ DesignScope {
             // A blank-space menu or shortcut always targets this listing,
             // even with files selected. Never infer a target from selection.
             if (!window.canCreate || window.actionsBlocked) return;
-            if (path && !window.shownFiles.some(file => file.path === path && file.kind === "dir")) return;
+            if (path && !(window.atBeside ? besidePane.rows : window.shownFiles).some(file => file.path === path && file.kind === "dir")) return;
             fileMenu.visible = false;
-            createDialog.openFor(path || window.currentPath, kind === "createFolder", extension);
+            createDialog.openFor(path || window.workPath, kind === "createFolder", extension);
             return;
         }
         // Pinning is a view action, not a file operation, so it never reaches
@@ -1982,8 +2048,12 @@ DesignScope {
             return;
         }
         if (kind === "pin" || kind === "pinCurrent") {
-            const target = kind === "pin" ? path : window.currentPath;
+            const target = kind === "pin" ? path : window.workPath;
             placesSidebar.pin(target);
+            return;
+        }
+        if (kind === "openBeside") {
+            window.openBeside(path);
             return;
         }
         if (kind === "openInNewTab") {
@@ -2040,7 +2110,11 @@ DesignScope {
         if (kind === "open") {
             const sole = window.onlyPath(paths);
             if (!sole) return;
-            runOperation("open", { path: sole }, I18n.tr("Opened %1").arg(Files.basename(sole)));
+            // a folder opens where it is
+            if (window.atBeside && besidePane.find(sole).kind === "dir") return besidePane.go(sole);
+            const entry = window.atBeside ? null : window.findEntry(sole);
+            if (entry && entry.kind === "dir") return window.navigate(sole);
+            window.openInApp(sole);
             return;
         }
         if (kind === "trash") {
@@ -2113,7 +2187,7 @@ DesignScope {
         }
         if (command === "compress") {
             const paths = window.pendingPaths.slice(), name = Archive.named(text);
-            window.runOperations("compress", [{ paths: paths, name: name, target: window.showsResults ? Files.dirname(paths[0]) : window.currentPath }],
+            window.runOperations("compress", [{ paths: paths, name: name, target: Files.dirname(paths[0]) }],
                 I18n.tr("Made %1").arg(name));
             return;
         }
@@ -2131,8 +2205,9 @@ DesignScope {
                 window.pruneClipboard(null);
             else if (command === "trash" || command === "deleteTrashItem" || command === "rename")
                 window.pruneClipboard(consumed);
-            if (command === "rename" && !window.searchActive)
-                window.arrival = { select: Files.dirname(consumed[0]).replace(/\/$/, "") + "/" + text };
+            const renamed = Files.dirname(consumed[0]).replace(/\/$/, "") + "/" + text;
+            if (command === "rename" && !window.searchActive) window.arrival = { select: renamed };
+            if (command === "rename" && window.atBeside) besidePane.arrival = renamed;
         });
     }
 
@@ -2172,20 +2247,24 @@ DesignScope {
         placesSidebar.closeMenus();
     }
 
-    function showContextMenu(path, source, x, y) {
+    // there: it is meant for the second folder
+    function showContextMenu(path, source, x, y, there = false) {
         window.closeAllMenus();
-        if (path && window.selectedPaths.indexOf(path) < 0) {
+        window.besideLeads = there;
+        if (there) {
+            if (path && !besidePane.chosen.includes(path)) besidePane.pick(path, Qt.NoModifier);
+        } else if (path && window.selectedPaths.indexOf(path) < 0) {
             window.selectedPaths = [path];
             window.selectionAnchor = path;
         }
         fileMenu.invocation = source.mapToItem(fileMenu.parent, x, y);
-        const entry = path ? window.findEntry(path) : null;
+        const entry = !path ? null : there ? besidePane.find(path) : window.findEntry(path);
         const rail = placesSidebar;
         fileMenu.filePath = path;
-        fileMenu.selectionCount = window.selectedPaths.length;
+        fileMenu.selectionCount = window.chosenPaths.length;
         fileMenu.canPaste = window.hasClipboard() && !window.atTrash;
         fileMenu.atTrash = window.atTrash;
-        fileMenu.inSearch = window.showsResults;
+        fileMenu.inSearch = window.showsResults && !there;
         const contextPaths = path ? window.operationPaths(path) : [];
         fileMenu.canRestore = window.atTrash && contextPaths.length > 0
             && contextPaths.every(p => {
@@ -2195,10 +2274,10 @@ DesignScope {
         // Only a real directory can be pinned; Trash item paths are virtual.
         fileMenu.isFolder = !!entry && entry.kind === "dir" && path.charAt(0) === "/";
         fileMenu.isArchive = !!entry && entry.kind === "archive";
-        fileMenu.differs = !!entry && !window.showsResults && Git.markOf(repository.marks, entry.name) !== "";
+        fileMenu.differs = !!entry && !there && !window.showsResults && Git.markOf(repository.marks, entry.name) !== "";
         fileMenu.alreadyPlaced = fileMenu.isFolder && rail.hasPlace(path);
-        fileMenu.canPinCurrent = window.currentPath.charAt(0) === "/"
-            && !rail.hasPlace(window.currentPath);
+        fileMenu.canPinCurrent = window.workPath.charAt(0) === "/"
+            && !rail.hasPlace(window.workPath);
         fileMenu.visible = true;
         if (!window.atTrash) {
             window.syncDesktopClipboard(() => {
@@ -2219,10 +2298,19 @@ DesignScope {
         if (!entry || window.atTrash || entry.kind === "dir") return;
         textPane.leave(() => {
             if (window.selectedPath !== path || window.selectedPaths.length !== 1) window.pickFile(path, Qt.NoModifier);
-            window.drawerExpanded = false;
-            window.drawer = "read";
+            window._draw("read");
             window._follow();
         });
+    }
+    function openInApp(path) { window.runOperation("open", { path: path }, I18n.tr("Opened %1").arg(Files.basename(path))); }
+    // A picture of the second folder, looked at over the window.
+    function lookBeside(path) {
+        const entry = besidePane.find(path);
+        if (!entry || entry.kind !== "image" || !Config.openHere) return false;
+        const tile = besidePane.tileOf(path);
+        look.entries = besidePane.rows.filter(file => Prefetch.eligible(file.kind));
+        look.show(entry, tile ? tile.mapToItem(look, 0, 0, tile.width, tile.height) : null);
+        return true;
     }
     // A picture as large as the window lets it be.
     function lookLarge(path) {
@@ -2719,6 +2807,7 @@ DesignScope {
         Backend.cancelThumbnails();
         Backend.resetThumbnails();
         window.previewRefresh++;
+        besidePane.load();
         if (window.searchActive) window.runSearch(window.searchText, window.searchFilters, true);
         else window.refreshListing();
     }
@@ -2819,7 +2908,7 @@ DesignScope {
     onFilteredFilesChanged: {
         const kept = Selection.visibleOnly(window.selectedPaths, window.filteredFiles.map(entry => entry.path));
         // what is dragged must still be there
-        if (fileDrag.active && Selection.visibleOnly(fileDrag.paths, kept).length !== fileDrag.paths.length) fileDrag.cancel();
+        if (fileDrag.active && fileDrag.origin === window.currentPath && Selection.visibleOnly(fileDrag.paths, kept).length !== fileDrag.paths.length) fileDrag.cancel();
         if (kept.length !== window.selectedPaths.length) {
             window.selectedPaths = kept;
             if (kept.indexOf(window.selectionAnchor) < 0) window.selectionAnchor = "";
@@ -2966,6 +3055,7 @@ DesignScope {
             objectName: "fileListPane"
             anchors.fill: parent
             focus: true
+            onActiveFocusChanged: if (activeFocus) window.besideLeads = false
 
             // Ctrl changes a live in-window drag to a copy. File shortcuts
             // are window-level so they keep working after a menu or dialog
@@ -3042,8 +3132,8 @@ DesignScope {
                 overview: window.overview
                 entries: window.detailsView || window.overview ? [] : window.shownFiles
                 marked: window.highlighted
-                cut: window.cutPaths
-                signs: repository.marks
+                cut: window.fadedPaths
+                signs: besidePane.verdict ? besidePane.verdict.there : repository.marks
                 layout: Math.max(Config.daysLayout, Config.currentLayout)
                 places: window.showsResults
                 facts: fileDetails
@@ -3166,8 +3256,8 @@ DesignScope {
                     factsCount: Math.max(0, stage.board.lastIndex - stage.board.firstIndex + 1)
                     order: window.daysView ? "modified" : Config.sortKey
                     highlighted: window.highlighted
-                    cutPaths: window.cutPaths
-                    signs: window.showsResults ? ({}) : repository.marks
+                    cutPaths: window.fadedPaths
+                    signs: window.showsResults ? ({}) : besidePane.verdict ? besidePane.verdict.there : repository.marks
                     ascending: !window.daysView && window.sortAscending
                     onReverseOrder: Config.setSortAscending(!window.sortAscending)
                     onPicked: (path, modifiers) => window.pressFile(path, modifiers)
@@ -3265,6 +3355,15 @@ DesignScope {
                 onChosen: value => window.chooseView(value)
             }
             BarButton {
+                objectName: "besideButton"
+                visible: !window.atTrash
+                kind: window.drawer === "beside" ? "tonal" : "quiet"
+                focusPolicy: Qt.TabFocus
+                accessibleName: window.drawer === "beside" ? I18n.tr("Close the second folder") : I18n.tr("A second folder beside this one")
+                onClicked: window.toggleBeside()
+                Sign { anchors.centerIn: parent; name: "beside"; size: 18; ink: parent.ink }
+            }
+            BarButton {
                 id: menuButton
                 objectName: "menuButton"
                 glyph: "sort"
@@ -3349,7 +3448,7 @@ DesignScope {
                 id: previewPane
                 objectName: "previewPane"
                 anchors.fill: parent
-                opacity: textPane.shown || archivePane.shown || changesPane.shown || shelfPane.shown ? 0 : 1
+                opacity: textPane.shown || archivePane.shown || changesPane.shown || shelfPane.shown || besidePane.shown ? 0 : 1
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: Tone.quick } }
                 wide: window.drawer === "read"
@@ -3466,7 +3565,45 @@ DesignScope {
                 onExited: fileListPane.forceActiveFocus()
                 onPointed: path => window.showFile(path)
                 onKept: paths => window.shelve(paths)
-                onPutHere: (command, paths) => window.unshelve(command, paths)
+                onPutHere: (command, paths) => window.putInto(command, paths, window.currentPath)
+            }
+
+            BesidePane {
+                id: besidePane
+                transfer: fileDrag
+                width: textPane.width
+                x: textPane.x
+                height: parent.height
+                shown: window.drawer === "beside"
+                opacity: shown ? 1 : 0
+                visible: opacity > 0
+                enabled: shown
+                Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                leads: window.besideLeads
+                onActiveFocusChanged: if (activeFocus) window.besideLeads = true
+                showHidden: window.showHidden
+                cut: window.cutPaths
+                windowWidth: window.width
+                roots: window.roots
+                other: window.currentPath
+                others: window.showsResults || window.atTrash ? [] : window.filteredFiles
+                otherChosen: window.selectedPaths
+                otherTakes: window.usingBackend && !window.atTrash
+                onCloseWanted: window.closeDrawer()
+                onSwapWanted: window.swapSides()
+                onOpened: path => { if (!window.lookBeside(path)) window.openInApp(path); }
+                onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y, true)
+                onAcross: (command, paths, target) => {
+                    window.clearSelection();
+                    // chosen there, a second click would send them back
+                    window.putInto(command, paths, target, () => window.arrival = null);
+                }
+                onMissingWanted: paths => {
+                    window.selectedPaths = paths;
+                    window.selectionAnchor = paths[0];
+                    fileListPane.forceActiveFocus();
+                }
+                onUnavailable: message => window.setNotice(message, true)
             }
 
             // the edge towards the files can be taken along
@@ -3621,12 +3758,13 @@ DesignScope {
 
         Flights { id: flights; anchors.fill: parent; z: 5 }
 
-        // Over the file list, and over the find bar at its foot.
+        // Over the file list, and over the find bar at its foot, or over the
+        // second folder when it is meant for that.
         Item {
             z: 6
-            x: frame.place.x
+            x: window.atBeside ? side.x : frame.place.x
             y: window.lid
-            width: frame.place.width
+            width: window.atBeside ? side.width : frame.place.width
             height: frame.place.height - y
 
             FileContextMenu {
@@ -3647,7 +3785,7 @@ DesignScope {
                 visible: false
                 z: 10
                 onAction: (name, path) => window.startOperation(name, path)
-                onReleased: fileListPane.forceActiveFocus()
+                onReleased: window.atBeside ? besidePane.forceActiveFocus() : fileListPane.forceActiveFocus()
                 submenu: CreateNewMenu {
                     id: createMenu
                     host: fileMenu
@@ -3672,13 +3810,13 @@ DesignScope {
     Shortcut {
         sequence: "Ctrl+C"
         context: Qt.WindowShortcut
-        enabled: window.fileShortcutsEnabled && window.selectedPaths.length > 0
+        enabled: window.fileShortcutsEnabled && window.chosenPaths.length > 0
         onActivated: window.setClipboard("copy", window.operationPaths(""))
     }
     Shortcut {
         sequence: "Ctrl+X"
         context: Qt.WindowShortcut
-        enabled: window.fileShortcutsEnabled && window.selectedPaths.length > 0
+        enabled: window.fileShortcutsEnabled && window.chosenPaths.length > 0
         onActivated: window.setClipboard("cut", window.operationPaths(""))
     }
     Shortcut {
@@ -3851,25 +3989,42 @@ DesignScope {
         }
     }
     Shortcut {
+        sequence: "F3"
+        context: Qt.WindowShortcut
+        enabled: !window.actionsBlocked && !window.atTrash
+        onActivated: window.toggleBeside()
+    }
+    // the keyboard goes to the other side
+    Shortcut {
+        sequence: "F6"
+        context: Qt.WindowShortcut
+        enabled: !window.actionsBlocked && window.drawer === "beside"
+        onActivated: {
+            if (window.atBeside) return fileListPane.forceActiveFocus();
+            besidePane.forceActiveFocus();
+            if (!besidePane.chosen.length) besidePane.step("home", false);
+        }
+    }
+    Shortcut {
         sequence: "F2"
         context: Qt.WindowShortcut
-        enabled: window.fileShortcutsEnabled && window.selectedPaths.length === 1
-        onActivated: window.startOperation("rename", window.selectedPath)
+        enabled: window.fileShortcutsEnabled && window.chosenPaths.length === 1
+        onActivated: window.startOperation("rename", window.chosenPath)
     }
     Shortcut {
         sequence: "Alt+Return"
         context: Qt.WindowShortcut
-        enabled: window.fileShortcutsEnabled && window.selectedPaths.length > 0
-        onActivated: window.startOperation("properties", window.selectedPath)
+        enabled: window.fileShortcutsEnabled && window.chosenPaths.length > 0
+        onActivated: window.startOperation("properties", window.chosenPath)
     }
     Shortcut {
         sequence: "Delete"
         context: Qt.WindowShortcut
         enabled: window.fileShortcutsEnabled
-            && (window.selectedPaths.length > 0 || (window.atTrash && window.files.length > 0))
+            && (window.chosenPaths.length > 0 || (window.atTrash && window.files.length > 0))
         onActivated: {
             if (!window.atTrash) {
-                window.startOperation("trash", window.selectedPath);
+                window.startOperation("trash", window.chosenPath);
                 return;
             }
             if (window.selectedPaths.length > 0)
@@ -3921,15 +4076,16 @@ DesignScope {
         anchors.fill: parent
         z: 60
         onMoved: path => {
+            if (window.atBeside) return besidePane.pick(path, Qt.NoModifier);
             window.selectedPaths = [path];
             window.selectionAnchor = window.cursorPath = path;
             window.revealIndex(window.shownFiles.findIndex(file => file.path === path));
         }
         onOpened: path => {
             look.close();
-            window.activateEntry(path, true);
+            window.atBeside ? window.openInApp(path) : window.activateEntry(path, true);
         }
-        onClosed: fileListPane.forceActiveFocus()
+        onClosed: window.atBeside ? besidePane.forceActiveFocus() : fileListPane.forceActiveFocus()
     }
 
     FileDrag {

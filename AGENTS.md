@@ -156,6 +156,12 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
   rules, `ShelfPane` stands in the panel's place with the panel's width. A drag
   out of it passes its paths to `FileDrag.begin` and sets `origin`, since those
   files are not the selection. `pruneClipboard` also takes paths off the shelf.
+- The second folder: `BesidePane` has its own path, files and choice on a `Board`.
+  `besideLeads` tells which side had the keyboard last; `chosenPaths`,
+  `workPath` and `operationPaths` answer for that side, so keys, menus and
+  dialogs need no second version. It reads with a callback of its own
+  (`Backend.listDir(path, callback, onFailure)`) and is watched by `watchBeside`.
+  `lib/beside.js` compares. `_back` brings it back after a look at a file.
 - `drawerHasKeys` keeps Delete and the like from the files while a list in the
   drawer has the keyboard.
 - Git: `backend/git.go` asks in the sandbox and writes outside of it, after the

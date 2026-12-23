@@ -266,6 +266,8 @@ when changing code instead of launching from the app menu.
 | Ctrl+A | Select all visible items |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |
 | Ctrl+B | Keep the chosen files on the shelf; with none chosen, open it |
+| F3 | Open a second folder beside this one, or close it |
+| F6 | Go to the other of the two folders |
 | Ctrl+Shift+N | New folder in the open location |
 | F2 | Rename the selected item |
 | Alt+Enter | Open Properties |

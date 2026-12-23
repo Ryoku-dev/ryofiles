@@ -98,55 +98,15 @@ FocusScope {
         }
     }
 
-    // ── the way down ──
-    Row {
+    WayDown {
         id: way
         anchors.top: head.bottom
         x: 10
+        width: parent.width - 20
         height: root.at === "" ? 0 : 40
-        visible: height > 0
-        Behavior on height { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutCubic } }
-        clip: true
         // the last few steps; the archive's own name always leads back to its top
-        readonly property var steps: [{ name: I18n.tr("Top"), path: "" }].concat(Archive.steps(root.at).slice(-3))
-        Repeater {
-            model: way.steps
-            Row {
-                id: step
-                required property var modelData
-                required property int index
-                readonly property bool last: index === way.steps.length - 1
-                height: way.height
-                Glyph { visible: step.index > 0; anchors.verticalCenter: parent.verticalCenter; name: I18n.rtl ? "chevron_left" : "chevron_right"; size: 14; ink: Lithic.fg3 }
-                T.AbstractButton {
-                    id: stepButton
-                    enabled: !step.last
-                    anchors.verticalCenter: parent.verticalCenter
-                    implicitWidth: Math.min(stepName.implicitWidth, 170) + 14
-                    implicitHeight: 26
-                    hoverEnabled: true
-                    focusPolicy: Qt.TabFocus
-                    Accessible.name: step.modelData.name
-                    onClicked: root.go(step.modelData.path)
-                    HoverHandler { cursorShape: stepButton.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
-                    background: CutRect { cut: 5; fill: stepButton.hovered && stepButton.enabled ? Tone.warmed : "transparent"; FocusRing { anchors.fill: parent; anchors.margins: -outset; keyboardFocusVisible: stepButton.visualFocus; part: "row" } }
-                    contentItem: Item {
-                        Label {
-                            id: stepName
-                            anchors.verticalCenter: parent.verticalCenter
-                            x: 7
-                            width: Math.min(implicitWidth, 170)
-                            text: step.modelData.name
-                            typeRole: "detail"
-                            font.pixelSize: 13
-                            font.weight: step.last ? Font.DemiBold : Font.Normal
-                            inkRole: step.last ? "fg" : "fg2"
-                            elide: Text.ElideMiddle
-                        }
-                    }
-                }
-            }
-        }
+        steps: [{ title: I18n.tr("Top"), path: "" }].concat(Archive.steps(root.at).slice(-3).map(step => ({ title: step.name, path: step.path })))
+        onWent: path => root.go(path)
     }
 
     Item {

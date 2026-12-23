@@ -2068,6 +2068,15 @@ linked work trees) and `tests/git.sh`.
 
 Verified with `shelf.test.mjs` and `tests/shelf.sh`.
 
+### 2026-12-23, a second folder
+
+- `watchBeside` keeps one more inotify watch, with the same checks as
+  `watchDir`; an empty path ends it. No other command is new.
+- A move may act on what is chosen in the second folder. The dropped paths must
+  be exactly that choice, or the one of the open folder.
+
+Verified with `TestServeWatchesTwoFolders` and `tests/beside.sh`.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

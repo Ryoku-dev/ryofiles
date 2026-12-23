@@ -141,9 +141,10 @@ Singleton {
         return id;
     }
 
-    function listDir(path) {
+    // Who asks for itself hears of it alone; other listings go to listing().
+    function listDir(path, callback, onFailure) {
         const clean = path || "";
-        return backend._send(Protocol.kinds.listDir, { path: clean }, { path: clean });
+        return backend._send(Protocol.kinds.listDir, { path: clean }, { path: clean, callback: callback, onFailure: onFailure });
     }
 
     // Whole disks and partitions are the only rows the sidebar can act on;
@@ -192,6 +193,11 @@ Singleton {
     function watchDir(path, callback, onFailure) {
         backend._send(Protocol.kinds.watchDir, { path: path },
             { callback: callback, onFailure: onFailure });
+    }
+
+    // The second folder beside it. "" ends that.
+    function watchBeside(path) {
+        backend._send(Protocol.kinds.watchBeside, { path: path }, {});
     }
 
     function unwatchDir(callback, onFailure) {
@@ -598,7 +604,7 @@ Singleton {
 
         if (!reply.ok) {
             if (pending && pending.onFailure) pending.onFailure(reply.error, reply.code);
-            if (pendingKind === Protocol.kinds.cancel) return;
+            if (pendingKind === Protocol.kinds.cancel || pendingKind === Protocol.kinds.listDir && pending.callback) return;
             if (pendingKind === Protocol.kinds.thumbnail)
                 backend._clearThumbId(pending, reply.id);
             // a tile that waits learns there is no picture
@@ -662,7 +668,8 @@ Singleton {
             return;
         }
         if (pendingKind === Protocol.kinds.listDir || pendingKind === Protocol.kinds.listTrash) {
-            backend.listing(reply.id, result.path || pending.path, result.entries);
+            if (pending.callback) pending.callback(result.path || pending.path, result.entries);
+            else backend.listing(reply.id, result.path || pending.path, result.entries);
             return;
         }
         if (pending.callback) pending.callback(result);

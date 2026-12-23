@@ -119,6 +119,8 @@ FloatingWindow {
             { id: "sc-cut", label: I18n.tr("Cut"), keys: "Ctrl+X", kw: "move clipboard" },
             { id: "sc-paste", label: I18n.tr("Paste"), keys: "Ctrl+V", kw: "clipboard" },
             { id: "sc-shelf", label: I18n.tr("Keep the chosen files on the shelf, or open it"), keys: "Ctrl+B", kw: "collect gather basket carry move" },
+            { id: "sc-beside", label: I18n.tr("Open a second folder beside this one, or close it"), keys: "F3", kw: "two split pane dual side compare" },
+            { id: "sc-other", label: I18n.tr("Go to the other of two folders"), keys: "F6", kw: "split pane dual side switch" },
             { id: "sc-undo", label: I18n.tr("Undo last supported action"), keys: "Ctrl+Z", kw: "history" },
             { id: "sc-redo", label: I18n.tr("Redo last undone action"), keys: "Ctrl+Shift+Z", kw: "history" },
             { id: "sc-trash", label: I18n.tr("Move to Trash; in Trash, delete or empty Trash"), keys: "Delete", kw: "remove empty permanently" },

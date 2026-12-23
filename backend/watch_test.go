@@ -130,6 +130,68 @@ func TestDirWatcherUnwatchStops(t *testing.T) {
 	expectNoDirEvent(t, events, 250*time.Millisecond)
 }
 
+// Two folders side by side are both watched, and ending one leaves the other.
+func TestServeWatchesTwoFolders(t *testing.T) {
+	left, right := t.TempDir(), t.TempDir()
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	go func() {
+		serve(inR, outW, HandleContext)
+		outW.Close()
+	}()
+	lines := make(chan string, 64)
+	go func() {
+		scanner := bufio.NewScanner(outR)
+		for scanner.Scan() {
+			lines <- scanner.Text()
+		}
+		close(lines)
+	}()
+	defer inW.Close()
+	until := func(part string) {
+		t.Helper()
+		deadline := time.After(3 * time.Second)
+		for {
+			select {
+			case line := <-lines:
+				if strings.Contains(line, part) {
+					return
+				}
+			case <-deadline:
+				t.Fatalf("never said %s", part)
+			}
+		}
+	}
+	changed := func(dir string) string { return fmt.Sprintf(`"event":"dirChanged","path":%q`, dir) }
+	write := func(dir, name string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	fmt.Fprintf(inW, "{\"id\":1,\"cmd\":\"watchDir\",\"path\":%q}\n", left)
+	until(`"id":1`)
+	fmt.Fprintf(inW, "{\"id\":2,\"cmd\":\"watchBeside\",\"path\":%q}\n", right)
+	until(`"id":2`)
+	write(left, "a")
+	until(changed(left))
+	write(right, "b")
+	until(changed(right))
+	fmt.Fprintln(inW, `{"id":3,"cmd":"watchBeside","path":""}`)
+	until(`"id":3`)
+	write(right, "c")
+	write(left, "d")
+	select {
+	case line := <-lines:
+		if !strings.Contains(line, changed(left)) {
+			t.Fatalf("still watched: %s", line)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the open folder is not watched any more")
+	}
+}
+
 func TestDirWatcherRejectsBadPaths(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "file.txt")

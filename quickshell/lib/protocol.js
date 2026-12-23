@@ -460,6 +460,7 @@ var kinds = {
     search: "search",
     watchDir: "watchDir",
     unwatchDir: "unwatchDir",
+    watchBeside: "watchBeside",
     stat: "stat",
     folderSize: "folderSize",
     startPath: "startPath",
@@ -501,7 +502,7 @@ function validatorFor(kind) {
     if (kind === kinds.listDir) return validateListResult;
     if (kind === kinds.listTrash) return validateListResult;
     if (kind === kinds.search) return validateSearchResult;
-    if (kind === kinds.watchDir || kind === kinds.unwatchDir) return validateWatchResult;
+    if ([kinds.watchDir, kinds.unwatchDir, kinds.watchBeside].includes(kind)) return validateWatchResult;
     if (kind === kinds.stat) return validateStatResult;
     if (kind === kinds.folderSize) return validateFolderSizeResult;
     if (kind === kinds.startPath) return validateStartPathResult;

@@ -206,6 +206,9 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 		writeLine(raw)
 	})
 	defer watcher.close()
+	// the second folder, when two stand side by side
+	beside := newDirWatcher(watcher.emit)
+	defer beside.close()
 	// a commit or a stage done elsewhere shows in the folder git keeps
 	gitWatcher := newDirWatcher(func(ev dirEvent) {
 		if slices.ContainsFunc(ev.Names, func(name string) bool { return name == "index" || name == "HEAD" }) {
@@ -224,6 +227,13 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 			return handle(ctx, req)
 		case "watchDir":
 			return watcher.watch(req.Path)
+		// no path ends it
+		case "watchBeside":
+			if req.Path == "" {
+				beside.unwatch()
+				return WatchResult{}, nil
+			}
+			return beside.watch(req.Path)
 		case "gitStatus":
 			result, apiErr := handle(ctx, req)
 			if status, ok := result.(GitStatusResult); ok && apiErr == nil {

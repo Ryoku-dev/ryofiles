@@ -82,6 +82,10 @@ than fixed ad hoc.
   and Compress makes no locked archives. The look inside lists 5000 entries.
 - The shelf holds 500 items, one shelf for all windows. A folder on it takes
   what lies in it along. Files from another app cannot be dropped on it.
+- Two folders: comparing reads names, sizes and times, not the words in a file,
+  and does not go into folders. The second one shows tiles or a list, follows
+  the order of the first, and has no search and no Trash. Holding a file at its
+  edge does not move it along yet.
 - Git: no push, fetch, branch change, merge or throwing changes away. Whole
   files are committed, not parts of one. A repository of another user is left
   alone. Files kept with git-lfs or another filter can show as changed when

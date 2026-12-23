@@ -39,9 +39,9 @@ Item {
     // these: what is dragged when it is not the selection
     function begin(pointer, entry, these) {
         if (active || !enabled) return;
+        origin = these ? Files.dirname(entry.path) : currentPath;
         paths = these || pathsFor(entry.path);
         if (!paths.length) return;
-        origin = these ? Files.dirname(entry.path) : currentPath;
         canPin = paths.length === 1 && entry.kind === "dir";
         owner = pointer;
         // Grab just the rendered icon, thumbnail and any shortcut emblem.

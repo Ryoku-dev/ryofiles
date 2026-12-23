@@ -43,7 +43,11 @@ function marks(status, inside) {
     return out;
 }
 
-function markOf(marks, name) { return marks["*"] || marks[name] || ""; }
+function markOf(marks, name) {
+    const how = marks["*"] || marks[name];
+    // a file can be called constructor
+    return typeof how === "string" ? how : "";
+}
 
 // The list of the drawer: what clashes first, then by name.
 function rows(entries) {

@@ -31,6 +31,7 @@ assert.deepEqual(marks(status, ""), { "README.md": "changed", src: "inside", lib
 assert.deepEqual(marks(status, "src"), { "a.go": "changed", deep: "inside", fresh: "new", "moved.go": "moved", "war.go": "clash" });
 assert.equal(markOf(marks(status, "src/fresh/in"), "anything"), "new");
 assert.equal(markOf(marks(status, "src/fresh"), "anything"), "new");
+assert.equal(markOf({}, "constructor"), "");
 assert.equal(markOf(marks(status, "src/freshly"), "anything"), "");
 assert.equal(state(status.entries[5]), "gone");
 
