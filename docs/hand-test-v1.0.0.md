@@ -256,7 +256,7 @@ Use a fresh destination name so it is clear which file this move created.
 
 ## Preview pane
 
-- [ ] The three-dot menu's Preview pane entry and Ctrl+I toggle the pane; it starts off by default
+- [ ] The three-dot menu's Preview pane entry and Ctrl+I toggle the pane; it starts on by default
 - [ ] The pane choice persists across a restart
 - [ ] Settings → View → Listing → Preview pane reflects the same toggle, and the shortcut is listed in Settings
 - [ ] Selecting a PNG or JPEG shows its thumbnail, type, dimensions, size and modified time

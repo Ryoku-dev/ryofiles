@@ -136,6 +136,31 @@ function validateThumbnailResult(result) {
     return { path: result.path, file: result.file };
 }
 
+// A readText result, or null when malformed. A piece is a string whose first
+// character names its kind, so one that is empty cannot be drawn.
+function validateReadTextResult(result) {
+    if (!result || typeof result.path !== "string" || result.path === "" || !Array.isArray(result.lines)) return null;
+    const pieces = list => Array.isArray(list) && list.every(piece => typeof piece === "string" && piece.length > 1);
+    const lines = list => Array.isArray(list) && list.every(pieces);
+    if (!lines(result.lines)) return null;
+    const blocks = Array.isArray(result.blocks) ? result.blocks : [];
+    for (const block of blocks) {
+        if (!block || typeof block.kind !== "string"
+            || (block.pieces !== undefined && !pieces(block.pieces))
+            || (block.lines !== undefined && !lines(block.lines))
+            || (block.rows !== undefined && !(Array.isArray(block.rows) && block.rows.every(lines)))) return null;
+    }
+    return {
+        path: result.path,
+        form: result.form === "code" || result.form === "markdown" ? result.form : "text",
+        language: typeof result.language === "string" ? result.language : "",
+        lines: result.lines,
+        blocks: blocks,
+        tidied: result.tidied === true,
+        partial: result.partial === true
+    };
+}
+
 // A mediaInfo result into plain numbers and EXIF text, or null when
 // malformed. Missing EXIF fields default to empty and orientation 1 so an
 // older reply shape cannot break the preview pane.
@@ -326,6 +351,7 @@ var kinds = {
     startPath: "startPath",
     thumbnail: "thumbnail",
     mediaInfo: "mediaInfo",
+    readText: "readText",
     devices: "devices",
     mountDevice: "mountDevice",
     unmountDevice: "unmountDevice",
@@ -349,6 +375,7 @@ function validatorFor(kind) {
     if (kind === kinds.cancel) return validateCancelResult;
     if (kind === kinds.thumbnail) return validateThumbnailResult;
     if (kind === kinds.mediaInfo) return validateMediaInfoResult;
+    if (kind === kinds.readText) return validateReadTextResult;
     if (kind === kinds.devices) return validateDevicesResult;
     if (kind === kinds.mountDevice || kind === kinds.unmountDevice || kind === kinds.ejectDevice) return validateDeviceActionResult;
     if (kind === kinds.setClipboard) return validateClipboardStateResult;
@@ -370,6 +397,7 @@ if (typeof module !== "undefined" && module.exports) {
         validateCancelResult: validateCancelResult,
         validateThumbnailResult: validateThumbnailResult,
         validateMediaInfoResult: validateMediaInfoResult,
+        validateReadTextResult: validateReadTextResult,
         validateDevicesResult: validateDevicesResult,
         validateDeviceActionResult: validateDeviceActionResult,
         validatePermissionsResult: validatePermissionsResult,

@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Ryofiles contributors
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Exercise the preview pane, its media metadata and the Settings/menu toggles
+# Exercise the details panel, the look at a file and the Settings/menu toggles
 # end-to-end against the real QML window and backend.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,6 +14,7 @@ docs="$scratch/home/Documents"
 mkdir -p "$scratch/config/ryofiles"
 printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"],"historyIndex":0}]}\n' "$docs" "$docs" > "$scratch/config/ryofiles/session.json"
 printf 'hello preview\n' > "$docs/note.txt"
+printf '# Title\n\nWords and [a link](https://example.org).\n' > "$docs/page.md"
 printf 'inside\n' > "$docs/folder/inside.txt"
 
 python3 - "$docs/photo.png" "$docs/tone.wav" << 'EOF'
@@ -46,5 +47,5 @@ env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
     timeout 45 "${RYOKU_QS:-qs}" -p "$scratch/quickshell" 2>&1 | tee "$scratch/log"
 
 grep -q 'Preview passed' "$scratch/log"
-grep -q '^showPreview=true' "$scratch/config/ryofiles/view.ini"
+grep -q '^showDetails=true' "$scratch/config/ryofiles/view.ini"
 [[ $(ls "$scratch/cache/ryofiles/thumbnails/normal/"*.png | wc -l) -ge 1 ]]

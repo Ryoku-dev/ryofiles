@@ -172,11 +172,21 @@ ShellRoot {
                 tryCompare(menu, "visible", true);
                 keyClick(Qt.Key_Escape);
                 tryCompare(menu, "visible", false);
-                // Enter opens a file; keyboard.sh looks for it
+                // Enter reads text here, or opens it in its app when the
+                // setting says so; keyboard.sh looks for that
+                keyClick(Qt.Key_Return);
+                const look = findChild(main, "look");
+                tryVerify(() => look.open && look.page);
+                keyClick(Qt.Key_Escape);
+                tryVerify(() => !look.open);
+                chosen("notes.txt");
+                Config.setOpenHere(false);
                 keyClick(Qt.Key_Return);
                 wait(500);
                 verify(!main.noticeIsError, main.notice);
+                verify(!look.open);
                 chosen("notes.txt");
+                Config.setOpenHere(true);
                 // Enter in the Trash question answers yes, and undo brings it back
                 keyClick(Qt.Key_Delete);
                 tryCompare(dialog, "opened", true);

@@ -17,10 +17,11 @@ ShellRoot {
         }
 
         TestCase {
-            when: main.usingBackend && main.files.length === 4
+            when: main.usingBackend && main.files.length === 5
 
             property var pane
             property var previewImage
+            property var look
             property var viewMenu
             property var viewMenuItems
 
@@ -40,9 +41,10 @@ ShellRoot {
             function test_preview_pane() {
                 pane = findChild(main, "previewPane");
                 previewImage = findChild(main, "previewImage");
+                look = findChild(main, "look");
                 viewMenu = findChild(main, "viewMenu");
                 viewMenuItems = findChild(main, "viewMenuItems");
-                verify(pane !== null && previewImage !== null && viewMenu !== null && viewMenuItems !== null);
+                verify(pane !== null && previewImage !== null && look !== null && viewMenu !== null && viewMenuItems !== null);
 
                 const here = main.currentPath;
                 const photo = here + "/photo.png";
@@ -50,22 +52,28 @@ ShellRoot {
                 const tone = here + "/tone.wav";
                 const folder = here + "/folder";
 
-                // 1. Off by default; the View menu toggles it on.
-                verify(!Config.showPreview);
-                verify(!pane.visible);
-                mouseClick(findChild(main, "menuButton"));
-                tryCompare(viewMenu, "opened", true);
-                const menuIndex = viewMenuItems.items.findIndex(item => item.menuAction === "togglePreview");
-                verify(menuIndex >= 0, "missing Preview pane menu item");
-                viewMenuItems.triggered(menuIndex);
-                tryCompare(viewMenu, "visible", false);
-                tryVerify(() => Config.showPreview);
-                tryVerify(() => pane.visible);
-                verify(pane.width > 0);
-                const listing = findChild(main, "selectionBox");
-                verify(listing.width > 0 && listing.width < main.width);
+                // 1. On by default, with the folder's own facts, and a click never
+                // moves the listing. The View menu hides it.
+                verify(Config.showPreview);
+                tryVerify(() => pane.visible && pane.width > 0);
                 verify(!pane.single);
-                compare(pane.placeholder, "Select a file to preview");
+                compare(pane.placeholder, "Documents");
+                const listing = findChild(main, "selectionBox");
+                const listingWidth = listing.width;
+                verify(listingWidth > 0 && listingWidth < main.width);
+                const toggle = () => {
+                    mouseClick(findChild(main, "menuButton"));
+                    tryCompare(viewMenu, "opened", true);
+                    const menuIndex = viewMenuItems.items.findIndex(item => item.menuAction === "togglePreview");
+                    verify(menuIndex >= 0, "missing Details panel menu item");
+                    viewMenuItems.triggered(menuIndex);
+                    tryCompare(viewMenu, "visible", false);
+                };
+                toggle();
+                tryVerify(() => !Config.showPreview && !pane.visible);
+                toggle();
+                tryVerify(() => Config.showPreview && pane.visible);
+                tryCompare(listing, "width", listingWidth);
 
                 // 2. PNG: dimensions from the backend probe and a rendered preview.
                 select(photo);
@@ -77,6 +85,34 @@ ShellRoot {
                 verify(rowValue("Modified") !== "");
                 tryVerify(() => pane.previewFile !== "");
                 tryVerify(() => previewImage.status === Image.Ready);
+                verify(!look.open, "a click shows the facts, never the large picture");
+                compare(listing.width, listingWidth);
+
+                // 2b. Space looks at it large, the arrows go on, Space puts it back.
+                main.Window.window.requestActivate();
+                tryCompare(main.Window.window, "active", true);
+                main.forceActiveFocus();
+                keyClick(Qt.Key_Space);
+                tryVerify(() => look.open && look.entry.path === photo);
+                tryVerify(() => findChild(look, "lookImage").status === Image.Ready);
+                keyClick(Qt.Key_Left);
+                tryVerify(() => look.entry.path === here + "/page.md");
+                tryVerify(() => look.page && look.page.form === "markdown");
+                compare(look.page.blocks[0].kind, "h");
+                compare(main.selectedPath, here + "/page.md");
+                keyClick(Qt.Key_Space);
+                tryVerify(() => !look.open);
+
+                // 2c. Opening a page reads it here, or in its app when the reader says so.
+                main.activateEntry(note);
+                tryVerify(() => look.open && look.page && look.page.form === "text");
+                keyClick(Qt.Key_Escape);
+                tryVerify(() => !look.open);
+                Config.setOpenHere(false);
+                main.lookAt(note);
+                tryVerify(() => look.open);
+                keyClick(Qt.Key_Escape);
+                Config.setOpenHere(true);
 
                 // 3. Text file: no media fields are invented.
                 select(note);

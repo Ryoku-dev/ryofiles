@@ -214,6 +214,13 @@ Singleton {
             { callback: callback, onFailure: onFailure });
     }
 
+    // The start of a text file, in coloured pieces. lines is the most to answer
+    // with; 0 asks for all the backend is willing to read.
+    function readText(path, lines, callback, onFailure) {
+        backend._send(Protocol.kinds.readText, { path: path, size: lines },
+            { callback: callback, onFailure: onFailure });
+    }
+
     function setClipboard(mode, paths, callback, onFailure) {
         backend._send(Protocol.kinds.setClipboard, { mode: mode, paths: paths },
             { callback: callback, onFailure: onFailure });

@@ -25,6 +25,7 @@ import "lib/progress.js" as Progress
 import "lib/properties.js" as Properties
 import "lib/protocol.js" as Protocol
 import "lib/prefetch.js" as Prefetch
+import "lib/reader.js" as Reader
 import "lib/session.js" as Session
 
 DesignScope {
@@ -1487,7 +1488,7 @@ DesignScope {
         } else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
             window.openMenuFromKeys();
         } else if (event.key === Qt.Key_Space && !window.typedName) {
-            window.togglePreviewPane();
+            if (window.selectedPaths.length === 1) window.lookAt(window.selectedPath);
         } else if (event.key === Qt.Key_Backspace) {
             window.goUp();
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -1852,13 +1853,31 @@ DesignScope {
     property var history: ["~"]
     property int historyIndex: 0
 
-    // Folders, and links to one, open in place. Anything else goes through the
-    // guarded open.
-    function activateEntry(path) {
+    // A closer look at a picture or a page to read, inside this window.
+    function lookAt(path) {
+        const entry = window.findEntry(path);
+        if (!entry || window.atTrash || entry.kind === "dir") return;
+        const view = window.detailsView ? fileDetails.rows : window.activeListing;
+        const index = window.shownFiles.findIndex(file => file.path === path);
+        const tile = index >= 0 ? view.itemAtIndex(index) : null;
+        const from = previewPane.visible && previewPane.path === path ? previewPane.picture : tile;
+        const at = from ? from.mapToItem(look, 0, 0, from.width, from.height) : null;
+        look.entries = window.shownFiles.filter(file => file.path === path || Prefetch.eligible(file.kind) || file.kind === "text");
+        look.show(entry, at);
+    }
+
+    // Folders, and links to one, open in place; pictures and text open here
+    // too, unless the reader wants their own app for them. Anything else goes
+    // through the guarded open.
+    function activateEntry(path, outside) {
         const entry = window.findEntry(path);
         if (!entry) return;
         if (entry.kind === "dir") {
             window.navigate(path);
+            return;
+        }
+        if (!outside && Config.openHere && (entry.kind === "image" || entry.kind === "text")) {
+            window.lookAt(path);
             return;
         }
         const listing = window.searchActive ? window.searchResults : window.files;
@@ -2040,7 +2059,7 @@ DesignScope {
             // a busy queue or a failed directory read leaves the listing as
             // it is, empty until a real one arrives, and reports only in
             // the notice.
-            if (kind === "thumbnail" || kind === "stat" || kind === "mediaInfo"
+            if (kind === "thumbnail" || kind === "stat" || kind === "mediaInfo" || kind === "readText"
                 || kind === Protocol.kinds.search
                 || kind === Protocol.kinds.watchDir
                 || kind === Protocol.kinds.unwatchDir) return;
@@ -3174,6 +3193,16 @@ DesignScope {
                     folderSize: window.selectedFolderSize
                     selectedCount: window.selectedPaths.length
                     refreshTick: window.previewRefresh
+                    folderTitle: window.folderTitle
+                    files: visible ? window.shownFiles : []
+                    atTrash: window.atTrash
+                    chosen: visible && window.selectedPaths.length > 1
+                        ? window.selectedPaths.slice(0, 3).map(window.findEntry).filter(entry => entry) : []
+                    onActed: kind => {
+                        if (kind === "open") window.activateEntry(window.selectedPath, true);
+                        else window.startOperation(kind, window.selectedPath);
+                    }
+                    onLooked: window.lookAt(window.selectedPath)
                 }
 
                 FileContextMenu {
@@ -3256,7 +3285,7 @@ DesignScope {
     readonly property bool canCreate: window.usingBackend && !window.atTrash
     readonly property bool actionsBlocked: selectionBox.tracking || fileDrag.active || dropMenu.visible
         || dialogVisible || searchBar.filterPopupVisible
-    readonly property bool dialogVisible: transferDialog.visible || createDialog.visible
+    readonly property bool dialogVisible: look.open || transferDialog.visible || createDialog.visible
         || operationDialog.visible || propertiesDialog.visible || aboutDialog.visible
         || conflictDialog.visible
     readonly property bool textInputActive: pathField.activeFocus
@@ -3486,6 +3515,22 @@ DesignScope {
             }
             window.clearSelection();
         }
+    }
+
+    Look {
+        id: look
+        anchors.fill: parent
+        z: 60
+        onMoved: path => {
+            window.selectedPaths = [path];
+            window.selectionAnchor = window.cursorPath = path;
+            window.revealIndex(window.shownFiles.findIndex(file => file.path === path));
+        }
+        onOpened: path => {
+            look.close();
+            window.activateEntry(path, true);
+        }
+        onClosed: fileListPane.forceActiveFocus()
     }
 
     FileDrag {

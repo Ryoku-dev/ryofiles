@@ -20,7 +20,9 @@ QtObject {
     readonly property string sortKey: ["type", "size", "modified", "owner", "permissions"].includes(layout.sortKey)
         ? layout.sortKey : "name"
     readonly property bool showHidden: layout.showHidden
-    readonly property bool showPreview: layout.showPreview
+    readonly property bool showPreview: layout.showDetails
+    // pictures and text open in Ryofiles itself, not in their app
+    readonly property bool openHere: layout.openHere
     readonly property bool autoUpdate: layout.autoUpdate
     readonly property string searchScope: layout.searchScope === "everywhere"
         ? "everywhere" : "here"
@@ -40,7 +42,9 @@ QtObject {
         property bool sortAscending: true
         property string sortKey: "name"
         property bool showHidden: false
-        property bool showPreview: false
+        // named anew, so that everyone meets the details panel once
+        property bool showDetails: true
+        property bool openHere: true
         property bool autoUpdate: true
         property string searchScope: "here"
         property string sidebarIconColours: "wallpaper"
@@ -118,7 +122,11 @@ QtObject {
     }
 
     function setShowPreview(visible) {
-        layout.showPreview = !!visible;
+        layout.showDetails = !!visible;
+    }
+
+    function setOpenHere(here) {
+        layout.openHere = !!here;
     }
 
     function setAutoUpdate(enabled) {

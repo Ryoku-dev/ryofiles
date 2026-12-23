@@ -255,7 +255,8 @@ when changing code instead of launching from the app menu.
 | Ctrl+Shift+F | Search files |
 | F5 / Ctrl+R | Refresh the open folder |
 | Ctrl+H | Show or hide hidden files |
-| Ctrl+I | Show or hide the preview pane |
+| Space | Look closer at a picture, or read text |
+| Ctrl+I | Show or hide the details panel |
 | Ctrl+Scroll up / Ctrl+Scroll down | Increase / decrease item size |
 | Ctrl+A | Select all visible items |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |

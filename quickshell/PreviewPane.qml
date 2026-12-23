@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Ryofiles contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Right-side preview pane: one selected item's thumbnail and metadata.
+// The details panel: what a click on a file tells you before you open it. It
+// shows its picture or first lines, its facts and what can be done with it.
 // Qt never decodes the source file; the preview is the backend's validated
 // PNG and the metadata comes from the backend's mediaInfo reply.
 import QtQuick
@@ -11,6 +12,7 @@ import "Singletons"
 import "lib/files.js" as Files
 import "lib/prefetch.js" as Prefetch
 import "lib/preview.js" as Preview
+import "lib/reader.js" as Reader
 import "lib/urls.js" as Urls
 
 Item {
@@ -23,6 +25,25 @@ Item {
     property var folderSize: null
     property int selectedCount: 0
     property int refreshTick: 0
+    // the folder on screen, shown while nothing is chosen
+    property string folderTitle: ""
+    property var files: []
+    property bool atTrash: false
+    // up to three chosen pictures, for the fan
+    property var chosen: []
+
+    // what the large look grows out of
+    readonly property alias picture: stage
+
+    signal acted(string kind)
+    signal looked()
+
+    // the first lines of a text file
+    property var page: null
+    property var _pageTicket: null
+    readonly property bool readable: pane.page !== null
+    readonly property bool lookable: pane.previewFile !== "" || pane.readable
+    readonly property bool folder: pane.single && pane.entry.kind === "dir"
 
     property string previewFile: ""
     property var media: null
@@ -37,7 +58,7 @@ Item {
             return I18n.tr("%1 items selected").arg(pane.selectedCount);
         if (pane.selectedCount === 1)
             return I18n.tr("Preview unavailable");
-        return I18n.tr("Select a file to preview");
+        return pane.folderTitle;
     }
     // A media probe only runs once stat has answered for this exact path, so
     // the request key includes the file state and an edit triggers a fresh
@@ -97,6 +118,10 @@ Item {
     Component.onDestruction: pane.cancelTickets()
 
     function cancelTickets() {
+        if (pane._pageTicket) {
+            pane._pageTicket.dead = true;
+            pane._pageTicket = null;
+        }
         if (pane._thumbTicket) {
             pane._thumbTicket.dead = true;
             pane._thumbTicket = null;
@@ -115,6 +140,7 @@ Item {
             pane._thumbTicket = null;
         }
         pane.previewFile = "";
+        pane.requestPage();
         // Read path and entry directly: derived bindings such as single and
         // hasPreview can still be stale while a change handler is running.
         if (pane.path === "" || pane.entry === null
@@ -126,6 +152,17 @@ Item {
             if (ticket.dead) return;
             pane.previewFile = file || "";
         });
+    }
+
+    function requestPage() {
+        if (pane._pageTicket) pane._pageTicket.dead = true;
+        pane._pageTicket = null;
+        pane.page = null;
+        if (pane.path === "" || pane.entry === null || pane.atTrash || !Reader.mayRead(pane.entry.kind)) return;
+        const ticket = pane._pageTicket = { dead: false };
+        Backend.readText(pane.path, 40, page => {
+            if (!ticket.dead) pane.page = page;
+        }, () => {});
     }
 
     function requestMedia() {
@@ -148,148 +185,263 @@ Item {
         });
     }
 
-    Rectangle {
-        x: I18n.rtl ? parent.width - width : 0
-        y: 0
-        width: LithicTokens.size.hairline
-        height: parent.height
-        color: Tone.divider
-        visible: Tone.hasDivider
+    // What a file is, in one line under its name; the rows hold the rest.
+    readonly property string summary: {
+        if (!pane.single) return "";
+        const value = label => (pane.rows.find(row => row.label === label) || { value: "" }).value;
+        const kind = pane.readable && pane.page.language ? pane.page.language : value("Type");
+        return [kind, value("Size")].filter(part => part !== "").join("  ·  ");
     }
+    readonly property var facts: pane.rows.filter(row => row.label !== "Type" && row.label !== "Size")
 
-    Label {
-        visible: !pane.single
-        anchors.centerIn: parent
-        width: Math.max(0, parent.width - 2 * LithicTokens.space.s4)
-        horizontalAlignment: Text.AlignHCenter
-        wrapMode: Text.Wrap
-        text: pane.placeholder
-        typeRole: "body"
-        inkRole: "fg3"
-    }
-
-    Column {
-        id: body
-        visible: pane.single
-        x: I18n.rtl ? 0 : LithicTokens.size.hairline
-        width: parent.width - LithicTokens.size.hairline
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        spacing: LithicTokens.space.s2
-
-        // Column owns y for its children, so the top inset is a small spacer
-        // before the stage instead of a top anchor.
-        Item {
-            width: 1
-            height: LithicTokens.space.s1
+    // What the open folder holds, counted from the listing that is on screen.
+    readonly property var census: {
+        if (pane.selectedCount > 0) return [];
+        const names = { dir: "Folders", image: "Pictures", video: "Videos", audio: "Audio", text: "Text files", document: "Documents", archive: "Archives" };
+        const counts = {};
+        for (let i = 0; i < pane.files.length; i++) {
+            const name = names[pane.files[i].kind] || "Other files";
+            counts[name] = (counts[name] || 0) + 1;
         }
+        return Object.keys(counts).sort((a, b) => counts[b] - counts[a])
+            .map(name => ({ label: name, value: String(counts[name]), kind: "mono" }));
+    }
 
-        CutRect {
-            id: stage
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.leftMargin: LithicTokens.space.s3
-            anchors.rightMargin: LithicTokens.space.s3
-            height: Math.min(176, Math.max(104, Math.round(pane.height * 0.28)))
-            cut: Tone.cardCut
-            fill: Tone.card
-            strokeWidth: 1
-            strokeColor: Tone.cardStroke
+    // Something new is on show: its parts settle in, softly.
+    readonly property string showing: pane.selectedCount > 1 ? String(pane.selectedCount) : pane.path || pane.folderTitle
+    onShowingChanged: arrive.restart()
+    property real settled: 1
+    NumberAnimation {
+        id: arrive
+        target: pane
+        property: "settled"
+        from: 0
+        to: 1
+        duration: Tone.move
+        easing.type: Easing.OutCubic
+    }
 
-            Image {
-                id: generated
-                objectName: "previewImage"
-                anchors.fill: parent
-                anchors.margins: LithicTokens.space.s2
-                source: pane.previewFile !== "" ? Urls.fileUrl(pane.previewFile) : ""
-                fillMode: Image.PreserveAspectFit
-                visible: status === Image.Ready
-                cache: true
-                onStatusChanged: {
-                    if (status === Image.Error && pane.previewFile !== "" && pane.hasPreview) {
-                        Backend.forgetThumbnail(pane.path, pane.previewSize);
-                        pane.reloadPreview();
+    Flickable {
+        id: scroller
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: actions.top
+        anchors.bottomMargin: 12
+        contentHeight: body.height + 32
+        interactive: contentHeight > height
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+
+        Column {
+            id: body
+            x: 16
+            y: 16
+            width: parent.width - 32
+            opacity: 0.35 + 0.65 * pane.settled
+
+            // ── the picture, the first lines, or the file's sign ──
+            Item {
+                id: stage
+                width: parent.width
+                // a picture keeps its own shape
+                height: generated.visible ? Math.round(Math.max(96, Math.min(196, width * generated.implicitHeight / Math.max(1, generated.implicitWidth))))
+                    : pane.readable ? 178 : 124
+                scale: 0.975 + 0.025 * pane.settled
+
+                CutRect {
+                    anchors.fill: parent
+                    visible: !generated.visible || generated.paintedWidth < width - 1
+                    part: "card"
+                    fill: Lithic.mix(Tone.pane, Lithic.fg, 0.045)
+                }
+
+                CutClip {
+                    anchors.fill: parent
+                    cut: Lithic.partCorner("card", width, height)
+                    behind: Tone.pane
+                    Image {
+                        id: generated
+                        objectName: "previewImage"
+                        anchors.fill: parent
+                        source: pane.previewFile !== "" ? Urls.fileUrl(pane.previewFile) : ""
+                        fillMode: implicitHeight > implicitWidth * 1.15 || implicitWidth > implicitHeight * 2.6
+                            ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+                        visible: status === Image.Ready
+                        cache: true
+                        // a small answer to the pointer: there is more to see
+                        scale: stageHover.hovered ? 1.03 : 1
+                        Behavior on scale { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
+                        onStatusChanged: {
+                            if (status === Image.Error && pane.previewFile !== "" && pane.hasPreview) {
+                                Backend.forgetThumbnail(pane.path, pane.previewSize);
+                                pane.reloadPreview();
+                            }
+                        }
+                    }
+                }
+
+                TextPage {
+                    visible: pane.readable && !generated.visible
+                    anchors.fill: parent
+                    anchors.margins: 13
+                    anchors.bottomMargin: 0
+                    small: true
+                    page: visible ? pane.page : null
+                }
+                // the lines go on below: they fade into the paper
+                Rectangle {
+                    visible: pane.readable && !generated.visible
+                    x: 8
+                    width: parent.width - 16
+                    height: 44
+                    anchors.bottom: parent.bottom
+                    gradient: Gradient {
+                        GradientStop { position: 0; color: Lithic.alpha(Lithic.mix(Tone.pane, Lithic.fg, 0.045), 0) }
+                        GradientStop { position: 0.85; color: Lithic.mix(Tone.pane, Lithic.fg, 0.045) }
+                    }
+                }
+
+                // several chosen files lie as a loose hand of prints
+                Repeater {
+                    model: pane.selectedCount > 1 ? pane.chosen.slice(0, 3) : []
+                    FilePreview {
+                        required property int index
+                        readonly property real turn: index - (Math.min(3, pane.chosen.length) - 1) / 2
+                        anchors.centerIn: stage
+                        anchors.horizontalCenterOffset: turn * 30 * pane.settled
+                        rotation: turn * 7 * pane.settled
+                        imageSize: 88
+                        iconName: Files.iconFor(modelData.kind)
+                    }
+                }
+
+                Image {
+                    id: fallback
+                    anchors.centerIn: parent
+                    width: 64
+                    height: width
+                    source: pane.single ? Icons.path(Files.iconFor(pane.entry.kind), "text-x-generic")
+                        : Icons.path(pane.atTrash ? "user-trash" : "folder", "folder")
+                    sourceSize.width: width * 2
+                    sourceSize.height: height * 2
+                    fillMode: Image.PreserveAspectFit
+                    visible: !generated.visible && !pane.readable && pane.selectedCount < 2
+                }
+
+                HoverHandler { id: stageHover; enabled: pane.lookable; cursorShape: Qt.PointingHandCursor }
+                TapHandler { enabled: pane.lookable; onTapped: pane.looked() }
+            }
+
+            Item { width: 1; height: 14 }
+
+            Label {
+                width: parent.width
+                text: pane.single ? Files.basename(pane.path) : pane.placeholder
+                typeRole: "row"
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+                lineHeight: 21
+                wrapMode: Text.Wrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
+                transform: Translate { y: (1 - pane.settled) * 8 }
+            }
+            Item { width: 1; height: 3 }
+            Label {
+                width: parent.width
+                visible: text !== ""
+                text: pane.single ? pane.summary
+                    : pane.selectedCount === 0 ? (pane.files.length === 1 ? I18n.tr("1 item") : I18n.tr("%1 items").arg(pane.files.length)) : ""
+                typeRole: "detail"
+                inkRole: "fg3"
+                transform: Translate { y: (1 - pane.settled) * 12 }
+            }
+            Item { width: 1; height: 14 }
+
+            Column {
+                id: infoColumn
+                width: parent.width
+                Repeater {
+                    model: pane.single ? pane.facts : pane.census
+                    Item {
+                        id: fact
+                        required property var modelData
+                        required property int index
+                        width: infoColumn.width
+                        height: Math.max(26, valueLabel.implicitHeight + 8)
+                        transform: Translate { y: (1 - pane.settled) * (14 + fact.index * 4) }
+                        Label {
+                            id: keyLabel
+                            anchors.left: parent.left
+                            y: 4
+                            text: I18n.tr(fact.modelData.label)
+                            typeRole: "detail"
+                            inkRole: "fg3"
+                        }
+                        Label {
+                            id: valueLabel
+                            anchors.left: keyLabel.right
+                            anchors.leftMargin: LithicTokens.space.s3
+                            anchors.right: parent.right
+                            y: 4
+                            horizontalAlignment: Text.AlignRight
+                            text: fact.modelData.value
+                            typeRole: "detail"
+                            inkRole: "fg"
+                            numeric: true
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideNone
+                        }
                     }
                 }
             }
-
-            Image {
-                id: fallback
-                anchors.centerIn: parent
-                width: Math.min(64, Math.max(24, stage.height - 2 * LithicTokens.space.s4))
-                height: width
-                source: pane.single ? Icons.path(Files.iconFor(pane.entry.kind), "text-x-generic") : ""
-                sourceSize.width: width * 2
-                sourceSize.height: height * 2
-                fillMode: Image.PreserveAspectFit
-                visible: !generated.visible
-            }
         }
+    }
 
-        Label {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.leftMargin: LithicTokens.space.s4
-            anchors.rightMargin: LithicTokens.space.s4
-            text: pane.single ? Files.basename(pane.path) : ""
-            typeRole: "section"
-            inkRole: "fg"
-            wrapMode: Text.Wrap
-            maximumLineCount: 2
-            elide: Text.ElideMiddle
-            horizontalAlignment: I18n.rtl ? Text.AlignRight : Text.AlignLeft
+    // ── what can be done with it ──
+    Column {
+        id: actions
+        x: 16
+        width: parent.width - 32
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: pane.selectedCount > 0 ? 16 : 0
+        height: pane.selectedCount > 0 ? implicitHeight : 0
+        visible: pane.selectedCount > 0
+        spacing: 6
+
+        Plaque {
+            objectName: "previewLook"
+            width: parent.width
+            visible: pane.single
+            small: true
+            height: 36
+            kind: "gold"
+            glyph: pane.atTrash ? "restore_from_trash" : pane.folder ? "folder_open" : pane.readable ? "menu_book" : pane.previewFile !== "" ? "visibility" : "open_in_new"
+            text: pane.atTrash ? I18n.tr("Restore") : pane.folder ? I18n.tr("Open") : pane.readable ? I18n.tr("Read")
+                : pane.previewFile !== "" ? I18n.tr("Look closer") : I18n.tr("Open")
+            onClicked: pane.atTrash ? pane.acted("restore") : pane.lookable ? pane.looked() : pane.acted("open")
         }
-
-        Column {
-            id: infoColumn
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.leftMargin: LithicTokens.space.s4
-            anchors.rightMargin: LithicTokens.space.s4
-            spacing: 0
-
+        Row {
+            id: tiles
+            readonly property var set: pane.atTrash ? [["delete_forever", I18n.tr("Delete"), "deleteTrashItem"]]
+                : [["content_copy", I18n.tr("Copy"), "copy"], ["content_cut", I18n.tr("Cut"), "cut"]]
+                    .concat(pane.single ? [["edit", I18n.tr("Rename"), "rename"]] : [])
+                    .concat([["delete", I18n.tr("Trash"), "trash"]])
+            width: parent.width
+            spacing: 2
             Repeater {
-                model: pane.rows
-
-                Item {
-                    readonly property var entry: modelData
-                    width: infoColumn.width
-                    height: Math.max(24, valueLabel.implicitHeight + 6)
-
-                    Label {
-                        id: keyLabel
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        anchors.topMargin: 3
-                        text: I18n.tr(entry.label)
-                        typeRole: "detail"
-                        inkRole: "fg3"
-                    }
-
-                    Label {
-                        id: valueLabel
-                        anchors.left: keyLabel.right
-                        anchors.leftMargin: LithicTokens.space.s2
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.topMargin: 3
-                        horizontalAlignment: Text.AlignRight
-                        text: entry.value
-                        typeRole: "detail"
-                        inkRole: "fg2"
-                        font.family: entry.kind === "mono" ? Lithic.font.mono : Lithic.font.sans
-                        wrapMode: Text.Wrap
-                        elide: Text.ElideNone
-                    }
-
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        height: 1
-                        color: Tone.line
-                        opacity: 0.5
-                    }
+                model: tiles.set
+                LeafAction {
+                    required property var modelData
+                    required property int index
+                    width: (tiles.width - (tiles.set.length - 1) * tiles.spacing) / tiles.set.length
+                    first: index === 0
+                    last: index === tiles.set.length - 1
+                    glyph: modelData[0]
+                    text: modelData[1]
+                    danger: modelData[2] === "trash" || modelData[2] === "deleteTrashItem"
+                    onClicked: pane.acted(modelData[2])
                 }
             }
         }

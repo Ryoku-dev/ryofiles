@@ -121,6 +121,7 @@ const (
 	msgClipboardPathLong  = "A clipboard file path is too long"
 	msgClipboardReadFail  = "Could not read files from clipboard"
 	msgWatchFailed        = "Cannot watch this folder for changes"
+	msgNotText            = "This file is not text"
 	msgSearchEmpty        = "Enter a search term or choose a filter"
 	msgBadSearch          = "Choose valid search filters"
 	msgInvalidPerm        = "Choose valid access permissions"

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
@@ -261,6 +261,18 @@ check("devices reject empty fields and fall back on unknown kinds", () => {
     assert.equal(unknown[0].kind, "drive");
 });
 
+check("validates pages to read", () => {
+    const page = validateReadTextResult({ path: "/a.md", form: "markdown", language: "Markdown", lines: [["k#"], []],
+        blocks: [{ kind: "p", pieces: [" hi"] }, { kind: "table", rows: [[[" a"]]] }], tidied: false, partial: true });
+    assert.equal(page.form, "markdown");
+    assert.equal(page.blocks.length, 2);
+    assert.equal(page.partial, true);
+    assert.equal(validateReadTextResult({ path: "/a", lines: [] }).form, "text");
+    for (const bad of [null, {}, { path: "/a" }, { path: "/a", lines: [["" ]] }, { path: "/a", lines: ["x"] },
+        { path: "/a", lines: [], blocks: [{ kind: "p", pieces: [1] }] }, { path: "/a", lines: [], blocks: [{ kind: "table", rows: [["a"]] }] }])
+        assert.equal(validateReadTextResult(bad), null);
+});
+
 check("every declared reply kind maps to a validator", () => {
     const validators = {
         listDir: validateListResult,
@@ -271,6 +283,7 @@ check("every declared reply kind maps to a validator", () => {
         cancel: validateCancelResult,
         thumbnail: validateThumbnailResult,
         mediaInfo: validateMediaInfoResult,
+        readText: validateReadTextResult,
         devices: validateDevicesResult,
         mountDevice: validateDeviceActionResult,
         unmountDevice: validateDeviceActionResult,

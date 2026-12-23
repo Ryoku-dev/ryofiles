@@ -1834,6 +1834,32 @@ Quickshell's per-user socket. The app only accepts an absolute path and only
 lists or selects it, through the same backend checks as a typed path. It never
 opens a file. `tests/open-folder.sh` covers both ways in.
 
+### 2026-12-23, the text reader and larger previews
+
+`readText` returns the content of a file to QML for the first time, so it is
+held to these rules:
+
+- The path goes through the same checks as every command. The file is opened
+  without blocking and must be a regular file, so a pipe or a device never
+  hangs the backend. At most 1 MiB, 20,000 lines and 2,000 characters a line
+  are read, and the request can be cancelled.
+- Bytes that are not text are refused. Control and bidirectional marks become
+  U+FFFD, so a file cannot reorder what its reader sees.
+- Highlighting is a linear lexer in Go with no regular expressions and no
+  subprocess. `FuzzHighlightKeepsTheText` proves the pieces always join back
+  to the text (983,298 runs), and hostile input stays under the test's limit.
+- QML escapes every piece before it becomes rich text (`lib/reader.js`), so a
+  file cannot bring markup of its own. Only the palette and the desktop's own
+  font reach the markup.
+- A link opens only when clicked, and only `http` and `https`. Nothing is
+  fetched. A picture in a page is a local file under the same path rules and
+  goes through the thumbnail sandbox like any other.
+- No content is logged or stored.
+
+Previews may now be up to 1024 pixels (512 before). They come from the same
+decoders under the same caps. Verified with `go test ./...`,
+`node quickshell/lib/reader.test.mjs` and `tests/preview-pane.sh`.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

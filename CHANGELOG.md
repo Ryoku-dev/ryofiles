@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A click tells you about a file first.** The panel at the right is on by default. It shows the picture in its own shape or the first lines, the facts, and what can be done with the file. With nothing chosen it says what the folder holds, so the files never move under the pointer. Ctrl+I hides it.
+- **Look closer without leaving the folder.** Space or a double click grows a picture out of the panel, and the arrow keys go to the next one. Space or Escape puts it back.
+- **Read text here.** Markdown is laid out as a page, with its tables, tasks, code and pictures, or shown as written. Code is coloured in about thirty languages with line numbers, and JSON on one line is laid out to read. The first MiB is read, nothing from the web is loaded, and a link opens only when clicked.
+- **Settings > View > Open pictures and text here** turns that off, so a double click opens each file in its own app again.
+
 - **The sidebar says how much space a disk has left.** It showed the whole size, which read as free space. A disk that is not mounted still shows its size.
 
 - **Files answer a press in Material.** Holding a file darkens it and ripples from the pointer, as the sidebar's rows do, and hover, selection and folding move at Material's own pace. Properties, the rail head and the app name drop Lithic's spaced capitals and rules, and Properties groups its rows on toned cards. Properties keeps a long location on one line with both ends showing, and closes with the style's own button in every style. Lithic keeps all of it.

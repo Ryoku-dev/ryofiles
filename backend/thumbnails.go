@@ -25,7 +25,7 @@ import (
 
 const (
 	thumbnailSize        = 128
-	thumbnailMaxSize     = 512
+	thumbnailMaxSize     = 1024
 	thumbnailEntriesMax  = 8192      // entry backstop for the normal cache
 	thumbnailBytesMax    = 512 << 20 // total bytes for the normal cache
 	failMax              = 1024      // entry backstop for failure markers

@@ -93,7 +93,7 @@ Popover {
             shortcut: "Ctrl+H",
             menuAction: "toggleHidden"
         }, {
-            label: I18n.tr("Preview pane"),
+            label: I18n.tr("Details panel"),
             glyph: popup.showPreview ? "check" : "",
             shortcut: "Ctrl+I",
             menuAction: "togglePreview"
