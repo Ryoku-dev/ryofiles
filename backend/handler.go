@@ -3,7 +3,10 @@
 
 package main
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Handle runs one request with a background context. Tests use this directly.
 func Handle(req Request) (any, *APIError) {
@@ -69,6 +72,10 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return mediaInfoForContext(ctx, req.Path)
 	case "peekFolder":
 		return peekFolder(req.Path)
+	case "shapes":
+		return pictureShapes(ctx, req.Paths)
+	case "overview":
+		return overview(req.Path, time.Now())
 	case "readText":
 		return readTextFor(ctx, req.Path, req.Size)
 	case "refreshThumbnail":

@@ -17,6 +17,7 @@ import Quickshell.Io
 import Lithic
 import Ryoku.Ui.Singletons
 import "Singletons"
+import "lib/update.js" as Update
 
 ShellRoot {
     id: root
@@ -47,8 +48,7 @@ ShellRoot {
         function open(path: string): void { if (stage.main) stage.main.openFromOutside(path); }
     }
 
-    Component.onCompleted: Quickshell.watchFiles = !Quickshell.shellDir.startsWith(
-        (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/quickshell/")
+    Component.onCompleted: Quickshell.watchFiles = Update.reloads(Quickshell.shellDir, root.configHome)
 
     FloatingWindow {
         id: window

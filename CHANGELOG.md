@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **An update no longer breaks a window that is open.** It said "unknown command" and lost its folder pictures, because the new window files met the old background process. A packaged window now stays as it was opened, and one that is newer than its process starts the right one by itself.
 - **A new window.** The open folder is a sheet with its name on a folder tab. The folders above it stand in one long line at its side, with your other tabs below them, so one click goes up any number of levels. Places are plain icons at the edge.
 - **One slim bar at the foot does the finding and the going.** Type to search, or start with `/` or `~` to go to a path. It also says what just happened, with Undo beside it, holds the files you cut or copied until you put them down, and shows running jobs. It grows only when it has more to show.
 - **Folders show what is in them.** They are drawn in your colours, with their first pictures looking out and a count of what is inside. The pictures rise under the pointer, and opening the folder deals its files out of it.

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { parseEnvelope, validateCheckResult, validateStatusResult, isPermanent } = require("./update.js");
+const { parseEnvelope, validateCheckResult, validateStatusResult, isPermanent, reloads } = require("./update.js");
 
 function check(name, fn) {
     fn();
@@ -53,4 +53,12 @@ check("classifies permanent codes", () => {
     assert.equal(isPermanent("network"), false);
     assert.equal(isPermanent("checksum"), false);
     assert.equal(isPermanent(""), false);
+});
+
+check("a package never reloads under an open window", () => {
+    const home = "/home/a/.config";
+    for (const dir of ["/usr/share/ryofiles/quickshell", "/nix/store/x-ryofiles/share/quickshell", home + "/quickshell/ryofiles"])
+        assert.equal(reloads(dir, home), false, dir);
+    for (const dir of ["/home/a/.local/share/ryofiles/quickshell", "/home/a/dev/ryofiles/quickshell"])
+        assert.equal(reloads(dir, home), true, dir);
 });

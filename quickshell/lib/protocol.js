@@ -169,6 +169,24 @@ function validatePeekResult(result) {
     return { path: result.path, count: result.count, more: result.more === true, pictures: result.pictures.slice(0, 3) };
 }
 
+// The sizes of pictures, read from their headers. Zero means nobody could tell.
+function validateShapesResult(result) {
+    if (!result || !Array.isArray(result.shapes)) return null;
+    const whole = value => Number.isInteger(value) && value >= 0;
+    if (!result.shapes.every(shape => shape && typeof shape.path === "string" && whole(shape.width) && whole(shape.height))) return null;
+    return { shapes: result.shapes.map(shape => ({ path: shape.path, width: shape.width, height: shape.height })) };
+}
+
+// The disk a folder is on, and what has lain in that folder for a month.
+function validateOverviewResult(result) {
+    const size = value => typeof value === "number" && Number.isFinite(value) && value >= 0;
+    if (!result || typeof result.path !== "string" || !size(result.total) || !size(result.free) || !result.old
+        || !Number.isInteger(result.old.count) || result.old.count < 0 || !size(result.old.size) || !Array.isArray(result.old.pictures)
+        || !result.old.pictures.every(path => typeof path === "string" && path.charAt(0) === "/")) return null;
+    return { path: result.path, total: result.total, free: result.free,
+        old: { count: result.old.count, size: result.old.size, pictures: result.old.pictures.slice(0, 2) } };
+}
+
 // A mediaInfo result into plain numbers and EXIF text, or null when
 // malformed. Missing EXIF fields default to empty and orientation 1 so an
 // older reply shape cannot break the preview pane.
@@ -334,7 +352,7 @@ function validateClipboardResult(result) {
 var maxRequestCodeUnits = 1000000;
 // Metadata is asked for in small batches, so visible rows never wait for all.
 var statBatchCodeUnits = 16000;
-var codes = { requestTooLarge: "request_too_large" };
+var codes = { requestTooLarge: "request_too_large", unknownCommand: "unknown_command" };
 
 function requestFits(line) {
     return typeof line === "string" && line.length <= maxRequestCodeUnits;
@@ -361,6 +379,8 @@ var kinds = {
     mediaInfo: "mediaInfo",
     readText: "readText",
     peekFolder: "peekFolder",
+    shapes: "shapes",
+    overview: "overview",
     devices: "devices",
     mountDevice: "mountDevice",
     unmountDevice: "unmountDevice",
@@ -386,6 +406,8 @@ function validatorFor(kind) {
     if (kind === kinds.mediaInfo) return validateMediaInfoResult;
     if (kind === kinds.readText) return validateReadTextResult;
     if (kind === kinds.peekFolder) return validatePeekResult;
+    if (kind === kinds.shapes) return validateShapesResult;
+    if (kind === kinds.overview) return validateOverviewResult;
     if (kind === kinds.devices) return validateDevicesResult;
     if (kind === kinds.mountDevice || kind === kinds.unmountDevice || kind === kinds.ejectDevice) return validateDeviceActionResult;
     if (kind === kinds.setClipboard) return validateClipboardStateResult;
@@ -409,6 +431,8 @@ if (typeof module !== "undefined" && module.exports) {
         validateMediaInfoResult: validateMediaInfoResult,
         validateReadTextResult: validateReadTextResult,
         validatePeekResult: validatePeekResult,
+        validateShapesResult: validateShapesResult,
+        validateOverviewResult: validateOverviewResult,
         validateDevicesResult: validateDevicesResult,
         validateDeviceActionResult: validateDeviceActionResult,
         validatePermissionsResult: validatePermissionsResult,

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validatePeekResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
@@ -280,6 +280,16 @@ check("validates a look into a folder", () => {
         assert.equal(validatePeekResult(bad), null);
 });
 
+check("validates shapes and an overview", () => {
+    assert.deepEqual(validateShapesResult({ shapes: [{ path: "/a", width: 3, height: 2, more: 1 }] }), { shapes: [{ path: "/a", width: 3, height: 2 }] });
+    for (const bad of [null, {}, { shapes: [null] }, { shapes: [{ path: "/a", width: -1, height: 2 }] }, { shapes: [{ path: "/a", width: 1.5, height: 2 }] }])
+        assert.equal(validateShapesResult(bad), null);
+    const good = { path: "/a", total: 10, free: 4, old: { count: 1, size: 5, pictures: ["/a/1", "/a/2", "/a/3"] } };
+    assert.equal(validateOverviewResult(good).old.pictures.length, 2);
+    for (const bad of [null, {}, { ...good, free: "4" }, { ...good, old: null }, { ...good, old: { count: 1, size: 5, pictures: ["b"] } }])
+        assert.equal(validateOverviewResult(bad), null);
+});
+
 check("every declared reply kind maps to a validator", () => {
     const validators = {
         listDir: validateListResult,
@@ -292,6 +302,8 @@ check("every declared reply kind maps to a validator", () => {
         mediaInfo: validateMediaInfoResult,
         readText: validateReadTextResult,
         peekFolder: validatePeekResult,
+        shapes: validateShapesResult,
+        overview: validateOverviewResult,
         devices: validateDevicesResult,
         mountDevice: validateDeviceActionResult,
         unmountDevice: validateDeviceActionResult,

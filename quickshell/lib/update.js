@@ -46,6 +46,14 @@ function validateStatusResult(result) {
     };
 }
 
+// Whether the window should load its files again when they change. The updater
+// swaps a release tree under the window and counts on it, and so does work on a
+// checkout. A package is replaced file by file while its backend keeps running,
+// so a window there stays as it was opened.
+function reloads(shellDir, configHome) {
+    return !["/usr/", "/nix/", configHome + "/quickshell/"].some(root => (shellDir + "/").startsWith(root));
+}
+
 // Codes that mean the channel itself cannot work here, so polling stops
 // instead of failing every poll forever.
 var permanentCodes = {
@@ -64,6 +72,7 @@ function isPermanent(code) {
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
+        reloads: reloads,
         parseEnvelope: parseEnvelope,
         validateCheckResult: validateCheckResult,
         validateStatusResult: validateStatusResult,

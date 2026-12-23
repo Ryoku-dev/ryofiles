@@ -73,6 +73,12 @@ Singleton {
         }
         onExited: (exitCode, exitStatus) => {
             backend._started = false;
+            if (backend._renewing) {
+                backend._renewing = false;
+                backend._queue = Object.values(backend._pending).map(pending => pending.line);
+                restartTimer.start();
+                return;
+            }
             backend._thumbIds = ({});
             const stranded = backend._pending;
             backend._pending = ({});
@@ -109,6 +115,7 @@ Singleton {
             backend.failed("request_too_large", "Request too large", kind);
             return false;
         }
+        backend._pending[id].line = line;
         if (!backend._started) {
             backend._queue.push(line);
             return true;
@@ -231,6 +238,25 @@ Singleton {
     // The first lines of a text file, for its tile.
     function firstLines(path, callback) {
         backend._glance("text|" + path, callback, done => backend.readText(path, 24, done, () => done(null)));
+    }
+
+    // The shapes of pictures, from their headers, kept for the session: a file
+    // that changes only looks a little trimmed until the folder opens again.
+    property var shapes: ({})
+    readonly property int shapesBatch: 256
+    function pictureShapes(paths, callback) {
+        backend._send(Protocol.kinds.shapes, { paths: paths }, {
+            callback: result => {
+                for (const shape of result.shapes) backend.shapes[shape.path] = shape;
+                callback();
+            },
+            onFailure: () => callback()
+        });
+    }
+
+    // What Home says about a folder: its disk, and what lies there unused.
+    function overview(path, callback) {
+        backend._send(Protocol.kinds.overview, { path: path }, { callback: callback, onFailure: () => callback(null) });
     }
 
     // One answer for every tile that asks, kept as long as the previews are.
@@ -399,6 +425,22 @@ Singleton {
         process.running = false;
     }
 
+    // An update can put new files under a window that is open, whose backend is
+    // then the older one and does not know what it is asked. Start the new one,
+    // once, and ask it everything that waits. Work on files is never cut short
+    // or asked for twice, so while some runs this has to wait.
+    property bool _renewed: false
+    property bool _renewing: false
+    function _renew() {
+        if (backend._renewing) return true;
+        if (backend._renewed || Object.values(backend._pending).some(pending => pending.kind === Protocol.kinds.operation)) return false;
+        console.warn("ryofiles backend is older than the window, starting it again");
+        backend._renewed = true;
+        backend._renewing = true;
+        backend.restart();
+        return true;
+    }
+
     function ping() {
         backend._send(Protocol.kinds.ping, {});
     }
@@ -424,6 +466,7 @@ Singleton {
         }
 
         const pending = backend._pending[reply.id];
+        if (pending && reply.code === Protocol.codes.unknownCommand && backend._renew()) return;
         const pendingKind = pending ? pending.kind : "unknown";
         delete backend._pending[reply.id];
 
