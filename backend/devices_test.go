@@ -21,7 +21,7 @@ const sampleLSBLK = `{"blockdevices":[
   ]},
   {"name":"nvme0n1","label":null,"type":"disk","mountpoint":null,"model":"SAMSUNG MZVLB256HBHQ-000L2","size":"238.5G","tran":"nvme","rota":false,"children":[
     {"name":"nvme0n1p1","label":"BOOT","type":"part","mountpoint":"/boot","mountpoints":["/boot"],"fstype":"vfat","parttype":"c12a7328-f81f-11d2-ba4b-00a0c93ec93b","size":"1G","tran":"nvme","rota":false},
-    {"name":"nvme0n1p2","label":"ryoku","type":"part","mountpoint":"/var/cache/pacman/pkg","mountpoints":["/var/cache/pacman/pkg","/var/log","/","/home"],"fstype":"btrfs","size":"173.7G","tran":"nvme","rota":false},
+    {"name":"nvme0n1p2","label":"ryoku","type":"part","mountpoint":"/var/cache/pacman/pkg","mountpoints":["/var/cache/pacman/pkg","/var/log","/","/home"],"fstype":"btrfs","size":"173.7G","fsavail":"22.7G","tran":"nvme","rota":false},
     {"name":"nvme0n1p4","type":"part","fstype":"ntfs","mountpoint":null,"mountpoints":[],"size":"62.3G","tran":"nvme","rota":false}
   ]},
   {"name":"loop0","label":null,"type":"loop","mountpoint":null,"model":null,"size":"10M","tran":null},
@@ -44,6 +44,9 @@ func TestDevicesFromJSON(t *testing.T) {
 	}
 	if devices[2].Name != "ryoku" || devices[2].Path != "/" || devices[2].Device != "/dev/nvme0n1p2" || !devices[2].Mounted || devices[2].Unmountable {
 		t.Fatalf("system partition = %+v", devices[2])
+	}
+	if devices[2].Size != "173.7G" || devices[2].Free != "22.7G" || devices[1].Free != "" {
+		t.Fatalf("free space: system %q, unmounted %q", devices[2].Free, devices[1].Free)
 	}
 	for _, device := range devices {
 		if device.Device == "/dev/nvme0n1p1" || device.Device == "/dev/nvme0n1p4" ||

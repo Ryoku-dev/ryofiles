@@ -216,10 +216,11 @@ check("validates device results against the backend shape", () => {
     assert.equal(devices.length, 1);
     assert.deepEqual(devices[0], {
         name: "Storage", label: "Storage", path: "/mnt/storage", kind: "partition",
-        size: "931.5G", device: "/dev/sda1", mounted: true, removable: false, unmountable: false
+        size: "931.5G", free: "", device: "/dev/sda1", mounted: true, removable: false, unmountable: false
     });
     const unmountable = validateDevicesResult({ devices: [{ ...backendDevice, unmountable: true }] });
     assert.equal(unmountable[0].unmountable, true);
+    assert.equal(validateDevicesResult({ devices: [{ ...backendDevice, free: "22.7G" }] })[0].free, "22.7G");
     assert.deepEqual(validateDevicesResult({ devices: [] }), []);
 });
 
@@ -230,7 +231,7 @@ check("validates unmounted removable devices", () => {
     }] });
     assert.deepEqual(devices[0], {
         name: "USB", label: "USB", path: "", kind: "partition",
-        size: "8G", device: "/dev/sdb1", mounted: false, removable: true, unmountable: false
+        size: "8G", free: "", device: "/dev/sdb1", mounted: false, removable: true, unmountable: false
     });
     assert.equal(validateDevicesResult({ devices: [{ ...backendDevice, mounted: false }] }), null);
     assert.equal(validateDevicesResult({ devices: [{ ...backendDevice, mounted: false, path: "", device: "" }] }), null);

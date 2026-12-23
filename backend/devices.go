@@ -20,6 +20,7 @@ type Device struct {
 	Path        string `json:"path"`
 	Kind        string `json:"kind"`
 	Size        string `json:"size"`
+	Free        string `json:"free,omitempty"`
 	Model       string `json:"model"`
 	Mount       string `json:"mount,omitempty"`
 	Device      string `json:"device"`
@@ -48,6 +49,7 @@ type lsblkDevice struct {
 	Mountpoints []string      `json:"mountpoints"`
 	Model       string        `json:"model"`
 	Size        string        `json:"size"`
+	FSAvail     string        `json:"fsavail"`
 	Tran        string        `json:"tran"`
 	Rota        bool          `json:"rota"`
 	RM          bool          `json:"rm"`
@@ -254,7 +256,7 @@ func devicesFromTree(parsed lsblkOutput) []Device {
 			shown.Mountpoint = mount
 			out = append(out, Device{
 				Name: displayName(shown), Label: item.Label, Path: mount,
-				Kind: deviceKind(shown), Size: item.Size, Model: item.Model,
+				Kind: deviceKind(shown), Size: item.Size, Free: item.FSAvail, Model: item.Model,
 				Mount: mount, Device: "/dev/" + item.Name,
 				Mounted: mounted, Removable: removable,
 				Unmountable: mounted && !hasSystemMount(item),
@@ -291,7 +293,7 @@ func loadLSBLK(ctx context.Context) (lsblkOutput, *APIError) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, lsblkBin, "--json", "-o",
-		"NAME,LABEL,TYPE,MOUNTPOINT,MOUNTPOINTS,MODEL,SIZE,TRAN,ROTA,RM,HOTPLUG,FSTYPE,PARTTYPE")
+		"NAME,LABEL,TYPE,MOUNTPOINT,MOUNTPOINTS,MODEL,SIZE,FSAVAIL,TRAN,ROTA,RM,HOTPLUG,FSTYPE,PARTTYPE")
 	output, err := command.Output()
 	if err != nil {
 		return parsed, apiError(errDevices, msgDevices)

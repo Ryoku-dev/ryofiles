@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The sidebar says how much space a disk has left.** It showed the whole size, which read as free space. A disk that is not mounted still shows its size.
+
 - **Files answer a press in Material.** Holding a file darkens it and ripples from the pointer, as the sidebar's rows do, and hover, selection and folding move at Material's own pace. Properties, the rail head and the app name drop Lithic's spaced capitals and rules, and Properties groups its rows on toned cards. Properties keeps a long location on one line with both ends showing, and closes with the style's own button in every style. Lithic keeps all of it.
 
 - **Moves to another disk only remove what was copied.** A file that changes or appears in the source during the move stays where it was, and the copy is flushed to the disk before the source goes. Copies keep their modified dates, and empty files open.

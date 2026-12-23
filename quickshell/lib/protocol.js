@@ -188,6 +188,7 @@ function validateDevicesResult(result) {
             path: item.path,
             kind: deviceKinds.indexOf(item.kind) >= 0 ? item.kind : "drive",
             size: typeof item.size === "string" ? item.size : "",
+            free: typeof item.free === "string" ? item.free : "",
             device: device,
             mounted: mounted,
             removable: item.removable === true,

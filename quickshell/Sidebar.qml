@@ -417,7 +417,7 @@ Rectangle {
                             objectName: place.modelData.num === "04" && !!modelData.device ? "deviceRow" : ""
                             glyph: Tone.engraved ? "" : sidebar.symbolFor(modelData)
                             text: modelData.label || modelData.name || ""
-                            trailing: modelData.size || ""
+                            trailing: modelData.free ? I18n.tr("%1 free").arg(modelData.free) : modelData.size || ""
                             mountable: place.modelData.num === "04" && !!modelData.device && modelData.mounted === false
                             unmountable: place.modelData.num === "04" && !!modelData.device && modelData.mounted !== false && !!modelData.unmountable
                             ejectable: place.modelData.num === "04" && !!modelData.device && !!modelData.removable
