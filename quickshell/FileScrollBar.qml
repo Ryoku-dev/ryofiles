@@ -25,8 +25,7 @@ T.ScrollBar {
     property var placeOf: null
     readonly property bool long: files.length > 1 && view.contentHeight > view.height * 4
     // the pointer on it asks, a drag or a long way down tells
-    readonly property bool asked: long && (hovered || pressed)
-    readonly property bool telling: asked || long && _far
+    readonly property bool telling: long && (hovered || pressed || _far)
     property bool _far: false
     property real _from: 0
     // Where the list goes when the bar is pressed at y, 0 to 1. On the thumb it
@@ -51,7 +50,7 @@ T.ScrollBar {
 
     // files of two years or less are told by their months
     readonly property bool monthly: {
-        if (!asked || order !== "modified" || !facts) return false;
+        if (!telling || order !== "modified" || !facts) return false;
         let first = Infinity, last = 0;
         for (const file of files) {
             const when = (facts.lookup(file.path) || {}).modified || 0;
@@ -116,9 +115,9 @@ T.ScrollBar {
     contentItem: Item {
       CutRect {
         // it makes room for the letters while they are there
-        width: bar.asked ? 4 : parent.width
+        width: bar.telling ? 4 : parent.width
         Behavior on width { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutCubic } }
-        x: I18n.rtl ? 0 : parent.width - width + (bar.asked ? Math.max(0, bar.rightPadding - 1) : 0)
+        x: I18n.rtl ? 0 : parent.width - width + (bar.telling ? Math.max(0, bar.rightPadding - 1) : 0)
         height: parent.height
         // the style's corner, capped to the thumb's own width: a pill when round
         cut: Tone.engraved ? Math.min(Tone.rowCut, width / 4) : 99
@@ -131,7 +130,7 @@ T.ScrollBar {
     Loader {
         id: letters
         active: opacity > 0
-        opacity: bar.asked ? 1 : 0
+        opacity: bar.telling ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Tone.quick } }
         x: I18n.rtl ? bar.width - width : 0
         y: bar.topPadding

@@ -28,13 +28,21 @@ func TestPeekFolderShowsWhatIsInside(t *testing.T) {
 		t.Fatalf("peek = %+v", got)
 	}
 
-	for i := range peekMaxEntries {
+	for i := range peekMaxEntries + 40 {
 		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("n%d", i)), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got, _ := peekFolder(dir); !got.More || got.Count > peekMaxEntries {
-		t.Fatalf("a huge folder was read to its end: %+v", got.Count)
+	if got, _ := peekFolder(dir); got.More || got.Count != peekMaxEntries+46 || len(got.Cards) != peekCards {
+		t.Fatalf("a large folder counts %d, more %v", got.Count, got.More)
+	}
+	for i := range peekMaxCount {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("m%d", i)), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := peekFolder(dir); !got.More || got.Count > peekMaxCount+1 {
+		t.Fatalf("a huge folder was read to its end: %d", got.Count)
 	}
 
 	link := filepath.Join(t.TempDir(), "link")

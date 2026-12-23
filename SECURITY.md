@@ -1932,7 +1932,9 @@ runs in the bwrap sandbox, and Qt only loads a PNG that Go has checked.
 the fixed list, where it returned pictures only. It still reads names alone, at
 most 513, behind the same `O_NOFOLLOW` and file system checks. The window reads
 the first lines of a text file through `readText`, and only once the pointer is
-on its folder. `protocol.js` checks each card.
+on its folder. `protocol.js` checks each card. After the first 512 entries it
+counts the names of up to 9,488 more, so a card says 900 and not "512+"; those
+names are not kept and no file is asked about.
 
 A search that asks only for a date leaves out folders that tools fill: known
 names such as `node_modules`, and any that holds a `CACHEDIR.TAG`. The mark is

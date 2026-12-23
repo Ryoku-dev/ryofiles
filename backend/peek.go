@@ -14,8 +14,9 @@ import (
 
 const (
 	// A folder icon asks this for every folder on screen, so a huge one is
-	// only opened at its start.
+	// only opened at its start. The rest of it is only counted, up to a point.
 	peekMaxEntries = 512
+	peekMaxCount   = 10000
 	peekCards      = 3
 )
 
@@ -68,7 +69,14 @@ func peekFolder(path string) (PeekResult, *APIError) {
 
 	result := PeekResult{Path: clean, Cards: []PeekCard{}}
 	if len(entries) > peekMaxEntries {
-		entries, result.More = entries[:peekMaxEntries], true
+		names, _ := folder.Readdirnames(peekMaxCount - peekMaxEntries)
+		result.More = len(names) == peekMaxCount-peekMaxEntries
+		for _, name := range append(names, entries[peekMaxEntries].Name()) {
+			if !strings.HasPrefix(name, ".") {
+				result.Count++
+			}
+		}
+		entries = entries[:peekMaxEntries]
 	}
 	for _, entry := range entries {
 		if strings.HasPrefix(entry.Name(), ".") {
