@@ -61,6 +61,13 @@ ShellRoot {
                 tryCompare(home, "risen", 1);
                 wait(300);
                 verify(covered(main, []).length > 8);
+                main.Window.window.width = 620;
+                main.Window.window.height = 1400;
+                wait(700);
+                verify(covered(home, []).length > 8);
+                main.Window.window.width = 1000;
+                main.Window.window.height = 660;
+                wait(700);
 
                 // The outlines beside the pointer light up on Home too, in Lithic alone.
                 const lights = item => (item.lit === true && item.points ? 1 : 0) + Array.from(item.children).reduce((sum, child) => sum + lights(child), 0);

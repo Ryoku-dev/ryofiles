@@ -12,7 +12,7 @@
 - **Nothing moves on a click.** The sheet, its tab and the buttons keep their place from folder to folder, and take a click while one folder still turns into the next. The panel at the right is there from the start: it tells about the open folder until you choose a file.
 - **Opened pictures are large and sharp.** They are made for the size of your window from the full picture, where they were blown up from a small preview. The next one is ready before you ask.
 - **Every folder shows what is in it,** not only one with pictures: pages, songs, films and other folders look out of it, and come up when the pointer is on it. An empty folder says so.
-- **The room is used.** Home sizes its tiles by what they hold: every part of your disk with its size, the largest of the old downloads to look at, and all your folders, drawn as large as they fit. Small days share a row, a wide list has two files to a line, and pages keep a readable size on large tiles.
+- **The room is used.** Home sizes its tiles by what they hold: every part of your disk with its size, the largest of the old downloads to look at, and all your folders, drawn as large as they fit. A small window has the folders at the top, right under what was open last. Small days share a row, a wide list has two files to a line, and pages keep a readable size on large tiles.
 - **"Today" shows your own files.** Packages and builds that programs write by the thousand are left out there and under the clock. A search by name still finds them.
 - **The panel says what changed last** in the open folder. A click goes to that file.
 - **Arabic and other languages from right to left** have their words side by side again on Home, in the panel and in the search sheet, where sizes and dates lay on the names.

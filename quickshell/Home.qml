@@ -180,6 +180,7 @@ Item {
         id: tile
         property var at: [0, 0, 100, 100]
         property int turn: 0
+        visible: at[2] > 0
         property var points: Folio.corners(width, height)
         readonly property var look: ({ cut: Lithic.style.shape !== "round", corner: Lithic.partCorner("pane", width, height) || 6, slope: 20 })
         default property alias content: inside.data
@@ -682,7 +683,7 @@ Item {
             readonly property real bay: home.wide ? home.depth : 0
             points: Folio.points({ width: width, height: height, tab: 0, lid: 0,
                 bay: bay > 2 ? { x: (I18n.rtl ? home.width - home.barX - home.barWidth : home.barX) - at[0] - FrameMetrics.bayGap, width: home.barWidth + 2 * FrameMetrics.bayGap, depth: bay } : null }, look)
-            readonly property var fits: Plan.shelf(width, home.wide ? height - Plan.head - 16 - home.depth : 1e4, home.kept.length)
+            readonly property var fits: home.plan.shelf
             readonly property real side: fits.side
             readonly property int across: fits.across
             readonly property int down: fits.down

@@ -16,9 +16,9 @@ function shelf(width, height, count) {
     const tall = side => side * 0.82 + name + between;
     const down = side => Math.max(1, Math.floor((height + between) / tall(side)));
     let side = most;
-    while (side > least && across(side) * down(side) < count) side -= 2;
+    while (side > least && (across(side) * down(side) < count || tall(side) - between > height)) side -= 2;
     // more than fit: no smaller than it takes to show as many
-    if (across(side) * down(side) < count) for (let k = side; k < most && across(k) * down(k) === across(side) * down(side); k++) side = k;
+    if (across(side) * down(side) < count) for (let k = side; k < most && across(k) * down(k) === across(side) * down(side) && tall(k) - between <= height; k++) side = k;
     // what is over at the end of a row goes to its folders
     const row = Math.min(across(side), Math.max(count, 1));
     const wide = Math.min(most, Math.floor((width - 36 + between) / row) - between);
@@ -26,7 +26,8 @@ function shelf(width, height, count) {
     return { side: side, across: across(side), down: down(side), tall: Math.ceil(count / across(side)) * tall(side) - between };
 }
 
-// what: { folders, parts, bay }. Each tile is [x, y, width, height].
+// what: { folders, parts, bay, tidy }. Each tile is [x, y, width, height], and
+// shelf says how the folders stand on theirs.
 function tiles(width, height, what) {
     const g = gap;
     if (width >= 700 && height >= 540) {
@@ -42,13 +43,21 @@ function tiles(width, height, what) {
         const each = !what.tidy || lines < 2 ? line : Math.min(46, Math.floor((h - g - under - 88) / lines));
         const r = lines > 1 ? (what.tidy ? h - g - under : 88 + lines * line) : 136;
         return { wide: true, left: [0, 0, w, h], disk: [w + g, 0, width - w - g, r], old: [w + g, r + g, width - w - g, h - r - g],
-            today: [0, h + g, t, kept], kept: [t + g, h + g, width - t - g, kept], lines: lines > 1 ? lines : 0, line: each, tall: height };
+            today: [0, h + g, t, kept], shelf: shelf(width - t - g, kept - head - foot, what.folders), kept: [t + g, h + g, width - t - g, kept], lines: lines > 1 ? lines : 0, line: each, tall: height };
     }
-    const two = width >= 500, half = two ? Math.floor((width - g) / 2) : width;
-    const y = 300 + g, below = y + (two ? 158 : 2 * 158 + g) + g;
-    const kept = Math.max(210, shelf(width, 400, what.folders).tall + head + 16);
-    return { wide: false, left: [0, 0, width, 300], disk: [0, y, half, 158], old: [two ? half + g : 0, two ? y : y + 158 + g, half, 158],
-        today: [0, below, width, 250], kept: [0, below + 250 + g, width, kept], lines: 0, line: line, tall: below + 250 + g + kept };
+    // One under the other in a small window, the folders first. The disk has
+    // the width for itself when nothing old lies beside it.
+    // Its folders all stand on it, however far down that goes.
+    const all = shelf(width, 400, what.folders);
+    all.down = Math.max(1, Math.ceil(what.folders / all.across));
+    const kept = Math.max(210, all.tall + head + 16);
+    const y = 300 + g, under = y + kept + g;
+    const two = !what.tidy && width >= 500, half = two ? Math.floor((width - g) / 2) : width;
+    const lines = what.tidy && what.parts > 1 ? what.parts : 0, r = lines ? 88 + lines * line : 158;
+    const old = what.tidy ? [0, under + r, 0, 0] : [two ? half + g : 0, two ? under : under + r + g, half, r];
+    const below = Math.max(under + r, old[1] + old[3]) + g;
+    return { wide: false, left: [0, 0, width, 300], kept: [0, y, width, kept], disk: [0, under, half, r], old: old,
+        today: [0, below, width, 250], shelf: all, lines: lines, line: line, tall: below + 250 };
 }
 
 if (typeof module !== "undefined" && module.exports) module.exports = { shelf, tiles, gap, head, line };
