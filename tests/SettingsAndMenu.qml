@@ -96,8 +96,7 @@ ShellRoot {
                     compare(Config.sortAscending, false);
                     compare(Config.showHidden, true);
                     compare(Config.autoUpdate, false);
-                    compare(Config.listColumns, 3);
-                    compare(Config.currentLayout, 3);
+                    compare(Config.currentLayout, Config.detailsLayout);
                     compare(Config.sidebarIconColours, "category");
                     verify(main.shownFiles.some(f => f.name === ".secret"));
                     // Z to A order puts photo.png before alpha.txt.
@@ -185,7 +184,7 @@ ShellRoot {
 
                 navView.clicked();
                 compare(settingsWin.currentTab, 0);
-                Config.chooseLayout(3);
+                Config.chooseLayout(Config.detailsLayout);
                 Config.setSizeStep(4);
                 compare(Config.sidebarIconColours, "wallpaper");
                 const sidebarIcons = findChild(settingsWin, "settingsSidebarIcons");

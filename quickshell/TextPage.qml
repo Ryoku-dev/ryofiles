@@ -31,7 +31,12 @@ Item {
     readonly property var items: !root.page ? [] : root.composed ? root.page.blocks : root.page.lines
     readonly property int wordSize: Math.round((root.small ? 10 : 15) * root.scale)
     readonly property int codeSize: Math.round((root.small ? 8 : 12.5) * root.scale)
-    readonly property var look: Object.assign({ size: Math.round(root.wordSize * 0.88) }, Ink.words)
+    // on paper the words are dark in every palette
+    property bool paper: false
+    readonly property color ink: root.paper ? Tone.paperInk : Lithic.fg
+    readonly property color faint: root.paper ? Tone.paperFaint : Lithic.fg3
+    readonly property var look: Object.assign({ size: Math.round(root.wordSize * 0.88) }, Ink.words,
+        root.paper ? { link: String(root.ink), code: String(root.ink), plate: "transparent" } : {})
     // a small look at code is one item, so a folder full of them scrolls well
     readonly property bool still: root.small && !root.composed
     readonly property int codeLine: Math.round(root.codeSize * 1.62)
@@ -56,7 +61,7 @@ Item {
 
     component Words: Text {
         property var pieces: []
-        color: Lithic.fg
+        color: root.ink
         textFormat: Text.RichText
         text: Reader.words(pieces || [], root.look)
         font.family: Lithic.font.sans
@@ -70,7 +75,7 @@ Item {
 
     component Code: Text {
         property var pieces: []
-        color: Lithic.fg
+        color: root.ink
         textFormat: Text.StyledText
         text: Reader.codeLine(pieces || [], Ink.code)
         font.family: Lithic.font.mono
@@ -131,7 +136,7 @@ Item {
                 width: line.gutter - 22
                 horizontalAlignment: Text.AlignRight
                 text: line.index + 1
-                color: Lithic.fg3
+                color: root.faint
                 opacity: 0.7
                 font.family: Lithic.font.mono
                 font.pixelSize: root.codeSize
@@ -214,7 +219,7 @@ Item {
                 x: entry.indent
                 width: root.wordSize * 1.3
                 text: entry.data_.mark || ""
-                color: Lithic.fg3
+                color: root.faint
                 font.family: Lithic.font.sans
                 font.pixelSize: root.wordSize
                 lineHeight: 1.45
@@ -226,7 +231,7 @@ Item {
                 y: Math.round(root.wordSize * 0.06)
                 size: root.wordSize * 1.15
                 name: entry.data_.mark === "done" ? "check_box" : "check_box_outline_blank"
-                ink: entry.data_.mark === "done" ? Lithic.goldInk : Lithic.fg3
+                ink: entry.data_.mark === "done" ? Lithic.goldInk : root.faint
             }
             Words {
                 id: words
@@ -247,7 +252,7 @@ Item {
                 x: root.wordSize * 1.8
                 width: parent.width - x * 2
                 pieces: parent.parent ? parent.parent.item_.pieces : []
-                color: Lithic.fg2
+                color: root.faint
                 font.italic: true
             }
         }
@@ -258,7 +263,7 @@ Item {
             id: plate
             readonly property var lines: parent ? parent.item_.lines || [] : []
             part: "card"
-            fill: Lithic.mix(Tone.pane, Lithic.fg, 0.05)
+            fill: root.paper ? Lithic.alpha(root.ink, 0.07) : Lithic.mix(Tone.pane, Lithic.fg, 0.05)
             height: column.height + root.wordSize * 1.6
             Column {
                 id: column
@@ -371,7 +376,7 @@ Item {
                 Glyph {
                     name: "image"
                     size: root.wordSize * 1.2
-                    ink: Lithic.fg3
+                    ink: root.faint
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Text {
@@ -379,7 +384,7 @@ Item {
                     text: (frame.data_.name || I18n.tr("Picture"))
                         + (frame.data_.path ? "" : "  ·  " + (/^https?:/i.test(frame.data_.mark || "") ? I18n.tr("on the web, not loaded") : I18n.tr("not found")))
                     textFormat: Text.PlainText
-                    color: Lithic.fg3
+                    color: root.faint
                     font.family: Lithic.font.sans
                     font.pixelSize: Math.round(root.wordSize * 0.9)
                     renderType: Text.NativeRendering

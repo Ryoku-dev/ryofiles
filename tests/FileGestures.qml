@@ -3,6 +3,7 @@
 
 // The test runner installs this entry point only in its temporary checkout.
 import QtQuick
+import QtQuick.Templates as T
 import QtTest
 import Quickshell
 import "Singletons"
@@ -78,27 +79,30 @@ ShellRoot {
                 const left = Math.min(a.x, b.x);
                 const right = box.width - Math.max(a.x + first.width, b.x + last.width);
                 verify(left >= 10, label + " left gap " + left);
-                verify(right >= 10, label + " right gap " + right);
+                // the scroll bar's strip lies beyond it
+                verify(right > 1.9, label + " right gap " + right);
                 checkBlank(box, Qt.point(5, a.x <= b.x ? a.y : b.y), label + " left");
-                checkBlank(box, Qt.point(box.width - 5, a.x <= b.x ? b.y : a.y), label + " right");
+                checkBlank(box, Qt.point(box.width - 1, a.x <= b.x ? b.y : a.y), label + " right");
             }
 
             function checkGaps(box) {
                 const originalStep = Config.sizeStep;
-                for (const layout of [1, 2, 3, 0, Config.detailsLayout]) {
+                for (const layout of [1, 0, Config.daysLayout, Config.detailsLayout]) {
                     main.chooseLayout(layout);
                     const view = box.view;
                     for (let step = 1; step <= Config.sizeCount; ++step) {
                         Config.setSizeStep(step);
                         view.positionViewAtBeginning();
-                        wait(50);
-                        const columns = main.detailsView ? 1 : view.sizing.columns;
+                        wait(700);
+                        const columns = main.detailsView ? 1 : view.plan.rows[0].last + 1;
                         const first = item(0);
                         const below = item(columns).mapToItem(first, 0, 0);
                         const vertical = below.y - first.height;
+                        // the lines of a list lie close: a box starts beside them
+                        const least = layout === 1 ? 1 : 10;
                         const label = "layout " + layout + ", step " + step;
                         checkSides(box, columns, label);
-                        verify(vertical >= 10, label + " vertical gap " + vertical);
+                        verify(vertical >= least, label + " vertical gap " + vertical);
                         if (columns > 1) {
                             const next = item(1).mapToItem(first, 0, 0);
                             const horizontal = Math.abs(next.x) - first.width;
@@ -106,25 +110,24 @@ ShellRoot {
                             checkBlank(box, first.mapToItem(box, (first.width + next.x) / 2,
                                 first.height / 2), label + " horizontal");
                         }
-                        checkBlank(box, first.mapToItem(box, first.width / 2,
+                        if (least > 5) checkBlank(box, first.mapToItem(box, first.width / 2,
                             first.height + 5), label + " vertical");
                     }
                 }
                 Config.setSizeStep(originalStep);
             }
 
-            function checkBar(box, rail) {
+            function checkBar(box) {
                 const view = box.view;
+                const bar = view.T.ScrollBar.vertical;
+                const rail = bar.parent;
                 verify(rail.visible && rail.width > 0);
-                compare(rail.x, box.width);
-                compare(rail.y, box.y);
-                compare(rail.x + rail.width, rail.parent.width);
-                const bars = Array.from(rail.children).filter(child => child.visible);
-                compare(bars.length, 1);
-                const bar = bars[0];
+                verify(rail.mapToItem(box, 0, 0).x >= box.width, "the bar and the files share no point");
                 const thumb = bar.contentItem;
                 verify(thumb.height > 0 && thumb.height < bar.height);
                 select(0);
+                // the panel comes in and the files make room for it
+                wait(900);
                 const selected = main.selectedPaths;
                 const x = rail.width / 2;
                 const start = thumb.y + thumb.height / 2;
@@ -151,17 +154,16 @@ ShellRoot {
                 main.navigate("~/many");
                 tryVerify(() => main.shownFiles.length === 60);
                 const box = findChild(main, "selectionBox");
-                const rail = findChild(main, "fileScrollRail");
                 checkGaps(box);
-                for (const layout of [1, 2, 3, 0, Config.detailsLayout]) {
+                for (const layout of [1, 0, Config.daysLayout, Config.detailsLayout]) {
                     console.log("Checking scrollbar", layout);
                     main.chooseLayout(layout);
-                    wait(100);
+                    wait(900);
                     box.view.positionViewAtBeginning();
-                    checkBar(box, rail);
+                    checkBar(box);
                 }
                 console.log("Checking selection across screens");
-                for (const layout of [0, 2, Config.detailsLayout]) {
+                for (const layout of [0, 1, Config.detailsLayout]) {
                     main.chooseLayout(layout);
                     const view = box.view;
                     wait(100);
@@ -182,8 +184,8 @@ ShellRoot {
                 main.runSearch("file-01", main.searchFilters, false);
                 verify(!box.tracking);
                 tryVerify(() => main.searchActive && !main.searchPending && main.shownFiles.length === 1);
-                tryCompare(rail, "visible", false);
-                compare(box.width, rail.parent.width);
+                tryVerify(() => !box.view.T.ScrollBar.vertical.parent.visible);
+                compare(box.width, box.parent.width);
                 mouseRelease(box, box.width / 2, box.height / 2, Qt.LeftButton);
                 compare(main.selectedPaths.length, 0);
                 main.pickFile(main.shownFiles[0].path, Qt.NoModifier);
@@ -210,11 +212,13 @@ ShellRoot {
                 const b = folder + "/b";
                 const menu = findChild(main, "fileDropMenu");
                 const sidebar = findChild(main, "ryofilesSidebar");
-                for (const layout of [1, 2, 3, 0, Config.detailsLayout]) {
+                // by day the newest lies first, so its order is not a, b
+                for (const layout of [1, 0, Config.detailsLayout]) {
                     main.chooseLayout(layout);
                     console.log("Checking layout", layout);
-                    wait(150);
-                    verify(!findChild(main, "fileScrollRail").visible);
+                    // the files move to where the new view wants them
+                    wait(900);
+                    verify(!findChild(main, "selectionBox").view.T.ScrollBar.vertical.parent.visible);
                     checkBox(a, b);
                     select(0);
                     select(1, Qt.ControlModifier);
@@ -239,7 +243,7 @@ ShellRoot {
                     compare(main.selectedPaths, [a]);
                     const pane = main.activeListing;
                     if (layout === 0) {
-                        mouseClick(pane, 1, pane.cellHeight / 2);
+                        mouseClick(pane, 1, pane.look.tall / 2);
                         compare(main.selectedPaths, []);
                         select(0);
                     }

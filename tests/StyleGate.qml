@@ -42,12 +42,13 @@ ShellRoot {
                     compare(count(type), 0, type + " shown in " + design);
 
                 // a chosen file wears the list's selection role outside Lithic, not the accent tint
-                main.chooseLayout(2);
+                main.chooseLayout(Config.listLayout);
+                wait(100);
                 main.pickFile(main.currentPath + "/a", Qt.NoModifier);
                 const chosen = shown(main, []).filter(item => String(item).startsWith("StateWash_QMLTYPE") && item.selected);
                 compare(chosen.length, 1, "one selected file in " + design);
-                const expected = Tone.engraved ? Lithic.alpha(Lithic.sel, 0.32) : Lithic.paint("rowOn", Lithic.style);
-                verify(Qt.colorEqual(chosen[0].children[0].fill, expected), "selection role in " + design);
+                const expected = Tone.engraved ? Lithic.mix(Tone.pane, Tone.accent, 0.26) : Lithic.paint("rowOn", Lithic.style);
+                tryVerify(() => Qt.colorEqual(chosen[0].children[0].fill, expected), 2000, "selection role in " + design);
 
                 // outside Lithic a held file shows the style's press layer; Lithic keeps its own
                 const pointer = chosen[0].pressSource;

@@ -18,6 +18,13 @@ Item {
     required property var highlighted
     required property var cutPaths
     required property bool ascending
+    // another view may need its own order, and the facts of the files it shows
+    property string order: Config.sortKey
+    property bool factsWanted: false
+    property int factsFrom: 0
+    property int factsCount: 0
+    readonly property int newFacts: metadata.revision
+    function lookup(path) { return metadata.stats[path]; }
     property real footRoom: 0
     signal reverseOrder()
     signal picked(string path, int modifiers)
@@ -80,10 +87,11 @@ Item {
     DetailsModel {
         id: metadata
         entries: details.entries
-        firstRow: details.firstRow
-        visibleRows: Math.max(0, Math.ceil(list.height / details.rowHeight))
+        sortKey: details.order
+        firstRow: details.factsWanted ? details.factsFrom : details.firstRow
+        visibleRows: details.factsWanted ? details.factsCount : Math.max(0, Math.ceil(list.height / details.rowHeight))
         ascending: details.ascending
-        showMetadata: details.visible && details.columnKeys.some(key => Details.needsStat(key))
+        showMetadata: details.factsWanted || details.visible && details.columnKeys.some(key => Details.needsStat(key))
         onUnavailable: message => details.unavailable(message)
     }
 

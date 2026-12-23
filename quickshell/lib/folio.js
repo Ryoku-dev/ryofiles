@@ -8,7 +8,8 @@
 
 function clamp(value, low, high) { return Math.max(low, Math.min(high, value)); }
 
-// points: [x, y] or [x, y, corner]. look: { cut, corner, slope }
+// points: [x, y, corner, bow], the last two when they differ from the look's. A
+// bow swells the edge that follows its point. look: { cut, corner, slope }
 function outline(points, look) {
     const n = points.length;
     const turns = [];
@@ -19,24 +20,33 @@ function outline(points, look) {
         const r = Math.max(0, Math.min(b[2] === undefined ? look.corner : b[2], u / 2, v / 2));
         const x = (a[0] - b[0]) / u, y = (a[1] - b[1]) / u;
         const z = (c[0] - b[0]) / v, w = (c[1] - b[1]) / v;
-        if (!look.cut) turns.push([b[0], b[1], r]);
+        if (!look.cut) turns.push([b[0], b[1], r, b[3]]);
         else if (Math.abs(x * z + y * w) < 0.2 && r > 0.6)
-            turns.push([b[0] + x * r, b[1] + y * r, -1], [b[0] + z * r, b[1] + w * r, -1]);
-        else turns.push([b[0], b[1], b[2] === 0 ? 0 : -1]);
+            turns.push([b[0] + x * r, b[1] + y * r, -1], [b[0] + z * r, b[1] + w * r, -1, b[3]]);
+        else turns.push([b[0], b[1], b[2] === 0 ? 0 : -1, b[3]]);
     }
     const m = turns.length;
     const at = (x, y) => x.toFixed(2) + " " + y.toFixed(2);
-    let d = "";
-    for (let i = 0; i < m; i++) {
-        const a = turns[(i + m - 1) % m], b = turns[i], c = turns[(i + 1) % m];
+    const ends = turns.map((b, i) => {
+        const a = turns[(i + m - 1) % m], c = turns[(i + 1) % m];
         const u = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
         const v = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1;
         const r = b[2] < 0 ? Math.min(9, u * 0.21, v * 0.21) : b[2];
-        d += (i ? "L" : "M") + at(b[0] + (a[0] - b[0]) / u * r, b[1] + (a[1] - b[1]) / u * r);
-        if (r > 0) d += "Q" + at(b[0], b[1]) + " " + at(b[0] + (c[0] - b[0]) / v * r, b[1] + (c[1] - b[1]) / v * r);
+        return [b[0] + (a[0] - b[0]) / u * r, b[1] + (a[1] - b[1]) / u * r, b[0] + (c[0] - b[0]) / v * r, b[1] + (c[1] - b[1]) / v * r, r];
+    });
+    let d = "M" + at(ends[0][0], ends[0][1]);
+    for (let i = 0; i < m; i++) {
+        const b = turns[i], e = ends[i], g = ends[(i + 1) % m];
+        if (e[4] > 0) d += "Q" + at(b[0], b[1]) + " " + at(e[2], e[3]);
+        const l = Math.hypot(g[0] - e[2], g[1] - e[3]) || 1;
+        if (b[3]) d += "Q" + at((e[2] + g[0]) / 2 + (g[1] - e[3]) / l * b[3] * 2, (e[3] + g[1]) / 2 - (g[0] - e[2]) / l * b[3] * 2) + " " + at(g[0], g[1]);
+        else if (i < m - 1) d += "L" + at(g[0], g[1]);
     }
     return d + "Z";
 }
+
+// A plain box.
+function box(w, h, look) { return outline([[0, 0], [w, 0], [w, h], [0, h]], look); }
 
 // The way round the bay, from right to left. bay: { x, width, depth }
 function _bay(height, bay, look) {
@@ -48,17 +58,35 @@ function _bay(height, bay, look) {
     return [[r + look.slope, height], [r, top], [l, top], [l - look.slope, height]];
 }
 
-// A whole sheet. shape: { width, height, tab, lid, bay }
-function sheet(shape, look) {
+// A whole sheet. shape: { width, height, tab, lid, bay, bow, footBow }
+function _sheet(shape, look) {
     const w = shape.width, h = shape.height, tab = shape.tab, lid = shape.lid;
+    const bay = shape.bay && shape.bay.depth > 2 ? shape.bay : null;
     const points = [[0, 0]];
     const run = look.cut ? lid : look.slope * 1.75;
-    if (tab > 0 && lid > 0 && tab + run < w - look.corner) points.push([tab, 0], [tab + run, lid], [w, lid]);
-    else points.push([w, 0]);
-    points.push([w, h]);
-    if (shape.bay && shape.bay.depth > 2) points.push(..._bay(h, shape.bay, look));
-    points.push([0, h]);
-    return outline(points, look);
+    if (tab > 0 && lid > 0 && tab + run < w - look.corner) points.push([tab, 0], [tab + run, lid], [w, lid, undefined, shape.bow]);
+    else points.push([w, 0, undefined, shape.bow]);
+    points.push([w, h, undefined, bay ? 0 : shape.footBow]);
+    if (bay) points.push(..._bay(h, bay, look));
+    points.push([0, h, undefined, shape.bow]);
+    return points;
+}
+function sheet(shape, look) { return outline(_sheet(shape, look), look); }
+
+// The line round a sheet as a face of its own, so that light can lie on it.
+function rim(shape, look, thick) {
+    const points = _sheet(shape, look);
+    const n = points.length;
+    const inner = points.map((b, i) => {
+        const a = points[(i + n - 1) % n], c = points[(i + 1) % n];
+        const u = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, v = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1;
+        // the way in from both edges, for a path that runs clockwise
+        const p = [-(b[1] - a[1]) / u, (b[0] - a[0]) / u], q = [-(c[1] - b[1]) / v, (c[0] - b[0]) / v];
+        const k = thick / Math.max(0.3, 1 + p[0] * q[0] + p[1] * q[1]);
+        const corner = b[2] === undefined ? look.corner : b[2];
+        return [b[0] + (p[0] + q[0]) * k, b[1] + (p[1] + q[1]) * k, Math.max(0, corner - 0.6 * thick), b[3]];
+    });
+    return outline(points, look) + outline(inner, look);
 }
 
 // What lies around the foot of that sheet, to lay over the files that scroll
@@ -116,4 +144,4 @@ function above(path, roots) {
 }
 
 if (typeof module !== "undefined" && module.exports)
-    module.exports = { outline: outline, sheet: sheet, foot: foot, line: line, above: above };
+    module.exports = { outline: outline, box: box, sheet: sheet, rim: rim, foot: foot, line: line, above: above };

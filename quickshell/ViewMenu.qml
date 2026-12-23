@@ -36,8 +36,8 @@ Popover {
     property string redoLabel: I18n.tr("Redo")
     readonly property int currentLayout: Config.currentLayout
     readonly property string layoutSummary: currentLayout === Config.detailsLayout ? I18n.tr("Details")
-        : currentLayout === 0 ? I18n.tr("Grid")
-        : currentLayout === 1 ? I18n.tr("1 column") : I18n.tr("%1 columns").arg(currentLayout)
+        : currentLayout === Config.daysLayout ? I18n.tr("By day")
+        : currentLayout === Config.tilesLayout ? I18n.tr("Tiles") : I18n.tr("List")
     readonly property var sortTitles: ({
         name: I18n.tr("Name"), type: I18n.tr("Type"), size: I18n.tr("Size"), modified: I18n.tr("Modified"),
         owner: I18n.tr("Owner"), permissions: I18n.tr("Permissions")
@@ -251,10 +251,9 @@ Popover {
             Menu {
                 items: {
                     const rows = [
-                        option(0, I18n.tr("Grid view")),
-                        option(1, I18n.tr("List (1 column)")),
-                        option(2, I18n.tr("List (2 columns)")),
-                        option(3, I18n.tr("List (3 columns)")),
+                        option(Config.tilesLayout, I18n.tr("Tiles")),
+                        option(Config.listLayout, I18n.tr("List")),
+                        option(Config.daysLayout, I18n.tr("By day")),
                         option(Config.detailsLayout, I18n.tr("Details"))
                     ];
                     if (popup.currentLayout === Config.detailsLayout)

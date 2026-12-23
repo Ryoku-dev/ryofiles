@@ -32,4 +32,12 @@ for (const look of [{ cut: true, corner: 14, slope: 0 }, { cut: false, corner: 1
             assert.ok(path.startsWith("M") && path.endsWith("Z") && !/NaN|undefined|Infinity/.test(path));
             for (const [, x, y] of path.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)) assert.ok(x >= -1 && x <= 901 && y >= -1 && y <= 701);
         }
+// a sheet that grows swells at its sides, and its rim is two whole outlines
+const cut = { cut: true, corner: 14, slope: 0 };
+const grown = folio.sheet({ width: 300, height: 200, tab: 90, lid: 20, bay: null, bow: 9, footBow: 4 }, cut);
+const xs = [...grown.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(m => +m[1]);
+assert.ok(Math.max(...xs) > 310 && Math.min(...xs) < -10);
+const rim = folio.rim({ width: 300, height: 200, tab: 90, lid: 20, bay: null }, cut, 1.6);
+assert.equal(rim.match(/M/g).length, 2);
+assert.ok(rim.split("Z")[1].match(/[\d.]+/g).every(n => +n >= 1.5));
 console.log("folio ok");

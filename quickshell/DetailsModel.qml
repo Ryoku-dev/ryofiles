@@ -16,7 +16,7 @@ QtObject {
     required property int visibleRows
     required property bool ascending
     required property bool showMetadata
-    readonly property string sortKey: Config.sortKey
+    property string sortKey: Config.sortKey
     signal unavailable(string message)
 
     property var stats: ({})

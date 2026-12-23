@@ -158,7 +158,6 @@ FloatingWindow {
     readonly property var searchEntries: {
         const entries = [
             { tab: 0, rowId: "view-mode", label: I18n.tr("View mode"), crumb: I18n.tr("View · Layout"), kw: "grid list details layout" },
-            { tab: 0, rowId: "view-cols", label: I18n.tr("List columns"), crumb: I18n.tr("View · Layout"), kw: "columns 1 2 3" },
             { tab: 0, rowId: "view-size", label: I18n.tr("View size"), crumb: I18n.tr("View · Layout"), kw: "zoom scale icon slider" },
             { tab: 0, rowId: "view-sort", label: I18n.tr("Sort direction"), crumb: I18n.tr("View · Listing"), kw: "ascending descending order" },
             { tab: 0, rowId: "view-hidden", label: I18n.tr("Show hidden files"), crumb: I18n.tr("View · Listing"), kw: "dotfiles hidden" },
@@ -195,8 +194,7 @@ FloatingWindow {
         return true;
     }
 
-    readonly property int viewChangedCount: (Config.currentLayout !== 2 ? 1 : 0)
-        + (Config.listColumns !== 2 ? 1 : 0)
+    readonly property int viewChangedCount: (Config.currentLayout !== Config.tilesLayout ? 1 : 0)
         + (Config.sizeStep !== 3 ? 1 : 0)
         + (!Config.sortAscending ? 1 : 0)
         + (Config.showHidden ? 1 : 0)
@@ -206,8 +204,7 @@ FloatingWindow {
         + (!settingsWin.detailsDefault ? 1 : 0)
 
     function resetViewDefaults() {
-        Config.setListColumns(2);
-        Config.chooseLayout(2);
+        Config.chooseLayout(Config.tilesLayout);
         Config.setSizeStep(3);
         Config.setSortAscending(true);
         Config.setShowHidden(false);
@@ -220,10 +217,8 @@ FloatingWindow {
 
     function layoutLabel() {
         if (Config.currentLayout === Config.detailsLayout) return I18n.tr("Details");
-        if (Config.currentLayout === 0) return I18n.tr("Grid");
-        return Config.listColumns === 1
-            ? I18n.tr("List (1 column)")
-            : I18n.tr("List (%1 columns)").arg(Config.listColumns);
+        if (Config.currentLayout === Config.daysLayout) return I18n.tr("By day");
+        return Config.currentLayout === Config.tilesLayout ? I18n.tr("Tiles") : I18n.tr("List");
     }
 
     // the first screen of a page rises in turn on the style's own reveal: each section settles
@@ -303,7 +298,6 @@ FloatingWindow {
     function targetForRowId(rowId) {
         switch (rowId) {
         case "view-mode": return rowViewMode;
-        case "view-cols": return rowListCols;
         case "view-size": return rowViewSize;
         case "view-sort": return rowSortOrder;
         case "view-hidden": return rowShowHidden;
@@ -732,40 +726,16 @@ FloatingWindow {
                                                 first: true
                                                 title: I18n.tr("View mode")
                                                 detail: I18n.tr("Choose how files are arranged in the pane")
-                                                changed: Config.currentLayout !== 2
+                                                changed: Config.currentLayout !== Config.tilesLayout
                                                 highlighted: settingsWin.highlightRowId === "view-mode"
-                                                onResetRequested: {
-                                                    Config.setListColumns(2);
-                                                    Config.chooseLayout(2);
-                                                }
+                                                onResetRequested: Config.chooseLayout(Config.tilesLayout)
 
                                                 Segmented {
                                                     objectName: "settingsViewMode"
-                                                    model: [I18n.tr("Grid"), I18n.tr("List"), I18n.tr("Details")]
-                                                    currentIndex: Config.currentLayout === 0 ? 0
-                                                        : Config.currentLayout === Config.detailsLayout ? 2 : 1
-                                                    onActivated: index => {
-                                                        if (index === 0) Config.chooseLayout(0);
-                                                        else if (index === 2) Config.chooseLayout(Config.detailsLayout);
-                                                        else Config.chooseLayout(Config.listColumns);
-                                                    }
-                                                }
-                                            }
-
-                                            SettingRow {
-                                                id: rowListCols
-                                                width: parent.width
-                                                title: I18n.tr("List columns")
-                                                detail: I18n.tr("Preferred number of columns in List view")
-                                                changed: Config.listColumns !== 2
-                                                highlighted: settingsWin.highlightRowId === "view-cols"
-                                                onResetRequested: Config.setListColumns(2)
-
-                                                Segmented {
-                                                    objectName: "settingsListColumns"
-                                                    model: ["1", "2", "3"]
-                                                    currentIndex: Config.listColumns - 1
-                                                    onActivated: index => Config.setListColumns(index + 1)
+                                                    readonly property var layouts: [Config.tilesLayout, Config.listLayout, Config.daysLayout, Config.detailsLayout]
+                                                    model: [I18n.tr("Tiles"), I18n.tr("List"), I18n.tr("By day"), I18n.tr("Details")]
+                                                    currentIndex: layouts.indexOf(Config.currentLayout)
+                                                    onActivated: index => Config.chooseLayout(layouts[index])
                                                 }
                                             }
 

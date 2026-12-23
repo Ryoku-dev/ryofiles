@@ -1,0 +1,93 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+const Board = createRequire(import.meta.url)("./board.js");
+
+const look = { label: 20, width: 900, inset: 20, gap: 16, tall: 122, tallest: 158, least: 72, top: 18, name: 6, foot: 28, between: 14, head: 30, after: 0,
+    line: 36, step: 37, thumb: [32, 24], facts: 350 };
+const shapes = [1.22, 1.22, 1.22, 1.5, 0.8, 1.5, 2, 0.8, 1.5, 0.8, 1.5, 1.5, 1.5, 1.5, 0.3, 2.8];
+
+// full rows end at the right edge, none is higher than the most, nothing overlaps
+for (const width of [220, 480, 900, 1700, 3000]) {
+    const plan = Board.tiles(shapes, { ...look, width });
+    assert.equal(plan.cells.length, shapes.length);
+    plan.rows.forEach((row, r) => {
+        const cells = plan.cells.slice(row.first, row.last + 1);
+        const end = cells.at(-1).x + cells.at(-1).w;
+        assert.ok(end <= width - look.inset + 0.01, `row ${r} of ${width} ends at ${end}`);
+        assert.ok(cells[0].ah <= look.tallest + 0.01);
+        if (r < plan.rows.length - 1 && cells[0].ah < look.tallest) assert.ok(Math.abs(end - (width - look.inset)) < 0.01, `row ${r} of ${width} is full`);
+        cells.forEach((cell, i) => {
+            assert.equal(cell.ah, cells[0].ah);
+            assert.ok(cell.aw <= cell.w && cell.w >= Math.min(look.least, cell.ah * look.least / look.tall) - 0.01);
+            if (i) assert.ok(Math.abs(cell.x - cells[i - 1].x - cells[i - 1].w - look.gap) < 0.01);
+        });
+        if (r) assert.ok(row.y > plan.rows[r - 1].y + plan.rows[r - 1].height);
+    });
+    assert.ok(plan.height >= plan.rows.at(-1).y + plan.rows.at(-1).height);
+}
+assert.equal(Board.tiles([1.5, 1.5], look).cells[0].ah, look.tall, "two files are not stretched");
+assert.equal(Board.tiles([], look).rows.length, 0);
+
+// days: every group starts a row of its own under its heading
+const grouped = Board.tiles(shapes, look, [{ title: "a", count: 3 }, { title: "b", count: 13 }]);
+assert.deepEqual(grouped.heads.map(head => head.first), [0, 3]);
+assert.equal(grouped.rows[0].last, 2);
+assert.equal(grouped.cells[3].y, grouped.heads[1].y + look.head);
+
+// list: the art keeps its shape in its small frame
+const list = Board.lines(shapes, look);
+list.cells.forEach((cell, i) => {
+    assert.ok(cell.aw <= 32.01 && cell.ah <= 24.01 && Math.abs(cell.aw / cell.ah - shapes[i]) < 0.01);
+    assert.ok(cell.nx + cell.nw + look.facts < cell.w + 1);
+});
+
+// what is on screen
+const many = Board.lines(Array(1000).fill(1), look);
+const seen = Board.span(many.rows, 370, 740);
+assert.ok(seen.first >= 8 && seen.first <= 10 && seen.last >= 19 && seen.last <= 21);
+assert.deepEqual(Board.span([], 0, 100), { first: 0, last: -1 });
+assert.deepEqual(Board.span(many.rows, 1e6, 2e6), { first: 0, last: -1 });
+
+// the arrow keys go to what lies there
+const plan = Board.tiles(shapes, look);
+assert.equal(Board.step(plan, -1, "down"), 0);
+assert.equal(Board.step(plan, 0, "left"), 0);
+assert.equal(Board.step(plan, 0, "end"), shapes.length - 1);
+for (let i = 0; i < shapes.length; i++) {
+    const below = Board.step(plan, i, "down");
+    if (plan.cells[i].row === plan.rows.length - 1) assert.equal(below, i);
+    else {
+        assert.equal(plan.cells[below].row, plan.cells[i].row + 1);
+        assert.equal(plan.cells[Board.step(plan, below, "up")].row, plan.cells[i].row);
+    }
+}
+assert.equal(Board.step(many, 0, "pagedown", 370), 10);
+assert.equal(Board.step(many, 999, "pagedown", 370), 999);
+assert.equal(Board.step(Board.tiles([], look), 0, "down"), -1);
+
+// days and months
+const now = new Date(2026, 11, 23, 10);
+const at = (...parts) => new Date(...parts).getTime() / 1000;
+assert.equal(Board.day(at(2026, 11, 23, 0, 1), now).kind, "today");
+assert.equal(Board.day(at(2026, 11, 24, 9), now).kind, "today", "a clock that runs ahead");
+assert.equal(Board.day(at(2026, 11, 22, 23, 59), now).kind, "yesterday");
+assert.equal(Board.day(at(2026, 11, 20, 9), now).kind, "day");
+assert.equal(Board.day(at(2026, 11, 2), now).kind, "month");
+assert.equal(Board.day(at(2025, 11, 2), now).kind, "year");
+assert.equal(Board.day(0, now).kind, "unknown");
+const times = { a: at(2026, 11, 23, 9), b: at(2026, 11, 23, 8), c: at(2026, 10, 4), d: at(2026, 10, 2) };
+assert.deepEqual(Board.days(["a", "b", "c", "d"].map(path => ({ path })), path => times[path], now).map(group => group.count), [2, 2]);
+
+// a picture's own shape, but never a sliver
+assert.equal(Board.ratio(0, 0, "dir"), 1.22);
+assert.equal(Board.ratio(4000, 100, "image"), 2.8);
+assert.equal(Board.ratio(300, 200, "image"), 1.5);
+
+// springs land where they should, the soft one goes past it first
+assert.ok(Math.abs(Board.spring(1, 17, Board.seconds(1, 17)) - 1) < 0.01);
+assert.ok(Math.abs(Board.spring(0.8, 21, Board.seconds(0.8, 21)) - 1) < 0.01);
+assert.ok([...Array(50)].some((_, i) => Board.spring(0.62, 27, i / 100) > 1.01));
+console.log("board ok");

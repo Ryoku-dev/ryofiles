@@ -1,0 +1,189 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Where every file of a folder lies on its sheet. Tiles stand in rows of one
+// height that fill the width, each picture in its own shape. A list and the
+// days of a month place the same tiles, so going from one to another is a move.
+
+// how wide a kind is for its height, when nobody has measured the file
+var shapes = { dir: 1.22, page: 0.8, document: 0.77, code: 1.15, audio: 1.7, video: 1.6, image: 1.35, archive: 1 };
+var narrowest = 0.5;
+var widest = 2.8;
+
+function shapeOf(kind) { return shapes[kind] || 0.8; }
+
+// The shape a picture is shown in: its own, but never a sliver.
+function ratio(width, height, kind) {
+    if (!(width > 0) || !(height > 0)) return shapeOf(kind);
+    return Math.max(narrowest, Math.min(widest, width / height));
+}
+
+// Rows of equal height that fill the width. The last one keeps the plain
+// height, so two files do not grow over the whole sheet.
+// look: { width, inset, gap, tall, tallest, least, name, foot }
+//   least: no tile is narrower, so its name can be read
+//   name: from the art to its name.   foot: all that lies under the art
+function _rows(ratios, look, top, first, out) {
+    const wide = Math.max(1, look.width - 2 * look.inset);
+    const of = ratio => Math.max(ratio, look.least / look.tall);
+    let from = 0;
+    let y = top;
+    while (from < ratios.length) {
+        let sum = 0, to = from, room = wide;
+        for (; to < ratios.length; to++) {
+            sum += of(ratios[to]);
+            room = wide - look.gap * (to - from);
+            if (sum * look.tall >= room) { to++; break; }
+        }
+        const full = sum * look.tall >= room;
+        const height = full ? Math.min(look.tallest, room / sum) : look.tall;
+        // even the flattest file stays inside the sheet
+        let x = look.inset;
+        for (let i = from; i < to; i++) {
+            const w = of(ratios[i]) * height, art = Math.min(w, ratios[i] * height);
+            out.cells[first + i] = {
+                x: x, y: y, w: w, h: height + look.foot, ax: 0, ay: 0, aw: art, ah: height,
+                nx: 1, ny: height + look.name, nw: w - 2, row: out.rows.length
+            };
+            x += w + look.gap;
+        }
+        out.rows.push({ first: first + from, last: first + to - 1, y: y, height: height + look.foot });
+        y += height + look.foot + look.between;
+        from = to;
+    }
+    return y;
+}
+
+// tiles: all files in one run.   groups: [{ title, count }], one run each.
+function tiles(ratios, look, groups) {
+    const out = { cells: [], rows: [], heads: [], height: 0 };
+    let y = look.top;
+    if (!groups) y = _rows(ratios, look, y, 0, out);
+    else {
+        let first = 0;
+        for (const group of groups) {
+            out.heads.push({ title: group.title, y: y, first: first });
+            y = _rows(ratios.slice(first, first + group.count), look, y + look.head, first, out) + look.after;
+            first += group.count;
+        }
+    }
+    out.height = Math.max(0, y);
+    return out;
+}
+
+// One file to a line: its art small, its name, and room for the facts.
+// look adds: { line, step, thumb: [width, height], facts, label }
+function lines(ratios, look) {
+    const out = { cells: [], rows: [], heads: [], height: 0 };
+    // the scroll bar has the end of the sheet to itself
+    const left = look.inset / 2;
+    const w = Math.max(1, look.width - left - look.inset);
+    for (let i = 0; i < ratios.length; i++) {
+        const k = Math.min(look.thumb[0] / ratios[i], look.thumb[1]);
+        const aw = ratios[i] * k;
+        const y = look.top / 2 + i * look.step;
+        const at = look.thumb[0] + 22;
+        out.cells[i] = {
+            x: left, y: y, w: w, h: look.line, ax: 10 + (look.thumb[0] - aw) / 2, ay: (look.line - k) / 2, aw: aw, ah: k,
+            nx: at, ny: (look.line - look.label) / 2, nw: Math.max(20, w - at - look.facts - 12), row: i
+        };
+        out.rows.push({ first: i, last: i, y: y, height: look.line });
+    }
+    out.height = look.top + ratios.length * look.step;
+    return out;
+}
+
+// The rows that touch a stretch of the sheet, as a first and last file.
+function span(rows, top, bottom) {
+    let low = 0, high = rows.length;
+    while (low < high) {
+        const mid = (low + high) >> 1;
+        if (rows[mid].y + rows[mid].height < top) low = mid + 1;
+        else high = mid;
+    }
+    let end = low;
+    while (end < rows.length && rows[end].y <= bottom) end++;
+    return low < end ? { first: rows[low].first, last: rows[end - 1].last } : { first: 0, last: -1 };
+}
+
+// Where an arrow key lands. Up and down go to the file nearest above or below,
+// because rows do not share columns. index is -1 when nothing is current yet.
+function step(plan, index, move, page) {
+    const last = plan.cells.length - 1;
+    if (last < 0) return -1;
+    if (move === "home") return 0;
+    if (move === "end") return last;
+    if (index < 0) return move === "up" || move === "left" ? last : 0;
+    if (move === "left" || move === "right") return Math.max(0, Math.min(last, index + (move === "left" ? -1 : 1)));
+    const cell = plan.cells[index];
+    const middle = cell.x + cell.w / 2;
+    const down = move === "down" || move === "pagedown";
+    let row = cell.row;
+    if (move === "up" || move === "down") row += down ? 1 : -1;
+    else {
+        const goal = cell.y + (down ? page : -page);
+        while (row + (down ? 1 : -1) >= 0 && row + (down ? 1 : -1) < plan.rows.length
+            && (down ? plan.rows[row + 1].y <= goal : plan.rows[row - 1].y >= goal)) row += down ? 1 : -1;
+        if (row === cell.row) row += down ? 1 : -1;
+    }
+    if (row < 0 || row >= plan.rows.length) return index;
+    let best = plan.rows[row].first, near = Infinity;
+    for (let i = plan.rows[row].first; i <= plan.rows[row].last; i++) {
+        const at = plan.cells[i];
+        const far = middle < at.x ? at.x - middle : middle > at.x + at.w ? middle - at.x - at.w : 0;
+        if (far < near) { near = far; best = i; }
+    }
+    return best;
+}
+
+// The day a file changed, as a key that groups and a date to name it by. Files
+// of this week have their day, older ones their month.
+function day(modified, now) {
+    if (!(modified > 0)) return { key: "unknown", when: null, kind: "unknown" };
+    const date = new Date(modified * 1000);
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const days = Math.round((start - new Date(date.getFullYear(), date.getMonth(), date.getDate())) / 86400000);
+    const kind = days <= 0 ? "today" : days === 1 ? "yesterday" : days < 7 ? "day" : date.getFullYear() === now.getFullYear() ? "month" : "year";
+    const key = kind === "today" || kind === "yesterday" ? kind : kind === "day" ? "day" + days
+        : date.getFullYear() + "-" + date.getMonth();
+    return { key: key, when: date, kind: kind };
+}
+
+// Neighbours that share a day become one group. files are in order already.
+function days(files, modifiedOf, now) {
+    const out = [];
+    for (const file of files) {
+        const at = day(modifiedOf(file.path), now);
+        if (!out.length || out[out.length - 1].key !== at.key) out.push({ key: at.key, when: at.when, kind: at.kind, count: 0 });
+        out[out.length - 1].count++;
+    }
+    return out;
+}
+
+function mix(a, b, v) { return a + (b - a) * v; }
+
+// Between two places. A turn only exists while something flies.
+function blend(a, b, v) {
+    return {
+        x: mix(a.x, b.x, v), y: mix(a.y, b.y, v), w: mix(a.w, b.w, v), h: mix(a.h, b.h, v),
+        ax: mix(a.ax, b.ax, v), ay: mix(a.ay, b.ay, v), aw: mix(a.aw, b.aw, v), ah: mix(a.ah, b.ah, v),
+        nx: mix(a.nx, b.nx, v), ny: mix(a.ny, b.ny, v), turn: mix(a.turn || 0, b.turn || 0, v)
+    };
+}
+
+function same(a, b) {
+    return Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.aw - b.aw) < 0.5 && Math.abs(a.ah - b.ah) < 0.5
+        && Math.abs(a.ax - b.ax) < 0.5 && Math.abs(a.nx - b.nx) < 0.5 && Math.abs(a.w - b.w) < 0.5;
+}
+
+// A spring let go at 0 on its way to 1, t seconds later, and when it is done.
+// z: damping, w: speed in 1/s
+function spring(z, w, t) {
+    if (z >= 1) return 1 - Math.exp(-w * t) * (1 + w * t);
+    const d = w * Math.sqrt(1 - z * z);
+    return 1 - Math.exp(-z * w * t) * (Math.cos(d * t) + z * w / d * Math.sin(d * t));
+}
+function seconds(z, w) { return (z >= 1 ? 9.2 : 6.9 / z) / w; }
+
+if (typeof module !== "undefined" && module.exports)
+    module.exports = { shapeOf, ratio, tiles, lines, span, step, day, days, blend, same, mix, spring, seconds };

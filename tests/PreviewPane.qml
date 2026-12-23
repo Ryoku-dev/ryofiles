@@ -52,15 +52,17 @@ ShellRoot {
                 const tone = here + "/tone.wav";
                 const folder = here + "/folder";
 
-                // 1. On by default, with the folder's own facts, and a click never
-                // moves the listing. The View menu hides it.
+                // 1. On by default: it comes with the file that is picked, the
+                // sheet makes room for it, and it goes with it. The View menu
+                // turns it off.
                 verify(Config.showPreview);
-                tryVerify(() => pane.visible && pane.width > 0);
-                verify(!pane.single);
-                compare(pane.placeholder, "Documents");
-                const listing = findChild(main, "selectionBox");
-                const listingWidth = listing.width;
-                verify(listingWidth > 0 && listingWidth < main.width);
+                verify(!pane.visible, "nothing is picked, so nothing is told");
+                const listing = findChild(main, "stage");
+                const whole = listing.place.width;
+                select(note);
+                tryVerify(() => pane.visible && pane.x + pane.width <= main.width);
+                tryVerify(() => listing.front.pose.w < whole - 200);
+                const listingWidth = listing.place.width;
                 const toggle = () => {
                     mouseClick(findChild(main, "menuButton"));
                     tryCompare(viewMenu, "opened", true);
@@ -73,7 +75,7 @@ ShellRoot {
                 tryVerify(() => !Config.showPreview && !pane.visible);
                 toggle();
                 tryVerify(() => Config.showPreview && pane.visible);
-                tryCompare(listing, "width", listingWidth);
+                compare(listing.place.width, listingWidth);
 
                 // 2. PNG: dimensions from the backend probe and a rendered preview.
                 select(photo);
@@ -86,7 +88,7 @@ ShellRoot {
                 tryVerify(() => pane.previewFile !== "");
                 tryVerify(() => previewImage.status === Image.Ready);
                 verify(!look.open, "a click shows the facts, never the large picture");
-                compare(listing.width, listingWidth);
+                compare(listing.place.width, listingWidth);
 
                 // 2b. Space looks at it large, the arrows go on, Space puts it back.
                 main.Window.window.requestActivate();
@@ -142,11 +144,14 @@ ShellRoot {
                 main.selectedPaths = [photo, note];
                 main.selectionAnchor = photo;
                 tryVerify(() => !pane.single);
-                compare(pane.placeholder, "2 items selected");
+                compare(pane.placeholder, "2 chosen");
                 compare(pane.rows.length, 0);
 
                 // 7. Ctrl+I hides the pane and persists the preference.
                 main.clearSelection();
+                tryVerify(() => !pane.visible, 5000, "it goes when nothing is chosen");
+                select(photo);
+                tryVerify(() => pane.visible);
                 main.Window.window.requestActivate();
                 tryCompare(main.Window.window, "active", true);
                 keyClick(Qt.Key_I, Qt.ControlModifier);

@@ -9,6 +9,7 @@ import QtQuick
 import Lithic
 import Ryoku.Ui.Singletons
 import "Singletons"
+import "lib/board.js" as Plan
 import "lib/files.js" as Files
 import "lib/prefetch.js" as Prefetch
 import "lib/preview.js" as Preview
@@ -25,10 +26,6 @@ Item {
     property var folderSize: null
     property int selectedCount: 0
     property int refreshTick: 0
-    // the folder on screen, shown while nothing is chosen
-    property string folderTitle: ""
-    property string folderPath: ""
-    property var files: []
     property bool atTrash: false
     // up to three chosen pictures, for the fan
     property var chosen: []
@@ -47,6 +44,8 @@ Item {
     readonly property bool folder: pane.single && pane.entry.kind === "dir"
 
     property string previewFile: ""
+    // the tile's own picture, until the right one is there
+    property string standIn: ""
     property var media: null
     property var _thumbTicket: null
     property var _mediaTicket: null
@@ -56,10 +55,10 @@ Item {
     readonly property bool hasPreview: pane.single && Prefetch.eligible(pane.entry.kind)
     readonly property string placeholder: {
         if (pane.selectedCount > 1)
-            return I18n.tr("%1 items selected").arg(pane.selectedCount);
+            return I18n.tr("%1 chosen").arg(pane.selectedCount);
         if (pane.selectedCount === 1)
             return I18n.tr("Preview unavailable");
-        return pane.folderTitle;
+        return "";
     }
     // A media probe only runs once stat has answered for this exact path, so
     // the request key includes the file state and an edit triggers a fresh
@@ -90,7 +89,7 @@ Item {
                 out.push({ label: "Size", value: Files.formatSize(size), kind: "mono" });
             }
             const when = Files.when(pane.stat.modified, new Date());
-            out.push({ label: "Modified", value: I18n.tr(when.day) + (when.time ? " " + when.time : ""), kind: "mono" });
+            out.push({ label: "Modified", value: I18n.tr(when.day) + (when.time ? ", " + when.time : ""), kind: "mono" });
             if (folder && pane.folderSize && !pane.folderSize.error) {
                 out.push({
                     label: "Contains",
@@ -187,57 +186,33 @@ Item {
         });
     }
 
-    // What a file is, in one line under its name; the rows hold the rest.
-    readonly property string summary: {
-        if (!pane.single) return "";
-        const value = label => (pane.rows.find(row => row.label === label) || { value: "" }).value;
-        const kind = pane.readable && pane.page.language ? pane.page.language : value("Type");
-        return [kind, value("Size")].filter(part => part !== "").join("  ·  ");
-    }
-    readonly property var facts: pane.rows.filter(row => row.label !== "Type" && row.label !== "Size")
+    // The picture is on its way here from its tile
+    property bool awaited: false
+    // where it lands, in this item's own pixels
+    function seat(ratio) { return Qt.rect(16, 16, width - 32, pane._tall(ratio)); }
+    function _tall(ratio) { return Math.round(Math.max(110, Math.min(200, (width - 32) / Math.max(0.1, ratio)))); }
 
-    // What the open folder holds, counted from the listing that is on screen.
-    readonly property var census: {
-        if (pane.selectedCount > 0) return [];
-        const names = { dir: "Folders", image: "Pictures", video: "Videos", audio: "Audio", text: "Text files", document: "Documents", archive: "Archives" };
-        const counts = {};
-        for (let i = 0; i < pane.files.length; i++) {
-            const name = names[pane.files[i].kind] || "Other files";
-            counts[name] = (counts[name] || 0) + 1;
-        }
-        return Object.keys(counts).sort((a, b) => counts[b] - counts[a])
-            .map(name => ({ label: name, value: String(counts[name]), kind: "mono" }));
-    }
-
-    // Something new is on show: its parts settle in, softly.
-    readonly property string showing: pane.selectedCount > 1 ? String(pane.selectedCount) : pane.path || pane.folderTitle
-    onShowingChanged: arrive.restart()
+    // Something new is on show: its words come up one after another.
+    readonly property string showing: pane.selectedCount > 1 ? String(pane.selectedCount) : pane.path
+    onShowingChanged: arrive()
+    readonly property string _run: Clock.name()
     property real settled: 1
-    NumberAnimation {
-        id: arrive
-        target: pane
-        property: "settled"
-        from: 0
-        to: 1
-        duration: Tone.move
-        easing.type: Easing.OutCubic
-    }
+    function arrive() { Clock.run(pane._run, [1, 14], v => pane.settled = v); }
+    function _came(i) { return Math.max(0, Math.min(1, pane.settled * (1 + 0.12 * i) - 0.12 * i)); }
 
     CutRect {
         anchors.fill: parent
         part: "pane"
         fill: Tone.pane
-        strokeWidth: 1
+        strokeWidth: 1.1
         strokeColor: Tone.paneStroke
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
     }
 
     Flickable {
         id: scroller
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: actions.top
-        anchors.bottomMargin: 12
+        anchors.fill: parent
+        anchors.margins: 1
         contentHeight: body.height + 32
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
@@ -245,75 +220,54 @@ Item {
 
         Column {
             id: body
-            x: 16
-            y: 16
-            width: parent.width - 32
-            opacity: 0.35 + 0.65 * pane.settled
+            x: 15
+            y: 15
+            width: pane.width - 32
 
-            // ── the picture, the first lines, or the file's sign ──
+            // ── the picture, the first lines, or the file itself ──
             Item {
                 id: stage
                 width: parent.width
-                // a picture keeps its own shape
-                height: generated.visible ? Math.round(Math.max(96, Math.min(250, width * generated.implicitHeight / Math.max(1, generated.implicitWidth))))
-                    : pane.readable ? 190 : 150
-                scale: 0.975 + 0.025 * pane.settled
+                height: generated.visible ? pane._tall(generated.ratio) : 170
 
-                CutRect {
+                Print {
+                    id: generated
+                    objectName: "previewImage"
                     anchors.fill: parent
-                    visible: !generated.visible
-                    part: "card"
-                    fill: Lithic.mix(Tone.pane, Lithic.fg, 0.045)
-                }
-
-                CutClip {
-                    // a very tall or wide picture is shown whole, with its own corners
-                    readonly property real ratio: generated.implicitWidth / Math.max(1, generated.implicitHeight)
-                    readonly property bool whole: generated.visible && (ratio < 0.87 || ratio > 2.6)
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: whole ? Math.round(Math.min(parent.width, parent.height * ratio)) : parent.width
-                    height: whole ? Math.round(width / ratio) : parent.height
-                    cut: Lithic.partCorner("card", width, height)
-                    behind: Tone.pane
-                    Image {
-                        id: generated
-                        objectName: "previewImage"
-                        anchors.fill: parent
-                        source: pane.previewFile !== "" ? Urls.fileUrl(pane.previewFile) : ""
-                        fillMode: Image.PreserveAspectCrop
-                        visible: status === Image.Ready
-                        cache: true
-                        // a small answer to the pointer: there is more to see
-                        scale: stageHover.hovered ? 1.03 : 1
-                        Behavior on scale { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
-                        onStatusChanged: {
-                            if (status === Image.Error && pane.previewFile !== "" && pane.hasPreview) {
-                                Backend.forgetThumbnail(pane.path, pane.previewSize);
-                                pane.reloadPreview();
-                            }
+                    readonly property string file: pane.previewFile || (pane.hasPreview ? pane.standIn : "")
+                    source: file !== "" ? Urls.fileUrl(file) : ""
+                    corner: 8
+                    visible: ready
+                    opacity: pane.awaited ? 0 : 1
+                    // a small answer to the pointer: there is more to see
+                    zoom: stageHover.hovered ? 1.045 : 1
+                    Behavior on zoom { NumberAnimation { duration: Lithic.duration(500); easing.type: Easing.OutCubic } }
+                    onStatusChanged: {
+                        if (status === Image.Error && pane.previewFile !== "" && pane.hasPreview) {
+                            Backend.forgetThumbnail(pane.path, pane.previewSize);
+                            pane.reloadPreview();
                         }
                     }
                 }
 
-                TextPage {
+                Item {
                     visible: pane.readable && !generated.visible
                     anchors.fill: parent
-                    anchors.margins: 13
-                    anchors.bottomMargin: 0
-                    small: true
-                    page: visible ? pane.page : null
-                }
-                // the lines go on below: they fade into the paper
-                Rectangle {
-                    visible: pane.readable && !generated.visible
-                    x: 8
-                    width: parent.width - 16
-                    height: 44
-                    anchors.bottom: parent.bottom
-                    gradient: Gradient {
-                        GradientStop { position: 0; color: Lithic.alpha(Lithic.mix(Tone.pane, Lithic.fg, 0.045), 0) }
-                        GradientStop { position: 0.85; color: Lithic.mix(Tone.pane, Lithic.fg, 0.045) }
+                    opacity: pane._came(0)
+                    readonly property bool prose: Files.artKind(pane.entry) === "page"
+                    CutRect {
+                        anchors.fill: parent
+                        design: Lithic.style.shape === "round" ? "native" : ""
+                        cut: 8
+                        fill: parent.prose ? Tone.paper : Tone.plate
+                    }
+                    TextPage {
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        anchors.bottomMargin: 10
+                        small: true
+                        paper: parent.prose
+                        page: parent.visible ? pane.page : null
                     }
                 }
 
@@ -323,150 +277,117 @@ Item {
                     FilePreview {
                         required property int index
                         readonly property real turn: index - (Math.min(3, pane.chosen.length) - 1) / 2
+                        readonly property real shape: Files.artKind(modelData) === "image" ? 1.34 : Plan.shapeOf(Files.artKind(modelData))
                         anchors.centerIn: stage
-                        anchors.horizontalCenterOffset: turn * 30 * pane.settled
-                        rotation: turn * 7 * pane.settled
-                        imageSize: 88
+                        anchors.horizontalCenterOffset: turn * 22 * pane._came(1)
+                        rotation: turn * 8 * pane._came(1)
+                        rich: true
+                        height: 112
+                        width: height * shape
+                        imageSize: 150
                         iconName: Files.iconFor(modelData.kind)
                     }
                 }
 
                 Loader {
                     anchors.centerIn: parent
-                    active: !generated.visible && !pane.readable && pane.selectedCount < 2
-                    sourceComponent: pane.atTrash && !pane.single ? emptied : sign
-                }
-                Component {
-                    id: sign
-                    FilePreview {
+                    active: !generated.visible && !pane.readable && pane.single && pane.selectedCount < 2
+                    opacity: pane._came(0)
+                    sourceComponent: FilePreview {
+                        readonly property real shape: Plan.shapeOf(artKind)
                         rich: true
-                        imageSize: 100
-                        artWidth: 128
-                        behind: Lithic.mix(Tone.pane, Lithic.fg, 0.045)
+                        height: Math.min(150, 200 / shape)
+                        width: height * shape
+                        imageSize: height
                         lifted: signHover.hovered ? 1 : 0
-                        Behavior on lifted { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
+                        Behavior on lifted { NumberAnimation { duration: Tone.move; easing.type: Easing.OutBack } }
                         // the pane asks for the picture itself
                         nearViewport: isFolder
-                        modelData: pane.single ? pane.entry : { path: pane.folderPath, name: pane.folderTitle, kind: "dir" }
+                        modelData: pane.entry
                         HoverHandler { id: signHover }
                     }
                 }
-                Component { id: emptied; Glyph { name: "delete"; size: 52; ink: Lithic.fg3 } }
 
                 HoverHandler { id: stageHover; enabled: pane.lookable; cursorShape: Qt.PointingHandCursor }
                 TapHandler { enabled: pane.lookable; onTapped: pane.looked() }
             }
 
             Item { width: 1; height: 14 }
-
             Label {
                 width: parent.width
                 horizontalAlignment: Text.AlignLeft
-                text: pane.single ? Files.basename(pane.path) : pane.placeholder
+                text: pane.single && pane.selectedCount < 2 ? Files.basename(pane.path) : pane.placeholder
                 typeRole: "row"
                 font.pixelSize: 16
-                font.weight: Font.DemiBold
+                font.weight: Font.Bold
                 lineHeight: 21
                 wrapMode: Text.Wrap
                 maximumLineCount: 3
                 elide: Text.ElideRight
-                transform: Translate { y: (1 - pane.settled) * 8 }
+                opacity: pane._came(1)
+                transform: Translate { y: (1 - pane._came(1)) * 10 }
             }
-            Item { width: 1; height: 3 }
-            Label {
-                width: parent.width
-                visible: text !== ""
-                text: pane.single ? pane.summary
-                    : pane.selectedCount === 0 ? (pane.files.length === 1 ? I18n.tr("1 item") : I18n.tr("%1 items").arg(pane.files.length)) : ""
-                typeRole: "detail"
-                inkRole: "fg3"
-                transform: Translate { y: (1 - pane.settled) * 12 }
-            }
-            Item { width: 1; height: 14 }
+            Item { width: 1; height: 8 }
 
-            Column {
-                id: infoColumn
-                width: parent.width
-                Repeater {
-                    model: pane.single ? pane.facts : pane.census
-                    Item {
-                        id: fact
-                        required property var modelData
-                        required property int index
-                        width: infoColumn.width
-                        height: Math.max(26, valueLabel.implicitHeight + 8)
-                        transform: Translate { y: (1 - pane.settled) * (14 + fact.index * 4) }
-                        Label {
-                            id: keyLabel
-                            anchors.left: parent.left
-                            y: 4
-                            text: I18n.tr(fact.modelData.label)
-                            typeRole: "detail"
-                            inkRole: "fg3"
-                        }
-                        Label {
-                            id: valueLabel
-                            anchors.left: keyLabel.right
-                            anchors.leftMargin: LithicTokens.space.s3
-                            anchors.right: parent.right
-                            y: 4
-                            horizontalAlignment: Text.AlignRight
-                            text: fact.modelData.value
-                            typeRole: "detail"
-                            inkRole: "fg"
-                            numeric: true
-                            wrapMode: Text.Wrap
-                            elide: Text.ElideNone
-                        }
+            Repeater {
+                model: pane.single && pane.selectedCount < 2 ? pane.rows : []
+                Item {
+                    id: fact
+                    required property var modelData
+                    required property int index
+                    width: body.width
+                    height: Math.max(28, valueLabel.implicitHeight + 10)
+                    opacity: pane._came(2 + index)
+                    transform: Translate { y: (1 - pane._came(2 + fact.index)) * 10 }
+                    Label {
+                        id: keyLabel
+                        anchors.left: parent.left
+                        y: 5
+                        text: I18n.tr(fact.modelData.label === "Type" ? "Kind" : fact.modelData.label === "Modified" ? "Changed" : fact.modelData.label)
+                        typeRole: "detail"
+                        font.pixelSize: 13
+                        inkRole: "fg3"
+                    }
+                    Label {
+                        id: valueLabel
+                        anchors.left: keyLabel.right
+                        anchors.leftMargin: LithicTokens.space.s3
+                        anchors.right: parent.right
+                        y: 5
+                        horizontalAlignment: Text.AlignRight
+                        text: fact.modelData.value
+                        typeRole: fact.modelData.kind === "mono" ? "monoSm" : "detail"
+                        font.pixelSize: fact.modelData.kind === "mono" ? 11 : 13
+                        inkRole: "fg2"
+                        numeric: true
+                        wrapMode: Text.Wrap
+                        elide: Text.ElideNone
                     }
                 }
             }
-        }
-    }
+            Item { width: 1; height: 14 }
 
-    // ── what can be done with it ──
-    Column {
-        id: actions
-        x: 16
-        width: parent.width - 32
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: pane.selectedCount > 0 ? 16 : 0
-        height: pane.selectedCount > 0 ? implicitHeight : 0
-        visible: pane.selectedCount > 0
-        spacing: 6
-
-        Plaque {
-            objectName: "previewLook"
-            width: parent.width
-            visible: pane.single
-            small: true
-            height: 36
-            kind: "gold"
-            glyph: pane.atTrash ? "restore_from_trash" : pane.folder ? "folder_open" : pane.readable ? "menu_book" : pane.previewFile !== "" ? "visibility" : "open_in_new"
-            text: pane.atTrash ? I18n.tr("Restore") : pane.folder ? I18n.tr("Open") : pane.readable ? I18n.tr("Read")
-                : pane.previewFile !== "" ? I18n.tr("Look closer") : I18n.tr("Open")
-            onClicked: pane.atTrash ? pane.acted("restore") : pane.lookable ? pane.looked() : pane.acted("open")
-        }
-        Row {
-            id: tiles
-            readonly property var set: pane.atTrash ? [["delete_forever", I18n.tr("Delete"), "deleteTrashItem"]]
-                : [["content_copy", I18n.tr("Copy"), "copy"], ["content_cut", I18n.tr("Cut"), "cut"]]
-                    .concat(pane.single ? [["edit", I18n.tr("Rename"), "rename"]] : [])
-                    .concat([["delete", I18n.tr("Trash"), "trash"]])
-            width: parent.width
-            spacing: 2
-            Repeater {
-                model: tiles.set
-                LeafAction {
-                    required property var modelData
-                    required property int index
-                    width: (tiles.width - (tiles.set.length - 1) * tiles.spacing) / tiles.set.length
-                    first: index === 0
-                    last: index === tiles.set.length - 1
-                    glyph: modelData[0]
-                    text: modelData[1]
-                    danger: modelData[2] === "trash" || modelData[2] === "deleteTrashItem"
-                    onClicked: pane.acted(modelData[2])
+            // ── what can be done with it ──
+            Flow {
+                id: actions
+                width: parent.width
+                spacing: 6
+                visible: pane.selectedCount > 0
+                opacity: pane._came(5)
+                transform: Translate { y: (1 - pane._came(5)) * 10 }
+                Repeater {
+                    model: pane.atTrash ? [[I18n.tr("Restore"), "restore"], [I18n.tr("Delete"), "deleteTrashItem"]]
+                        : [[I18n.tr("Carry"), "cut"]]
+                            .concat(pane.single && pane.selectedCount < 2 ? [[I18n.tr("Open"), "open"], [I18n.tr("Copy"), "copy"], [I18n.tr("Rename"), "rename"]] : [[I18n.tr("Copy"), "copy"]])
+                            .concat([[I18n.tr("Trash"), "trash"]])
+                    PaneButton {
+                        required property var modelData
+                        required property int index
+                        objectName: "pane-" + modelData[1]
+                        main: index === 0
+                        text: modelData[0]
+                        onClicked: modelData[1] === "open" && pane.lookable ? pane.looked() : pane.acted(modelData[1])
+                    }
                 }
             }
         }

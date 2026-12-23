@@ -54,6 +54,8 @@ ShellRoot {
                     chosen("alpha");
                 }
                 // Tab goes round the window and stops at the files
+                // (the table's own header has stops of its own)
+                main.chooseLayout(0);
                 main.clearSelection();
                 findChild(main, "menuButton").forceActiveFocus(Qt.TabFocusReason);
                 for (let i = 0; i < 30 && !findChild(main, "fileListPane").activeFocus; i++) keyClick(Qt.Key_Tab);

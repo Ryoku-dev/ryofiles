@@ -135,15 +135,15 @@ Item {
         contentItem: Item {
             scale: button.down ? 0.86 : button.hovered ? 1.1 : 1
             Behavior on scale { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutBack } }
-            Glyph {
+            Sign {
+                scale: button.nod
                 anchors.centerIn: parent
                 visible: button.glyph !== ""
                 name: button.glyph
-                size: 21
-                filled: button.open
+                size: 20
                 ink: button.open ? Tone.accent
                     : button.place.hue !== undefined && Config.sidebarIconColours === "category" ? Tone.categoryTone(button.place.hue).fill
-                    : button.hovered ? Lithic.fg : Lithic.fg2
+                    : button.hovered ? Lithic.fg : Lithic.fg3
                 Behavior on ink { ColorAnimation { duration: Tone.quick } }
             }
             // pinned folders all look alike, so each wears its first letters
@@ -153,9 +153,14 @@ Item {
                 text: button.name.slice(0, 2)
                 typeRole: "label"
                 font.weight: Font.DemiBold
-                ink: button.open ? Tone.accent : button.hovered ? Lithic.fg : Lithic.fg2
+                ink: button.open ? Tone.accent : button.hovered ? Lithic.fg : Lithic.fg3
             }
         }
+        // the place that opens gives a short nod
+        property real nod: 1
+        readonly property string _nod: Clock.name()
+        onOpenChanged: if (open) Clock.run(_nod, Clock.small, v => button.nod = 0.7 + 0.3 * v)
+        Component.onDestruction: Clock.stop(_nod)
         Tooltip {
             parent: sidebar.stage
             anchorItem: button
@@ -194,14 +199,14 @@ Item {
         Column {
             id: icons
             anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 4
+            spacing: 6
             Repeater {
                 model: sidebar.groups
                 Column {
                     id: group
                     required property var modelData
                     required property int index
-                    spacing: 4
+                    spacing: 6
                     topPadding: index > 0 ? 12 : 0
                     Repeater {
                         model: group.modelData
@@ -264,7 +269,7 @@ Item {
         id: foot
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        spacing: 4
+        spacing: 6
         RailButton {
             objectName: "newTabButton"
             glyph: "add"

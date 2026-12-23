@@ -1,0 +1,396 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The files of one folder on their sheet: as tiles in rows that fill the width,
+// as a list, or under the days they changed. Only what is on screen, and a bit
+// around it, exists. A file keeps its item for as long as it is there, so a new
+// size, order or view is a move and never a jump.
+import QtQuick
+import Lithic
+import Ryoku.Ui.Singletons
+import "Singletons"
+import "lib/board.js" as Plan
+import "lib/files.js" as Files
+import "lib/prefetch.js" as Prefetch
+
+Flickable {
+    id: board
+
+    required property FileDrag transfer
+    property var entries: []
+    // sets of paths
+    property var marked: new Set()
+    property var cut: new Set()
+    // 0 tiles, above 0 a list, Config.daysLayout days
+    property int layout: 0
+    // knows about files by lookup(path); newFacts tells there is more
+    property var facts: null
+    function statOf(path) { return board.facts ? board.facts.lookup(path) : undefined; }
+    property int newFacts: 0
+    // search results say where they lie
+    property bool places: false
+    property real footRoom: 0
+    // while the window itself changes size files are put, not moved
+    property real windowWidth: 0
+    // nothing is asked of the disk for a sheet that is on its way out
+    property bool live: true
+    signal opened(string path)
+    signal picked(string path, int modifiers)
+    signal contextRequested(string path, var source, real x, real y)
+
+    readonly property int count: entries.length
+    readonly property bool listed: layout > 0
+    readonly property bool dated: layout === Config.daysLayout
+    readonly property bool narrow: width < 600
+    property var plan: ({ cells: [], rows: [], heads: [], height: 0 })
+    readonly property var look: {
+        const m = Config.viewMetrics;
+        const z = m.imageSize / 117, l = 0.7 + 0.3 * z;
+        return {
+            width: board.width, inset: 20, gap: 16, tall: 122 * z, tallest: 158 * z, least: 6.5 * m.labelSize, top: 18,
+            name: 6, foot: 8 + m.labelLine + (board.places ? m.captionLine : 0), between: 14, head: 30, after: 2, label: m.labelLine,
+            line: Math.round(36 * l), step: Math.round(36 * l) + 1, thumb: [32 * l, 24 * l], facts: board.narrow ? 110 : 350
+        };
+    }
+
+    boundsBehavior: Flickable.StopAtBounds
+    contentWidth: width
+    contentHeight: plan.height + footRoom
+
+    // ── what lies where ──
+    property var _tiles: ({})
+    property var _at: ({})
+    property var _pool: []
+    property bool _stale: true
+    property real _lastWidth: 0
+    readonly property string _move: Clock.name()
+
+    onEntriesChanged: _soon()
+    onLookChanged: _soon()
+    onLayoutChanged: _soon()
+    onNewFactsChanged: if (dated) _soon(); else if (listed) _tell()
+    onMarkedChanged: { for (const path in _tiles) _tiles[path].isSelected = marked.has(path) }
+    onCutChanged: { for (const path in _tiles) _tiles[path].carried = cut.has(path) }
+    onContentYChanged: _follow()
+    onHeightChanged: _follow()
+    Component.onDestruction: Clock.stop(_move)
+
+    function _soon() {
+        board._stale = true;
+        Qt.callLater(board.flush);
+    }
+    function flush() {
+        if (board._stale && board.width > 0) board._lay({});
+    }
+
+    function _ratio(entry) {
+        const shape = Backend.shapes[entry.path];
+        const kind = Files.artKind(entry);
+        return kind === "image" || kind === "video" || kind === "document"
+            ? Plan.ratio(shape ? shape.width : 0, shape ? shape.height : 0, kind) : Plan.shapeOf(kind);
+    }
+    // asked at one of two sizes, so a tile that grows a little keeps its picture
+    function pictureSize(entry) { return Math.round(board.look.tallest * (board._ratio(entry) > 1.6 ? 2.8 : 1.6)); }
+
+    function _title(group) {
+        const words = Qt.locale();
+        return group.kind === "today" ? I18n.tr("Today") : group.kind === "yesterday" ? I18n.tr("Yesterday")
+            : !group.when ? I18n.tr("Unknown date")
+            : group.when.toLocaleDateString(words, group.kind === "day" ? "dddd d MMMM" : group.kind === "month" ? "MMMM" : "MMMM yyyy");
+    }
+
+    // how: { fresh: another folder, quiet: nothing rises, born: { path: file } }.
+    // Returns the tiles that were born with the places they go to.
+    function _lay(how) {
+        board._stale = false;
+        const files = board.entries;
+        const ratios = files.map(board._ratio);
+        const resized = board.windowWidth !== board._lastWidth;
+        board._lastWidth = board.windowWidth;
+        const old = board.plan;
+        // what the reader looks at stays where it is when files above it change
+        const top = Math.max(0, board.contentY);
+        const anchor = !how.fresh && top > 0 ? Plan.span(old.rows, top + 8, top + 8).first : -1;
+        const anchored = anchor >= 0 ? Object.keys(board._at).find(path => board._at[path] === anchor) : undefined;
+        const from = anchored !== undefined ? old.cells[anchor].y - top : 0;
+
+        let plan;
+        if (board.listed) plan = Plan.lines(ratios, board.look);
+        else if (board.dated && files.every(file => board.statOf(file.path)))
+            plan = Plan.tiles(ratios, board.look, Plan.days(files, path => (board.statOf(path) || {}).modified || 0, new Date())
+                .map(group => ({ title: board._title(group), count: group.count })));
+        else plan = Plan.tiles(ratios, board.look);
+        if (I18n.rtl) for (const cell of plan.cells) {
+            cell.x = board.width - cell.x - cell.w;
+            cell.ax = cell.w - cell.ax - cell.aw;
+            cell.nx = cell.w - cell.nx - cell.nw;
+        }
+        const known = how.fresh ? {} : board._at;
+        const at = {};
+        files.forEach((file, i) => at[file.path] = i);
+        board._at = at;
+        board.plan = plan;
+        if (how.fresh) board.contentY = 0;
+        else if (anchored !== undefined && at[anchored] !== undefined)
+            board.contentY = Math.max(0, Math.min(plan.cells[at[anchored]].y - from, board.contentHeight - board.height));
+
+        const moves = [];
+        for (const path in board._tiles) {
+            const tile = board._tiles[path];
+            const i = at[path];
+            if (i === undefined || how.fresh) { board._leave(path, tile, how.fresh); continue; }
+            board._dress(tile, files[i], i);
+            const to = plan.cells[i];
+            if (tile.cell && !resized && !Plan.same(tile.cell, to)) moves.push([tile, tile.cell, to]);
+            else tile.place(to);
+        }
+        const born = board._fill(how, known);
+        if (moves.length) Clock.run(board._move, Clock.big, v => {
+            for (const [tile, a, b] of moves) tile.place(v === 1 ? b : Plan.blend(a, b, v));
+        });
+        else Clock.stop(board._move);
+        board._warm(true);
+        return born;
+    }
+
+    // ── the items ──
+    Component { id: maker; FileTile { } }
+
+    function _dress(tile, entry, i) {
+        tile.index = i;
+        const was = tile.modelData;
+        if (!was || was.path !== entry.path || was.name !== entry.name || was.kind !== entry.kind || was.linkKind !== entry.linkKind
+            || was.relative !== entry.relative) tile.modelData = entry;
+        tile.row = board.listed;
+        tile.narrow = board.narrow;
+        tile.places = board.places;
+        tile.pictureSize = board.pictureSize(entry);
+        tile.isSelected = board.marked.has(entry.path);
+        tile.carried = board.cut.has(entry.path);
+        tile.settle(board.plan.cells[i], board.look.tall);
+        if (board.listed) board._state(tile);
+    }
+    function _state(tile) {
+        const stat = board.statOf(tile.modelData.path);
+        const peek = Backend.covers[tile.modelData.path];
+        const folder = tile.preview.isFolder;
+        const when = stat && !stat.error ? Files.when(stat.modified, new Date()) : null;
+        tile.facts = [I18n.tr(tile.modelData.detail || ""),
+            folder ? (peek ? (peek.peek.count === 1 ? I18n.tr("1 item") : I18n.tr("%1 items").arg(peek.peek.count + (peek.peek.more ? "+" : ""))) : "")
+                : stat && !stat.error ? Files.formatSize(stat.size) : "",
+            when ? when.day + (when.time ? ", " + when.time : "") : ""];
+    }
+    function _tell() { for (const path in board._tiles) board._state(board._tiles[path]); }
+
+    function _take(i, cell, seen) {
+        const entry = board.entries[i];
+        let tile = board._pool.pop();
+        if (!tile) {
+            tile = maker.createObject(board.contentItem, { transfer: board.transfer });
+            tile.opened.connect(() => board.opened(tile.modelData.path));
+            tile.picked.connect(modifiers => board.picked(tile.modelData.path, modifiers));
+            tile.contextRequested.connect((source, x, y) => board.contextRequested(tile.modelData.path, source, x, y));
+            tile.shaped.connect(ratio => board._learn(tile.modelData, ratio));
+        }
+        tile.standIn = "";
+        tile.priority = seen ? 0 : 1;
+        tile.idle = false;
+        tile.visible = true;
+        tile.opacity = 1;
+        tile.scale = 1;
+        tile.z = 0;
+        tile.pos.rise = 0;
+        tile.words = 1;
+        board._tiles[entry.path] = tile;
+        board._dress(tile, entry, i);
+        tile.place(cell);
+        return tile;
+    }
+    function _put(tile) {
+        tile.idle = true;
+        tile.visible = false;
+        // ponytail: a pool of one screen; the rest is made anew
+        if (board._pool.length < 60) board._pool.push(tile);
+        else tile.destroy();
+    }
+    function _leave(path, tile, atOnce) {
+        delete board._tiles[path];
+        if (atOnce) return board._put(tile);
+        tile.idle = true;
+        Clock.run(Clock.name(), [1, 28], v => { tile.opacity = 1 - v; tile.scale = 1 - 0.1 * v; }, () => board._put(tile));
+    }
+
+    // Make what should be there; what was not known before comes up from below.
+    // The screen comes at once, its surroundings a
+    // few at a time.
+    function _fill(how, known) {
+        const plan = board.plan;
+        const top = board.contentY, tall = Math.max(1, board.height);
+        const seen = Plan.span(plan.rows, top, top + tall);
+        const near = Plan.span(plan.rows, top - tall * 0.6, top + tall * 1.6);
+        const born = [];
+        let fresh = 0;
+        for (let i = seen.first; i <= seen.last; i++) {
+            const path = board.entries[i].path;
+            const there = board._tiles[path];
+            if (there) { there.priority = 0; continue; }
+            const tile = board._take(i, plan.cells[i], true);
+            if (!how || known[path] !== undefined || Clock.still) continue;
+            if (how.born && how.born[path]) {
+                tile.standIn = how.born[path].file || "";
+                tile.z = 3;
+                born.push({ tile: tile, path: path, cell: plan.cells[i] });
+                continue;
+            }
+            if (how.quiet) continue;
+            const wait = 0.03 + Math.min(fresh++, 12) * 0.022;
+            tile.opacity = 0;
+            tile.pos.rise = 14;
+            Clock.run(Clock.name(), Clock.small, v => tile.pos.rise = 14 * (1 - v), null, wait);
+            Clock.run(Clock.name(), [1, 26], v => { if (!tile.idle) tile.opacity = v; }, null, wait);
+        }
+        for (const path in board._tiles) {
+            const i = board._at[path];
+            if (i < near.first || i > near.last) { board._put(board._tiles[path]); delete board._tiles[path]; }
+        }
+        surroundings.span = near;
+        surroundings.restart();
+        return born;
+    }
+    Timer {
+        id: surroundings
+        property var span: null
+        interval: 12
+        onTriggered: {
+            let left = 3;
+            for (let i = span.first; i <= span.last && left; i++) {
+                const entry = board.entries[i];
+                if (!entry || board._tiles[entry.path]) continue;
+                board._take(i, board.plan.cells[i], false);
+                left--;
+            }
+            if (!left) restart();
+        }
+    }
+    function _follow() {
+        if (board._stale) return;
+        board._fill(null, null);
+        board._warm(false);
+    }
+
+    // the real shape of a film or a page is known once its picture is there
+    function _learn(entry, ratio) {
+        const known = Backend.shapes[entry.path];
+        if (known && known.width > 0 && Math.abs(known.width / known.height / ratio - 1) < 0.06) return;
+        Backend.shapes[entry.path] = { path: entry.path, width: ratio * 1000, height: 1000 };
+        settling.restart();
+    }
+    // several at a time, or every picture would push the others about
+    Timer { id: settling; interval: 160; onTriggered: board._soon() }
+    // the shapes of the pictures further down, a batch at a time
+    property bool _asking: false
+    function measure() {
+        if (board._asking || !board.live) return;
+        const paths = [];
+        for (const entry of board.entries) {
+            if (entry.kind !== "image" || Backend.shapes[entry.path]) continue;
+            paths.push(entry.path);
+            if (paths.length === Backend.shapesBatch) break;
+        }
+        if (!paths.length) return;
+        board._asking = true;
+        Backend.pictureShapes(paths, () => {
+            board._asking = false;
+            // one that cannot be read is not asked about again
+            for (const path of paths) if (!Backend.shapes[path]) Backend.shapes[path] = { path: path, width: 0, height: 0 };
+            board._soon();
+        });
+    }
+
+    // ── pictures ahead of the reader ──
+    property int _heading: 1
+    property real _lastY: 0
+    property bool _ask: false
+    function _warm(anew) {
+        board._heading = anew ? 1 : Prefetch.direction(board._lastY, board.contentY, board._heading);
+        board._lastY = board.contentY;
+        board._ask = true;
+    }
+    // a throttle and no debounce: a flick keeps warming rows while it moves
+    Timer {
+        interval: 100
+        repeat: true
+        running: board.live && board.visible
+        onTriggered: {
+            if (!board._ask) return;
+            board._ask = false;
+            board.measure();
+            const tall = board.height, top = board.contentY;
+            const down = board._heading > 0;
+            const span = Plan.span(board.plan.rows, top - tall * (down ? 1 : 3), top + tall * (down ? 4 : 2));
+            const seen = Plan.span(board.plan.rows, top, top + tall);
+            const want = i => {
+                const entry = board.entries[i];
+                if (!entry || !Prefetch.eligible(entry.kind)) return;
+                const size = board.pictureSize(entry);
+                if (!Backend.thumbnailReady(entry.path, size) && !Backend.thumbnailPending(entry.path, size)) Backend.thumbnail(entry.path, size, 1, null);
+            };
+            for (let i = seen.last + 1; i <= span.last; i++) want(i);
+            for (let i = seen.first - 1; i >= span.first; i--) want(i);
+        }
+    }
+
+    // ── what others ask ──
+    function itemAtIndex(index) {
+        board.flush();
+        const entry = board.entries[index];
+        return entry && board._tiles[entry.path] || null;
+    }
+    function itemAt(x, y) {
+        for (const path in board._tiles) {
+            const tile = board._tiles[path];
+            if (x >= tile.x && x < tile.x + tile.width && y >= tile.y && y < tile.y + tile.height) return tile;
+        }
+        return null;
+    }
+    function indexOf(path) { return board._at[path] === undefined ? -1 : board._at[path]; }
+    readonly property int firstIndex: { void plan; return Math.max(0, Plan.span(plan.rows, contentY + 4, contentY + height).first); }
+    readonly property int lastIndex: { void plan; return Plan.span(plan.rows, contentY, contentY + height).last; }
+
+    // Bring a file into sight, clear of the bar at the foot. mode is GridView's.
+    function positionViewAtIndex(index, mode) {
+        board.flush();
+        const cell = board.plan.cells[index];
+        if (!cell) return;
+        board.cancelFlick();
+        const room = board.height - board.footRoom;
+        const top = cell.y - board.look.top / 2, foot = cell.y + cell.h + 8;
+        let y = board.contentY;
+        if (mode === GridView.Beginning) y = top;
+        else if (mode === GridView.Center) y = cell.y + cell.h / 2 - room / 2;
+        else if (mode === GridView.End) y = foot - room;
+        else if (top < y) y = top;
+        else if (foot > y + room) y = Math.min(top, foot - room);
+        board.contentY = Math.max(0, Math.min(y, board.contentHeight - board.height));
+    }
+    // where an arrow key lands from a file
+    function step(index, move) {
+        board.flush();
+        const way = !I18n.rtl ? move : move === "left" ? "right" : move === "right" ? "left" : move;
+        return Plan.step(board.plan, index, way, Math.max(1, board.height - board.footRoom));
+    }
+    function positionViewAtBeginning() { board.flush(); board.contentY = 0; }
+
+    Repeater {
+        model: board.plan.heads
+        Label {
+            required property var modelData
+            x: 20
+            y: modelData.y
+            text: modelData.title
+            typeRole: "row"
+            font.pixelSize: 14
+            font.weight: Font.Bold
+        }
+    }
+}

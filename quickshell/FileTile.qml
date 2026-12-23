@@ -1,0 +1,219 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+// One file on the sheet: its art, its name and, in a list, its facts. It is the
+// same item in every view, so going from one to another is a move. The board
+// says where it lies; this only knows how it looks and how it answers.
+import QtQuick
+import QtQuick.Effects
+import Quickshell
+import Lithic
+import Ryoku.Ui.Singletons
+import "Singletons"
+import "lib/files.js" as Files
+
+Item {
+    id: tile
+
+    required property FileDrag transfer
+    property var modelData: null
+    property int index: -1
+    // waits in the pool, out of sight
+    property bool idle: false
+    readonly property Item hitArea: idle || modelData === null ? null : pointer
+    property bool isSelected: false
+    // files that are cut wait half faded
+    property bool carried: false
+    // one line of a list, with its facts at the end
+    property bool row: false
+    property var facts: ["", "", ""]
+    property bool narrow: false
+    // a line under the name says where a search result lies
+    property bool places: false
+    property int pictureSize: 200
+    property int priority: 0
+    property alias standIn: preview.standIn
+    readonly property alias preview: preview
+    readonly property alias pos: pos
+    // the art's own size; what is smaller is this one scaled, so a move is cheap
+    property real artWidth: 100
+    property real artHeight: 100
+    property var cell: null
+    // the name comes and goes on its own while the art flies
+    property real words: 1
+    signal opened()
+    signal picked(int modifiers)
+    signal contextRequested(var source, real x, real y)
+    signal shaped(real ratio)
+
+    readonly property bool hovered: pointer.containsMouse || pointer.dropping
+    readonly property real faded: modelData ? Files.contentOpacity(modelData.hidden) : 1
+
+    // tall: how high the art of a tile is, for one that lies small in a list
+    function settle(cell, tall) {
+        tile.artHeight = Math.max(8, tile.row ? tall : cell.ah);
+        tile.artWidth = Math.max(8, tile.artHeight * cell.aw / Math.max(1, cell.ah));
+        label.width = Math.max(8, cell.nw);
+    }
+    function place(cell) {
+        tile.cell = cell;
+        tile.x = cell.x;
+        tile.y = cell.y;
+        tile.width = cell.w;
+        tile.height = cell.h;
+        pos.x = cell.ax;
+        pos.y = cell.ay;
+        pos.width = Math.max(1, cell.aw);
+        pos.height = Math.max(1, cell.ah);
+        pos.rotation = cell.turn || 0;
+        label.x = cell.nx;
+        label.y = cell.ny;
+    }
+
+    Loader {
+        active: tile.row
+        anchors.fill: parent
+        sourceComponent: StateWash {
+            opacity: tile.isSelected ? 1 : 0.75
+            selected: tile.isSelected
+            hovered: tile.hovered
+            pressSource: pointer
+        }
+    }
+
+    Item {
+        id: pos
+        // set by place(); a new file rises into it
+        property real rise: 0
+        Item {
+            id: lift
+            width: pos.width
+            height: pos.height
+            readonly property bool up: tile.hovered && !tile.row
+            property real raised: up ? 1 : 0
+            Behavior on raised { NumberAnimation { duration: Tone.move; easing.type: Easing.OutBack; easing.overshoot: 0.9 } }
+            y: pos.rise - 4 * raised
+            scale: pointer.down && !pointer.dragged ? 0.97 : 1
+            Behavior on scale { NumberAnimation { duration: pointer.down ? Lithic.duration(80) : Tone.move; easing.type: Easing.OutBack } }
+
+            // a picture lights the sheet under it in its own colour
+            Loader {
+                active: lift.raised > 0.01 && !tile.row && preview.dragImage != "" && preview.needsGenerated
+                x: pos.width * 0.03
+                y: pos.height * 0.18
+                width: pos.width * 0.94
+                height: pos.height * 0.82 + 10
+                sourceComponent: RectangularShadow {
+                    ColorQuantizer { id: tint; source: preview.dragImage; depth: 0; rescaleSize: 24 }
+                    color: tint.colors.length ? tint.colors[0] : "transparent"
+                    blur: 30
+                    opacity: tint.colors.length ? 0.62 * Math.min(1, lift.raised) : 0
+                }
+            }
+
+            Loader {
+                active: ring > 0
+                anchors.fill: parent
+                anchors.margins: -5
+                property real ring: tile.isSelected && !tile.row && !preview.isFolder ? 1 : 0
+                Behavior on ring { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutCubic } }
+                opacity: ring
+                scale: 1.05 - 0.05 * ring
+                sourceComponent: CutRect {
+                    design: Lithic.style.shape === "round" ? "native" : ""
+                    cut: 11
+                    strokeColor: Tone.accent
+                    strokeWidth: 2
+                }
+            }
+
+            FilePreview {
+                id: preview
+                rich: true
+                corner: tile.row ? 14 : 8
+                width: tile.artWidth
+                height: tile.artHeight
+                transformOrigin: Item.TopLeft
+                transform: Scale { xScale: pos.width / preview.width; yScale: pos.height / preview.height }
+                modelData: tile.modelData
+                iconName: tile.modelData ? Files.iconName(tile.modelData) : ""
+                imageSize: Math.round(Math.min(pos.width, pos.height))
+                pictureSize: tile.pictureSize
+                lifted: lift.raised
+                chosen: tile.isSelected
+                nearViewport: !tile.idle
+                priority: tile.priority
+                opacity: tile.faded * (tile.carried ? 0.34 : 1)
+                onShaped: ratio => tile.shaped(ratio)
+                // a half faded folder must not show its pictures through the flap
+                layer.enabled: preview.isFolder && (opacity < 1 || tile.opacity < 1)
+            }
+        }
+    }
+
+    Label {
+        id: label
+        height: Config.viewMetrics.labelLine
+        verticalAlignment: Text.AlignVCenter
+        maximumLineCount: 1
+        elide: Text.ElideMiddle
+        textFormat: Text.PlainText
+        text: !tile.modelData ? "" : tile.row ? Files.rowName(tile.modelData) : Files.fileName(tile.modelData)
+        typeRole: "row"
+        font.pixelSize: Config.viewMetrics.labelSize + (tile.row ? 1 : 0)
+        font.weight: tile.isSelected ? Font.DemiBold : Font.Normal
+        ink: tile.isSelected ? (tile.row && !Tone.engraved ? Tone.rowOnInk : Lithic.goldInk) : tile.row || tile.hovered ? Lithic.fg : Lithic.fg2
+        opacity: tile.words * tile.faded * (tile.carried ? 0.34 : 1)
+    }
+    Loader {
+        active: tile.places && !tile.row && tile.modelData !== null
+        x: label.x
+        y: label.y + label.height - 3
+        width: label.width
+        sourceComponent: Label {
+            text: Files.fileFolder(tile.modelData)
+            typeRole: "caption"
+            font.pixelSize: Config.viewMetrics.captionSize
+            inkRole: "fg3"
+            elide: Text.ElideMiddle
+        }
+    }
+
+    Loader {
+        id: meta
+        active: tile.row
+        anchors.right: parent.right
+        anchors.rightMargin: 10
+        height: parent.height
+        opacity: tile.faded * (tile.carried ? 0.34 : 1)
+        sourceComponent: Row {
+            Repeater {
+                model: 3
+                Label {
+                    required property int index
+                    visible: index === 1 || !tile.narrow
+                    width: tile.narrow ? 90 : 120
+                    height: meta.height
+                    horizontalAlignment: Text.AlignRight
+                    verticalAlignment: Text.AlignVCenter
+                    typeRole: index ? "monoSm" : "detail"
+                    font.pixelSize: index ? 11 : 13
+                    ink: tile.isSelected && !Tone.engraved ? Tone.rowOnInk : Lithic.fg3
+                    elide: Text.ElideRight
+                    text: tile.facts[index]
+                }
+            }
+        }
+    }
+
+    FilePointer {
+        id: pointer
+        anchors.fill: parent
+        artwork: preview
+        entry: tile.modelData || ({ path: "", kind: "file" })
+        transfer: tile.transfer
+        onPicked: modifiers => tile.picked(modifiers)
+        onOpened: tile.opened()
+        onContextRequested: (x, y) => tile.contextRequested(pointer, x, y)
+    }
+}

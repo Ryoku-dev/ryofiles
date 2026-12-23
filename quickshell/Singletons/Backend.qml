@@ -27,6 +27,9 @@ Singleton {
     // Shared for the whole session, so a tile that is destroyed by scrolling
     // cannot take the decoded thumbnail with it.
     property var thumbnails: ({})
+    // What a folder's tiles showed when it was last open. They show it again
+    // until the backend has checked each file, and never after it has said no.
+    property var earlier: ({})
     property var _queue: []
     property int _nextId: 1
     property int _restarts: 0
@@ -275,6 +278,27 @@ Singleton {
         });
     }
 
+    // A folder's peek with the pictures it names, ready to draw. The last one
+    // stays, so a folder that closes has its pictures at once.
+    // ponytail: one small entry for each folder ever seen; drop the oldest if it matters
+    property var covers: ({})
+    function cover(path, callback) {
+        backend.peekFolder(path, peek => {
+            if (!peek) return callback(null);
+            const made = [];
+            let left = peek.pictures.length;
+            const tell = () => {
+                backend.covers[path] = { peek: peek, prints: made.filter(print => print && print.file) };
+                callback(backend.covers[path]);
+            };
+            if (!left) return tell();
+            peek.pictures.forEach((picture, i) => backend.thumbnail(picture, 128, 1, file => {
+                made[i] = { path: picture, file: file || "" };
+                if (--left === 0) tell();
+            }));
+        });
+    }
+
     // How many pixels of the screen one of ours covers. Previews are made for
     // the screen, so they stay sharp on a dense one.
     property real pixelRatio: 1
@@ -398,6 +422,9 @@ Singleton {
     // decode, and an edited one is served under a new entry name, which also
     // gets past Qt's per-URL image cache.
     function resetThumbnails() {
+        // ponytail: starts over past a few thousand, no order of age kept
+        const old = Object.keys(backend.earlier).length < 4000 ? backend.earlier : {};
+        backend.earlier = Object.assign({}, old, backend.thumbnails);
         backend.thumbnails = ({});
         backend._glances = ({});
     }

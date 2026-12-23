@@ -72,7 +72,19 @@ Item {
                 parts.set(i, list[i]);
             }
         }
+        for (let i = list.length; i < parts.count; i++) root._fold(repeater.itemAt(i), i > 0 && list.length > 0);
         if (parts.count > list.length) parts.remove(list.length, parts.count - list.length);
+        Qt.callLater(() => root.settled = true);
+    }
+    // the first parts are simply there
+    property bool settled: false
+    // A part that goes folds up to where it came from.
+    Component { id: ghost; CutRect { width: root.width; part: "card"; fill: Lithic.mix(Tone.side, Tone.pane, 0.55); strokeWidth: 1; strokeColor: Tone.paneStroke } }
+    function _fold(leaf, joined) {
+        if (!leaf || Clock.still) return;
+        const y = leaf.y, h = leaf.height;
+        const it = ghost.createObject(root, { y: y, height: h });
+        Clock.run(Clock.name(), Clock.big, v => { it.height = Math.max(0, h * (1 - v)); it.opacity = joined ? Math.max(0, Math.min(1, 1.5 - 1.6 * v)) : Math.max(0, 1 - v * 5); }, () => it.destroy());
     }
 
     // ── a tab being dragged to another place ──
@@ -122,8 +134,8 @@ Item {
             }
             objectName: tab ? "tab-" + tab : "up-" + model.path
             width: root.width
-            y: held ? slot.y + root.dragDelta : top.value + nudgeMove.value
-            height: tall.value
+            y: held ? slot.y + root.dragDelta : from + nudgeMove.value
+            height: tall
             z: held ? 2 : 0
             hoverEnabled: true
             focusPolicy: Qt.TabFocus
@@ -132,15 +144,39 @@ Item {
             onClicked: tab ? root.tabSelected(tab) : root.climbed(model.path)
             Keys.onDeletePressed: if (tab) root.tabClosed(tab)
 
-            Spring { id: top; kind: "move"; target: leaf.slot.y; epsilon: 0.3; duration: 240 }
-            Spring { id: tall; kind: "move"; target: leaf.slot.height; epsilon: 0.3; duration: 240 }
+            // It opens downwards out of the end of the one above it, and goes
+            // where the line wants it from wherever it is.
+            property real from: 0
+            property real tall: 0
+            property real seen: 0
+            readonly property string _go: Clock.name()
+            property bool _here: false
+            function _settle() {
+                // a call that was put off can find the part gone
+                if (!leaf) return;
+                const to = leaf.slot;
+                if (!leaf._here) {
+                    const above = root.plan.slots[leaf.index - 1];
+                    leaf.from = above ? above.y + above.height : to.y;
+                    leaf._here = true;
+                    if (!root.settled) { leaf.from = to.y; leaf.tall = to.height; leaf.seen = 1; return; }
+                }
+                const y = leaf.from, h = leaf.tall, o = leaf.seen;
+                if (Math.abs(y - to.y) < 0.5 && Math.abs(h - to.height) < 0.5) { Clock.stop(leaf._go); leaf.from = to.y; leaf.tall = to.height; return; }
+                Clock.run(leaf._go, Clock.big, v => {
+                    if (!leaf) return;
+                    leaf.from = y + (to.y - y) * v;
+                    leaf.tall = Math.max(0, h + (to.height - h) * v);
+                    leaf.seen = Math.min(1, o + (1 - o) * v * 2.5);
+                });
+            }
+            onSlotChanged: Qt.callLater(leaf._settle)
+            Component.onCompleted: Qt.callLater(leaf._settle)
+            Component.onDestruction: Clock.stop(leaf._go)
+            clip: tall < 40
             Spring { id: nudgeMove; kind: "move"; target: leaf.nudge; epsilon: 0.3; duration: 180 }
 
-            // it comes from the sheet it used to be
-            property real seen: 0
-            NumberAnimation on seen { from: 0; to: 1; duration: Tone.move; easing.type: Easing.OutCubic }
             opacity: seen
-            transform: Translate { x: (1 - leaf.seen) * 22 * (I18n.rtl ? -1 : 1) }
 
             readonly property color ink: hovered || visualFocus || held ? Lithic.fg : Lithic.fg2
             background: Item {

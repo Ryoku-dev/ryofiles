@@ -1878,6 +1878,40 @@ and the paths of the first three pictures out. It reads names only, at most
 Verified with `go test -run TestPeekFolder ./...` (links, files, `/proc`, a
 missing path, a folder past the limit) and `protocol.test.mjs`.
 
+### 2026-12-23, shapes of pictures and what Home says
+
+Two new backend commands, both read-only.
+
+`shapes`: at most 256 paths in, their width and height out, so rows of pictures
+can be laid out before any is decoded.
+
+- Each path goes through the same checks as every command. Files open without
+  blocking and must be regular, so a pipe with a picture's name cannot hold
+  the reply up.
+- Only Go's own header readers see the bytes, behind the signature check and
+  `safeDecode`, and at most 1 MiB of a file. No C decoder runs and no pixel is
+  decoded. A file nobody can read is 0 by 0 and keeps a plain shape.
+
+`overview`: one folder in; the size and free space of its disk out, with the
+count, size and two picture paths of what has not changed there for 30 days.
+
+- It reads names, sizes and dates of at most 4096 entries, opens no file and
+  enters no folder. Hidden names are left out.
+- Home shows the paths through the existing thumbnail command and its sandbox.
+  What fills the disk comes from the existing `folderSize`, one folder at a
+  time and at most every ten minutes.
+- Home keeps one new setting on this computer, the last folder and file that
+  were open (`leftOff` in `view.ini`), beside the session that already holds
+  them. Nothing is sent anywhere.
+
+What is typed in the find bar is read by plain rules in `lib/ask.js`. It is
+never run, and only becomes the fields the search command already checks.
+
+Replies are validated in `protocol.js`. A failure of either command, or of
+`peekFolder`, draws something plain and puts nothing in the notice. Verified
+with `go test -run 'Shapes|Overview' ./...`, `protocol.test.mjs` and
+`tests/home.sh`.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

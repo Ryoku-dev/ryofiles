@@ -1,0 +1,334 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+// What the find bar found. The bar grows into this sheet and lies at its foot:
+// what the line was read as, the first files with their pictures, and where to
+// look. It goes back into the bar it came from.
+import QtQuick
+import QtQuick.Shapes
+import QtQuick.Templates as T
+import Lithic
+import Ryoku.Ui.Singletons
+import "Singletons"
+import "lib/files.js" as Files
+import "lib/folio.js" as Folio
+
+Item {
+    id: root
+    objectName: "answer"
+
+    property bool open: false
+    // the bar at rest, in the parent's pixels
+    property rect bar: Qt.rect(0, 0, 340, 34)
+    property real middle: 0
+    property real floor: 0
+    property real room: 640
+    property string line: ""
+    // the line is a path
+    property bool goes: false
+    // [{ kind, label, words }], what the line was read as
+    property var asked: []
+    // [{ key, label }], what the filter popup asks for as well
+    property var filters: []
+    property var hits: []
+    property bool active: false
+    property bool pending: false
+    property bool truncated: false
+    property int skipped: 0
+    property string scope: "here"
+    property alias tuner: filterButton
+    signal chosen(var entry)
+    signal named(string words)
+    signal suggested(string line)
+    signal scopeRequested(string scope)
+    signal tuned()
+    signal allWanted()
+
+    readonly property real wide: Math.min(640, room)
+    readonly property int columns: Math.max(1, Math.floor((wide - 44 + 10) / 148))
+    readonly property int most: columns * (columns > 2 ? 2 : 1)
+    readonly property bool found: active && !pending && hits.length > 0
+    readonly property bool said: line.trim() !== "" || filters.length > 0
+    // the last hits stay while the next ones are looked for
+    property var shown: []
+    onHitsChanged: if (!pending) shown = hits.slice(0, most)
+    onPendingChanged: if (!pending) shown = hits.slice(0, most)
+    onSaidChanged: if (!said) shown = []
+
+    readonly property var kinds: ({ type: I18n.tr("Kind"), place: I18n.tr("Place"), date: I18n.tr("Changed"), min: I18n.tr("Larger than"), max: I18n.tr("Smaller than"), content: "" })
+    readonly property var ideas: [I18n.tr("photos this week"), I18n.tr("documents today"), I18n.tr("videos over 100 MB"), I18n.tr("folders in pictures")]
+
+    // ── the way out of the bar and back ──
+    property var pose: ({ w: bar.width, h: bar.height, x: middle })
+    property real bow: 0
+    property real settled: 0
+    readonly property string _go: Clock.name()
+    readonly property string _run: Clock.name()
+    visible: false
+    function _travel() {
+        const from = root.open || root.visible ? Object.assign({}, root.pose) : { w: root.bar.width, h: root.bar.height, x: root.middle };
+        if (root.open && !root.visible) {
+            Object.assign(from, { w: root.bar.width, h: root.bar.height, x: root.middle });
+            root.visible = true;
+        }
+        const to = root.open ? { w: root.wide, h: Math.round(words.height), x: root.middle } : { w: root.bar.width, h: root.bar.height, x: root.middle };
+        const swell = Lithic.style.shape === "round" ? 0 : Folio.clamp((to.h - from.h) / 300, -1, 1) * 15;
+        Clock.run(root._go, root.open ? Clock.big : [1, 26], v => {
+            root.pose = { w: from.w + (to.w - from.w) * v, h: from.h + (to.h - from.h) * v, x: from.x + (to.x - from.x) * v };
+            root.bow = Math.sin(Math.PI * Folio.clamp(v, 0, 1)) * swell;
+            if (!root.open) root.settled = Math.min(root.settled, 1 - Math.min(1, v * 1.8));
+        }, () => { root.bow = 0; if (!root.open) root.visible = false; });
+    }
+    function rise(delay) { Clock.run(root._run, [1, 11], v => { if (root.open) root.settled = v; }, null, delay); }
+    function came(i) { return Math.max(0, Math.min(1, root.settled * (1 + 0.1 * i) - 0.1 * i)); }
+    onOpenChanged: { if (open) { settled = 0; rise(0.07); } _travel(); }
+    onShownChanged: if (open && shown.length) rise(0)
+    onWideChanged: if (open) Qt.callLater(_travel)
+    onMiddleChanged: if (open) Qt.callLater(_travel)
+    Component.onDestruction: { Clock.stop(_go); Clock.stop(_run); }
+
+    x: pose.x - pose.w / 2
+    y: floor - pose.h
+    width: pose.w
+    height: pose.h
+
+    Shape {
+        anchors.fill: parent
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            fillColor: Lithic.mix(Tone.pane, Lithic.fg, 0.06)
+            strokeColor: Tone.folderLine
+            strokeWidth: 1.1
+            joinStyle: ShapePath.RoundJoin
+            PathSvg {
+                path: Folio.outline([[0, 0, undefined, root.bow], [root.width, 0], [root.width, root.height], [0, root.height]],
+                    { cut: Lithic.style.shape !== "round", corner: Lithic.partCorner("pane", root.width, root.height) || 6, slope: 0 })
+            }
+        }
+    }
+    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: event => event.accepted = true }
+
+    component Chip: T.AbstractButton {
+        id: chip
+        property string head: ""
+        property bool plain: false
+        implicitWidth: inside.width + 22
+        implicitHeight: 30
+        hoverEnabled: true
+        focusPolicy: Qt.NoFocus
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        scale: down ? 0.96 : 1
+        Behavior on scale { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutBack } }
+        background: CutRect {
+            part: "chip"
+            fill: chip.plain && !chip.hovered ? Lithic.stone4 : chip.hovered && !chip.plain ? Lithic.mix(Tone.chosenFill, Lithic.fg, 0.1) : Tone.chosenFill
+            Behavior on fill { ColorAnimation { duration: Tone.quick } }
+        }
+        contentItem: Item {
+            Row {
+                id: inside
+                anchors.centerIn: parent
+                spacing: 7
+                Label { visible: chip.head !== ""; text: chip.head; typeRole: "detail"; font.pixelSize: 13; opacity: 0.65 }
+                Label { text: chip.text; typeRole: "detail"; font.pixelSize: 13 }
+            }
+        }
+    }
+
+    Item {
+        anchors.fill: parent
+        clip: true
+        Column {
+            id: words
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: root.wide
+            topPadding: 20
+            leftPadding: 22
+            rightPadding: 22
+            bottomPadding: root.bar.height + 26
+            opacity: root.open ? 1 : root.settled
+            spacing: 14
+            readonly property real inner: width - 44
+            onHeightChanged: if (root.open) Qt.callLater(root._travel)
+
+            Label {
+                visible: !root.said || root.goes || (root.active && !root.pending && !root.hits.length)
+                width: words.inner
+                wrapMode: Text.Wrap
+                opacity: root.came(0)
+                text: root.goes ? I18n.tr("Enter goes there.")
+                    : !root.said ? I18n.tr("Type a name, or say what you want.") : I18n.tr("Nothing has that name. Try fewer letters, or look everywhere.")
+                typeRole: "detail"
+                font.pixelSize: 14
+                inkRole: "fg2"
+            }
+            Flow {
+                visible: !root.said && !root.goes
+                width: words.inner
+                spacing: 7
+                Repeater {
+                    model: root.ideas
+                    Chip {
+                        required property string modelData
+                        required property int index
+                        plain: true
+                        text: modelData
+                        opacity: root.came(1 + index)
+                        transform: Translate { y: 12 * (1 - root.came(1 + index)) }
+                        onClicked: root.suggested(modelData)
+                    }
+                }
+            }
+            Flow {
+                visible: root.said && !root.goes && root.asked.length + root.filters.length > 0
+                width: words.inner
+                spacing: 7
+                Repeater {
+                    model: root.asked
+                    Chip {
+                        required property var modelData
+                        head: root.kinds[modelData.kind] || ""
+                        text: modelData.kind === "place" ? modelData.label : I18n.tr(modelData.label)
+                        Accessible.description: I18n.tr("Press to take it as part of a name")
+                        onClicked: root.named(modelData.words)
+                    }
+                }
+                Repeater {
+                    model: root.filters
+                    Chip {
+                        required property var modelData
+                        objectName: "searchChip-" + modelData.key
+                        text: modelData.label
+                        onClicked: root.tuned()
+                    }
+                }
+            }
+            Grid {
+                visible: root.shown.length > 0 && root.said && !root.goes
+                columns: root.columns
+                spacing: 10
+                opacity: root.pending ? 0.6 : 1
+                Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                Repeater {
+                    model: root.shown
+                    T.AbstractButton {
+                        id: hit
+                        required property var modelData
+                        required property int index
+                        objectName: "hit-" + index
+                        width: (words.inner - 10 * (root.columns - 1)) / root.columns
+                        height: 134
+                        opacity: root.came(index)
+                        transform: Translate { y: 12 * (1 - root.came(hit.index)) }
+                        hoverEnabled: true
+                        focusPolicy: Qt.NoFocus
+                        Accessible.name: modelData.name
+                        onClicked: root.chosen(modelData)
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        contentItem: Item {
+                            CutRect {
+                                width: parent.width
+                                height: 92
+                                design: Lithic.style.shape === "round" ? "native" : ""
+                                cut: 7
+                                fill: Tone.plate
+                                strokeWidth: hit.index === 0 ? 1.5 : 0
+                                strokeColor: Tone.accent
+                                FilePreview {
+                                    readonly property bool whole: artKind === "image" || artKind === "video"
+                                    readonly property real shape: artKind === "dir" ? 1.22 : 0.8
+                                    anchors.centerIn: parent
+                                    rich: true
+                                    corner: 7
+                                    height: whole ? 92 : 74
+                                    width: whole ? hit.width : height * shape
+                                    imageSize: 92
+                                    pictureSize: 180
+                                    modelData: hit.modelData
+                                    iconName: Files.iconFor(hit.modelData.kind)
+                                    lifted: hit.hovered ? 1 : 0
+                                    Behavior on lifted { NumberAnimation { duration: Tone.move; easing.type: Easing.OutBack } }
+                                }
+                            }
+                            Label {
+                                y: 97
+                                width: parent.width
+                                text: Files.fileName(hit.modelData)
+                                typeRole: "detail"
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
+                                ink: hit.index === 0 || hit.hovered ? Lithic.fg : Lithic.fg2
+                                elide: Text.ElideMiddle
+                                maximumLineCount: 1
+                            }
+                            Label {
+                                y: 115
+                                width: parent.width
+                                text: Files.basename(Files.dirname(hit.modelData.path)) || "/"
+                                typeRole: "caption"
+                                font.pixelSize: 11
+                                inkRole: "fg3"
+                                elide: Text.ElideMiddle
+                                maximumLineCount: 1
+                            }
+                        }
+                    }
+                }
+            }
+            Item {
+                width: words.inner
+                height: 32
+                visible: !root.goes
+                Segmented {
+                    id: scopes
+                    objectName: "searchScope"
+                    anchors.verticalCenter: parent.verticalCenter
+                    model: [I18n.tr("Here"), I18n.tr("Everywhere")]
+                    currentIndex: root.scope === "everywhere" ? 1 : 0
+                    accessibleName: I18n.tr("Search scope")
+                    onActivated: index => root.scopeRequested(index === 0 ? "here" : "everywhere")
+                }
+                Plaque {
+                    id: filterButton
+                    objectName: "searchFilterButton"
+                    anchors.left: scopes.right
+                    anchors.leftMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    part: "iconButton"
+                    kind: root.filters.length ? "gold" : "quiet"
+                    width: 30
+                    height: 30
+                    glyph: "tune"
+                    focusPolicy: Qt.NoFocus
+                    accessibleName: I18n.tr("Search filters")
+                    onClicked: root.tuned()
+                }
+                Label {
+                    anchors.left: filterButton.right
+                    anchors.leftMargin: 12
+                    anchors.right: every.left
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.said
+                    text: root.pending ? I18n.tr("Searching...")
+                        : !root.hits.length ? "" : (root.hits.length === 1 ? I18n.tr("1 found. Enter opens it.") : I18n.tr("%1 found. Enter opens the first.").arg(root.hits.length + (root.truncated ? "+" : "")))
+                            + (root.skipped > 0 ? "  " + I18n.tr("Skipped %1 large files for content").arg(root.skipped) : "")
+                    typeRole: "detail"
+                    font.pixelSize: 12
+                    inkRole: "fg3"
+                    elide: Text.ElideRight
+                }
+                PaneButton {
+                    id: every
+                    objectName: "showAll"
+                    anchors.right: parent.right
+                    visible: root.found
+                    text: I18n.tr("Show all")
+                    focusPolicy: Qt.NoFocus
+                    onClicked: root.allWanted()
+                }
+            }
+        }
+    }
+}

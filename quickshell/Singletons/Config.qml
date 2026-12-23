@@ -30,14 +30,13 @@ QtObject {
     readonly property string sidebarIconColours: layout.sidebarIconColours === "category"
         ? "category" : "wallpaper"
 
-    // Store only the requested layout. The visible count can change as the
-    // pane resizes or the icon grows. Grid and Details keep the last List choice.
     readonly property Settings layout: Settings {
         location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation)
             + "/ryofiles/view.ini"
-        property int listColumns: 2
         property bool gridView: true
         property bool detailsView: false
+        property bool daysView: false
+        property bool homeOverview: true
         property string viewSize: "large"
         property bool sortAscending: true
         property string sortKey: "name"
@@ -51,23 +50,46 @@ QtObject {
         property string detailColumns: "name,type,size,modified"
         property string detailWidths: "{}"
         property string customPlaces: "[]"
+        property string leftOff: "{}"
     }
     readonly property var pinnedPlaces: Places.parse(layout.customPlaces)
-    readonly property int listColumns: ViewSize.listColumnCount(layout.listColumns)
+    // the ways to look at a folder
+    readonly property int tilesLayout: 0
+    readonly property int listLayout: 1
     readonly property int detailsLayout: -1
+    readonly property int daysLayout: -2
     readonly property int currentLayout: layout.detailsView ? detailsLayout
-        : layout.gridView ? 0 : listColumns
-    readonly property int nextLayout: currentLayout === detailsLayout ? listColumns
-        : currentLayout === 0 ? detailsLayout : 0
+        : layout.daysView ? daysLayout : layout.gridView ? tilesLayout : listLayout
 
     function layoutGlyph(value) {
-        return value === detailsLayout ? "table_rows" : value === 0 ? "grid_view" : "view_list";
+        return value === detailsLayout ? "table_rows" : value === daysLayout ? "calendar_month"
+            : value === tilesLayout ? "grid_view" : "view_list";
     }
 
     function chooseLayout(value) {
-        if (value > 0) layout.listColumns = value;
-        layout.gridView = value === 0;
+        layout.gridView = value !== listLayout;
+        layout.daysView = value === daysLayout;
         layout.detailsView = value === detailsLayout;
+    }
+
+    // Home opens on what the reader did last, unless they want its files
+    readonly property bool homeOverview: layout.homeOverview
+    function setHomeOverview(on) {
+        layout.homeOverview = !!on;
+    }
+
+    // the last folder the reader was in, and what they looked at there:
+    // { path, file, at }, at in seconds
+    readonly property var leftOff: {
+        try {
+            const last = JSON.parse(layout.leftOff);
+            return last && Places.valid(last.path) ? last : ({});
+        } catch (error) {
+            return ({});
+        }
+    }
+    function setLeftOff(path, file, at) {
+        layout.leftOff = JSON.stringify({ path: path, file: file, at: at });
     }
 
     function pinPlace(path) {
@@ -97,20 +119,8 @@ QtObject {
     readonly property var viewMetrics: ViewSize.metrics(viewSize, viewBase)
     readonly property var detailMetrics: ViewSize.detailsMetrics(viewSize, viewBase)
 
-    function gridMetrics(width, itemCount, places) {
-        return ViewSize.gridMetrics(width, viewSize, viewBase, itemCount, places);
-    }
-
-    function listMetrics(width) {
-        return ViewSize.listMetrics(width, viewSize, viewBase, listColumns);
-    }
-
     function setSizeStep(step) {
         layout.viewSize = ViewSize.modeForStep(step);
-    }
-
-    function setListColumns(columns) {
-        layout.listColumns = ViewSize.listColumnCount(columns);
     }
 
     function setSortAscending(ascending) {

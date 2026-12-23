@@ -18,10 +18,13 @@ Item {
 
     property string query: ""
     property var filters: ({ type: "any", minSize: "", maxSize: "", date: "any", content: "" })
-    property string scope: "here"
     property string path: ""
     // the search row is shown
     property bool open: false
+    // its answer is up, and it lies at the foot of that
+    property bool asking: false
+    // what the filters popup hangs from
+    property Item tuner: null
     property bool canBack: false
     property bool canForward: false
     property string notice: ""
@@ -38,7 +41,6 @@ Item {
 
     readonly property alias searchField: field
     readonly property bool filterPopupVisible: filterPopup.visible
-    readonly property int gap: LithicTokens.space.s1
     readonly property int activeFilterCount: chips.length
     // a path in the field goes somewhere, anything else is looked for
     readonly property bool goes: /^[~\/]/.test(field.text)
@@ -73,9 +75,10 @@ Item {
     }
 
     signal queryEdited(string text)
+    // the results on the sheet, or the first of them at once
     signal submitted()
+    signal firstWanted()
     signal closeRequested()
-    signal scopeRequested(string scope)
     signal filtersEdited(var filters)
     signal filterOpened()
     signal entered()
@@ -104,7 +107,8 @@ Item {
         root._put("");
         root.closeRequested();
     }
-    function openFilterPopup() { filterPopup.open(); }
+    function openFilterPopup() { root.filterOpened(); filterPopup.open(); }
+    function toggleFilterPopup() { filterPopup.visible ? filterPopup.close() : root.openFilterPopup(); }
     function closeFilterPopup() { filterPopup.close(); }
 
     function _put(text) {
@@ -120,32 +124,44 @@ Item {
 
     // ── its size ──
     readonly property int line: 34
-    readonly property real more: (work.visible ? work.height + 8 : 0) + (root.open ? choices.height + 8 : 0)
-    readonly property real wide: Math.min(root.room, root.open || field.activeFocus ? 500 : root.tasks.length ? 420
-        : (root.telling ? Math.max(340, tale.implicitWidth + (undo.visible ? undo.width + 8 : 0) + 160) : 340) + (tray.visible ? tray.width : 0))
+    readonly property real more: (work.visible && !root.asking ? work.height + 8 : 0)
+    readonly property real wide: Math.min(root.room, root.asking || field.activeFocus ? 596 : root.open ? 460 : root.tasks.length ? 420
+        : (root.telling ? Math.max(380, tale.implicitWidth + (undo.visible ? undo.width + 8 : 0) + 160) : 380) + (tray.visible ? tray.width : 0))
     Spring { id: broad; kind: "move"; target: root.wide; epsilon: 0.3; duration: 220 }
     Spring { id: high; kind: "move"; target: root.line + root.more; epsilon: 0.3; duration: 220 }
     implicitWidth: broad.value
     implicitHeight: high.value
 
-    component Way: Plaque {
-        part: "iconButton"
-        kind: "quiet"
+    component Way: T.AbstractButton {
+        id: way
+        property string glyph: ""
+        property string accessibleName: ""
         width: 28
         height: 28
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        hoverEnabled: true
         focusPolicy: Qt.NoFocus
+        Accessible.name: accessibleName
+        opacity: enabled ? 1 : 0.32
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        background: CutRect {
+            part: "iconButton"
+            fill: way.hovered ? Lithic.stone4 : "transparent"
+            Behavior on fill { ColorAnimation { duration: Tone.quick } }
+        }
+        contentItem: Item {
+            scale: way.down ? 0.86 : way.hovered ? 1.1 : 1
+            Behavior on scale { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutBack } }
+            Sign { anchors.centerIn: parent; name: way.glyph; size: 18; ink: way.hovered ? Lithic.fg : Lithic.fg2 }
+        }
     }
 
     CutRect {
         id: plate
         anchors.fill: parent
         part: "search"
-        fill: Lithic.mix(Tone.side, Lithic.fg, (Lithic.dark ? 0.1 : 0.06) + (field.activeFocus ? 0.02 : touch.hovered ? 0.015 : 0))
-        strokeWidth: 1
-        strokeColor: field.activeFocus ? Lithic.alpha(Tone.accent, 0.7) : Tone.paneStroke
+        fill: Lithic.mix(Tone.side, Lithic.fg, (Lithic.dark ? 0.12 : 0.07) + (root.asking ? 0.08 : touch.hovered ? 0.015 : 0))
         ChiselColorBehavior on fill { duration: Lithic.style.motion.hoverIn }
-        ChiselColorBehavior on strokeColor { duration: Lithic.style.motion.hoverIn }
         // it never lets a press through to the files behind
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onClicked: root.focusField(false); onWheel: event => event.accepted = true }
         HoverHandler { id: touch }
@@ -158,53 +174,15 @@ Item {
         // ── running work ──
         OperationProgress {
             id: work
-            visible: root.tasks.length > 0
+            visible: root.tasks.length > 0 && !root.asking
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.margins: 10
-            anchors.bottom: root.open ? choices.top : row.top
-            anchors.bottomMargin: root.open ? 8 : 0
+            anchors.bottom: row.top
             height: implicitHeight
             tasks: root.tasks
             onDismiss: id => root.dismissTask(id)
             onClearCompleted: root.clearCompleted()
-        }
-
-        // ── where to look, and what for ──
-        Flow {
-            id: choices
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.margins: 13
-            anchors.bottom: row.top
-            anchors.bottomMargin: 2
-            spacing: root.gap
-            opacity: root.open ? 1 : 0
-            visible: opacity > 0
-            enabled: root.open
-            Behavior on opacity { NumberAnimation { duration: Tone.quick } }
-
-            Segmented {
-                objectName: "searchScope"
-                model: [I18n.tr("Here"), I18n.tr("Everywhere")]
-                currentIndex: root.scope === "everywhere" ? 1 : 0
-                accessibleName: I18n.tr("Search scope")
-                onActivated: index => root.scopeRequested(index === 0 ? "here" : "everywhere")
-            }
-            Repeater {
-                model: root.chips
-                delegate: Filters {
-                    required property var modelData
-                    objectName: "searchChip-" + modelData.key
-                    model: [modelData.label]
-                    currentIndex: 0
-                    accessibleName: modelData.label
-                    onActivated: index => {
-                        root.filterOpened();
-                        filterPopup.open();
-                    }
-                }
-            }
         }
 
         // ── the slim line itself ──
@@ -221,17 +199,17 @@ Item {
                 id: ways
                 anchors.left: parent.left
                 height: parent.height
-                Way { glyph: "arrow_back"; accessibleName: I18n.tr("Back"); enabled: root.canBack; onClicked: root.back() }
-                Way { glyph: "arrow_forward"; accessibleName: I18n.tr("Forward"); enabled: root.canForward; onClicked: root.forward() }
+                Way { glyph: I18n.rtl ? "forward" : "back"; accessibleName: I18n.tr("Back"); enabled: root.canBack; onClicked: root.back() }
+                Way { glyph: I18n.rtl ? "back" : "forward"; accessibleName: I18n.tr("Forward"); enabled: root.canForward; onClicked: root.forward() }
             }
 
-            Glyph {
+            Sign {
                 id: sign
                 anchors.left: ways.right
                 anchors.leftMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                size: 17
-                name: root.telling ? (root.noticeIsError ? "error" : "check") : root.goes ? "arrow_forward" : "search"
+                size: 18
+                name: root.telling ? (root.noticeIsError ? "error" : "check") : root.goes ? "go" : "search"
                 ink: root.telling && root.noticeIsError ? Lithic.jasper : root.telling || field.activeFocus ? Tone.accent : Lithic.fg3
             }
 
@@ -250,15 +228,15 @@ Item {
                 selectionColor: Lithic.sel
                 selectedTextColor: Lithic.onSel
                 font.family: Lithic.font.sans
-                font.pixelSize: 13
+                font.pixelSize: 14
                 selectByMouse: true
-                Accessible.name: I18n.tr("Find files or go to a path")
+                Accessible.name: I18n.tr("Find, go to, or ask")
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width
                     horizontalAlignment: Text.AlignLeft
                     visible: field.text === "" && field.preeditText === ""
-                    text: I18n.tr("Find, or go to a path")
+                    text: I18n.tr("Find, go to, or ask")
                     typeRole: "detail"
                     inkRole: "fg3"
                     elide: Text.ElideRight
@@ -272,13 +250,13 @@ Item {
                     if (activeFocus) {
                         root.noticeRead();
                         root.entered();
-                    } else if (root.goes) {
+                    } else {
                         // an abandoned path must not stay in the field
-                        root._put(root.query);
+                        if (root.goes) root._put(root.query);
                     }
                 }
                 function go() {
-                    if (!root.goes) return root.submitted();
+                    if (!root.goes) return root.firstWanted();
                     const typed = field.text;
                     root._put("");
                     root.wentTo(typed);
@@ -362,20 +340,13 @@ Item {
                     Way { objectName: "putDown"; visible: !root.telling; glyph: "close"; accessibleName: I18n.tr("Put down"); onClicked: root.putDown() }
                 }
 
-                Way {
-                    id: filterButton
-                    objectName: "searchFilterButton"
-                    visible: root.open
-                    kind: root.activeFilterCount > 0 ? "gold" : "quiet"
-                    glyph: "tune"
-                    accessibleName: I18n.tr("Search filters")
-                    onClicked: {
-                        if (filterPopup.visible) filterPopup.close();
-                        else {
-                            root.filterOpened();
-                            filterPopup.open();
-                        }
-                    }
+                Label {
+                    visible: !root.open && !root.telling && !field.activeFocus && !tray.visible
+                    anchors.verticalCenter: parent.verticalCenter
+                    rightPadding: 10
+                    text: "/"
+                    typeRole: "monoSm"
+                    inkRole: "fg3"
                 }
                 Way {
                     objectName: "searchCloseButton"
@@ -397,10 +368,11 @@ Item {
 
     SearchFilterPopup {
         id: filterPopup
-        parent: filterButton
-        anchorItem: filterButton
-        opener: filterButton
+        parent: root.tuner || root
+        anchorItem: root.tuner || root
+        opener: root.tuner
         filters: root.filters
         onFiltersEdited: filters => root.filtersEdited(filters)
+        onClosed: if (root.asking) root.focusField(false)
     }
 }

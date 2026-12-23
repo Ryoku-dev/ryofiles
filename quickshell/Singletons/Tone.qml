@@ -20,7 +20,8 @@ Singleton {
     readonly property var _planes: Lithic.planes()
     readonly property color side: _planes.side
     readonly property color pane: _planes.pane
-    readonly property color paneStroke: _planes.paneStroke
+    // Lithic sets a sheet apart by its tone and draws it with a fine line as well
+    readonly property color paneStroke: engraved ? Lithic.mix(pane, Lithic.fg, 0.13) : _planes.paneStroke
     readonly property color card: _planes.card
     readonly property color cardStroke: _planes.cardStroke
     readonly property color line: Lithic.alpha(Lithic.fg, Lithic.dark ? 0.08 : 0.1)
@@ -31,7 +32,19 @@ Singleton {
         : Lithic.alpha(Lithic.fg, _style.alpha.hoverPlane)
     readonly property color press: engraved ? Lithic.alpha(Lithic.fg, Lithic.dark ? 0.1 : 0.12)
         : Lithic.alpha(Lithic.fg, _style.alpha.pressRow)
-    readonly property color accent: Lithic.sel
+    readonly property color accent: engraved ? Lithic.gold : Lithic.sel
+
+    // a folder is paper too, a shade over its sheet, and drawn by its line
+    readonly property color folderFront: Lithic.mix(pane, Lithic.fg, 0.055)
+    readonly property color folderBack: Lithic.mix(pane, Lithic.fg, 0.14)
+    readonly property color folderLine: Lithic.mix(pane, Lithic.fg, 0.22)
+    readonly property color chosenFill: Lithic.mix(pane, accent, 0.26)
+    // the card under code, sound and archives
+    readonly property color plate: Lithic.mix(pane, Lithic.fg, 0.1)
+    // a page of prose is paper in the dark as well
+    readonly property color paper: Lithic.dark ? Lithic.mix(Lithic.fg, pane, 0.04) : Lithic.mix(pane, Lithic.white, 0.75)
+    readonly property color paperInk: Lithic.dark ? Lithic.mix(pane, Lithic.fg, 0.08) : Lithic.fg
+    readonly property color paperFaint: Lithic.dark ? Lithic.mix(pane, Lithic.fg, 0.28) : Lithic.fg2
 
     // the roles a chosen line and a row of a list wear: the style names their face and
     // its ink, so a round design's selection is its own container rather than a wash
@@ -47,14 +60,14 @@ Singleton {
 
     // A file item's selection and hover. Lithic keeps its faint washes; a round
     // design lays the role's ink over the page, as its list rows do.
-    readonly property color selectionWash: engraved ? Lithic.alpha(Lithic.sel, 0.32) : rowOn
-    readonly property color selectionHoverWash: engraved ? Lithic.alpha(Lithic.sel, 0.40)
+    readonly property color selectionWash: engraved ? chosenFill : rowOn
+    readonly property color selectionHoverWash: engraved ? Lithic.mix(chosenFill, Lithic.fg, 0.05)
         : Lithic.mix(rowOn, rowOnInk, _style.alpha.hoverPlane)
-    readonly property color boxWash: engraved ? Lithic.alpha(Lithic.sel, 0.12)
+    readonly property color boxWash: engraved ? Lithic.alpha(accent, 0.26)
         : Lithic.alpha(accent, _style.look.layer ? 0.16 : 0.12)
     readonly property color hoverWash: engraved ? Lithic.alpha(Lithic.fg, 0.06)
         : Lithic.alpha(rowInk, _style.alpha.hoverPlane)
-    readonly property color accentInk: Lithic.onSel
+    readonly property color accentInk: engraved ? Lithic.onGold : Lithic.onSel
     // the open page's wash and the ink on it
     readonly property color select: engraved ? Lithic.container : Lithic.paint("navOn")
     readonly property color selectInk: engraved ? Lithic.containerInk : Lithic.paint("navOnInk")

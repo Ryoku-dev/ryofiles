@@ -19,6 +19,7 @@ ShellRoot {
         TestCase {
             when: main.usingBackend && main.files.length >= 4
             property var searchBar
+            property var answer
             property var searchField
             property var filterButton
             property var closeButton
@@ -53,7 +54,14 @@ ShellRoot {
                     && main.filteredFiles.length === 4);
             }
 
+            // the filters and the scope lie in the answer the bar grows into
+            function ask() {
+                if (!main.asking) mouseClick(searchField);
+                tryVerify(() => main.asking && answer.settled > 0.99);
+            }
+
             function openFilter() {
+                ask();
                 mouseClick(filterButton);
                 tryCompare(filterPopup, "opened", true);
             }
@@ -70,12 +78,13 @@ ShellRoot {
             function commitQuery(text) {
                 searchField.forceActiveFocus();
                 searchField.text = text;
-                keyClick(Qt.Key_Return);
+                keyClick(Qt.Key_Down);
             }
 
             function test_search() {
                 searchBar = findChild(main, "searchBar");
                 searchField = findChild(main, "searchField");
+                answer = findChild(main, "answer");
                 filterButton = findChild(main, "searchFilterButton");
                 closeButton = findChild(main, "searchCloseButton");
                 filterPopup = findChild(main, "searchFilterPopup");
@@ -91,7 +100,7 @@ ShellRoot {
                 everywhereButton = scope ? scope.contentItem.children.find(child => child.text === "Everywhere") : null;
                 viewMenu = findChild(main, "viewMenu");
                 viewMenuItems = findChild(main, "viewMenuItems");
-                verify(searchBar && searchField && filterButton
+                verify(searchBar && answer && searchField && filterButton
                     && closeButton && filterPopup && contentField && minField && maxField
                     && typePicker && datePicker && sidebar && filePane && hereButton
                     && everywhereButton && viewMenu && viewMenuItems);
@@ -120,11 +129,11 @@ ShellRoot {
                 tryVerify(() => !main.searchBarOpen);
                 waitRestored();
 
-                // 2. A click in the bar is all it takes; it grows upwards for the scope.
+                // 2. A click in the bar is all it takes; it grows into its answer.
                 mouseClick(searchField);
                 tryVerify(() => main.searchBarOpen);
                 tryVerify(() => searchField.activeFocus);
-                tryVerify(() => searchBar.height > slim + 20);
+                tryVerify(() => answer.visible && answer.height > 3 * slim && answer.width > 500);
 
                 // 3. Live search waits for the debounce, then finds matches
                 //    recursively with relative names and updates the status.
@@ -136,19 +145,22 @@ ShellRoot {
                 verify(names().includes("report-deep.md"));
                 verify(relativeNames().includes("sub/report-deep.md"));
                 compare(main.searchRoot, root);
-                compare(main.statusText, "2 results");
+                verify(!main.showsResults, "the sheet keeps its files while the reader types");
+                tryCompare(main.shownFiles, "length", 4);
+                tryVerify(() => findChild(answer, "hit-1") !== null);
 
-                // 4. Enter commits immediately and moves focus to the listing.
+                // 4. Down commits immediately, puts the results on the sheet and
+                //    moves focus to them.
                 commitQuery("notes");
                 waitSearch(1);
                 compare(names()[0], "notes.txt");
                 tryVerify(() => filePane.activeFocus);
+                verify(main.showsResults);
+                compare(main.statusText, "1 result");
 
-                // 5. Clearing the query and committing restores the folder
-                //    listing while the bar stays open.
+                // 5. Clearing the query and committing restores the folder.
                 commitQuery("");
                 waitRestored();
-                verify(main.searchBarOpen);
                 compare(main.searchText, "");
 
                 // 6. Filter popup: type, content, size validation and hidden files.
@@ -212,9 +224,11 @@ ShellRoot {
                 commitQuery("report");
                 waitSearch(2);
                 verify(!names().includes("report-other.txt"));
+                ask();
                 mouseClick(everywhereButton);
                 tryCompare(main, "searchScope", "everywhere");
                 compare(Config.searchScope, "everywhere");
+                verify(main.asking && searchField.activeFocus, "the answer stays and the reader can type on");
                 waitSearch(3);
                 verify(names().includes("report-other.txt"));
                 verify(relativeNames().includes("Other/report-other.txt"));
@@ -262,6 +276,19 @@ ShellRoot {
                     && main.searchResults.length === 2 && main.searchBarOpen);
                 compare(main.searchText, "report");
                 verify(names().includes("report.txt"));
+
+                // 10b. Words that say what is meant are read as such, and Enter
+                //      opens the first hit.
+                ask();
+                searchField.text = "all folders";
+                waitSearch(1);
+                compare(names()[0], "sub");
+                compare(main.asked.chips.map(chip => chip.kind), ["type"]);
+                searchField.text = "sub";
+                keyClick(Qt.Key_Return);
+                tryVerify(() => main.currentPath === root + "/sub" && !main.asking && !main.searchActive);
+                main.goBack();
+                tryVerify(() => main.currentPath === root);
 
                 // 11. Opening a folder result leaves search and opens that folder.
                 openFilter();

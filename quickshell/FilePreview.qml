@@ -5,13 +5,11 @@
 // palette, or a page with its first lines or its kind. Qt never decodes a file
 // directly; only the backend's validated PNG is loaded here.
 import QtQuick
-import QtQuick.Shapes
 import Quickshell
 import Lithic
 import Ryoku.Ui.Singletons
 import "Singletons"
 import "lib/files.js" as Files
-import "lib/folio.js" as Folio
 import "lib/places.js" as Places
 import "lib/urls.js" as Urls
 import "lib/prefetch.js" as Prefetch
@@ -22,19 +20,17 @@ Item {
     required property var modelData
     property string iconName: "folder"
     property int imageSize: 0
-    // A tile: pictures are cut to one height, folders show what is in them and
-    // text its first lines. artWidth is the most a picture may take across.
+    // A tile: the art fills this item, which its owner gives the file's shape.
+    // Folders show what is in them, text its first lines.
     property bool rich: false
-    property int artWidth: preview.imageSize
     // the size asked of the backend, by its longer side
     property int pictureSize: preview.imageSize
+    // a smaller picture that is already there, until the right one is
+    property string standIn: ""
+    readonly property string _until: failed ? "" : (generated.asynchronous ? "" : standIn) || Backend.earlier[thumbKey] || ""
     // 0 to 1 while the pointer or a drag is on it
     property real lifted: 0
     property bool chosen: false
-    // what lies under the corners
-    property color behind: Tone.pane
-    // Grid seats wide previews against the name. Row layouts center them.
-    property int verticalAlignment: Image.AlignVCenter
     // The owning view clears this while the tile is far outside the viewport,
     // so offscreen delegates do not queue decoder work.
     property bool nearViewport: true
@@ -54,7 +50,11 @@ Item {
     readonly property string baseKind: !modelData ? "file" : modelData.kind === "link" ? modelData.linkKind || "file" : modelData.kind
     readonly property bool isFolder: baseKind === "dir"
     // what the art covers, for a ring round it
-    readonly property Item art: isFolder ? folder.item : generated.ready ? frame : paper.item
+    readonly property Item art: isFolder ? folder.item : generated.ready ? generated : paper.item
+    readonly property string artKind: Files.artKind(modelData)
+    property real corner: rich ? 8 : Math.min(Lithic.partCorner("tile", imageSize, imageSize), imageSize * 0.12)
+    // the picture turned out to have another shape than was thought
+    signal shaped(real ratio)
 
     // The request this delegate owns, so it can cancel exactly that work when
     // the tile scrolls away, is reused for another file, or is destroyed.
@@ -65,7 +65,7 @@ Item {
     // destroyed delegate.
     property var _ticket: null
 
-    width: preview.artWidth
+    width: preview.imageSize
     height: preview.imageSize
 
     // One key expression for the binding and the cache read.
@@ -149,57 +149,27 @@ Item {
     }
     Component.onDestruction: preview.cancelRequest()
 
-    readonly property real corner: Math.min(Lithic.partCorner("tile", imageSize, imageSize), imageSize * 0.09)
-
-    Item {
-        id: frame
-        // how wide it is for its height; a tile keeps one height and trims the rest
-        readonly property real ratio: generated.ready ? generated.implicitWidth / Math.max(1, generated.implicitHeight) : 1.35
-        readonly property real wide: preview.rich ? Math.max(preview.height * 0.6, Math.min(preview.artWidth, preview.height * ratio))
-            : Math.min(preview.artWidth, preview.height * ratio)
-        width: Math.round(wide)
-        height: preview.rich ? preview.height : Math.round(Math.min(preview.height, wide / ratio))
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: preview.verticalAlignment === Image.AlignBottom ? parent.height - height : Math.round((parent.height - height) / 2)
-        // only the small zoom under the pointer reaches past the edge
-        clip: preview.lifted > 0
-        opacity: generated.ready ? 1 : 0
+    Print {
+        id: generated
+        readonly property real wide: Math.min(preview.width, preview.height * (ratio || 1.35))
+        anchors.centerIn: parent
+        width: preview.rich ? preview.width : Math.round(wide)
+        height: preview.rich ? preview.height : Math.round(wide / (ratio || 1.35))
+        // a stand-in is there in the frame that shows the tile
+        asynchronous: preview.standIn === ""
+        source: preview.needsGenerated ? Urls.fileUrl(preview.previewFile || preview._until) : ""
+        corner: preview.corner
+        zoom: 1 + 0.045 * preview.zoom
+        opacity: ready ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+        Behavior on opacity { enabled: preview.previewFile !== "" && !preview._until; NumberAnimation { duration: Tone.quick } }
 
-        Image {
-            id: generated
-            readonly property bool ready: status === Image.Ready
-            anchors.fill: parent
-            source: preview.needsGenerated ? Urls.fileUrl(preview.previewFile) : ""
-            fillMode: Image.PreserveAspectCrop
-            mipmap: true
-            cache: true
-            scale: 1 + 0.045 * preview.lifted
-
-            onStatusChanged: {
-                if (status === Image.Error && preview.modelData && preview.previewFile !== "") {
-                    Backend.forgetThumbnail(preview.modelData.path, preview.pictureSize);
-                    preview.previewFile = "";
-                    thumbRequest.restart();
-                }
-            }
-        }
-        // The corners are painted over in what lies behind: a clip in the shape
-        // of each picture would cost a grid of them its smooth scrolling.
-        Shape {
-            anchors.fill: parent
-            preferredRendererType: Shape.CurveRenderer
-            ShapePath {
-                strokeWidth: -1
-                fillColor: preview.behind
-                fillRule: ShapePath.OddEvenFill
-                PathSvg {
-                    readonly property real w: Math.max(1, frame.width)
-                    readonly property real h: Math.max(1, frame.height)
-                    path: "M-1 -1H" + (w + 1) + "V" + (h + 1) + "H-1Z"
-                        + Folio.outline([[0, 0], [w, 0], [w, h], [0, h]], { cut: Lithic.style.shape !== "round", corner: preview.corner })
-                }
+        onStatusChanged: {
+            if (status === Image.Ready && preview.rich && preview.previewFile !== "") preview.shaped(ratio);
+            if (status === Image.Error && preview.modelData && preview.previewFile !== "") {
+                Backend.forgetThumbnail(preview.modelData.path, preview.pictureSize);
+                preview.previewFile = "";
+                thumbRequest.restart();
             }
         }
         // a film is told from a photo
@@ -215,14 +185,15 @@ Item {
             Glyph { anchors.centerIn: parent; name: "play_arrow"; filled: true; size: 16; ink: "white" }
         }
     }
+    // slower than the lift
+    property real zoom: lifted > 0 ? 1 : 0
+    Behavior on zoom { NumberAnimation { duration: Lithic.duration(500); easing.type: Easing.OutCubic } }
 
     Loader {
         id: folder
         active: preview.isFolder
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: preview.verticalAlignment === Image.AlignBottom ? 0 : (parent.height - height) / 2
-        width: Math.min(preview.artWidth, preview.rich ? preview.imageSize * 1.2 : preview.imageSize)
+        anchors.centerIn: parent
+        width: preview.rich ? preview.width : Math.min(preview.width, preview.imageSize)
         height: width * 113 / 138
         sourceComponent: FolderArt {
             id: drawn
@@ -230,28 +201,29 @@ Item {
             open: preview.lifted
             chosen: preview.rich && preview.chosen
             readonly property string path: preview.modelData ? preview.modelData.path : ""
-            onPathChanged: {
-                drawn.peek = null;
-                drawn.prints = [];
+            property bool asked: false
+            Component.onCompleted: drawn.recall()
+            onPathChanged: drawn.recall()
+            // what the folder showed when it was last seen, until it is read again
+            function recall() {
+                const known = Backend.covers[drawn.path];
+                drawn.asked = false;
+                drawn.peek = known ? known.peek : null;
+                drawn.prints = known ? known.prints : [];
             }
             // asked once the tile has stood still, like a picture
             Timer {
                 interval: 60
-                running: preview.rich && preview.nearViewport && preview.modelData.kind === "dir" && drawn.peek === null
+                running: preview.rich && preview.nearViewport && preview.modelData.kind === "dir" && !drawn.asked
                 onTriggered: {
                     const path = drawn.path;
-                    Backend.peekFolder(path, answer => { if (drawn && drawn.path === path) drawn.show(answer); });
+                    drawn.asked = true;
+                    Backend.cover(path, answer => {
+                        if (!drawn || drawn.path !== path || !answer) return;
+                        drawn.peek = answer.peek;
+                        if (JSON.stringify(drawn.prints) !== JSON.stringify(answer.prints)) drawn.prints = answer.prints;
+                    });
                 }
-            }
-            function show(answer) {
-                if (!answer) return;
-                drawn.peek = answer;
-                const made = [];
-                let left = answer.pictures.length;
-                answer.pictures.forEach((path, i) => Backend.thumbnail(path, 128, 1, file => {
-                    made[i] = file || "";
-                    if (--left === 0 && drawn && drawn.peek === answer) drawn.prints = made.filter(name => name !== "");
-                }));
             }
         }
     }
@@ -259,22 +231,20 @@ Item {
     Loader {
         id: paper
         // it stays under a picture until that has faded in
-        active: !preview.isFolder && frame.opacity < 1
+        active: !preview.isFolder && generated.opacity < 1
         readonly property bool awaited: preview.needsGenerated && !preview.failed
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        width: awaited ? frame.width : Math.round(height * 0.8)
-        height: awaited ? frame.height : preview.imageSize
+        anchors.centerIn: parent
+        width: preview.rich ? preview.width : awaited ? generated.width : Math.round(height * 0.8)
+        height: preview.rich ? preview.height : awaited ? generated.height : preview.imageSize
         sourceComponent: CutRect {
             id: leaf
             readonly property string path: preview.modelData ? preview.modelData.path : ""
+            readonly property bool prose: preview.artKind === "page" && preview.rich
             property var page: null
             onPathChanged: leaf.page = null
             design: Lithic.style.shape === "round" ? "native" : ""
             cut: preview.corner
-            fill: Lithic.mix(Tone.pane, Lithic.fg, Lithic.dark ? 0.09 : 0.05)
-            strokeWidth: 1
-            strokeColor: Lithic.alpha(Lithic.fg, Lithic.dark ? 0.1 : 0.14)
+            fill: prose ? Tone.paper : Tone.plate
 
             Timer {
                 interval: 60
@@ -287,27 +257,51 @@ Item {
             Loader {
                 active: leaf.page !== null
                 anchors.fill: parent
-                anchors.margins: Math.round(leaf.width * 0.09)
-                sourceComponent: TextPage { small: true; page: leaf.page; scale: Math.max(0.6, leaf.width / 150) }
+                anchors.margins: Math.round(leaf.height * 0.09)
+                sourceComponent: TextPage { small: true; page: leaf.page; paper: leaf.prose; scale: Math.max(0.6, leaf.height / 128) }
+            }
+            // sound: a wave that runs while the pointer is on it
+            Loader {
+                active: preview.rich && preview.artKind === "audio"
+                anchors.fill: parent
+                sourceComponent: Row {
+                    id: wave
+                    leftPadding: leaf.width * 0.07
+                    spacing: leaf.width / 95
+                    property real beat: 0
+                    NumberAnimation on beat {
+                        running: preview.lifted > 0 && !Lithic.reduceMotion
+                        from: 0; to: 2 * Math.PI; duration: 1500; loops: Animation.Infinite
+                    }
+                    Repeater {
+                        model: 34
+                        Rectangle {
+                            required property int index
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: (leaf.width * 0.86 - 33 * wave.spacing) / 34
+                            height: leaf.height * (0.12 + 0.62 * Math.abs(Math.sin(index * 1.7) * Math.cos(index * 0.31)))
+                                * (1 - 0.32 * preview.lifted * (1 + Math.sin(wave.beat * 2 + index * 0.5)))
+                            color: Tone.accent
+                        }
+                    }
+                }
             }
             Glyph {
-                visible: leaf.page === null && !paper.awaited
+                visible: leaf.page === null && !paper.awaited && preview.artKind !== "audio" && !(preview.rich && preview.artKind === "archive" && end.text)
                 anchors.centerIn: parent
                 anchors.verticalCenterOffset: end.visible ? -end.height * 0.6 : 0
                 name: Files.glyphFor(preview.baseKind)
-                size: Math.round(leaf.height * (preview.rich ? 0.36 : 0.62))
-                ink: Lithic.mix(Lithic.fg2, Tone.accent, 0.5)
+                size: Math.round(leaf.height * (preview.rich ? 0.3 : 0.62))
+                ink: leaf.prose ? Tone.paperFaint : Lithic.fg3
             }
             Label {
                 id: end
-                visible: preview.rich && leaf.page === null && !paper.awaited && text !== ""
+                visible: preview.rich && leaf.page === null && !paper.awaited && preview.artKind !== "audio" && text !== ""
                 anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: Math.round(leaf.height * 0.1)
-                typeRole: "caption"
-                font.family: Lithic.font.mono
-                inkRole: "fg3"
-                text: preview.modelData ? Files.ending(preview.modelData.name) : ""
+                y: preview.artKind === "archive" ? (parent.height - height) / 2 : parent.height * 0.9 - height
+                typeRole: "monoSm"
+                ink: leaf.prose ? Tone.paperFaint : Lithic.fg3
+                text: preview.modelData ? Files.ending(preview.modelData.name).toLowerCase() : ""
             }
         }
     }

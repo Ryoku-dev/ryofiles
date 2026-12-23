@@ -307,8 +307,8 @@ When a folder extends past the bottom of the pane, drag the scrollbar on
 the right or scroll over it with the mouse wheel. This keeps your selection.
 
 - **Drag from blank space** or a gap between items to draw a selection box.
-  At all seven sizes, each layout leaves at least 10 px between items
-  and along the left and right edges of the file pane.
+  Tiles leave 14 px between them at every size. In a list, start beside
+  the lines.
   Hold the pointer near the top or bottom edge to scroll. Release to keep
   the highlighted files, or press **Escape** to restore the original selection.
   Hold **Ctrl** when starting the box to toggle the items it touches, or
@@ -342,18 +342,16 @@ formats. Choose **Show Less** or reopen the menu to return to the first list.
 Only Word and Excel write document contents. Those two choices need a
 filesystem that supports unnamed temporary files.
 
-Open the **three-dot menu** and click **Layout**. The submenu opens to the
-left, or to the right in right-to-left interfaces. Ryofiles remembers your
-layout between launches. The three buttons at the top right choose **Grid**,
-**List** and **Details**.
+The buttons beside the folder's name choose **Tiles**, **List** or **By day**.
+At Home there is also **Overview**. **Details**, a table with its own columns, is in the menu
+next to them under **Layout**. Ryofiles remembers your choice between launches.
 
-- **List** shows **1, 2 or 3 files across**, each with an icon or preview
-  and its name. Narrow panes temporarily show fewer files across. Widen the
-  pane or reduce the icon size to bring the remaining columns back.
-- **Grid** shows preview tiles. A single row stays compact. With multiple
-  rows, the gaps between tiles match the space along both sides of the pane.
-  Names wrap across up to two lines. If a name still needs more space,
-  the middle of the last line becomes an ellipsis so you can see the ending.
+- **Tiles** fill the width in rows of one height, each picture in its own shape.
+  A long name loses its middle, so you can still see the ending.
+- **List** shows one file to a line with its picture, kind, size and date.
+- **By day** groups the tiles under the days they changed.
+- **Overview** is what Home opens on: where you left off, your disk, old
+  downloads, what changed today and the folders you keep close.
 - **Details** shows one file per row with **Name, Type, Size and Modified**.
   Size shows file sizes and counts the immediate contents of folders.
   Open Properties for a folder's total size.
@@ -406,6 +404,7 @@ updater helper does, and the Go backend keeps its no-network rule.
 - `tests/release.sh` tests version bumps against a disposable local Git remote
 - `tests/app-icon.sh` checks the four folder icons and launcher handling with `jq` in a disposable directory
 - `tests/file-gestures.sh` runs the app offscreen with QtTest and a disposable home
+- `tests/home.sh` covers Home, the way into a folder and back, and the double click
 - `tests/tabs.sh`, `tests/search.sh` and `tests/live-refresh.sh` cover folder tabs, recursive search and live refresh
 - `tests/session.sh` covers cold boot on the home folder and tabs restoring across launches
 - `tests/file-creation.sh` checks creation, collisions and cancellation in a disposable home

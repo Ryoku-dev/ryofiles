@@ -3,15 +3,16 @@
 ## Unreleased
 
 - **An update no longer breaks a window that is open.** It said "unknown command" and lost its folder pictures, because the new window files met the old background process. A packaged window now stays as it was opened, and one that is newer than its process starts the right one by itself.
-- **A new window.** The open folder is a sheet with its name on a folder tab. The folders above it stand in one long line at its side, with your other tabs below them, so one click goes up any number of levels. Places are plain icons at the edge.
-- **One slim bar at the foot does the finding and the going.** Type to search, or start with `/` or `~` to go to a path. It also says what just happened, with Undo beside it, holds the files you cut or copied until you put them down, and shows running jobs. It grows only when it has more to show.
-- **Folders show what is in them.** They are drawn in your colours, with their first pictures looking out and a count of what is inside. The pictures rise under the pointer, and opening the folder deals its files out of it.
+- **A new window.** The open folder is a sheet with its name on a folder tab, in a tone of its own beside the darker sidebar. The folders above it stand in one long line at its side, with your other tabs below them, so one click goes up any number of levels. Places are plain line icons at the edge.
+- **Home shows where you left off.** It has the last folder and file you had open, what fills your disk, old downloads, what changed today, and the folders you keep close. Press Tiles there to see the plain files instead.
+- **Everything moves from where it was.** A folder grows into its sheet with the pictures that looked out of it, and folds back when you go up. A new view, size or order moves the files to their new places. A picture you click flies to the panel. Reduced motion turns all of it off.
+- **Tiles fill the width in rows,** each picture in its own shape, and the names stay readable. The views are Tiles, List and By day.
+- **One slim bar at the foot does the finding and the going.** Type to search, and the first files show with their pictures. "photos this week" or "videos over 100 MB" works too. Enter opens the first, Down or Show all puts all of them on the sheet. Start with `/` or `~` to go to a path. The bar also says what just happened, with Undo beside it, holds the files you cut or copied until you put them down, and shows running jobs.
+- **Folders show what is in them.** They are drawn in your colours, with their first pictures looking out and a count of what is inside.
 - **Text files show their first lines** as a small page, Markdown and code included. Films carry a play mark, and other files say what they are.
-- **Pictures are sharp on dense screens** and share one height, so rows line up. Very wide ones are trimmed at the sides in the grid only.
-- **New installs start in Grid** at the third size. Your own choice stays.
-- **List rows are half as high** at each size.
+- **Pictures are sharp on dense screens.**
 
-- **A click tells you about a file first.** The panel at the right is on by default. It shows the picture in its own shape or the first lines, the facts, and what can be done with the file. With nothing chosen it says what the folder holds, so the files never move under the pointer. Ctrl+I hides it.
+- **A click tells you about a file first.** The panel comes in at the right with the picture or the first lines, the facts, and what can be done with the file. It goes when nothing is chosen, and Ctrl+I turns it off.
 - **Look closer without leaving the folder.** Space or a double click grows a picture out of the panel, and the arrow keys go to the next one. Space or Escape puts it back.
 - **Read text here.** Markdown is laid out as a page, with its tables, tasks, code and pictures, or shown as written. Code is coloured in about thirty languages with line numbers, and JSON on one line is laid out to read. The first MiB is read, nothing from the web is loaded, and a link opens only when clicked.
 - **Settings > View > Open pictures and text here** turns that off, so a double click opens each file in its own app again.
@@ -42,7 +43,7 @@
 - **Stop a running copy.** The cross on a job in the sidebar stops it and removes the half-made copy. It used to hide the job while the copy went on.
 - **A replace that stops or fails puts the old item back** from the Trash.
 - **The keyboard comes back after a menu closes.** Escape in the right-click menu left the arrows and typing dead until you clicked a file.
-- **Show in Folder** in the menu of a search result opens the folder that holds it. Enter or Down in the search field takes the first result.
+- **Show in Folder** in the menu of a search result opens the folder that holds it. 
 - **Modified Today lists the newest first** and never leaves the latest files out of a long list. Its row in the sidebar lights up while it is open.
 - **A renamed item stays selected.** The sidebar button says what it is when you hover.
 - **Empty Trash finishes a full Trash.** It was cut off after 15 seconds.

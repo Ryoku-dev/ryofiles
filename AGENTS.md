@@ -105,10 +105,20 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
 - The window shows first. Anything heavy is built when it is first needed, so
   bindings that reach into a lazy part must wait for its items to exist.
 - The frame, 2026-12-23: `Sidebar` is the rail of places, `Spine` the long line
-  (folders above, then the other tabs; the open tab is the sheet itself),
-  `Sheet` the paper with its tab and bay, `FindBar` the one bar at the foot.
+  of folders above with the other tabs under it, `FindBar` the one bar at the
+  foot and `Answer` the sheet it grows into. `lib/ask.js` reads what is typed.
   `lib/folio.js` holds every outline. The owner wants no panels, meters or
   lists at the left. The right-click menu lies over the bar on purpose.
+- The files: `Stage` holds two `Paper`s (a `Sheet` with its tab, bay and
+  `Board`) and moves one into or out of the folder that was drawn on the other.
+  `Board` places `FileTile`s by `lib/board.js`: tiles, list and days are three
+  plans for the same items, so a new view is a move. `Home` is the overview.
+- All motion runs on `Clock`: `Clock.run(name, spring, step)`. It ends at once
+  with reduced motion. Never animate a file with its own `Behavior` on x or y.
+- `Print` fills an outline with a picture. Its `fillTransform` counts in screen
+  pixels, so it multiplies by `Backend.pixelRatio`.
+- `outsideClickArea` in `MainWindow` decides a double click, because the panel
+  moves the files after the first one. `tests/home.sh` covers it.
 - `FilePreview` draws a file in every view; `rich` is the tile. A picture asks
   for `pictureSize`, and `Backend.pixelRatio` turns that into screen pixels.
 - Qt's JavaScript engine searches `Map` and `Set` one entry at a time. Never
@@ -587,8 +597,7 @@ for design-specific surfaces, washes, selection ink, nav metrics, menu sizes
 and scroll thumbs while keeping engraved ornaments gated on `Tone.engraved`.
 `FileMasthead.qml`, `FileScrollBar.qml`, `FileContextMenu.qml`,
 `FileSubmenu.qml`, `CreateNewMenu.qml`, `NewFileMenu.qml`, `ViewMenu.qml`,
-`ViewSizePopup.qml`, `StateWash.qml`, `FileGridItem.qml`,
-`FileListItem.qml`, `DetailsRow.qml`, `RailHead.qml`, `Sidebar.qml`,
+`ViewSizePopup.qml`, `StateWash.qml`, `DetailsRow.qml`, `RailHead.qml`, `Sidebar.qml`,
 `TreeRow.qml` and `MainWindow.qml` follow `Tone` instead of hardcoded Lithic
 cuts or menu dimensions. `tests/FileCreation.qml`, `tests/file-gestures.sh`
 and `tests/licensing.sh` pass across `lithic`, `material`, `adwaita` and
@@ -672,24 +681,6 @@ opens the same panel beside the menu. Both read and write
 `Config.setSizeStep`, which clamps one-based steps onto the seven view
 modes in `viewsize.js`. Escape or an outside click closes the panel; the
 toolbar popup leaves the file selection alone.
-
-Grid preview spacing, 2026-12-13, hand-tested and committed. The filename begins
-2 px below the preview box at every size. Grid bottom-aligns wide thumbnails
-so extra space sits above them. List and Details keep centered previews.
-
-Grid names, 2026-12-13, hand-tested and committed. `gridname.js` lays out plain
-text using the tile's Qt font metrics. Names get at least seven em of
-width and up to three lines. Only the final line can lose its middle.
-GridView reserves three lines for stable row and prefetch calculations.
-The type and highlight follow the actual line count. File operations
-still receive the original path. List and Details remain single-line.
-
-Grid spacing, 2026-12-13, hand-tested and committed. `gridMetrics` follows
-[Dolphin's Icons layout](https://github.com/KDE/dolphin/blob/v26.12.0/src/kitemviews/private/kitemlistviewlayouter.cpp#L412-L425).
-A single row stays compact. For multiple rows, N columns share N + 1 equal
-horizontal gaps including both edges. Each cell includes the gap before
-its tile. At step five in a 644 px pane, two 223 px tiles leave three
-66 px gaps. Blank space opens the pane menu on right-click.
 
 Item highlights, 2026-12-13, hand-tested and committed. `viewsize.js` sets the
 inner padding from the preview size in all three layouts. The clickable
@@ -804,9 +795,9 @@ other QML test seeds a session pointing at its scratch Documents folder,
 because the old tests assumed the app starts there.
 
 Thumbnail lifetime: decoded paths now live in `Backend.thumbnails`, a map
-that lasts until the folder changes, instead of in each grid delegate.
-`FileGridItem` reads from that map and `GridView` keeps one screen of tiles
-cached above and below the viewport. This stops scrolling from re-requesting
+that lasts until the folder changes, instead of in each tile.
+`Backend.earlier` keeps what a folder last showed as a stand-in until each file
+is checked again, and `Board` makes one screen and a bit of tiles. This stops scrolling from re-requesting
 previews and stops tiles that flash past from losing their thumbnail.
 Verified with a probe that a rendered path survives toggling grid view off
 and on.

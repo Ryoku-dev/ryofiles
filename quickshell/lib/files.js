@@ -68,6 +68,15 @@ function detailFor(kind) {
     return own(detailByKind, kind) || detailByKind.file;
 }
 
+// What a file is drawn as. Prose is a page, any other text is code.
+var prose = { md: 1, markdown: 1, txt: 1, text: 1, rst: 1, org: 1, tex: 1, log: 1, srt: 1, nfo: 1 };
+function artKind(data) {
+    var kind = !data ? "file" : data.kind === "link" ? data.linkKind || "file" : data.kind;
+    if (kind !== "text") return own(glyphByKind, kind) || kind === "dir" ? kind : "file";
+    var at = String(data.name).lastIndexOf(".");
+    return at < 1 || own(prose, String(data.name).slice(at + 1).toLowerCase()) ? "page" : "code";
+}
+
 function fileName(data) {
     return data.name || "";
 }
@@ -174,6 +183,7 @@ if (typeof module !== "undefined" && module.exports) {
         iconFor: iconFor,
         glyphFor: glyphFor,
         ending: ending,
+        artKind: artKind,
         detailFor: detailFor,
         fileName: fileName,
         fileType: fileType,
