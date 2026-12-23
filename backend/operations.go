@@ -609,7 +609,12 @@ func copyPathAt(ctx context.Context, dirFd int, name string, root *os.Root, rela
 		if err != nil {
 			return false, err
 		}
-		if err := copyWithContext(ctx, out, in); err != nil {
+		// btrfs and xfs can share the data until one side changes: a copy of
+		// any size in milliseconds. Elsewhere this fails and the bytes are read.
+		if unix.IoctlFileClone(int(out.Fd()), fd) != nil {
+			err = copyWithContext(ctx, out, in)
+		}
+		if err != nil {
 			out.Close()
 			return true, err
 		}

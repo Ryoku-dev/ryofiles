@@ -9,6 +9,7 @@
 - **Names that are not valid UTF-8 are refused, never guessed.** A look-alike name could have received the operation instead.
 - **Eject never powers off the disk the system runs from.** Long copies no longer hold up mounting or listing folders, and one operation takes up to 16384 items.
 
+- **Copies on one disk are instant.** On btrfs and xfs a copy shares the data until one side changes, so 4 GB takes milliseconds and no extra space.
 - **Stop a running copy.** The cross on a job in the sidebar stops it and removes the half-made copy. It used to hide the job while the copy went on.
 - **A replace that stops or fails puts the old item back** from the Trash.
 - **The keyboard comes back after a menu closes.** Escape in the right-click menu left the arrows and typing dead until you clicked a file.

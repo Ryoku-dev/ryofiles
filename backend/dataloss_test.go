@@ -170,3 +170,27 @@ func TestStoppedReplacePutsTheOldItemBack(t *testing.T) {
 		}
 	}
 }
+
+// A copy must be its own file, also where the filesystem shares the data.
+func TestCopyIsIndependentOfItsSource(t *testing.T) {
+	// The checkout's disk, since /tmp is often memory and cannot share data.
+	dir, err := os.MkdirTemp(".", "copy-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir, _ = filepath.Abs(dir)
+	source, target := filepath.Join(dir, "a.bin"), filepath.Join(dir, "target")
+	if err := os.Mkdir(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, source, strings.Repeat("data", 50000))
+	copied, apiErr := copyEntry(testCtx, source, target)
+	if apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	writeTestFile(t, source, "changed")
+	if body, err := os.ReadFile(copied); err != nil || string(body) != strings.Repeat("data", 50000) {
+		t.Fatalf("copy = %d bytes, %v: it followed its source", len(body), err)
+	}
+}
