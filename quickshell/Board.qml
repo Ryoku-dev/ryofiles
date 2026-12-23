@@ -255,6 +255,8 @@ Flickable {
         }
         for (const path in board._tiles) {
             const i = board._at[path];
+            // one that is held is the hand's: without it the drag would end
+            if (board._tiles[path].hitArea && board._tiles[path].hitArea.pressed) continue;
             if (i < near.first || i > near.last) { board._put(board._tiles[path]); delete board._tiles[path]; }
         }
         surroundings.span = near;

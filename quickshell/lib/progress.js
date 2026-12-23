@@ -55,6 +55,11 @@ function prune(tasks, now, keepMs) {
     });
 }
 
+// Work that is over in a moment is told by what it did, not by a bar.
+function shown(tasks, now) {
+    return tasks.filter(task => task.failed || (task.finished ? task.finishedAt : now) - task.startedAt >= 500);
+}
+
 function ordered(tasks) {
     const failed = tasks.filter(task => task.failed);
     const running = tasks.filter(task => !task.failed && !task.finished);
@@ -97,7 +102,7 @@ function tracked(command) {
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         start: start, advance: advance, finish: finish,
-        remove: remove, clearCompleted: clearCompleted, prune: prune,
+        remove: remove, clearCompleted: clearCompleted, prune: prune, shown: shown,
         partition: partition, ratio: ratio, count: count, elapsed: elapsed,
         tracked: tracked, collapsedLimit: collapsedLimit,
         rowHeight: rowHeight

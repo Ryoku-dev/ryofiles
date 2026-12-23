@@ -122,7 +122,12 @@ Item {
     property var sharper: ({})
     // counts the covers that came, for the folders on the shelf
     property int news: 0
-    Connections { target: Backend; enabled: home.live; function onCovered() { home.news++; } }
+    Connections {
+        target: Backend
+        enabled: home.live
+        function onCovered() { home.news++; }
+        function onReopened() { for (const place of home.kept) Backend.cover(place.path, () => {}); }
+    }
     // What fills the disk takes a walk through the folders: later, one by one,
     // and not again for a while.
     Timer {

@@ -216,6 +216,7 @@ Item {
                 drawn.peek = known ? known.peek : null;
                 drawn.prints = known ? known.prints : [];
             }
+            Connections { target: Backend; function onReopened() { drawn.asked = false; } }
             // asked once the tile has stood still, like a picture
             Timer {
                 interval: 60

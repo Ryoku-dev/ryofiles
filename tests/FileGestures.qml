@@ -232,7 +232,17 @@ ShellRoot {
                     compare(main.selectedPaths, [a, b]);
                     drop(0, item(2), Qt.NoModifier, true);
                     verify(!menu.visible);
-                    drop(0, item(2));
+                    // the folder changes under the hand: the list waits for the drop
+                    const held = item(0), goal = item(2);
+                    mousePress(held, held.width / 2, held.height / 2);
+                    mouseMove(held, held.width / 2 + 24, held.height / 2, 10, Qt.LeftButton);
+                    Backend.dirChanged(folder, ["new"], true, false);
+                    wait(500);
+                    verify(held.transfer.active, "a change in the folder does not end a drag");
+                    mouseMove(goal, goal.width / 2, goal.height / 2, 10, Qt.LeftButton);
+                    mouseMove(goal, goal.width / 2 + 1, goal.height / 2, 10, Qt.LeftButton);
+                    tryVerify(() => goal.dropping);
+                    mouseRelease(goal, goal.width / 2, goal.height / 2);
                     tryCompare(menu, "opened", true);
                     compare(menu.sources, [a, b]);
                     compare(menu.destination, folder + "/target");
@@ -252,6 +262,7 @@ ShellRoot {
                 }
 
                 const choices = findChild(menu, "dropChoices");
+                const above = folder.replace(/\/Documents$/, "");
                 const home = findChild(sidebar, "place-~");
                 drop(2, home);
                 tryCompare(menu, "opened", true);
@@ -280,6 +291,10 @@ ShellRoot {
                 mouseClick(choices, choices.width / 2, choices.height / 8);
                 tryVerify(() => main.lastListingId > listing && !main.updateBusy && !menu.visible);
                 verify(!main.noticeIsError);
+                // the new list leaves the words and their Undo
+                wait(300);
+                compare(main.notice, "Copied 1 item to " + main.tabTitle(above));
+                verify(findChild(main, "noticeUndo").visible);
 
                 drop(2, findChild(sidebar, "pinArea"));
                 compare(Config.pinnedPlaces, [folder + "/target"]);
@@ -290,8 +305,19 @@ ShellRoot {
                 tryVerify(() => main.lastListingId > listing && !main.updateBusy);
                 tryCompare(main, "selectedPaths", []);
 
+                // a step of the path takes files too
+                drop(2, findChild(main, "step-" + above));
+                tryCompare(menu, "opened", true);
+                compare(menu.destination, above);
+                keyClick(Qt.Key_Escape);
+                tryCompare(menu, "visible", false);
+
                 // One success and one clash. The conflict dialog asks what to
                 // do with b; Skip keeps b in the source and clipboard.
+                main.chooseLayout(0);
+                wait(900);
+                const card = () => main.activeListing.itemAtIndex(main.shownFiles.findIndex(file => file.name === "target")).preview.art;
+                tryVerify(() => card().peek && card().peek.count === 1);
                 main.setClipboard("cut", [a, b]);
                 select(0);
                 select(1, Qt.ControlModifier);
@@ -305,6 +331,7 @@ ShellRoot {
                 tryVerify(() => !conflictDialog.visible);
                 tryVerify(() => !main.updateBusy && main.files.length === 3);
                 compare(main.clipboard.paths, [b]);
+                tryVerify(() => card().peek && card().peek.count === 2, 5000, "the folder's card counts what came in");
                 verify(!main.noticeIsError);
                 verify(main.notice.indexOf("Skipped 1 item") >= 0, main.notice);
                 // An escaped source exceeding the wire limit must not leave

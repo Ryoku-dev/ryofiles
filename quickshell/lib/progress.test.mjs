@@ -106,4 +106,14 @@ const Progress = require("./progress.js");
     assert.equal(Progress.tracked("thumbnail"), false);
 }
 
+{
+    // a move that takes a moment has no bar; a long one keeps it, and a failure too
+    let tasks = Progress.start([], 1, "move", "Moving", 1, 1000);
+    tasks = Progress.start(tasks, 2, "copy", "Copying", 1, 1000);
+    tasks = Progress.start(tasks, 3, "copy", "Copying", 1, 1000);
+    assert.deepEqual(Progress.shown(tasks, 1100), []);
+    tasks = Progress.finish(Progress.finish(tasks, 1, true, 1040), 3, false, 1040);
+    assert.deepEqual(Progress.shown(tasks, 2000).map(t => t.id), [2, 3]);
+}
+
 console.log("ok progress");

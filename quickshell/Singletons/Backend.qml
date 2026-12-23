@@ -287,6 +287,12 @@ Singleton {
     // ponytail: one small entry for each folder ever seen; drop the oldest if it matters
     property var covers: ({})
     signal covered(string path)
+    // Folders may hold something else by now: every card on screen asks again.
+    signal reopened()
+    function lookAgain() {
+        for (const key in backend._glances) if (key.startsWith("peek|") && !backend._glances[key].waiting) delete backend._glances[key];
+        backend.reopened();
+    }
     function cover(path, callback) {
         backend.peekFolder(path, peek => {
             if (!peek) return callback(null);

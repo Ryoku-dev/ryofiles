@@ -1407,8 +1407,8 @@ DesignScope {
         const success = command === "link"
             ? (paths.length === 1 ? I18n.tr("Created 1 link") : I18n.tr("Created %1 links").arg(paths.length))
             : paths.length === 1
-                ? I18n.tr(command === "copy" ? "Copied 1 item" : "Moved 1 item")
-                : I18n.tr(command === "copy" ? "Copied %1 items" : "Moved %1 items").arg(paths.length);
+                ? I18n.tr(command === "copy" ? "Copied 1 item to %1" : "Moved 1 item to %1").arg(window.tabTitle(target))
+                : I18n.tr(command === "copy" ? "Copied %1 items to %2" : "Moved %1 items to %2").arg(paths.length).arg(window.tabTitle(target));
         window.runOperations(command, fieldsList, success, onSuccess);
     }
 
@@ -2060,6 +2060,8 @@ DesignScope {
         }
         window.lastListingId = id;
         const samePlace = window.currentPath === path;
+        // what came into a folder shows on its card
+        if (samePlace) Backend.lookAgain();
         if (!samePlace) fileMenu.visible = false;
         if (!samePlace && createDialog.visible && !createDialog.busy) createDialog.close();
         if (!samePlace) stage.turn(window.usingBackend && !window.showsResults ? window.currentPath : "", path);
@@ -2072,7 +2074,8 @@ DesignScope {
         // A good listing retires any stale error so a notice from an
         // earlier failure cannot stick at the bottom of the pane. A
         // listing older than the protected refresh must not clear it.
-        if (window.partialRefresh < 0 || id > window.partialRefresh)
+        // What was done stays told, with its Undo, until the reader goes on.
+        if ((window.noticeIsError || !samePlace) && (window.partialRefresh < 0 || id > window.partialRefresh))
             window.setNotice("", false);
         if (!samePlace) window.clearSelection();
         if (window.arrival) {
@@ -2207,7 +2210,8 @@ DesignScope {
         property real since: 0
         interval: 150
         repeat: false
-        onTriggered: window.applyLiveRefresh()
+        // New files under the hand would end a drag, so they wait for it.
+        onTriggered: selectionBox.tracking || fileDrag.active || dropMenu.visible ? restart() : window.applyLiveRefresh()
     }
 
     Timer {
@@ -2525,8 +2529,9 @@ DesignScope {
         ? window.searchResults
         : FileSearch.matches(window.files, "", window.showHidden)
     onFilteredFilesChanged: {
-        if (fileDrag.active) fileDrag.cancel();
         const kept = Selection.visibleOnly(window.selectedPaths, window.filteredFiles.map(entry => entry.path));
+        // what is dragged must still be there
+        if (fileDrag.active && Selection.visibleOnly(fileDrag.paths, kept).length !== fileDrag.paths.length) fileDrag.cancel();
         if (kept.length !== window.selectedPaths.length) {
             window.selectedPaths = kept;
             if (kept.indexOf(window.selectionAnchor) < 0) window.selectionAnchor = "";
@@ -2698,10 +2703,13 @@ DesignScope {
                     acceptedButtons: Qt.RightButton
                     onClicked: mouse => window.showContextMenu("", this, mouse.x, mouse.y)
                 }
+                // the sheet lies over it, so what it says is drawn above that
                 FileDropArea {
+                    id: sheetDrop
                     anchors.fill: parent
                     transfer: fileDrag
                     folder: window.usingBackend ? window.currentPath : ""
+                    bare: true
                 }
             }
 
@@ -2776,6 +2784,34 @@ DesignScope {
                 height: frame.place.height - y
                 visible: !window.overview
                 property real sizeWheelRemainder: 0
+
+                // files from another app that hang over the open folder
+                CutRect {
+                    objectName: "sheetDrop"
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    visible: opacity > 0
+                    opacity: sheetDrop.containsDrag ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                    cut: Tone.cardCut
+                    fill: Tone.hoverWash
+                    strokeColor: Tone.accent
+                    strokeWidth: 2
+                }
+                // A file held near an edge moves the sheet under it.
+                Timer {
+                    readonly property real at: fileDrag.y - listingPane.y
+                    readonly property real edge: 56
+                    readonly property real step: Math.max(0, at - (listingPane.height - window.footRoom) + edge) - Math.max(0, edge - at)
+                    interval: 16
+                    repeat: true
+                    running: fileDrag.owner !== null && !window.detailsView && !window.overview && step !== 0
+                        && fileDrag.x > listingPane.x && fileDrag.x < listingPane.x + listingPane.width && at > 0
+                    onTriggered: {
+                        const board = stage.board;
+                        board.contentY = Math.max(0, Math.min(Math.max(0, board.contentHeight - board.height), board.contentY + Math.min(22, Math.max(-22, step / 3))));
+                    }
+                }
 
                 function applySizeWheelDelta(delta, threshold) {
                     const direction = delta > 0 ? 1 : -1;
@@ -3067,7 +3103,7 @@ DesignScope {
             noticeUndo: window.noticeUndo && window.canUndo
             carried: window.atTrash ? null : window.clipboard
             canPaste: window.usingBackend
-            tasks: window.tasks
+            tasks: Progress.shown(window.tasks, window.nowMs)
             onBack: window.goBack()
             onForward: window.goForward()
             onEntered: {
