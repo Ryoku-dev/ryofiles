@@ -4,6 +4,7 @@
 // Loaded only in the disposable checkout made by scroll.sh.
 import QtQuick
 import QtTest
+import QtQuick.Templates as T
 import Quickshell
 import "Singletons"
 
@@ -84,6 +85,31 @@ ShellRoot {
                 view.cancelFlick();
             }
 
+            // the bar names the place under the pointer, a press goes there, and a
+            // long way down says where it is
+            function checkRail() {
+                const board = stage.board, rail = findChild(stage.front, "fileScrollRail"), bar = board.T.ScrollBar.vertical;
+                board.contentY = 0;
+                wait(700);
+                compare(findChild(bar, "railTag"), null);
+                mouseMove(rail, 8, rail.height / 2);
+                tryVerify(() => findChild(bar, "railTag") !== null);
+                const tag = findChild(bar, "railTag");
+                verify(Math.abs(bar.told - 1500) < 60, "the middle of the bar is the middle of the folder: " + bar.told);
+                compare(tag.title, main.shownFiles[bar.told].name);
+                const told = bar.told;
+                mouseClick(rail, 8, rail.height / 2);
+                tryVerify(() => told >= board.firstIndex && told <= board.lastIndex, 1000, "a press goes to what the bar said");
+                mouseMove(main, 300, 300);
+                tryVerify(() => findChild(bar, "railTag") === null, 2000);
+                for (let i = 0; i < 30; i++) { board.contentY += 60; wait(10); }
+                tryVerify(() => findChild(bar, "railTag") !== null, 1000, "a long way tells");
+                verify(bar.told >= board.firstIndex && bar.told <= board.lastIndex);
+                tryVerify(() => findChild(bar, "railTag") === null, 2000, "and is silent at rest");
+                board.contentY = board.contentHeight - board.height;
+                compare(bar.told, -1, "a jump of the app's own says nothing");
+            }
+
             function test_scroll() {
                 stage = findChild(main, "stage");
                 compare(main.files.length, 3000);
@@ -95,6 +121,9 @@ ShellRoot {
                     checkWheel(view, label);
                     checkPad(view, label);
                 }
+                Config.chooseLayout(Config.tilesLayout);
+                wait(700);
+                checkRail();
                 console.log("Scroll passed");
                 Qt.quit();
             }

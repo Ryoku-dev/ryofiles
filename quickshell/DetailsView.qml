@@ -126,6 +126,10 @@ Item {
         T.ScrollBar.vertical: FileScrollBar {
             parent: details.scrollTrack
             view: list
+            files: metadata.ordered
+            facts: details
+            order: details.sortKey
+            placeOf: index => index * details.rowHeight
         }
         PadScroll {}
         // List and Grid borrow the order, not the rows

@@ -208,7 +208,15 @@ Sheet {
                 height: parent.height
                 live: paper.front
                 interactive: paper.front
-                T.ScrollBar.vertical: FileScrollBar { parent: rail; view: board }
+                T.ScrollBar.vertical: FileScrollBar {
+                    parent: rail
+                    view: board
+                    files: board.entries
+                    facts: board.facts
+                    // what was found lately stands in no order of its own
+                    order: !board.facts || board.places && board.facts.order === "name" ? "" : board.facts.order
+                    placeOf: index => { const cell = board.plan.cells[index]; return cell ? cell.y : 0; }
+                }
                 // An empty sheet says why, and a failed read says so here too, so
                 // blank space is never a guess.
                 Label {

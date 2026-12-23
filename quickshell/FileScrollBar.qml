@@ -8,10 +8,57 @@ import QtQuick.Templates as T
 import Lithic
 import Ryoku.Ui.Singletons
 import "Singletons"
+import "lib/rail.js" as Rail
+import "lib/board.js" as Plan
+import "lib/files.js" as Files
 
 T.ScrollBar {
     id: bar
     required property Flickable view
+
+    // In a long folder it says where the reader is, and where the letters or the
+    // years begin. files: in their order, sorted by the key order; "" for one
+    // that no key tells.   placeOf(index): how far down the sheet a file lies
+    property var files: []
+    property string order: ""
+    property var facts: null
+    property var placeOf: null
+    readonly property bool long: files.length > 1 && view.contentHeight > view.height * 4
+    // the pointer on it asks, a drag or a long way down tells
+    readonly property bool asked: long && (hovered || pressed)
+    readonly property bool telling: asked || long && _far
+    property bool _far: false
+    property real _from: 0
+    readonly property int told: !telling ? -1
+        : Rail.indexAt(hovered && !pressed ? (pointer.point.position.y - topPadding) / Math.max(1, availableHeight)
+            : position / Math.max(0.0001, 1 - size), files.length)
+    onPositionChanged: {
+        if (!long || pressed) return;
+        if (!rest.running) _from = view.contentY;
+        rest.restart();
+        if (Math.abs(view.contentY - _from) > view.height * 1.2) _far = true;
+    }
+    onFilesChanged: { rest.stop(); _far = false; }
+    Timer { id: rest; interval: 600; onTriggered: bar._far = false }
+    HoverHandler { id: pointer }
+
+    function sign(file) {
+        if (order === "name") return Rail.letter(file.name);
+        const stat = order === "modified" && facts ? facts.lookup(file.path) : undefined;
+        return stat && stat.modified > 0 ? String(new Date(stat.modified * 1000).getFullYear() % 100).padStart(2, "0") : "";
+    }
+    // what is at a place, in the words of the order the files stand in
+    function words(file) {
+        if (order === "name") return Files.fileName(file);
+        if (order === "type") return I18n.tr(file.detail || "");
+        const stat = facts ? facts.lookup(file.path) : undefined;
+        if (!stat || stat.error) return "";
+        if (order === "size") return file.kind === "dir" ? I18n.tr("Folders") : Files.formatSize(stat.size);
+        if (order !== "modified") return stat[order] || "";
+        const day = Plan.day(stat.modified, new Date());
+        return day.kind === "today" ? I18n.tr("Today") : day.kind === "yesterday" ? I18n.tr("Yesterday")
+            : day.when ? day.when.toLocaleDateString(Qt.locale(), day.kind === "day" ? "dddd d MMMM" : day.kind === "month" ? "MMMM" : "MMMM yyyy") : "";
+    }
     visible: view.visible
     anchors.fill: parent
     Accessible.name: I18n.tr("Scroll files")
@@ -44,11 +91,81 @@ T.ScrollBar {
             ? (bar.hovered || bar.pressed ? Tone.hover : "transparent")
             : "transparent"
     }
-    contentItem: CutRect {
+    contentItem: Item {
+      CutRect {
+        // it makes room for the letters while they are there
+        width: bar.asked ? 4 : parent.width
+        Behavior on width { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutCubic } }
+        x: I18n.rtl ? 0 : parent.width - width + (bar.asked ? Math.max(0, bar.rightPadding - 1) : 0)
+        height: parent.height
         // the style's corner, capped to the thumb's own width: a pill when round
         cut: Tone.engraved ? Math.min(Tone.rowCut, width / 4) : 99
         fill: Tone.engraved
             ? (bar.pressed ? Tone.accent : bar.hovered || bar.active ? Lithic.fg2 : Tone.guideLit)
             : (bar.pressed || bar.hovered || bar.active ? Tone.scrollThumbActive : Tone.scrollThumbColor)
+      }
+    }
+
+    Loader {
+        id: letters
+        active: opacity > 0
+        opacity: bar.asked ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+        x: I18n.rtl ? bar.width - width : 0
+        y: bar.topPadding
+        width: bar.width - 4
+        height: bar.availableHeight
+        sourceComponent: Item {
+            Repeater {
+                model: bar.placeOf ? Rail.marks(bar.files.map(bar.sign), i => bar.placeOf(i) / Math.max(1, bar.view.contentHeight), letters.height, 14) : []
+                Label {
+                    required property var modelData
+                    readonly property bool here: bar.told >= 0 && bar.sign(bar.files[bar.told]) === modelData.text
+                    width: parent.width
+                    y: modelData.y
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideNone
+                    typeRole: "monoSm"
+                    font.pixelSize: 9
+                    font.weight: here ? Font.Bold : Font.Normal
+                    ink: here ? Lithic.goldInk : Lithic.fg3
+                    text: modelData.text
+                }
+            }
+        }
+    }
+
+    Loader {
+        id: tag
+        active: opacity > 0
+        opacity: bar.telling && bar.told >= 0 ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+        readonly property real at: bar.hovered && !bar.pressed ? pointer.point.position.y : bar.topPadding + (bar.visualPosition + bar.visualSize / 2) * bar.availableHeight
+        x: I18n.rtl ? bar.width + 10 : -width - 10
+        y: Math.max(0, Math.min(bar.height - height, at - height / 2))
+        sourceComponent: CutRect {
+            id: sheet
+            objectName: "railTag"
+            readonly property var file: bar.files[Math.max(0, bar.told)]
+            readonly property string title: file ? bar.words(file) : ""
+            readonly property string count: I18n.tr("%1 of %2").arg((bar.told + 1).toLocaleString(Qt.locale(), "f", 0)).arg(bar.files.length.toLocaleString(Qt.locale(), "f", 0))
+            // it keeps its width while the numbers run
+            readonly property bool named: bar.order === "name"
+            readonly property real asks: named ? 190 : lines.implicitWidth + 24
+            onAsksChanged: width = Math.max(width, asks)
+            width: 0
+            height: lines.implicitHeight + 14
+            design: Lithic.style.shape === "round" ? "native" : ""
+            cut: 8
+            fill: Tone.menuFill
+            strokeColor: Tone.menuStroke
+            strokeWidth: 1
+            Column {
+                id: lines
+                anchors.centerIn: parent
+                Label { visible: text !== ""; width: sheet.named ? sheet.width - 24 : implicitWidth; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; textFormat: Text.PlainText; anchors.horizontalCenter: parent.horizontalCenter; text: sheet.title; typeRole: "row"; font.weight: Font.Bold; ink: Lithic.goldInk }
+                Label { anchors.horizontalCenter: parent.horizontalCenter; text: sheet.count; typeRole: "monoSm"; font.pixelSize: 11; ink: Lithic.fg2 }
+            }
+        }
     }
 }

@@ -214,7 +214,7 @@ Flickable {
         tile.idle = true;
         tile.visible = false;
         // ponytail: a pool of one screen; the rest is made anew
-        if (board._pool.length < 60) board._pool.push(tile);
+        if (board._pool.length < 200) board._pool.push(tile);
         else tile.destroy();
     }
     function _leave(path, tile, atOnce) {

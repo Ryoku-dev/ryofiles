@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Find your place in a large folder.** Point at the scroll bar and it shows the letters or the years, with the name or the date of the file there and its number: "2,518 of 6,381". A press goes there, and a long way down says where you are. Dragging the bar is smooth with thousands of files. Typing the first letters of a name still goes straight to it.
 - **A touchpad moves files as it does in other apps.** They follow your fingers at two and a half times the old pace, coast on when you let go, and stop under a press or the next touch.
 - **The wheel and the touchpad work over text files too.** The small page on a card took every turn of the wheel for itself, so tiles of text files did not move at all.
 - **A new window size no longer breaks what is in it.** Making the window large and small again put an empty sheet over Home. Every view now holds at any size, and a test goes through them all.
