@@ -53,6 +53,14 @@ ShellRoot {
                     keyClick(Qt.Key_Home);
                     chosen("alpha");
                 }
+                // Tab goes round the window and stops at the files
+                main.clearSelection();
+                findChild(main, "menuButton").forceActiveFocus(Qt.TabFocusReason);
+                for (let i = 0; i < 30 && !findChild(main, "fileListPane").activeFocus; i++) keyClick(Qt.Key_Tab);
+                chosen("alpha");
+                keyClick(Qt.Key_Tab);
+                verify(!findChild(main, "fileListPane").activeFocus, "Tab leaves the files");
+                findChild(main, "fileListPane").forceActiveFocus();
                 // typing a name, and the same letter again
                 keyClick(Qt.Key_I);
                 chosen("item 1");

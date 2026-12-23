@@ -225,6 +225,8 @@ DesignScope {
     // what to do once a folder that was asked for has arrived
     property var arrival: null
     readonly property var highlighted: selectionBox.dragging ? selectionBox.preview : new Set(window.selectedPaths)
+    // cut files fade until they are pasted
+    readonly property var cutPaths: new Set(window.clipboard && window.clipboard.mode === "cut" ? window.clipboard.paths : [])
     readonly property string selectedPath: window.selectedPaths.length
         ? window.selectedPaths[window.selectedPaths.length - 1] : ""
     readonly property var selectedEntry: {
@@ -2557,6 +2559,15 @@ DesignScope {
                     id: actionGroup
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: window.fieldGap
+                    // First, so the others keep their place when Trash opens.
+                    BarButton {
+                        id: emptyTrashButton
+                        glyph: "delete_forever"
+                        accessibleName: I18n.tr("Empty Trash")
+                        visible: window.atTrash
+                        focusPolicy: Qt.NoFocus
+                        onClicked: window.startOperation("emptyTrash", "")
+                    }
                     BarButton {
                         id: searchButton
                         objectName: "searchButton"
@@ -2585,14 +2596,6 @@ DesignScope {
                             anchorItem: sizeButton
                             opener: sizeButton
                         }
-                    }
-                    BarButton {
-                        id: emptyTrashButton
-                        glyph: "delete_forever"
-                        accessibleName: I18n.tr("Empty Trash")
-                        visible: window.atTrash
-                        focusPolicy: Qt.NoFocus
-                        onClicked: window.startOperation("emptyTrash", "")
                     }
                     BarButton {
                         id: menuButton
@@ -2756,6 +2759,17 @@ DesignScope {
                     strokeWidth: 1
                     strokeColor: window.planes.paneStroke
                     focus: true
+
+                // Tab stops at the files. It marks the first one, so the reader
+                // sees where the arrow keys start.
+                Item {
+                    activeFocusOnTab: !fileListPane.activeFocus && window.shownFiles.length > 0
+                    onActiveFocusChanged: {
+                        if (!activeFocus) return;
+                        fileListPane.forceActiveFocus();
+                        if (!window.selectedPaths.length) window.moveCursor("home", false);
+                    }
+                }
 
                 // Ctrl changes a live in-window drag to a copy. File shortcuts
                 // are window-level so they keep working after a menu or dialog
@@ -3037,6 +3051,7 @@ DesignScope {
                                 rowHeight: fileList.cellHeight
                                 imageSize: fileList.sizing.imageSize
                                 isSelected: window.highlighted.has(modelData.path)
+                                opacity: window.cutPaths.has(modelData.path) ? 0.5 : 1
                                 onPicked: (path, modifiers) => window.pickFile(path, modifiers)
                                 onOpened: path => window.activateEntry(path)
                                 onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
@@ -3052,6 +3067,7 @@ DesignScope {
                                 tileWidth: fileGrid.sizing.tileWidth
                                 nameLines: fileGrid.sizing.nameLines
                                 isSelected: window.highlighted.has(modelData.path)
+                                opacity: window.cutPaths.has(modelData.path) ? 0.5 : 1
                                 onPicked: (path, modifiers) => window.pickFile(path, modifiers)
                                 onOpened: path => window.activateEntry(path)
                                 onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
@@ -3067,6 +3083,7 @@ DesignScope {
                             visible: window.detailsView
                             entries: window.detailsView || Config.sortKey !== "name" ? window.filteredFiles : []
                             highlighted: window.highlighted
+                            cutPaths: window.cutPaths
                             ascending: window.sortAscending
                             onReverseOrder: Config.setSortAscending(!window.sortAscending)
                             onPicked: (path, modifiers) => window.pickFile(path, modifiers)

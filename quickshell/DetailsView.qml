@@ -16,6 +16,7 @@ Item {
     required property Item scrollTrack
     required property var entries
     required property var highlighted
+    required property var cutPaths
     required property bool ascending
     signal reverseOrder()
     signal picked(string path, int modifiers)

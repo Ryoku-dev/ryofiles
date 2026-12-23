@@ -14,6 +14,9 @@
 - **The menu key and Shift+F10 open the menu** on the selected item. Escape closes it and keeps the selection.
 - **Enter answers Move to Trash with yes,** since one Undo brings the item back. Deleting for good starts on Cancel. The button Enter will press is marked.
 - **What you paste, link or bring back from the Trash is selected.**
+- **Tab reaches the files** and marks the first one, so the arrow keys have a visible start.
+- **Cut files fade** until you paste them.
+- **Empty Trash no longer takes the place of the size button.**
 - **Typing part of a name finds the file.** `4237` jumps to `IMG_4237.jpg`.
 - **Ctrl+Plus and Ctrl+Minus change the item size.**
 - **Selected files stand out in Adwaita and Fluent.** A ring in your accent joins the grey, which was close to hover.

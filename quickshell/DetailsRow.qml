@@ -21,6 +21,7 @@ Item {
     readonly property bool isSelected: row.table.highlighted.has(row.modelData.path)
     readonly property int sideGap: Config.viewMetrics.itemGap
     readonly property int previewInset: sideGap + table.metrics.inset
+    opacity: row.table.cutPaths.has(row.modelData.path) ? 0.5 : 1
     height: table.rowHeight
     width: view ? view.width : 0
 
