@@ -32,6 +32,8 @@ Item {
     readonly property int wordSize: Math.round((root.small ? 10 : 15) * root.scale)
     readonly property int codeSize: Math.round((root.small ? 8 : 12.5) * root.scale)
     readonly property var look: Object.assign({ size: Math.round(root.wordSize * 0.88) }, Ink.words)
+    // a small look at code is one item, so a folder full of them scrolls well
+    readonly property bool still: root.small && !root.composed
     readonly property int codeLine: Math.round(root.codeSize * 1.62)
 
     onPageChanged: list.positionViewAtBeginning()
@@ -91,10 +93,19 @@ Item {
         cacheBuffer: root.small ? 0 : 400
         topMargin: root.small ? 0 : 20
         bottomMargin: root.small ? 0 : 34
-        model: root.items.length
+        model: root.still ? 0 : root.items.length
         delegate: root.composed ? blockItem : lineItem
 
         Ui.WheelScroll { }
+    }
+
+    Code {
+        visible: root.still
+        anchors.fill: list
+        clip: true
+        pieces: null
+        text: root.still ? root.items.slice(0, Math.ceil(height / root.codeLine))
+            .map(line => Reader.codeLine(line || [], Ink.code)).join("<br>") : ""
     }
 
     ScrollRail {
