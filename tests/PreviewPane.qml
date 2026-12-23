@@ -102,6 +102,7 @@ ShellRoot {
                 tryVerify(() => look.page && look.page.form === "markdown");
                 compare(look.page.blocks[0].kind, "h");
                 compare(main.selectedPath, here + "/page.md");
+                compare(rowValue("Type"), "Markdown");
                 keyClick(Qt.Key_Space);
                 tryVerify(() => !look.open);
 

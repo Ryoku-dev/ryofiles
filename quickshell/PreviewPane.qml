@@ -84,7 +84,7 @@ Item {
         if (!pane.single) return [];
         const out = [{
             label: "Type",
-            value: I18n.tr(Files.detailFor(pane.entry.kind)),
+            value: I18n.tr(pane.entry.detail || Files.detailFor(pane.entry.kind)),
             kind: "text"
         }];
         const mediaRows = Preview.mediaRows(pane.media);
