@@ -42,6 +42,8 @@ Item {
     readonly property alias searchField: field
     readonly property bool filterPopupVisible: filterPopup.visible
     readonly property int activeFilterCount: chips.length
+    // what is being typed at the files, to go to a name
+    property string typing: ""
     // a path in the field goes somewhere, anything else is looked for
     readonly property bool goes: /^[~\/]/.test(field.text)
     readonly property bool telling: root.notice !== "" && !field.activeFocus && !root.open
@@ -100,6 +102,12 @@ Item {
     function editPath() {
         root._put(root.path);
         root.focusField(true);
+    }
+    // "/" and "~" begin a path from anywhere in the window
+    function startPath(text) {
+        root._put(text);
+        root.focusField(false);
+        field.cursorPosition = text.length;
     }
     // one step out of the field: a search empties first, a path is left at once
     function leave() {
@@ -236,9 +244,9 @@ Item {
                     width: parent.width
                     horizontalAlignment: Text.AlignLeft
                     visible: field.text === "" && field.preeditText === ""
-                    text: I18n.tr("Find, go to, or ask")
+                    text: root.typing || I18n.tr("Find, go to, or ask")
                     typeRole: "detail"
-                    inkRole: "fg3"
+                    inkRole: root.typing ? "fg" : "fg3"
                     elide: Text.ElideRight
                 }
                 onTextChanged: {

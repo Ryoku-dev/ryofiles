@@ -152,7 +152,12 @@ Item {
         FileContextMenu {
             id: hidden
             objectName: "pathMoreList"
-            items: root.plan.folded.map(i => ({ label: root.steps[i].title, glyph: "folder", action: root.steps[i].path }))
+            // those above the open folder, and apart from them those below it
+            items: {
+                const row = i => ({ label: root.steps[i].title, glyph: "folder", action: root.steps[i].path });
+                const above = root.plan.folded.filter(i => i < root.current).map(row), below = root.plan.folded.filter(i => i > root.current).map(row);
+                return above.length && below.length ? above.concat([{ divider: true }], below) : above.concat(below);
+            }
             onAction: path => { more.close(); root.climbed(path); }
         }
     }

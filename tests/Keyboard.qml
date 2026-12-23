@@ -68,6 +68,23 @@ ShellRoot {
                 chosen("item 1");
                 keyClick(Qt.Key_I);
                 chosen("item 2");
+                const bar = findChild(main, "searchBar"), words = findChild(main, "searchField");
+                compare(bar.typing, "ii");
+                // a name that is not here says so, and Enter opens nothing
+                keyClick(Qt.Key_Q);
+                verify(bar.typing.endsWith("iiq") && bar.typing !== "iiq");
+                keyClick(Qt.Key_Return);
+                wait(100);
+                compare(main.currentPath, root);
+                tryCompare(bar, "typing", "", 2000);
+                // a path begins from anywhere
+                for (const start of ["/", "~"]) {
+                    keyClick(start);
+                    tryVerify(() => words.activeFocus && words.text === start);
+                    keyClick(Qt.Key_Escape);
+                    tryVerify(() => !words.activeFocus && words.text === "");
+                    findChild(main, "fileListPane").forceActiveFocus();
+                }
                 // into a folder and out of it, which stays selected
                 keyClick(Qt.Key_Home);
                 keyClick(Qt.Key_Return);

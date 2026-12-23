@@ -1561,6 +1561,7 @@ DesignScope {
     }
 
     property string typedName: ""
+    property bool typedMiss: false
     Timer {
         id: typedNameTimer
         interval: 1000
@@ -1589,13 +1590,20 @@ DesignScope {
         } else if (event.key === Qt.Key_Backspace) {
             window.goUp();
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            if (window.selectedPaths.length !== 1) return;
+            // Enter after a name that is not here opens nothing else instead
+            if (window.selectedPaths.length !== 1 || window.typedName && window.typedMiss) return;
             window.activateEntry(window.selectedPath);
         } else if (event.text.length === 1 && event.text >= (window.typedName ? " " : "!")
             && event.key !== Qt.Key_Delete) {
+            if (!window.typedName && (event.text === "/" || event.text === "~")) {
+                findBar.startPath(event.text);
+                event.accepted = true;
+                return;
+            }
             window.typedName += event.text;
             typedNameTimer.restart();
             const at = Selection.typed(window.shownFiles.map(entry => entry.name), window.typedName, window.cursorIndex());
+            window.typedMiss = at < 0;
             if (at >= 0) {
                 window.pickFile(window.shownFiles[at].path, Qt.NoModifier);
                 window.revealIndex(at);
@@ -3107,6 +3115,7 @@ DesignScope {
             room: Math.max(220, frame.place.width - 84)
             transfer: fileDrag
             path: window.currentPath
+            typing: !window.typedName ? "" : window.typedMiss ? I18n.tr("Nothing here begins with %1").arg(window.typedName) : window.typedName
             open: window.searchBarOpen
             query: window.searchText
             filters: window.searchFilters

@@ -208,7 +208,7 @@ ShellRoot {
                 mouseClick(step("more"), 12, 20);
                 const more = findChild(strip, "pathMore");
                 tryVerify(() => more.opened);
-                compare(findChild(more, "pathMoreList").items.map(item => item.action), strip.plan.folded.map(i => strip.steps[i].path));
+                compare(findChild(more, "pathMoreList").items.filter(item => !item.divider).map(item => item.action), strip.plan.folded.map(i => strip.steps[i].path));
                 keyClick(Qt.Key_Escape);
                 tryVerify(() => !more.visible);
             }
