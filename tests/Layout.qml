@@ -73,7 +73,7 @@ ShellRoot {
                 if (pane.visible) {
                     inside(pane, label + ": panel");
                     apart(pane, tools, label + ": panel and tools");
-                    verify(stage.place.x + stage.place.width <= pane.x, label + ": the files end before the panel");
+                    if (!main.drawerOver && !main.drawerExpanded) verify(stage.place.x + stage.place.width <= pane.x, label + ": the files end before the panel");
                 }
                 apart(strip, tools, label + ": way and tools");
                 if (main.detailsView) return;
@@ -157,7 +157,7 @@ ShellRoot {
             }
             function checkLook(root) {
                 const image = findChild(look, "lookImage");
-                main.lookAt(root + "/Pictures/large.png");
+                main.lookLarge(root + "/Pictures/large.png");
                 for (const [w, h] of [[940, 900], [1908, 1000], [940, 900]]) {
                     size(w, h);
                     tryVerify(() => image.status === Image.Ready
@@ -169,25 +169,32 @@ ShellRoot {
                     verify(Math.abs(image.width / image.height - 1.5) < 0.02);
                 }
                 shut();
-                main.lookAt(root + "/Pictures/tiny.png");
+                main.lookLarge(root + "/Pictures/tiny.png");
                 tryVerify(() => image.status === Image.Ready && image.implicitWidth === 40);
                 wait(500);
                 verify(image.width < 162, "a tiny picture is not blown up: " + image.width);
                 shut();
 
-                const papers = root + "/Papers";
+                const papers = root + "/Papers", text = findChild(main, "textPane");
                 at(papers);
                 for (const name of ["page.md", "main.go", "note 1.txt"]) {
                     main.activateEntry(papers + "/" + name);
-                    tryVerify(() => look.open && look.page !== null, 5000, name + " is read here");
-                    compare(look.page.form === "markdown", name === "page.md");
-                    compare(look.problem, "");
-                    size(1908, 1000);
-                    wait(300);
-                    size(940, 900);
-                    shut();
+                    tryVerify(() => text.shown && text.path === papers + "/" + name, 5000, name + " is read here");
+                    compare(text.file.form === "markdown", name === "page.md");
+                    compare(text.problem, "");
+                    through("the drawer with " + name);
+                    main.drawerExpanded = true;
+                    through("the whole window with " + name);
+                    keyClick(Qt.Key_Escape);
+                    tryCompare(main, "drawer", "");
                 }
                 sound("after the pages");
+                // where it lies over the files, it leaves with the folder it was opened in
+                main.lookAt(main.shownFiles[0].path);
+                tryCompare(main, "drawerOver", true);
+                main.goUp();
+                tryCompare(main, "drawer", "");
+                sound("up, out of the drawer");
             }
 
             function checkFolders(root) {
@@ -285,7 +292,7 @@ ShellRoot {
                 stage = findChild(main, "stage");
                 home = findChild(main, "home");
                 look = findChild(main, "look");
-                pane = findChild(main, "previewPane");
+                pane = findChild(main, "sidePane");
                 strip = findChild(main, "pathStrip");
                 const root = Quickshell.env("HOME");
                 checkSizes(root);

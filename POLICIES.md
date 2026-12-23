@@ -98,6 +98,11 @@ moment in the app's day, so it gets the strictest rules.
   leave a duplicate; a removal that fails says "Copied, but the original
   could not be removed" instead of claiming a clean move.
 - A failed operation removes the partial artifact it created (OB-029).
+- Saving a text replaces it whole or not at all, and only if the file is still
+  the one that was opened. If another program changed or removed it, the reader
+  decides. A text that would not come back byte for byte is shown, never saved.
+- Words that are not saved stay on screen until the reader saves them or gives
+  them up. Another file, another folder and closing the window all ask.
 - Mount, unmount and eject act only on devices shown in Devices; hidden boot,
   swap and kernel volume partitions are refused. Unmount is offered only for
   mounted user filesystems, refuses system partitions, and waits while the app
@@ -106,7 +111,8 @@ moment in the app's day, so it gets the strictest rules.
   it off. Running work in the app blocks eject, and the backend checks the
   drive again before running the pinned `udisksctl` helper.
 
-Enforcement: `movedev_test.go`, `ob029_test.go`, `tests/file-gestures.sh`,
+Enforcement: `movedev_test.go`, `ob029_test.go`, `edit_test.go`,
+`tests/file-gestures.sh`, `tests/text-editor.sh`,
 the sandbox isolation test and the race suite.
 
 ## P5 Updates are transactional or they do not happen

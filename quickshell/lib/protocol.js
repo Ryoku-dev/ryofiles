@@ -137,6 +137,33 @@ function validateThumbnailResult(result) {
     return { path: result.path, file: result.file };
 }
 
+// A whole file for the editor. One that keeps a secret comes without its words.
+function validateEditTextResult(result) {
+    if (!result || typeof result.path !== "string" || result.path === "" || typeof result.text !== "string") return null;
+    const form = ["code", "markdown", "secret"].includes(result.form) ? result.form : "text";
+    if (form !== "secret" && (typeof result.stamp !== "string" || result.stamp === "")) return null;
+    return {
+        path: result.path,
+        form: form,
+        language: typeof result.language === "string" ? result.language : "",
+        text: result.text,
+        stamp: result.stamp || "",
+        tidy: result.tidy === true,
+        writable: result.writable === true
+    };
+}
+
+function validateSaveTextResult(result) {
+    return result && typeof result.path === "string" && typeof result.stamp === "string" && result.stamp !== ""
+        ? { path: result.path, stamp: result.stamp } : null;
+}
+
+function validateInkTextResult(result) {
+    const pieces = list => Array.isArray(list) && list.every(piece => typeof piece === "string" && piece.length > 1);
+    return result && Number.isInteger(result.from) && Array.isArray(result.lines) && result.lines.every(pieces)
+        ? { from: result.from, lines: result.lines } : null;
+}
+
 // A readText result, or null when malformed. A piece is a string whose first
 // character names its kind, so one that is empty cannot be drawn.
 function validateReadTextResult(result) {
@@ -360,7 +387,7 @@ var maxRequestCodeUnits = 1000000;
 var apiVersion = 3;
 // Metadata is asked for in small batches, so visible rows never wait for all.
 var statBatchCodeUnits = 16000;
-var codes = { requestTooLarge: "request_too_large", unknownCommand: "unknown_command" };
+var codes = { requestTooLarge: "request_too_large", unknownCommand: "unknown_command", changed: "changed" };
 
 function requestFits(line) {
     return typeof line === "string" && line.length <= maxRequestCodeUnits;
@@ -386,6 +413,9 @@ var kinds = {
     thumbnail: "thumbnail",
     mediaInfo: "mediaInfo",
     readText: "readText",
+    editText: "editText",
+    saveText: "saveText",
+    inkText: "inkText",
     peekFolder: "peekFolder",
     shapes: "shapes",
     overview: "overview",
@@ -419,6 +449,9 @@ function validatorFor(kind) {
     if (kind === kinds.thumbnail) return validateThumbnailResult;
     if (kind === kinds.mediaInfo) return validateMediaInfoResult;
     if (kind === kinds.readText) return validateReadTextResult;
+    if (kind === kinds.editText) return validateEditTextResult;
+    if (kind === kinds.saveText) return validateSaveTextResult;
+    if (kind === kinds.inkText) return validateInkTextResult;
     if (kind === kinds.peekFolder) return validatePeekResult;
     if (kind === kinds.shapes) return validateShapesResult;
     if (kind === kinds.overview) return validateOverviewResult;
@@ -446,6 +479,9 @@ if (typeof module !== "undefined" && module.exports) {
         validateThumbnailResult: validateThumbnailResult,
         validateMediaInfoResult: validateMediaInfoResult,
         validateReadTextResult: validateReadTextResult,
+        validateEditTextResult: validateEditTextResult,
+        validateSaveTextResult: validateSaveTextResult,
+        validateInkTextResult: validateInkTextResult,
         validatePeekResult: validatePeekResult,
         validateShapesResult: validateShapesResult,
         validateOverviewResult: validateOverviewResult,

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A drawer at the right instead of the whole window.** Space or a double click opens a text, a picture or a page beside your files. It goes along as you choose other files, its edge can be dragged to any width, and a button makes it fill the window. In a small window it lies over the files.
+- **Write in your text files.** Press Enter or click into the words. Code keeps its colours and line numbers, a new line keeps its indent, Tab moves the chosen lines, Ctrl+F finds, Ctrl+Z goes back and Ctrl+S saves. Markdown changes between the page and its text.
+- **Words you have not saved are never lost.** Another file, the close button and closing the window all ask first. If another program changed the file in the meantime, you choose whose words stay.
 - **A drop moves the files at once,** with Undo in the bar. Hold Ctrl to copy, or Alt to be asked. A drop on another disk and files from another app still ask what you want.
 - **Keys and passwords stay covered.** The tile, the panel and the large view of a key file, an `.env`, a VPN profile or a settings file with a password show a closed eye. "Show it" in the large view opens the words.
 

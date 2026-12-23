@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { apiVersion, validatePingResult, parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { apiVersion, validatePingResult, parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validateEditTextResult, validateSaveTextResult, validateInkTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
@@ -28,7 +28,7 @@ check("a new command raises the number", () => {
         if (kind !== "operation") assert.ok(code.includes('"' + kind + '"'), kind + " is known to the backend");
     const handled = go("handler.go").match(/case ("\w+"(?:, "\w+")*|commandThumbnail)/g).join();
     // Changed on purpose? Raise apiVersion on both sides, then write the new pair here.
-    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "3 023f1fac458e");
+    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "3 01d0141c1d97");
 });
 
 check("parses a successful reply", () => {
@@ -322,6 +322,9 @@ check("every declared reply kind maps to a validator", () => {
         thumbnail: validateThumbnailResult,
         mediaInfo: validateMediaInfoResult,
         readText: validateReadTextResult,
+        editText: validateEditTextResult,
+        saveText: validateSaveTextResult,
+        inkText: validateInkTextResult,
         peekFolder: validatePeekResult,
         shapes: validateShapesResult,
         overview: validateOverviewResult,

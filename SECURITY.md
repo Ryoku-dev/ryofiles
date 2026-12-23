@@ -1977,6 +1977,28 @@ words from a glance. It is not a protection against a program of the same user.
 Verified with `TestSecretsStayCovered`, `lib/drop.test.mjs` and
 `tests/file-gestures.sh`.
 
+### 2026-12-23, saving a text
+
+The backend can now write into a file of the reader: `saveText`, sent only by
+the save key and button of the drawer. `editText` gives the words together with
+a stamp (inode, size, time of the last change). `saveText` writes only
+if the file still has that stamp. Otherwise it answers `changed`, and only the
+reader's own choice sends the mode `force`.
+
+- Regular files only, opened without following a link swap, at most 480 KiB.
+  A text with a NUL byte, broken UTF-8, mixed line ends or a very long line is
+  refused, because it would not come back byte for byte.
+- The new text goes to a private temporary file beside the old one, is flushed,
+  gets the old mode and takes its place by a rename. A file with several names,
+  extended attributes or another owner, or in a folder that cannot be written,
+  is written in place, since a rename would lose those.
+- A covered file (above) needs `reveal` for `editText` as well. `inkText` colours
+  the words it is sent and touches no file.
+- Nothing of the text goes into a log, a message or the session file.
+
+Verified with `edit_test.go` and `tests/text-editor.sh`, which compares the files
+on disk byte for byte.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

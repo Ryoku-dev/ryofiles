@@ -56,7 +56,7 @@ ShellRoot {
                 // about the open folder, so nothing moves on a click. The View
                 // menu turns it off.
                 verify(Config.showPreview);
-                verify(pane.visible && pane.x + pane.width <= main.width);
+                verify(pane.visible && pane.mapToItem(main, pane.width, 0).x <= main.width);
                 const listing = findChild(main, "stage");
                 const whole = listing.place.width;
                 tryVerify(() => listing.front.pose.w < main.width - pane.width);
@@ -90,30 +90,43 @@ ShellRoot {
                 verify(!look.open, "a click shows the facts, never the large picture");
                 compare(listing.place.width, listingWidth);
 
-                // 2b. Space looks at it large, the arrows go on, Space puts it back.
+                // 2b. Space opens the drawer, the arrows go on, Space puts it back.
                 main.Window.window.requestActivate();
                 tryCompare(main.Window.window, "active", true);
                 main.forceActiveFocus();
                 keyClick(Qt.Key_Space);
-                tryVerify(() => look.open && look.entry.path === photo);
-                tryVerify(() => findChild(look, "lookImage").status === Image.Ready);
+                const text = findChild(main, "textPane"), side = findChild(main, "sidePane");
+                tryCompare(main, "drawer", "read");
+                tryVerify(() => side.width === main.drawerWidth && main.drawerWidth >= 400);
+                verify(!look.open && pane.visible && !text.shown);
+                tryVerify(() => previewImage.status === Image.Ready);
                 keyClick(Qt.Key_Left);
-                tryVerify(() => look.entry.path === here + "/page.md");
-                tryVerify(() => look.page && look.page.form === "markdown");
-                compare(look.page.blocks[0].kind, "h");
+                tryVerify(() => text.shown && text.path === here + "/page.md");
+                tryVerify(() => text.page && text.page.form === "markdown");
+                compare(text.page.blocks[0].kind, "h");
                 compare(main.selectedPath, here + "/page.md");
                 compare(rowValue("Type"), "Markdown");
-                keyClick(Qt.Key_Space);
+                keyClick(Qt.Key_Right);
+                tryVerify(() => !text.shown && pane.visible);
+                // the button makes it as large as the window, and Escape goes back a step at a time
+                mouseClick(findChild(pane, "drawerExpand"));
+                tryVerify(() => look.open && look.entry.path === photo);
+                tryVerify(() => findChild(look, "lookImage").status === Image.Ready);
+                keyClick(Qt.Key_Escape);
                 tryVerify(() => !look.open);
+                compare(main.drawer, "read");
+                keyClick(Qt.Key_Space);
+                tryCompare(main, "drawer", "");
+                tryVerify(() => side.width === main.panelWidth);
 
                 // 2c. Opening a page reads it here, or in its app when the reader says so.
                 main.activateEntry(note);
-                tryVerify(() => look.open && look.page && look.page.form === "text");
+                tryVerify(() => text.shown && text.file && text.file.form === "text");
                 keyClick(Qt.Key_Escape);
-                tryVerify(() => !look.open);
+                tryCompare(main, "drawer", "");
                 Config.setOpenHere(false);
                 main.lookAt(note);
-                tryVerify(() => look.open);
+                tryVerify(() => text.shown);
                 keyClick(Qt.Key_Escape);
                 Config.setOpenHere(true);
 

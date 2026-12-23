@@ -50,7 +50,7 @@ ShellRoot {
                 const root = Quickshell.env("HOME");
                 const home = findChild(main, "home");
                 const stage = findChild(main, "stage");
-                const look = findChild(main, "look");
+                const look = findChild(main, "look"), text = findChild(main, "textPane");
                 const pane = findChild(main, "previewPane");
 
                 // 1. Home opens on the overview: the folders that are there, and no
@@ -146,11 +146,11 @@ ShellRoot {
                 verify(!look.open);
                 wait(130);
                 mouseClick(main, spot.x, spot.y);
-                tryVerify(() => look.open);
-                compare(look.entry.path, root + "/Pictures/c.txt");
+                tryVerify(() => text.shown);
+                compare(text.path, root + "/Pictures/c.txt");
                 compare(main.selectedPaths, [root + "/Pictures/c.txt"]);
                 keyClick(Qt.Key_Escape);
-                tryVerify(() => !look.open);
+                tryCompare(main, "drawer", "");
 
                 // 5. Home remembers where the reader was.
                 main.navigate(root);

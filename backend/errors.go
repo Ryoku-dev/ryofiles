@@ -40,6 +40,7 @@ const (
 	errThumbnail          = "thumbnail_failed"
 	errCache              = "cache_failed"
 	errWatch              = "watch_failed"
+	errChanged            = "changed"
 )
 
 const (
@@ -123,6 +124,9 @@ const (
 	msgClipboardReadFail  = "Could not read files from clipboard"
 	msgWatchFailed        = "Cannot watch this folder for changes"
 	msgNotText            = "This file is not text"
+	msgReadHereOnly       = "This file can only be read here"
+	msgTooLargeToSave     = "This text is too large to save here"
+	msgChanged            = "This file changed on disk"
 	msgSearchEmpty        = "Enter a search term or choose a filter"
 	msgBadSearch          = "Choose valid search filters"
 	msgInvalidPerm        = "Choose valid access permissions"

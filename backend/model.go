@@ -71,7 +71,7 @@ type FileStat struct {
 	TargetKind  string `json:"targetKind,omitempty"`
 	// Disk tells file systems apart: a move inside one is a rename.
 	Disk  uint64 `json:"disk,omitempty"`
-	Error       string `json:"error,omitempty"`
+	Error string `json:"error,omitempty"`
 }
 
 // StatResult is the reply to a batched stat request.

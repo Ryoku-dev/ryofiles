@@ -46,6 +46,9 @@ type Request struct {
 	ModifiedBefore int64    `json:"modifiedBefore,omitempty"`
 	Content        string   `json:"content,omitempty"`
 	ShowHidden     bool     `json:"showHidden,omitempty"`
+	Text           string   `json:"text,omitempty"`
+	Stamp          string   `json:"stamp,omitempty"`
+	From           int      `json:"from,omitempty"`
 }
 
 // Response is one line out. Result stays raw so a new command never has to

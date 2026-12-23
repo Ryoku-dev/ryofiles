@@ -196,6 +196,11 @@ DesignScope {
         window._noteLeftOff();
         window.typedName = "";
         window._syncActiveTab();
+        // a drawer over the files would hide the folder that was just opened
+        if (window.drawerOver && !textPane.dirty) {
+            window.drawer = "";
+            window.drawerExpanded = false;
+        }
     }
     onHistoryChanged: window._syncActiveTab()
     onHistoryIndexChanged: window._syncActiveTab()
@@ -248,8 +253,55 @@ DesignScope {
     // The panel stands beside every folder of a wide window, so choosing a file
     // moves nothing. Without a chosen file it tells about the open folder.
     readonly property bool previewPaneVisible: Config.showPreview && !window.isCompact && !window.overview
+    // ── the drawer: what grows out of the panel to show more ──
+    // "" is the panel itself; read shows the chosen file
+    property string drawer: ""
+    property bool drawerExpanded: false
+    readonly property bool panelShown: window.previewPaneVisible || window.drawer !== ""
+    // a small window and Home have no room beside, so it lies over them
+    readonly property bool drawerOver: window.drawer !== "" && (window.isCompact || window.overview)
+    readonly property real drawerWidth: {
+        const room = frame.width - frame.start;
+        if (window.drawer === "") return window.panelWidth;
+        if (window.drawerOver) return Math.min(room, 560);
+        return Math.round(Math.max(400, Math.min(room - 250, room * Config.drawerShare)));
+    }
+
+    function openDrawer(kind) {
+        if (window.drawer === kind) return;
+        textPane.leave(() => {
+            window.drawerExpanded = false;
+            window.drawer = kind;
+        });
+    }
+    function closeDrawer() {
+        textPane.leave(() => {
+            window.drawer = "";
+            window.drawerExpanded = false;
+            fileListPane.forceActiveFocus();
+        });
+    }
+    // Closing the window does not throw words away either.
+    Connections {
+        target: window.Window.window
+        function onClosing(event) {
+            if (!textPane.dirty) return;
+            event.accepted = false;
+            textPane.leave(() => Qt.quit());
+        }
+    }
+    // The reading drawer goes along with the chosen file. Words that are not
+    // saved yet keep it where it is.
+    function _follow() {
+        const entry = window.selectedEntry;
+        if (window.drawer !== "read" || !entry || textPane.dirty) return;
+        if (Reader.mayRead(entry.kind)) textPane.show(entry);
+        else textPane.clear();
+    }
+    onSelectedEntryChanged: window._follow()
+
     readonly property var openFolder: {
-        if (!window.previewPaneVisible || window.selectedPaths.length || window.showsResults) return null;
+        if (!window.panelShown || window.selectedPaths.length || window.showsResults) return null;
         const counts = {};
         for (const file of window.shownFiles) counts[file.kind] = (counts[file.kind] || 0) + 1;
         return { path: window.currentPath, title: window.folderTitle, counts: counts, count: window.shownFiles.length };
@@ -1478,13 +1530,14 @@ DesignScope {
         fileListPane.forceActiveFocus();
     }
 
-    // The picture of a chosen file flies from its tile to the panel.
+    // The picture of a chosen file flies from its tile to the panel. In the
+    // drawer the next one is simply there.
     property int _flown: 0
     function _carryPicture(path) {
         const flight = ++window._flown;
         previewPane.awaited = false;
         previewPane.standIn = "";
-        const tile = window.detailsView || !window.previewPaneVisible || window.selectedPaths.length !== 1
+        const tile = window.detailsView || !window.previewPaneVisible || window.drawer !== "" || window.selectedPaths.length !== 1
             ? null : stage.board.itemAtIndex(stage.board.indexOf(path));
         const preview = tile ? tile.preview : null;
         if (!preview || !preview.needsGenerated || !preview.previewFile) return;
@@ -1618,7 +1671,8 @@ DesignScope {
         } else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
             window.openMenuFromKeys();
         } else if (event.key === Qt.Key_Space && !window.typedName) {
-            if (window.selectedPaths.length === 1) window.lookAt(window.selectedPath);
+            if (window.drawer === "read") window.closeDrawer();
+            else if (window.selectedPaths.length === 1) window.lookAt(window.selectedPath);
         } else if (event.key === Qt.Key_Backspace) {
             window.goUp();
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -1989,16 +2043,27 @@ DesignScope {
     property var history: ["~"]
     property int historyIndex: 0
 
-    // A closer look at a picture or a page to read, inside this window.
+    // A closer look at a file, in the drawer beside the others.
     function lookAt(path) {
         const entry = window.findEntry(path);
         if (!entry || window.atTrash || entry.kind === "dir") return;
+        textPane.leave(() => {
+            if (window.selectedPath !== path || window.selectedPaths.length !== 1) window.pickFile(path, Qt.NoModifier);
+            window.drawerExpanded = false;
+            window.drawer = "read";
+            window._follow();
+        });
+    }
+    // A picture as large as the window lets it be.
+    function lookLarge(path) {
+        const entry = window.findEntry(path);
+        if (!entry || !Prefetch.eligible(entry.kind)) return;
         const view = window.detailsView ? fileDetails.rows : window.activeListing;
         const index = window.shownFiles.findIndex(file => file.path === path);
         const tile = index >= 0 ? view.itemAtIndex(index) : null;
         const from = previewPane.visible && previewPane.path === path ? previewPane.picture : tile;
         const at = from ? from.mapToItem(look, 0, 0, from.width, from.height) : null;
-        look.entries = window.shownFiles.filter(file => file.path === path || Prefetch.eligible(file.kind) || file.kind === "text");
+        look.entries = window.shownFiles.filter(file => Prefetch.eligible(file.kind));
         look.show(entry, at);
     }
 
@@ -2013,7 +2078,10 @@ DesignScope {
             return;
         }
         if (!outside && Config.openHere && (entry.kind === "image" || entry.kind === "text")) {
-            window.lookAt(path);
+            // a second time goes further: into the words, or the whole window
+            if (window.drawer !== "read" || window.selectedPath !== path) window.lookAt(path);
+            else if (entry.kind === "image") window.lookLarge(path);
+            else textPane.write();
             return;
         }
         const listing = window.showsResults ? window.searchResults : window.files;
@@ -2199,7 +2267,7 @@ DesignScope {
                 for (let i = 0; i < names.length; i++) {
                     const full = base + names[i];
                     Backend.forgetThumbnailsForPath(full);
-                    if (full === window.selectedPath) window.liveSelectedChanged = true;
+                    if (full === window.selectedPath || full === textPane.path) window.liveSelectedChanged = true;
                 }
             }
             if (listing) {
@@ -2718,7 +2786,7 @@ DesignScope {
         // Where the open folder lies when nothing moves. Everything that opens
         // or closes beside it changes this, and the sheet travels there.
         readonly property real start: window.railWidth + window.gap + window.spineWidth + window.gap
-        readonly property real panelRoom: window.previewPaneVisible ? window.panelWidth + window.gap : 0
+        readonly property real panelRoom: window.panelShown && !window.drawerOver ? window.drawerWidth + window.gap : 0
         readonly property rect place: Qt.rect(I18n.rtl ? panelRoom : start, 0, Math.max(60, width - start - panelRoom), height)
 
         FocusScope {
@@ -3066,38 +3134,128 @@ DesignScope {
             target: !window.overview || !home.wide ? centre
                 : I18n.rtl ? Math.min(centre, home.x + home.foot.x + home.foot.width - clear) : Math.max(centre, home.x + home.foot.x + clear)
         }
-        Glide { id: panelAt; frame: window.width; target: window.previewPaneVisible ? 1000 : 0 }
+        Glide { id: panelAt; frame: window.width; target: window.panelShown ? 1000 : 0 }
+        Glide {
+            id: panelSize
+            frame: window.width
+            held: panelAt.value < 5 || grip.held
+            // it goes out as wide as it was
+            Binding on target { when: window.panelShown; restoreMode: Binding.RestoreNone; value: window.drawerExpanded ? frame.width - frame.start : window.drawerWidth }
+        }
 
-        PreviewPane {
-            id: previewPane
-            objectName: "previewPane"
+        Item {
+            id: side
+            objectName: "sidePane"
+            z: window.drawerOver || window.drawerExpanded ? 4.5 : 0
             visible: panelAt.value > 5
-            readonly property real away: (window.panelWidth + window.windowPadding + 12) * (1 - panelAt.value / 1000)
+            readonly property real away: (width + window.windowPadding + 12) * (1 - panelAt.value / 1000)
             x: I18n.rtl ? -away : parent.width - width + away
-            y: window.lid
-            width: window.panelWidth
+            y: window.overview ? 0 : window.lid
+            width: panelSize.value
             height: parent.height - y
-            // it keeps what it showed while it slides away, and a hidden one
-            // decodes and reads nothing
-            Binding { target: previewPane; when: window.previewPaneVisible; restoreMode: Binding.RestoreNone; property: "entry"; value: window.selectedEntry }
-            Binding { target: previewPane; when: window.previewPaneVisible; restoreMode: Binding.RestoreNone; property: "stat"; value: window.selectedStats }
-            Binding { target: previewPane; when: window.previewPaneVisible; restoreMode: Binding.RestoreNone; property: "folderSize"; value: window.selectedFolderSize }
-            Binding { target: previewPane; when: window.previewPaneVisible; restoreMode: Binding.RestoreNone; property: "selectedCount"; value: window.selectedPaths.length }
-            Binding { target: previewPane; when: window.previewPaneVisible; restoreMode: Binding.RestoreNone; property: "path"; value: window.selectedPath }
-            Binding {
-                target: previewPane; when: window.previewPaneVisible; restoreMode: Binding.RestoreNone; property: "chosen"
-                value: window.selectedPaths.length > 1 ? window.selectedPaths.slice(0, 3).map(window.findEntry).filter(entry => entry) : []
+
+            CutRect {
+                anchors.fill: parent
+                part: "pane"
+                fill: Tone.pane
+                strokeWidth: 1.1
+                strokeColor: side.z > 0 ? Lithic.mix(Tone.pane, Lithic.fg, 0.13) : Tone.paneStroke
+                shadow: side.z > 0 ? "dialog" : ""
+                MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: event => event.accepted = true }
+                RimLight {}
             }
-            refreshTick: window.previewRefresh
-            atTrash: window.atTrash
-            place: window.openFolder
-            canCreate: window.canCreate
-            onActed: kind => {
-                if (kind === "open") window.activateEntry(window.selectedPath, true);
-                else window.startOperation(kind, window.selectedPath);
+
+            PreviewPane {
+                id: previewPane
+                objectName: "previewPane"
+                anchors.fill: parent
+                opacity: textPane.shown ? 0 : 1
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                wide: window.drawer === "read"
+                order: {
+                    const at = wide ? window.shownFiles.findIndex(file => file.path === window.selectedPath) : -1;
+                    return at < 0 ? "" : I18n.tr("%1 of %2").arg(at + 1).arg(window.shownFiles.length);
+                }
+                wideSize: Math.max(1024, Math.min(Backend.viewMost, Math.ceil(window.drawerWidth * Backend.pixelRatio / 512) * 512))
+                // it keeps what it showed while it slides away, and a hidden one
+                // decodes and reads nothing
+                Binding { target: previewPane; when: window.panelShown; restoreMode: Binding.RestoreNone; property: "entry"; value: window.selectedEntry }
+                Binding { target: previewPane; when: window.panelShown; restoreMode: Binding.RestoreNone; property: "stat"; value: window.selectedStats }
+                Binding { target: previewPane; when: window.panelShown; restoreMode: Binding.RestoreNone; property: "folderSize"; value: window.selectedFolderSize }
+                Binding { target: previewPane; when: window.panelShown; restoreMode: Binding.RestoreNone; property: "selectedCount"; value: window.selectedPaths.length }
+                Binding { target: previewPane; when: window.panelShown; restoreMode: Binding.RestoreNone; property: "path"; value: window.selectedPath }
+                Binding {
+                    target: previewPane; when: window.panelShown; restoreMode: Binding.RestoreNone; property: "chosen"
+                    value: window.selectedPaths.length > 1 ? window.selectedPaths.slice(0, 3).map(window.findEntry).filter(entry => entry) : []
+                }
+                refreshTick: window.previewRefresh
+                atTrash: window.atTrash
+                place: window.openFolder
+                canCreate: window.canCreate
+                onActed: kind => {
+                    if (kind === "open") window.activateEntry(window.selectedPath, true);
+                    else window.startOperation(kind, window.selectedPath);
+                }
+                onLooked: wide ? window.lookLarge(window.selectedPath) : window.lookAt(window.selectedPath)
+                onCloseWanted: window.closeDrawer()
+                onPointed: path => { const entry = window.shownFiles.find(file => file.path === path); if (entry) window.selectShown(entry); }
             }
-            onLooked: window.lookAt(window.selectedPath)
-            onPointed: path => { const entry = window.shownFiles.find(file => file.path === path); if (entry) window.selectShown(entry); }
+
+            TextPane {
+                id: textPane
+                // laid out at the width it is going to have, so no line folds on the way
+                width: window.drawer === "read" ? (window.drawerExpanded ? frame.width - frame.start : window.drawerWidth) : side.width
+                x: I18n.rtl ? 0 : side.width - width
+                height: parent.height
+                readonly property bool shown: window.drawer === "read" && entry !== null
+                opacity: shown ? 1 : 0
+                visible: opacity > 0
+                enabled: shown
+                Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                onVisibleChanged: if (!visible && window.drawer !== "read") clear()
+                expanded: window.drawerExpanded
+                refreshTick: window.previewRefresh
+                onExited: fileListPane.forceActiveFocus()
+                onCloseWanted: window.closeDrawer()
+                onExpandWanted: window.drawerExpanded = !window.drawerExpanded
+                onOpened: path => window.activateEntry(path, true)
+                onRefused: clear()
+            }
+
+            // the edge towards the files can be taken along
+            Item {
+                id: grip
+                objectName: "drawerGrip"
+                readonly property bool held: pull.active
+                visible: window.drawer !== "" && !window.drawerOver && !window.drawerExpanded
+                x: I18n.rtl ? parent.width - 3 : -window.gap
+                width: window.gap + 3
+                height: parent.height
+                HoverHandler { id: gripHover; cursorShape: Qt.SplitHCursor }
+                DragHandler {
+                    id: pull
+                    target: null
+                    xAxis.enabled: true
+                    yAxis.enabled: false
+                    onCentroidChanged: {
+                        if (!active) return;
+                        const at = frame.mapFromItem(null, centroid.scenePosition).x, room = frame.width - frame.start;
+                        Config.setDrawerShare((I18n.rtl ? at : frame.width - at) / room);
+                    }
+                }
+                TapHandler { onDoubleTapped: Config.setDrawerShare(0.5) }
+                Rectangle {
+                    anchors.centerIn: parent
+                    anchors.horizontalCenterOffset: I18n.rtl ? 2 : -2
+                    width: 3
+                    height: 34 + 14 * opacity
+                    radius: 1.5
+                    color: pull.active ? Tone.accent : Lithic.fg3
+                    opacity: gripHover.hovered || pull.active ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                }
+            }
         }
 
         Glide { id: lifted; target: window.asking ? 100 : 0 }
@@ -3255,7 +3413,7 @@ DesignScope {
     readonly property bool dialogVisible: look.open || transferDialog.visible || createDialog.visible
         || operationDialog.visible || propertiesDialog.visible || aboutDialog.visible
         || conflictDialog.visible
-    readonly property bool textInputActive: findBar.searchField.activeFocus
+    readonly property bool textInputActive: findBar.searchField.activeFocus || textPane.typing
     readonly property bool fileShortcutsEnabled: !window.actionsBlocked && !window.textInputActive
         && !viewMenu.visible && !fileDetails.columnsOpen
         && !fileMenu.visible
@@ -3408,7 +3566,7 @@ DesignScope {
         sequence: "Ctrl+F"
         enabled: !window.actionsBlocked
         context: Qt.WindowShortcut
-        onActivated: window.openSearchBar(true)
+        onActivated: textPane.typing ? textPane.find() : window.openSearchBar(true)
     }
     Shortcut {
         sequence: "Ctrl+Shift+F"
@@ -3475,6 +3633,7 @@ DesignScope {
                 findBar.leave();
                 return;
             }
+            if (textPane.shown && textPane.stepOut()) return;
             if (window.textInputActive) {
                 fileListPane.forceActiveFocus();
                 return;
@@ -3482,6 +3641,10 @@ DesignScope {
             // one step at a time: what is open goes first, the selection last
             if (fileMenu.visible) {
                 fileMenu.visible = false;
+                return;
+            }
+            if (window.drawer !== "") {
+                window.closeDrawer();
                 return;
             }
             window.clearSelection();

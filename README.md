@@ -251,11 +251,13 @@ when changing code instead of launching from the app menu.
 | Alt+Left / Alt+Right | Back and forward through history |
 | Ctrl+T / Ctrl+W | Open a new folder tab / close the active tab |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next / previous folder tab |
-| Ctrl+F | Open file search; focus Settings search when Settings is open |
+| Ctrl+F | Open file search; find in the text in the drawer; focus Settings search when Settings is open |
 | Ctrl+Shift+F | Search files |
 | F5 / Ctrl+R | Refresh the open folder |
 | Ctrl+H | Show or hide hidden files |
-| Space | Look closer at a picture, or read text |
+| Space | Open the chosen file in the drawer, or close it |
+| Enter | Open; in the drawer, write in a text or enlarge a picture |
+| Ctrl+S | In the drawer: save the text |
 | Ctrl+I | Show or hide the details panel |
 | Ctrl+1 / Ctrl+2 / Ctrl+3 / Ctrl+4 | Tiles, List, By day, Details |
 | Ctrl+Scroll up / Ctrl+Scroll down | Increase / decrease item size |

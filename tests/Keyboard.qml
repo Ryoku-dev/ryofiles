@@ -246,16 +246,16 @@ ShellRoot {
                 // Enter reads text here, or opens it in its app when the
                 // setting says so; keyboard.sh looks for that
                 keyClick(Qt.Key_Return);
-                const look = findChild(main, "look");
-                tryVerify(() => look.open && look.page);
+                const text = findChild(main, "textPane");
+                tryVerify(() => text.shown && text.file);
                 keyClick(Qt.Key_Escape);
-                tryVerify(() => !look.open);
+                tryCompare(main, "drawer", "");
                 chosen("notes.txt");
                 Config.setOpenHere(false);
                 keyClick(Qt.Key_Return);
                 wait(500);
                 verify(!main.noticeIsError, main.notice);
-                verify(!look.open);
+                verify(!main.drawer);
                 chosen("notes.txt");
                 Config.setOpenHere(true);
                 // Enter in the Trash question answers yes, and undo brings it back

@@ -76,6 +76,12 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return pictureShapes(ctx, req.Paths)
 	case "overview":
 		return overview(req.Path, time.Now())
+	case "editText":
+		return editText(req.Path, req.Mode == modeReveal)
+	case "saveText":
+		return saveText(req.Path, req.Text, req.Stamp, req.Mode == modeForce)
+	case "inkText":
+		return inkText(req.Path, req.Text, req.From, req.Size)
 	case "readText":
 		return readTextFor(ctx, req.Path, req.Size, req.Mode == modeReveal)
 	case "refreshThumbnail":

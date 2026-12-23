@@ -236,6 +236,22 @@ Singleton {
             { callback: callback, onFailure: onFailure });
     }
 
+    // A whole file to write in, and the way back to the disk. stamp names the
+    // version that was opened; force writes over another one.
+    function editText(path, callback, onFailure, reveal = false) {
+        backend._send(Protocol.kinds.editText, Object.assign({ path: path }, reveal ? { mode: "reveal" } : {}),
+            { callback: callback, onFailure: onFailure });
+    }
+    function saveText(path, text, stamp, force, callback, onFailure) {
+        backend._send(Protocol.kinds.saveText, Object.assign({ path: path, text: text, stamp: stamp }, force ? { mode: "force" } : {}),
+            { callback: callback, onFailure: onFailure });
+    }
+    // The colours of some lines of a text as it is being written.
+    function inkText(path, text, from, count, callback) {
+        backend._send(Protocol.kinds.inkText, { path: path, text: text, from: from, size: count },
+            { callback: callback, onFailure: () => {} });
+    }
+
     // What a folder holds, for its icon. A folder that cannot be looked into
     // keeps a plain one, so a failure is no news.
     function peekFolder(path, callback) {

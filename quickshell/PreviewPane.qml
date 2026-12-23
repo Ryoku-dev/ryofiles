@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The details panel: what a click on a file tells you before you open it. It
-// shows its picture or first lines, its facts and what can be done with it.
+// shows its picture or first lines, its facts and what can be done with it. Drawn
+// wide, it is the drawer that shows a picture large beside the files.
 // Qt never decodes the source file; the preview is the backend's validated
 // PNG and the metadata comes from the backend's mediaInfo reply.
 import QtQuick
@@ -42,6 +43,12 @@ Item {
     // what the large look grows out of
     readonly property alias picture: stage
 
+    property bool wide: false
+    // where the file stands among those that can be looked at
+    property string order: ""
+    property int wideSize: 1024
+
+    signal closeWanted()
     signal acted(string kind)
     signal looked()
     signal pointed(string path)
@@ -60,7 +67,8 @@ Item {
     property var _thumbTicket: null
     property var _mediaTicket: null
 
-    readonly property int previewSize: 512
+    readonly property int previewSize: pane.wide ? pane.wideSize : 512
+    onPreviewSizeChanged: if (pane.hasPreview) pane.reloadPreview()
     readonly property bool single: pane.path !== "" && pane.entry !== null
     readonly property bool hasPreview: pane.single && Prefetch.eligible(pane.entry.kind)
     readonly property string placeholder: {
@@ -162,6 +170,7 @@ Item {
             pane._thumbTicket.dead = true;
             pane._thumbTicket = null;
         }
+        if (pane.wide) pane.standIn = Backend.largest(pane.path);
         pane.previewFile = "";
         pane.requestPage();
         // Read path and entry directly: derived bindings such as single and
@@ -212,7 +221,7 @@ Item {
     property bool awaited: false
     // where it lands, in this item's own pixels
     function seat(ratio) { return Qt.rect(16, 16, width - 32, pane._tall(ratio)); }
-    function _tall(ratio) { return Math.round(Math.max(110, Math.min(Math.max(200, height * 0.36), (width - 32) / Math.max(0.1, ratio)))); }
+    function _tall(ratio) { return Math.round(Math.max(110, Math.min(Math.max(200, height * (pane.wide ? 0.68 : 0.36)), (width - 32) / Math.max(0.1, ratio)))); }
 
     // Something new is on show: its words come up one after another.
     readonly property string showing: pane.place ? pane.place.path : pane.selectedCount > 1 ? String(pane.selectedCount) : pane.path
@@ -222,20 +231,29 @@ Item {
     function arrive() { Clock.run(pane._run, [1, 14], v => pane.settled = v); }
     function _came(i) { return Math.max(0, Math.min(1, pane.settled * (1 + 0.12 * i) - 0.12 * i)); }
 
-    CutRect {
-        anchors.fill: parent
-        part: "pane"
-        fill: Tone.pane
-        strokeWidth: 1.1
-        strokeColor: Tone.paneStroke
-        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
-        RimLight {}
+    DrawerHead {
+        id: head
+        visible: pane.wide
+        width: parent.width
+        glyph: pane.place ? "folder" : pane.single ? Files.glyphFor(pane.entry.kind) : "select_all"
+        title: pane.place ? pane.place.title : pane.single ? Files.basename(pane.path) : pane.placeholder
+        caption: pane.order
+        expandable: pane.previewFile !== ""
+        onExpandWanted: pane.looked()
+        onCloseWanted: pane.closeWanted()
+        PaneTool {
+            visible: pane.single && !pane.folder && !pane.atTrash
+            glyph: "open_in_new"
+            accessibleName: I18n.tr("Open in its app")
+            onClicked: pane.acted("open")
+        }
     }
 
     Flickable {
         id: scroller
         anchors.fill: parent
         anchors.margins: 1
+        anchors.topMargin: pane.wide ? head.height : 1
         contentHeight: body.height + 32
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
@@ -263,6 +281,9 @@ Item {
                     corner: 8
                     visible: ready
                     opacity: pane.awaited ? 0 : 1
+                    // a wide picture that is taller than its place stands in the middle of it
+                    anchors.leftMargin: pane.wide ? Math.max(0, (parent.width - height * ratio) / 2) : 0
+                    anchors.rightMargin: anchors.leftMargin
                     // a small answer to the pointer: there is more to see
                     zoom: stageHover.hovered ? 1.045 : 1
                     Behavior on zoom { NumberAnimation { duration: Lithic.duration(500); easing.type: Easing.OutCubic } }
@@ -338,6 +359,7 @@ Item {
 
             Item { width: 1; height: 14 }
             Label {
+                visible: !pane.wide
                 width: parent.width
                 horizontalAlignment: Text.AlignLeft
                 text: pane.place ? pane.place.title : pane.single && pane.selectedCount < 2 ? Files.basename(pane.path) : pane.placeholder
@@ -353,39 +375,43 @@ Item {
             }
             Item { width: 1; height: 8 }
 
-            Repeater {
+            Grid {
+                columns: pane.wide ? 2 : 1
+                columnSpacing: 32
+                Repeater {
                 model: pane.place || pane.single && pane.selectedCount < 2 ? pane.rows : []
-                Item {
-                    id: fact
-                    required property var modelData
-                    required property int index
-                    width: body.width
-                    height: Math.max(28, valueLabel.implicitHeight + 10)
-                    opacity: pane._came(2 + index)
-                    transform: Translate { y: (1 - pane._came(2 + fact.index)) * 10 }
-                    Label {
-                        id: keyLabel
-                        anchors.left: parent.left
-                        y: 5
-                        text: I18n.tr(fact.modelData.label === "Type" ? "Kind" : fact.modelData.label === "Modified" ? "Changed" : fact.modelData.label)
-                        typeRole: "detail"
-                        font.pixelSize: 13
-                        inkRole: "fg3"
-                    }
-                    Label {
-                        id: valueLabel
-                        anchors.left: keyLabel.right
-                        anchors.leftMargin: LithicTokens.space.s3
-                        anchors.right: parent.right
-                        y: 5
-                        horizontalAlignment: Text.AlignRight
-                        text: fact.modelData.value
-                        typeRole: fact.modelData.kind === "mono" ? "monoSm" : "detail"
-                        font.pixelSize: fact.modelData.kind === "mono" ? 11 : 13
-                        inkRole: "fg2"
-                        numeric: true
-                        wrapMode: Text.Wrap
-                        elide: Text.ElideNone
+                    Item {
+                        id: fact
+                        required property var modelData
+                        required property int index
+                        width: pane.wide ? (body.width - 32) / 2 : body.width
+                        height: Math.max(28, valueLabel.implicitHeight + 10)
+                        opacity: pane._came(2 + index)
+                        transform: Translate { y: (1 - pane._came(2 + fact.index)) * 10 }
+                        Label {
+                            id: keyLabel
+                            anchors.left: parent.left
+                            y: 5
+                            text: I18n.tr(fact.modelData.label === "Type" ? "Kind" : fact.modelData.label === "Modified" ? "Changed" : fact.modelData.label)
+                            typeRole: "detail"
+                            font.pixelSize: 13
+                            inkRole: "fg3"
+                        }
+                        Label {
+                            id: valueLabel
+                            anchors.left: keyLabel.right
+                            anchors.leftMargin: LithicTokens.space.s3
+                            anchors.right: parent.right
+                            y: 5
+                            horizontalAlignment: Text.AlignRight
+                            text: fact.modelData.value
+                            typeRole: fact.modelData.kind === "mono" ? "monoSm" : "detail"
+                            font.pixelSize: fact.modelData.kind === "mono" ? 11 : 13
+                            inkRole: "fg2"
+                            numeric: true
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideNone
+                        }
                     }
                 }
             }

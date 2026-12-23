@@ -138,8 +138,16 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
   own, it takes the turn from the list. A real touchpad is untested.
 - `FileScrollBar` with `lib/rail.js` says where the reader is. `lib/home.js`
   gives the tiles of Home their room.
-- While something is dragged the list waits with its refresh. A drop asks Copy,
-  Move or Link, since `POLICIES.md` wants a move to be chosen.
+- While something is dragged the list waits with its refresh. A drop on the same
+  disk moves at once; `lib/drop.js` says when it asks.
+- The drawer: `sidePane` in `MainWindow` is the panel and what grows out of it.
+  `window.drawer` names what it shows, `openDrawer`, `lookAt` and `closeDrawer`
+  change it, and all of them go through `textPane.leave()`, which asks about
+  words that are not saved. `lookLarge` is for pictures only.
+- `Editor` draws its own rows over a `TextEdit`. That field turns a hard blank
+  into a plain one, so `editor.words` is put together from the old words and the
+  change (`lib/editor.js`); never save `field.text`. A signal may not be named
+  `left` nor a function `escape`, and a `new Array(n)` in a property is empty.
 - `Backend` compares its version with the window's and starts the right one.
   Tests that build their own backend never meet an old one: `tests/old-backend.sh`.
 - Tarball installs still update from Clem's releases, which lack this work,

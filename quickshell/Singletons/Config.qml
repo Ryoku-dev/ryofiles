@@ -23,6 +23,7 @@ QtObject {
     readonly property bool showPreview: layout.showDetails
     // pictures and text open in Ryofiles itself, not in their app
     readonly property bool openHere: layout.openHere
+    readonly property real drawerShare: Math.max(0.3, Math.min(0.8, layout.drawerShare || 0.5))
     readonly property bool autoUpdate: layout.autoUpdate
     readonly property string searchScope: layout.searchScope === "everywhere"
         ? "everywhere" : "here"
@@ -44,6 +45,8 @@ QtObject {
         // named anew, so that everyone meets the details panel once
         property bool showDetails: true
         property bool openHere: true
+        // how much of the window a drawer takes
+        property real drawerShare: 0.5
         property bool autoUpdate: true
         property string searchScope: "here"
         property string sidebarIconColours: "wallpaper"
@@ -137,6 +140,10 @@ QtObject {
 
     function setOpenHere(here) {
         layout.openHere = !!here;
+    }
+
+    function setDrawerShare(share) {
+        layout.drawerShare = Math.max(0.3, Math.min(0.8, share));
     }
 
     function setAutoUpdate(enabled) {
