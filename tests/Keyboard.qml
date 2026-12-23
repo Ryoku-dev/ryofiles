@@ -6,6 +6,7 @@ import QtQuick
 import QtTest
 import Quickshell
 import "Singletons"
+import "lib/details.js" as Details
 
 ShellRoot {
     FloatingWindow {
@@ -22,6 +23,16 @@ ShellRoot {
             function chosen(names) {
                 tryVerify(() => main.selectedPaths.map(path => path.slice(path.lastIndexOf("/") + 1)).join() === names,
                     5000, main.selectedPaths.join());
+            }
+
+            // Qt's own engine: a Map here took seconds, where Node took none.
+            function test_sort_speed() {
+                const many = Array.from({ length: 8000 }, (_, i) => ({ name: "file-" + i * 7919 % 8000 + ".md", path: "/" + i, detail: "" }));
+                const start = Date.now();
+                const sorted = Details.sort(many, "name", true, null);
+                verify(Date.now() - start < 1000, "sorted in " + (Date.now() - start) + " ms");
+                compare(sorted[10].name, "file-10.md");
+                console.log("Sort speed passed");
             }
 
             function test_keyboard() {

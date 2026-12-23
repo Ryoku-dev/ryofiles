@@ -28,3 +28,4 @@ env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
     timeout 45 "${RYOKU_QS:-qs}" -p "$scratch/quickshell" 2>&1 | tee "$scratch/log"
 
 grep -q 'Keyboard passed' "$scratch/log"
+grep -q 'Sort speed passed' "$scratch/log"

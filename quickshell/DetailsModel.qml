@@ -61,20 +61,20 @@ QtObject {
         if (busy || !entries.length || (!showMetadata && !sorting)) return;
         const snapshot = stats;
         const paths = [];
-        const queued = new Set();
+        const queued = {};
         // a full sort waits for every row, so it asks for far more at once
         const most = sorting ? 1024 : 48;
         let room = (sorting ? 16 : 1) * Protocol.statBatchCodeUnits - 128;
         function add(index) {
             const path = ordered[index].path;
-            if (snapshot[path] || queued.has(path)) return true;
+            if (snapshot[path] || queued[path]) return true;
             const length = JSON.stringify(path).length + 1;
             // A single oversize path goes through the normal rejection path
             // so it receives an error and cannot block the remaining rows.
             if (paths.length >= most || (paths.length && length > room)) return false;
             room -= length;
             paths.push(path);
-            queued.add(path);
+            queued[path] = true;
             return true;
         }
         const end = Math.min(ordered.length, firstRow + visibleRows + 2);

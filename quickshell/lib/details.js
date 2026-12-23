@@ -94,34 +94,19 @@ function needsStat(key) {
     return key !== "name" && key !== "type";
 }
 
-// "file 2" comes before "file 10": runs of digits compare as numbers. The
-// names are split once, not in every comparison, for folders of thousands.
-function nameOrder(rows) {
-    const parts = new Map(rows.map(row => [row.name, row.name.match(/\d+|\D+/g) || []]));
-    return (a, b) => {
-        const left = parts.get(a.name), right = parts.get(b.name);
-        const shared = Math.min(left.length, right.length);
-        for (let i = 0; i < shared; i++) {
-            if (left[i] === right[i]) continue;
-            const delta = left[i] - right[i] || left[i].localeCompare(right[i]);
-            if (delta) return delta;
-        }
-        return left.length - right.length || a.name.localeCompare(b.name);
-    };
-}
-
+// "file 2" comes before "file 10": numbers are padded in a key made once per
+// name. The key travels with its row, because Qt's Map searches from the start
+// on every get and made 10,000 files take seconds.
 function sort(rows, key, ascending, stats) {
     const direction = ascending ? 1 : -1;
-    const names = nameOrder(rows);
-    if (key === "name")
-        return rows.slice().sort((a, b) => direction * names(a, b));
-    return rows.slice().sort((a, b) => {
-        const byName = () => names(a, b);
-        if (key === "type") return direction * (a.detail.localeCompare(b.detail) || byName());
-        const left = stats[a.path], right = stats[b.path];
+    const byName = (a, b) => a.key.localeCompare(b.key) || a.row.name.localeCompare(b.row.name);
+    const order = key === "name" ? (a, b) => direction * byName(a, b) : (a, b) => {
+        if (key === "type")
+            return direction * (a.row.detail.localeCompare(b.row.detail) || byName(a, b));
+        const left = stats[a.row.path], right = stats[b.row.path];
         const badA = !left || !!left.error, badB = !right || !!right.error;
         if (badA !== badB) return badA ? 1 : -1;
-        if (badA) return byName();
+        if (badA) return byName(a, b);
         let delta;
         if (key === "size") {
             // Keep item counts separate from byte sizes in both directions.
@@ -134,8 +119,10 @@ function sort(rows, key, ascending, stats) {
         } else {
             delta = left[key].localeCompare(right[key]);
         }
-        return direction * (delta || byName());
-    });
+        return direction * (delta || byName(a, b));
+    };
+    return rows.map(row => ({ row: row, key: row.name.replace(/\d+/g, run => run.padStart(12, "0")) }))
+        .sort(order).map(item => item.row);
 }
 
 if (typeof module !== "undefined" && module.exports) {
