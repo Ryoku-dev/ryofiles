@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
-trap 'kill "${app:-}" 2>/dev/null || true; rm -rf -- "$scratch"' EXIT
+trap 'pkill -f -- "-p $scratch/quickshell" || true; rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch"/{backend,config,cache,runtime,home/one\ two,home/three}
 chmod 700 "$scratch/runtime"
 printf alpha > "$scratch/home/three/alpha.txt"
@@ -41,7 +41,6 @@ seen() {
 }
 
 launch "$scratch/home/one two" > "$scratch/log" 2>&1 &
-app=$!
 seen "At $scratch/home/one two tabs"
 launch "$scratch/home/three/alpha.txt"
 seen "At $scratch/home/three tabs 3 chosen $scratch/home/three/alpha.txt"
