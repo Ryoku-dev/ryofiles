@@ -16,6 +16,7 @@ import "lib/prefetch.js" as Prefetch
 
 Item {
     id: preview
+    objectName: "filePreview"
 
     required property var modelData
     property string iconName: "folder"
@@ -133,10 +134,16 @@ Item {
         preview.syncFromCache();
         thumbRequest.restart();
     }
-    onModelDataChanged: {
+    onModelDataChanged: preview.again()
+    function again() {
         preview.failed = false;
+        if (paper.item) paper.item.stale = true;
         preview.reloadFromCache();
         thumbRequest.restart();
+    }
+    Connections {
+        target: Backend
+        function onChanged(paths) { if (preview.modelData && (!paths || paths[preview.modelData.path])) preview.again(); }
     }
     // Scrolling into range and a view size change both need a fresh request
     // for the current size.
@@ -247,9 +254,12 @@ Item {
         height: preview.rich ? preview.height : awaited ? generated.height : preview.imageSize
         sourceComponent: CutRect {
             id: leaf
+            objectName: "firstWords"
             readonly property string path: preview.modelData ? preview.modelData.path : ""
             readonly property bool prose: preview.artKind === "page" && preview.rich
             property var page: null
+            // the file may have other words by now; the page stays until they are read
+            property bool stale: true
             onPathChanged: leaf.page = null
             design: Lithic.style.shape === "round" ? "native" : ""
             cut: preview.corner
@@ -257,9 +267,10 @@ Item {
 
             Timer {
                 interval: 60
-                running: preview.rich && preview.nearViewport && preview.baseKind === "text" && leaf.page === null
+                running: preview.rich && preview.nearViewport && preview.baseKind === "text" && leaf.stale
                 onTriggered: {
                     const path = leaf.path;
+                    leaf.stale = false;
                     Backend.firstLines(path, answer => { if (leaf && leaf.path === path) leaf.page = answer; });
                 }
             }

@@ -477,15 +477,38 @@ Singleton {
         delete backend.thumbnails[key];
     }
 
-    // Drop every cached size for one source path after a manual refresh.
+    // Drop every cached size for one source path, and its first lines, after a
+    // manual refresh or a change on the disk.
     function forgetThumbnailsForPath(path) {
         if (!path) return;
+        delete backend._glances["text|" + path];
         const prefix = path + "|";
-        const next = ({});
-        for (const key in backend.thumbnails) {
-            if (!key.startsWith(prefix)) next[key] = backend.thumbnails[key];
-        }
+        const next = ({}), old = ({});
+        for (const key in backend.thumbnails)
+            (key.startsWith(prefix) ? old : next)[key] = backend.thumbnails[key];
         backend.thumbnails = next;
+        // the last picture stays until there is a new one
+        if (Object.keys(old).length) backend.earlier = Object.assign({}, backend.earlier, old);
+    }
+    // Files of the open folder have something else in them: { path: true }, or
+    // nothing for all of them. Who shows one asks again.
+    signal changed(var paths)
+    property var _written: ({})
+    function noteWritten(path) {
+        backend.forgetThumbnailsForPath(path);
+        backend._written[path] = true;
+        written.restart();
+    }
+    Timer {
+        id: written
+        // a file that is still being written is not read over and over
+        interval: 300
+        onTriggered: {
+            const paths = backend._written;
+            backend._written = ({});
+            for (const path in paths) backend.forgetThumbnailsForPath(path);
+            backend.changed(paths);
+        }
     }
 
     // undefined: not refused, only dropped. Who is still on screen asks again.

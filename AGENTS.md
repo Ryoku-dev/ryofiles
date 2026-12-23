@@ -173,6 +173,9 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
 - The window mirrors anchors and rows by itself (`LayoutMirroring`). Only a plain
   `x` asks `I18n.rtl`; an anchor or `layoutDirection` that does is turned twice,
   and the style gate refuses it.
+- A listing says nothing about size or time, so a file that only got other words
+  leaves its tile as it is. `Backend.noteWritten` waits until the writing ends and
+  `changed` tells every `FilePreview` to ask again.
 - `drawerHasKeys` keeps Delete and the like from the files while a list in the
   drawer has the keyboard.
 - Git: `backend/git.go` asks in the sandbox and writes outside of it, after the

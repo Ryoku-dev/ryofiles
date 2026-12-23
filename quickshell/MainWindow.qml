@@ -2590,7 +2590,7 @@ DesignScope {
             if (content && names && names.length > 0) {
                 for (let i = 0; i < names.length; i++) {
                     const full = base + names[i];
-                    Backend.forgetThumbnailsForPath(full);
+                    Backend.noteWritten(full);
                     if (full === window.selectedPath || full === textPane.path) window.liveSelectedChanged = true;
                 }
             }
@@ -2870,6 +2870,7 @@ DesignScope {
     function refreshFolder() {
         Backend.cancelThumbnails();
         Backend.resetThumbnails();
+        Backend.changed(null);
         window.previewRefresh++;
         besidePane.load();
         if (window.searchActive) window.runSearch(window.searchText, window.searchFilters, true);

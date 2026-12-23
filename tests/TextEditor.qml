@@ -90,6 +90,9 @@ ShellRoot {
                 wait(900);
                 compare(text.asking, "");
                 verify(!text.dirty && text.typing);
+                // and the card of the file shows the new words
+                const card = findChild(main.activeListing.itemAtIndex(main.shownFiles.findIndex(file => file.name === "main.go")), "firstWords");
+                tryVerify(() => card.page && JSON.stringify(card.page).includes("if"), 3000, JSON.stringify(card.page));
 
                 // 3. Words that are not saved are never lost: another file waits,
                 // closing asks, and so does the window.

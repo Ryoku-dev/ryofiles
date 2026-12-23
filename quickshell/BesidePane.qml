@@ -125,7 +125,7 @@ FocusScope {
         function onStarted() { Backend.watchBeside(root._watched); }
         function onDirChanged(path, names) {
             if (path !== root.path) return;
-            for (const name of names || []) Backend.forgetThumbnailsForPath((path === "/" ? "" : path) + "/" + name);
+            for (const name of names || []) Backend.noteWritten((path === "/" ? "" : path) + "/" + name);
             // not longer than a second, or a running copy would hold it back
             if (!later.running) later.since = Date.now();
             if (Date.now() - later.since < 1000) later.restart();

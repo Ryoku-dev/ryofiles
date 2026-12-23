@@ -74,6 +74,15 @@ ShellRoot {
                 tryVerify(() => main.selectedStats && main.selectedStats.size > beforeSize);
                 verify(main.previewRefresh > beforeRefresh);
                 compare(main.selectedPath, root + "/alpha.txt");
+                // and a picture that another program writes over gets its new face.
+                const face = () => findChild(main.activeListing.itemAtIndex(main.shownFiles.findIndex(file => file.name === "picture.png")), "filePreview").previewFile;
+                wait(900);
+                tryVerify(() => face() !== "");
+                const first = face();
+                writer.command = ["cp", Quickshell.env("OTHER"), root + "/picture.png"];
+                writer.exited = false;
+                writer.running = true;
+                tryVerify(() => writer.exited && face() !== "" && face() !== first);
 
                 // 4. The watch follows navigation to a subfolder.
                 main.navigate(sub);
