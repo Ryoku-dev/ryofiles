@@ -122,6 +122,15 @@ ShellRoot {
                 verify(!findChild(main, "look").open);
                 main.navigate(root);
                 tryCompare(main, "currentPath", root);
+                // the switch keeps the keys, and the views have keys of their own
+                findChild(main, "layout-list").forceActiveFocus(Qt.TabFocusReason);
+                keyClick(Qt.Key_Return);
+                tryCompare(Config, "currentLayout", Config.listLayout);
+                verify(findChild(main, "layout-list").activeFocus);
+                keyClick(Qt.Key_4, Qt.ControlModifier);
+                tryCompare(Config, "currentLayout", Config.detailsLayout);
+                keyClick(Qt.Key_1, Qt.ControlModifier);
+                tryCompare(Config, "currentLayout", Config.tilesLayout);
                 // an arrow key takes them back to the files
                 findChild(main, "menuButton").forceActiveFocus(Qt.TabFocusReason);
                 keyClick(Qt.Key_Home);
@@ -160,6 +169,7 @@ ShellRoot {
                 main.navigate(root + "/missing");
                 tryVerify(() => main.noticeIsError);
                 compare(main.history.join(), before);
+                verify(!main.unread, "the sheet keeps the folder it has");
                 compare(main.history[main.historyIndex], main.currentPath);
                 // a name already in the folder keeps the rename open
                 main.navigate(root);

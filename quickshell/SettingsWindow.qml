@@ -97,6 +97,7 @@ FloatingWindow {
         title: I18n.tr("Selection and view"),
         items: [
             { id: "sc-hidden", label: I18n.tr("Show or hide hidden files"), keys: "Ctrl+H", kw: "dotfiles" },
+            { id: "sc-views", label: I18n.tr("Tiles, List, By day, Details"), keys: "Ctrl+1 / Ctrl+2 / Ctrl+3 / Ctrl+4", kw: "layout view switch columns" },
             { id: "sc-size", label: I18n.tr("Increase or decrease item size"), keys: "Ctrl+Plus / Ctrl+Minus / Ctrl+Scroll", kw: "zoom larger smaller view" },
             { id: "sc-look", label: I18n.tr("Look closer at a picture, or read text"), keys: "Space", kw: "preview open quick look read markdown code" },
             { id: "sc-preview", label: I18n.tr("Show or hide the details panel"), keys: "Ctrl+I", kw: "info inspector metadata exif dimensions duration" },

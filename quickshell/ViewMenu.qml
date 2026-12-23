@@ -266,7 +266,8 @@ Popover {
 
                 function option(columns, label) {
                     return { columns: columns, label: label, glyph: Config.layoutGlyph(columns),
-                             checked: popup.currentLayout === columns };
+                             checked: popup.currentLayout === columns,
+                             shortcut: "Ctrl+" + ([Config.tilesLayout, Config.listLayout, Config.daysLayout, Config.detailsLayout].indexOf(columns) + 1) };
                 }
 
                 Keys.onPressed: event => {

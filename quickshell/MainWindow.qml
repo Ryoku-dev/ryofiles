@@ -187,7 +187,7 @@ DesignScope {
         if (!window.usingBackend || path === window.homePath || path.charAt(0) !== "/" || path === "/") return;
         const entry = window.selectedPaths.length === 1 && Files.dirname(window.selectedPaths[0]) === path ? window.findEntry(window.selectedPaths[0]) : null;
         const known = Config.leftOff;
-        const file = entry && entry.kind !== "dir" ? entry : known.path === path && known.file ? { path: known.file, kind: known.kind || "file" } : { path: "", kind: "" };
+        const file = entry && entry.kind !== "dir" ? entry : known.path === path && known.file ? { path: known.file, kind: known.kind || "" } : { path: "", kind: "" };
         Config.setLeftOff(path, file.path, file.kind, Math.floor(Date.now() / 1000));
     }
     onCurrentPathChanged: {
@@ -212,6 +212,8 @@ DesignScope {
     property bool usingBackend: false
     property string notice: ""
     property bool noticeIsError: false
+    // the folder on the sheet could not be read
+    property bool unread: false
     property var tasks: []
     // An update waits for running operations to finish before applying, so
     // the shell reload it triggers never interrupts a copy in flight.
@@ -813,7 +815,8 @@ DesignScope {
     }
 
     function chooseLayout(columns) {
-        fileListPane.forceActiveFocus();
+        // Enter on a button of the switch leaves the keys there
+        if (!window._heldButton()) fileListPane.forceActiveFocus();
         if (columns === Config.currentLayout) return;
         const entry = window.shownFiles[window.detailsView ? fileDetails.firstRow : stage.board.firstIndex];
         const files = window.filteredFiles;
@@ -1598,9 +1601,12 @@ DesignScope {
             if (event.key !== Qt.Key_Up) return;
             window.goUp();
         } else if (moves[event.key]) {
-            // the keys are at the files again, and so is Enter
-            if (button) fileListPane.forceActiveFocus();
-            window.moveCursor(moves[event.key], !!(event.modifiers & Qt.ShiftModifier));
+            if (window.overview) home.step(moves[event.key]);
+            else {
+                // the keys are at the files again, and so is Enter
+                if (button) fileListPane.forceActiveFocus();
+                window.moveCursor(moves[event.key], !!(event.modifiers & Qt.ShiftModifier));
+            }
         } else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
             window.openMenuFromKeys();
         } else if (event.key === Qt.Key_Space && !window.typedName) {
@@ -1622,9 +1628,11 @@ DesignScope {
             typedNameTimer.restart();
             const at = Selection.typed(window.shownFiles.map(entry => entry.name), window.typedName, window.cursorIndex());
             window.typedMiss = at < 0;
+            if (button) fileListPane.forceActiveFocus();
             if (at >= 0) {
                 window.pickFile(window.shownFiles[at].path, Qt.NoModifier);
                 window.revealIndex(at);
+                if (window.overview) home.focusFolder(window.shownFiles[at].path);
             }
         } else {
             return;
@@ -2091,6 +2099,7 @@ DesignScope {
         if (!samePlace) fileMenu.visible = false;
         if (!samePlace && createDialog.visible && !createDialog.busy) createDialog.close();
         if (!samePlace) stage.turn(window.usingBackend && !window.showsResults ? window.currentPath : "", path);
+        window.unread = false;
         window.files = decorated;
         window.currentPath = path;
         window.folderCounts = Object.assign({}, window.folderCounts, { [path]: decorated.filter(file => window.showHidden || !file.hidden).length });
@@ -2222,6 +2231,7 @@ DesignScope {
             }
             // the folder never opened, so Back and Forward must not hold it
             const at = window.historyIndex;
+            if (kind === Protocol.kinds.listDir) window.unread = window.history[at] === window.currentPath;
             if (kind === Protocol.kinds.listDir && window.history[at] !== window.currentPath && window.history.length > 1) {
                 window.history = window.history.filter((path, index) => index !== at);
                 window.historyIndex = window.history[at] === window.currentPath ? at : Math.max(0, at - 1);
@@ -2722,7 +2732,7 @@ DesignScope {
             // Tab stops at the files. It marks the first one, so the reader
             // sees where the arrow keys start.
             Item {
-                activeFocusOnTab: !fileListPane.activeFocus && window.shownFiles.length > 0
+                activeFocusOnTab: !fileListPane.activeFocus && !window.overview && window.shownFiles.length > 0
                 onActiveFocusChanged: {
                     if (!activeFocus) return;
                     fileListPane.forceActiveFocus();
@@ -2796,12 +2806,12 @@ DesignScope {
                 count: window.statusText
                 closable: window.tabs.length > 1 || window.showsResults || window.currentPath !== window.homePath
                 closeLabel: window.showsResults ? I18n.tr("Quit searching") : I18n.tr("Close tab")
-                emptyIsError: window.noticeIsError
+                emptyIsError: window.noticeIsError && (window.unread || window.showsResults)
                 // An empty pane says why. A failed read shows the error in the
                 // pane itself, and a folder that really is empty says so.
                 emptyText: !(window.showsResults ? window.shownFiles.length === 0 : window.files.length === 0)
                         || !(window.usingBackend || window.notice !== "") ? ""
-                    : window.noticeIsError && window.notice !== "" ? window.notice
+                    : window.noticeIsError && window.notice !== "" && (window.unread || window.showsResults) ? window.notice
                     : window.showsResults ? (window.searchPending ? I18n.tr("Searching...") : I18n.tr("No matches"))
                     : window.atTrash ? I18n.tr("The Trash is empty")
                     : I18n.tr("Nothing in here yet. Drop files on this sheet, or right click for a new folder.")
@@ -3277,6 +3287,17 @@ DesignScope {
         onActivated: Config.setSizeStep(Config.sizeStep - 1)
     }
 
+    Instantiator {
+        model: [Config.tilesLayout, Config.listLayout, Config.daysLayout, Config.detailsLayout]
+        Shortcut {
+            required property int index
+            required property var modelData
+            sequence: "Ctrl+" + (index + 1)
+            context: Qt.WindowShortcut
+            enabled: window.fileShortcutsEnabled
+            onActivated: window.chooseView(modelData)
+        }
+    }
     Shortcut {
         sequence: "Ctrl+H"
         context: Qt.WindowShortcut

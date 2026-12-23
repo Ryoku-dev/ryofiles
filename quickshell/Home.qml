@@ -103,16 +103,19 @@ Item {
         }));
         sizing.restart();
     }
-    function _askLast(now) {
+    function _askLast(now, there) {
         const left = Config.leftOff;
         const path = left.path || home.root + "/Pictures";
+        // the file is there still, or it is not spoken of
+        if (left.file && there === undefined)
+            return Backend.stat([left.file], stats => home._askLast(now, !!stats[0] && !stats[0].error), () => home._askLast(now, false));
         Backend.cover(path, cover => {
             if (!now()) return;
             if (!cover) return home.last = {};
-            const next = { path: path, title: Places.label(path), at: left.path ? left.at || 0 : 0, known: !!left.path, file: left.file || "",
+            const next = { path: path, title: Places.label(path), at: left.path ? left.at || 0 : 0, known: !!left.path, file: there ? left.file : "",
                 count: cover.peek.count, more: cover.peek.more, prints: cover.prints };
             // the file it names is the one it shows largest
-            if (left.file) next.prints = [{ path: left.file, kind: left.kind || "file", file: "" }]
+            if (there && left.kind) next.prints = [{ path: left.file, kind: left.kind, file: "" }]
                 .concat(cover.prints.filter(print => print.path !== left.file)).slice(0, Math.max(3, cover.prints.length))
                 .map(print => cover.prints.find(known => known.path === print.path) || print);
             home._keep("last", next);
@@ -171,6 +174,19 @@ Item {
             if (item && item.visible && item.modelData.path === path) return item.art;
         }
         return null;
+    }
+
+    // The keys go through the folders here. way: as Board.step takes it
+    function step(way) {
+        let at = -1;
+        const most = Math.min(shelf.count, keptTile.across * keptTile.down);
+        for (let i = 0; i < most; i++) if (shelf.itemAt(i).activeFocus) at = i;
+        const by = { left: I18n.rtl ? 1 : -1, right: I18n.rtl ? -1 : 1, up: -keptTile.across, down: keptTile.across }[way];
+        const to = way === "home" || at < 0 ? 0 : way === "end" ? most - 1 : by === undefined || at + by < 0 || at + by >= most ? at : at + by;
+        if (most) shelf.itemAt(to).forceActiveFocus(Qt.TabFocusReason);
+    }
+    function focusFolder(path) {
+        for (let i = 0; i < shelf.count; i++) if (shelf.itemAt(i).visible && shelf.itemAt(i).modelData.path === path) shelf.itemAt(i).forceActiveFocus(Qt.TabFocusReason);
     }
 
     // ── where they lie ──
@@ -704,22 +720,28 @@ Item {
                 Repeater {
                     id: shelf
                     model: home.kept
-                    Item {
+                    T.AbstractButton {
                         id: place
                         required property var modelData
                         required property int index
+                        objectName: "home-folder"
+                        hoverEnabled: true
+                        focusPolicy: Qt.TabFocus
+                        Accessible.name: modelData.name
+                        onClicked: home.opened(modelData.path)
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
                         readonly property alias art: drawn
                         visible: index < keptTile.across * keptTile.down
                         width: keptTile.side
                         height: width * 0.82 + 28
-                        property real lift: touch.containsMouse || drop.containsDrag ? 1 : 0
+                        property real lift: hovered || visualFocus || drop.containsDrag ? 1 : 0
                         Behavior on lift { NumberAnimation { duration: Tone.move; easing.type: Easing.OutBack; easing.overshoot: 0.9 } }
                         FolderArt {
                             id: drawn
                             width: parent.width
                             height: parent.width * 0.82
                             y: -4 * place.lift
-                            scale: touch.pressed ? 0.97 : 1
+                            scale: place.down ? 0.97 : 1
                             Behavior on scale { NumberAnimation { duration: Tone.quick } }
                             open: place.lift
                             chosen: drop.containsDrag
@@ -736,19 +758,11 @@ Item {
                             text: I18n.tr(place.modelData.name)
                             typeRole: "detail"
                             font.pixelSize: 13
-                            inkRole: touch.containsMouse ? "fg" : "fg2"
+                            inkRole: place.lift > 0 ? "fg" : "fg2"
                             elide: Text.ElideMiddle
                             opacity: drawn.opacity
                         }
-                        MouseArea {
-                            id: touch
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            Accessible.role: Accessible.Button
-                            Accessible.name: place.modelData.name
-                            onClicked: home.opened(place.modelData.path)
-                        }
+                        FocusRing { anchors.fill: parent; anchors.margins: -5; keyboardFocusVisible: place.visualFocus; part: "tile" }
                         FileDropArea { id: drop; anchors.fill: parent; transfer: home.transfer; folder: place.modelData.path }
                     }
                 }

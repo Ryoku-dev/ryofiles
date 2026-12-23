@@ -257,6 +257,7 @@ when changing code instead of launching from the app menu.
 | Ctrl+H | Show or hide hidden files |
 | Space | Look closer at a picture, or read text |
 | Ctrl+I | Show or hide the details panel |
+| Ctrl+1 / Ctrl+2 / Ctrl+3 / Ctrl+4 | Tiles, List, By day, Details |
 | Ctrl+Scroll up / Ctrl+Scroll down | Increase / decrease item size |
 | Ctrl+A | Select all visible items |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |

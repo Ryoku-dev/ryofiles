@@ -6,6 +6,7 @@ import QtQuick
 import QtTest
 import Quickshell
 import Lithic
+import Ryoku.Ui.Singletons
 import "Singletons"
 
 ShellRoot {
@@ -76,6 +77,22 @@ ShellRoot {
                 if (Tone.engraved) tryVerify(() => lights(home) > 1);
                 else compare(lights(home), 0);
 
+                // The keys go through the folders and never to files out of sight.
+                const held = () => { const item = main.Window.activeFocusItem; return item && item.objectName === "home-folder" ? item.modelData.name : ""; };
+                keyClick(Qt.Key_Down);
+                compare(held(), "Pictures");
+                keyClick(I18n.rtl ? Qt.Key_Left : Qt.Key_Right);
+                compare(held(), "Documents");
+                keyClick(Qt.Key_P);
+                compare(held(), "Pictures");
+                keyClick(Qt.Key_End);
+                compare(held(), "Documents");
+                compare(main.shownFiles.length > 0, true);
+                keyClick(Qt.Key_Return);
+                tryCompare(main, "currentPath", root + "/Documents");
+                keyClick(Qt.Key_Backspace);
+                tryVerify(() => main.overview && !stage.turning && home.opacity === 1);
+
                 // 2. The view switch goes from the overview to the files and back.
                 tryVerify(() => findChild(main, "viewTools").opacity === 1 && home.risen === 1);
                 mouseClick(findChild(main, "layout-grid"));
@@ -140,6 +157,8 @@ ShellRoot {
                 tryVerify(() => main.overview && !stage.turning);
                 tryCompare(home, "opacity", 1);
                 tryVerify(() => home.last.path === root + "/Pictures" && home.last.file === root + "/Pictures/c.txt");
+                compare(home.last.prints[0].path, home.last.file, "the file it names is the one it shows");
+                compare(home.last.prints[0].kind, "text");
 
                 // 6. In and out quickly, and nothing is left halfway.
                 for (const path of [root + "/Pictures", root + "/Pictures/deep", root, root + "/Documents"]) {

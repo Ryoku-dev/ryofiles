@@ -17,9 +17,9 @@
 - **The panel says what changed last** in the open folder. A click goes to that file.
 - **Arabic and other languages from right to left** have their words side by side again on Home, in the panel and in the search sheet, where sizes and dates lay on the names.
 - **Small things that were off.** The right-click menu opens at the pointer, not some way beside it. A double click on a folder on Home no longer opens a file inside it as well. A tall photo shows its whole name, and "By day" shows tall photos tall. Markdown, scripts, tables and code are called what they are instead of "Text file". Now and then files of the last folder lay over the next one; they are gone. Home shows the file it names first.
-- **The keyboard shows where it is.** Steps of the path, the view buttons, the places at the left and the rows on Home have a ring when Tab reaches them, and Enter presses that button instead of opening the chosen file. An arrow key goes back to the files.
+- **The keyboard shows where it is.** Steps of the path, the view buttons, the places at the left and the rows on Home have a ring when Tab reaches them, and Enter presses that button instead of opening the chosen file. An arrow key goes back to the files, and on Home it goes through your folders. Ctrl+1 to Ctrl+4 are Tiles, List, By day and Details.
 - **The chosen file stays in sight** when the window or the view changes.
-- **A path that leads nowhere says so:** "There is no folder at that path".
+- **A path that leads nowhere says so:** "There is no folder at that path", in the bar, and the open folder stays as it is.
 - **A window that meets an older background process says so** and starts the right one. It answered "unknown command" for text files, and Home and the previews stayed empty.
 
 - **The outlines light up around the pointer** on Home and on the panel too, in your accent, as they do round an open folder. In light mode the accent is deep enough to read, and the parts of your disk never share a colour.
