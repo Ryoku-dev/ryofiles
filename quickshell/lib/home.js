@@ -36,16 +36,19 @@ function tiles(width, height, what) {
         const kept = Math.round(Math.min(height - g - 314, Math.max(height * 0.34, Math.min(height * 0.52, all.tall + head + foot))));
         const h = height - g - kept, w = Math.round(width * 0.585);
         // the disk names as many parts as leave room for the tile under it
-        const lines = Math.max(0, Math.min(what.parts, Math.floor((h - g - 170 - 88) / line)));
-        const r = lines > 1 ? 88 + lines * line : 136;
+        // and takes the rest with airier lines when nothing old lies there
+        const under = what.tidy ? 78 : 170;
+        const lines = Math.max(0, Math.min(what.parts, Math.floor((h - g - under - 88) / line)));
+        const each = !what.tidy || lines < 2 ? line : Math.min(46, Math.floor((h - g - under - 88) / lines));
+        const r = lines > 1 ? (what.tidy ? h - g - under : 88 + lines * line) : 136;
         return { wide: true, left: [0, 0, w, h], disk: [w + g, 0, width - w - g, r], old: [w + g, r + g, width - w - g, h - r - g],
-            today: [0, h + g, t, kept], kept: [t + g, h + g, width - t - g, kept], lines: lines > 1 ? lines : 0, tall: height };
+            today: [0, h + g, t, kept], kept: [t + g, h + g, width - t - g, kept], lines: lines > 1 ? lines : 0, line: each, tall: height };
     }
     const two = width >= 500, half = two ? Math.floor((width - g) / 2) : width;
     const y = 300 + g, below = y + (two ? 158 : 2 * 158 + g) + g;
     const kept = Math.max(210, shelf(width, 400, what.folders).tall + head + 16);
     return { wide: false, left: [0, 0, width, 300], disk: [0, y, half, 158], old: [two ? half + g : 0, two ? y : y + 158 + g, half, 158],
-        today: [0, below, width, 250], kept: [0, below + 250 + g, width, kept], lines: 0, tall: below + 250 + g + kept };
+        today: [0, below, width, 250], kept: [0, below + 250 + g, width, kept], lines: 0, line: line, tall: below + 250 + g + kept };
 }
 
 if (typeof module !== "undefined" && module.exports) module.exports = { shelf, tiles, gap, head, line };

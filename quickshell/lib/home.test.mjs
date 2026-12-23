@@ -22,6 +22,10 @@ for (const [width, height] of [[300, 500], [560, 700], [700, 540], [830, 1080], 
             const area = at.reduce((sum, [, , w, h]) => sum + w * h, 0);
             assert.ok(area > (width - Home.gap) * (height - 2 * Home.gap) * 0.985, `${label} leaves a hole`);
             assert.ok(plan.old[3] >= 160, `${label}: ${plan.old[3]}`);
+            // nothing old: two lines of words, and the disk has the rest
+            const tidy = Home.tiles(width, height, { folders, parts, bay: 46, tidy: true });
+            assert.equal(tidy.disk[3] + tidy.old[3], plan.disk[3] + plan.old[3]);
+            if (tidy.lines) assert.ok(tidy.old[3] === 78 && 88 + tidy.lines * tidy.line <= tidy.disk[3], label);
         }
         const shelf = Home.shelf(plan.kept[2], plan.kept[3] - 114, folders);
         assert.ok(shelf.across * shelf.side + (shelf.across - 1) * 12 <= plan.kept[2] - 35);

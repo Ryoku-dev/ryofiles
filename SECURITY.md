@@ -1945,6 +1945,17 @@ they are: it is started anew once, and if it stays old the window says so.
 Verified with `go test -run 'View|Reduced|PeekFolder' ./...`,
 `protocol.test.mjs`, `tests/old-backend.sh` and `tests/layout.sh`.
 
+### 2026-12-23, a drag through a change of the list
+
+Any new list of the open folder ended a drag, so a folder that something was
+writing to could not be dragged from. A watched change now waits until the drag,
+the drop menu or the selection box is done. A list that still arrives ends the
+drag only if a dragged path is gone from it. The rest is as it was: the paths
+come from this window's own selection, the choice in the drop menu compares them
+with the selection once more, moves need Move Here, and drags out offer copies.
+
+Verified with `tests/file-gestures.sh`, which changes the folder in mid-drag.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);
@@ -1974,14 +1985,3 @@ Verified with `go test -run 'View|Reduced|PeekFolder' ./...`,
   arch split is fixed.
 - in the Nix sandbox pdftoppm has no fontconfig configuration. A store
   `fonts.conf` in the closure would fix non-embedded PDF fonts.
-
-### 2026-12-23, a drag through a change of the list
-
-Any new list of the open folder ended a drag, so a folder that something was
-writing to could not be dragged from. A watched change now waits until the drag,
-the drop menu or the selection box is done. A list that still arrives ends the
-drag only if a dragged path is gone from it. The rest is as it was: the paths
-come from this window's own selection, the choice in the drop menu compares them
-with the selection once more, moves need Move Here, and drags out offer copies.
-
-Verified with `tests/file-gestures.sh`, which changes the folder in mid-drag.

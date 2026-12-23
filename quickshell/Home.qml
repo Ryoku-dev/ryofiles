@@ -171,7 +171,7 @@ Item {
 
     // ── where they lie ──
     readonly property bool wide: plan.wide
-    readonly property var plan: Plan.tiles(home.width, home.height, { folders: home.kept.length, parts: home.bars.length, bay: home.depth })
+    readonly property var plan: Plan.tiles(home.width, home.height, { folders: home.kept.length, parts: home.bars.length, bay: home.depth, tidy: home.old !== null && !home.old.count })
 
     // the tile the bar and the view switch lie on
     readonly property rect foot: Qt.rect(keptTile.x, keptTile.y - scroll.contentY, keptTile.width, keptTile.height)
@@ -432,7 +432,7 @@ Item {
                         required property var modelData
                         x: -8
                         width: gauge.width + 16
-                        height: Plan.line
+                        height: home.plan.line
                         enabled: modelData.path !== ""
                         hoverEnabled: true
                         focusPolicy: Qt.TabFocus
