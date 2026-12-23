@@ -32,7 +32,12 @@ FocusScope {
     // Blank space can pin the open folder unless it is Trash or already pinned.
     property bool canPinCurrent: false
 
+    // A search hit can be shown in the folder that holds it.
+    property bool inSearch: false
+
     signal action(string name, string path)
+    // The menu closed while it still had the keyboard, so someone must take it.
+    signal released()
 
     function buildItems() {
         var list = [];
@@ -103,6 +108,8 @@ FocusScope {
         list.push({ label: I18n.tr("Open"), action: "open" });
         if (fileMenu.isFolder)
             list.push({ label: I18n.tr("Open in New Tab"), action: "openInNewTab" });
+        if (fileMenu.inSearch)
+            list.push({ label: I18n.tr("Show in Folder"), action: "reveal" });
         list.push({ divider: true });
         if (fileMenu.canCreate && fileMenu.isFolder) {
             list.push(create);
@@ -237,7 +244,9 @@ FocusScope {
             viewport.contentY = 0;
             // A hidden child scope must not take the next menu's keystrokes.
             focusedIndex = -1;
+            const held = activeFocus;
             focus = false;
+            if (held) released();
             return;
         }
         focusedIndex = -1;

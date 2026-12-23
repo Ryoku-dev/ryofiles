@@ -22,6 +22,9 @@ Rectangle {
 
     required property FileDrag transfer
     property string currentPath: ""
+    // The date a Recent row shows while its results are on screen.
+    property string recent: ""
+    onRecentChanged: markSync.restart()
     property var devices: []
     // Compact hides the toolbar brand, so the drawer head owns it there.
     property bool showBrand: false
@@ -252,8 +255,14 @@ Rectangle {
         onTriggered: syncMark()
     }
 
-    function registerRow(row, path, depth) {
-        sidebar.rows.push({ row: row, path: path, depth: depth });
+    // Whether a row stands for what the window shows now.
+    function isOpen(place) {
+        if (sidebar.recent && sidebar.recent !== "any") return place.recent === sidebar.recent;
+        return !!place.path && sidebar.resolved(place.path) === sidebar.currentPath;
+    }
+
+    function registerRow(row, path, depth, recent) {
+        sidebar.rows.push({ row: row, path: path, depth: depth, recent: recent || "" });
         markSync.restart();
     }
 
@@ -265,7 +274,7 @@ Rectangle {
         var chosen = null;
         for (var i = 0; i < sidebar.rows.length; i++) {
             var item = sidebar.rows[i];
-            if (item.path && sidebar.resolved(item.path) === sidebar.currentPath) {
+            if (sidebar.isOpen(item)) {
                 chosen = item;
                 break;
             }
@@ -413,7 +422,7 @@ Rectangle {
                             unmountable: place.modelData.num === "04" && !!modelData.device && modelData.mounted !== false && !!modelData.unmountable
                             ejectable: place.modelData.num === "04" && !!modelData.device && !!modelData.removable
                             // OB-023: keep the open page visible when its folder is folded.
-                            selected: !!modelData.path && sidebar.resolved(modelData.path) === sidebar.currentPath
+                            selected: sidebar.isOpen(modelData)
                             visible: !!sidebar.expandedFolders[place.modelData.num] || selected
                             wash: false
                             FileDropArea {
@@ -422,7 +431,7 @@ Rectangle {
                                 folder: place.modelData.num === "01" && placeRow.modelData.path !== Protocol.trashLocation
                                     ? sidebar.resolved(placeRow.modelData.path) : ""
                             }
-                            Component.onCompleted: sidebar.registerRow(this, modelData.path, 1)
+                            Component.onCompleted: sidebar.registerRow(this, modelData.path, 1, modelData.recent)
                             Component.onDestruction: sidebar.unregisterRow(this)
                             onClicked: {
                                 if (place.modelData.num === "04" && modelData.mounted === false

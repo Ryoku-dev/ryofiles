@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 func useFakeGio(t *testing.T, run func(context.Context, ...string) error) {
@@ -20,8 +21,8 @@ func TestEmptyTrashSucceeds(t *testing.T) {
 	called := false
 	useFakeGio(t, func(ctx context.Context, args ...string) error {
 		called = true
-		if _, ok := ctx.Deadline(); !ok {
-			t.Error("empty trash has no deadline")
+		if at, ok := ctx.Deadline(); !ok || time.Until(at) < 10*time.Minute {
+			t.Error("empty trash needs a deadline that a full Trash fits in")
 		}
 		if len(args) != 2 || args[0] != "trash" || args[1] != "--empty" {
 			t.Errorf("args = %q", args)

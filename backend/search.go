@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"golang.org/x/sys/unix"
@@ -96,6 +97,10 @@ func searchFiles(ctx context.Context, req Request) (SearchResult, *APIError) {
 
 	result := SearchResult{Path: clean, Entries: make([]Entry, 0)}
 	visited := 0
+	// "What changed lately" means the newest, so a date search walks on past
+	// the limit and drops the oldest at the end.
+	newest := req.ModifiedAfter > 0
+	changed := make(map[string]int64)
 	walkErr := filepath.WalkDir(actualRoot, func(path string, entry fs.DirEntry, err error) error {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
@@ -200,6 +205,10 @@ func searchFiles(ctx context.Context, req Request) (SearchResult, *APIError) {
 			row.LinkKind = targetKindOf(reported)
 		}
 		result.Entries = append(result.Entries, row)
+		if newest {
+			changed[reported] = info.ModTime().UnixNano()
+			return nil
+		}
 		if len(result.Entries) >= searchMaxResults {
 			result.Truncated = true
 			return fs.SkipAll
@@ -211,6 +220,15 @@ func searchFiles(ctx context.Context, req Request) (SearchResult, *APIError) {
 			return SearchResult{}, apiError(errCancelled, msgCancelled)
 		}
 		return SearchResult{}, apiError(errReadFailed, msgCouldNotOpenFolder)
+	}
+	if newest {
+		sort.SliceStable(result.Entries, func(a, b int) bool {
+			return changed[result.Entries[a].Path] > changed[result.Entries[b].Path]
+		})
+		if len(result.Entries) > searchMaxResults {
+			result.Entries = result.Entries[:searchMaxResults]
+			result.Truncated = true
+		}
 	}
 	return result, nil
 }

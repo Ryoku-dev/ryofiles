@@ -139,6 +139,42 @@ ShellRoot {
                 main.showRecent("7d");
                 tryVerify(() => main.shownFiles.some(file => file.path.endsWith("/item 2")));
                 verify(!main.shownFiles.some(file => file.path.endsWith("/item 1")));
+                compare(main.recentDate, "7d");
+                main.clearSearch();
+                tryVerify(() => !main.searchActive);
+                // closing the menu gives the keyboard back to the files
+                main.navigate(root);
+                tryVerify(() => main.currentPath === root && main.shownFiles.length === 6);
+                const menu = findChild(main, "fileMenu");
+                findChild(main, "fileListPane").forceActiveFocus();
+                main.showContextMenu(main.shownFiles[0].path, findChild(main, "fileListPane"), 200, 200);
+                tryCompare(menu, "activeFocus", true);
+                keyClick(Qt.Key_Escape);
+                tryCompare(menu, "visible", false);
+                keyClick(Qt.Key_End);
+                chosen("notes.txt");
+                // Down in the search field takes the first result, and the
+                // menu shows a result in its folder
+                main.openSearchBar(true);
+                const query = findChild(main, "searchField");
+                tryCompare(query, "activeFocus", true);
+                query.text = "inside";
+                keyClick(Qt.Key_Down);
+                tryVerify(() => !main.searchPending && main.selectedPaths.length === 1);
+                const hit = main.selectedPaths[0];
+                main.startOperation("reveal", hit);
+                tryCompare(main, "currentPath", root + "/alpha");
+                tryVerify(() => main.selectedPaths[0] === hit);
+                // a new name stays selected
+                main.goUp();
+                tryCompare(main, "currentPath", root);
+                keyClick(Qt.Key_End);
+                chosen("notes.txt");
+                keyClick(Qt.Key_F2);
+                tryCompare(dialog, "opened", true);
+                dialog.contentItem.Window.activeFocusItem.text = "zebra.txt";
+                keyClick(Qt.Key_Return);
+                chosen("zebra.txt");
                 console.log("Keyboard passed");
             }
         }

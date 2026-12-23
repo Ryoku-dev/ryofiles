@@ -539,6 +539,14 @@ ShellRoot {
                 readMode(here + "/beta.txt");
                 tryVerify(() => mode === 0o640);
 
+                // Work that finishes while an undo runs keeps its own entry.
+                main.applyHistory("undo");
+                verify(main.undoBusy);
+                main.record({ kind: "create", items: [{ path: here + "/late.txt", command: "createFile" }] });
+                tryVerify(() => !main.undoBusy);
+                tryCompare(main, "undoLabel", "Undo Create");
+                compare(main.operationHistory.undo.filter(entry => entry.kind === "permissions").length, 0);
+
                 console.log("UndoRedo passed");
                 Qt.quit();
             }

@@ -32,5 +32,5 @@ grep -q 'UndoRedo passed' "$scratch/log"
 [[ -f "$docs/created.txt" ]]
 [[ ! -e "$docs/alpha.txt" && ! -e "$docs/gamma.txt" && ! -e "$docs/trashme.txt" && ! -e "$docs/extra.txt" && ! -e "$docs/last.txt" ]]
 [[ ! -e "$docs/made" && ! -e "$docs/target/created.txt" ]]
-[[ $(stat -c '%a' "$docs/created.txt") == 640 ]]
-[[ $(stat -c '%a' "$docs/beta.txt") == 640 ]]
+[[ $(stat -c '%a' "$docs/created.txt") == 600 ]]
+[[ $(stat -c '%a' "$docs/beta.txt") == 600 ]]

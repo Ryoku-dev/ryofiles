@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -330,5 +331,27 @@ func TestSearchSkipsVirtualDirsAtRoot(t *testing.T) {
 	}
 	if searchSkipVirtualDir("/", "/home", searchTestEntry{name: "home", dir: true}) {
 		t.Fatal("home should not be skipped")
+	}
+}
+
+// "Modified today" must show today's download even when thousands of older
+// matches come first in the walk.
+func TestDateSearchKeepsTheNewest(t *testing.T) {
+	dir := t.TempDir()
+	old := time.Now().Add(-time.Hour)
+	for i := 0; i < searchMaxResults+5; i++ {
+		name := filepath.Join(dir, fmt.Sprintf("a-%04d", i))
+		writeSearchFile(t, name, []byte("x"))
+		if err := os.Chtimes(name, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeSearchFile(t, filepath.Join(dir, "z-download"), []byte("x"))
+	result, apiErr := searchFiles(context.Background(), Request{Path: dir, ModifiedAfter: old.Unix() - 60})
+	if apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	if len(result.Entries) != searchMaxResults || !result.Truncated || result.Entries[0].Name != "z-download" {
+		t.Fatalf("entries = %d truncated = %v first = %q", len(result.Entries), result.Truncated, result.Entries[0].Name)
 	}
 }

@@ -11,6 +11,12 @@
 
 - **Stop a running copy.** The cross on a job in the sidebar stops it and removes the half-made copy. It used to hide the job while the copy went on.
 - **A replace that stops or fails puts the old item back** from the Trash.
+- **The keyboard comes back after a menu closes.** Escape in the right-click menu left the arrows and typing dead until you clicked a file.
+- **Show in Folder** in the menu of a search result opens the folder that holds it. Enter or Down in the search field takes the first result.
+- **Modified Today lists the newest first** and never leaves the latest files out of a long list. Its row in the sidebar lights up while it is open.
+- **A renamed item stays selected.** The sidebar button says what it is when you hover.
+- **Empty Trash finishes a full Trash.** It was cut off after 15 seconds.
+- **Undo never mixes up two jobs.** Work that finished while an undo ran could be taken for the one being undone.
 - **Other apps can open folders in Ryofiles.** It accepts a folder or file on the command line and from the desktop, so it can be your default file manager. Starting it again shows the open window, with the folder in a new tab.
 - **Browse with the keyboard.** Arrows, Home, End and Page keys move between files, Shift extends the selection, Enter opens, Backspace or Alt+Up goes to the parent folder, and typing a name jumps to it. The folder you came out of stays selected.
 - **Names sort the way you count.** "file 2" comes before "file 10".

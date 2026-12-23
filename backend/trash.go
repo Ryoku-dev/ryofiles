@@ -12,6 +12,9 @@ import (
 
 const gioTimeout = 15 * time.Second
 
+// Emptying deletes file by file, so a full Trash takes minutes.
+const emptyTimeout = time.Hour
+
 // OB-018: gioBin lives in tools.go with the other pinned binaries, so a
 // planted PATH entry cannot supply gio in the unsandboxed parent.
 func runGio(ctx context.Context, args ...string) error {
@@ -39,7 +42,7 @@ func gioError(ctx context.Context, err error) *APIError {
 // emptyTrash permanently deletes the contents of the desktop Trash. The
 // location is chosen by GIO, not by a path from the UI.
 func emptyTrash(ctx context.Context) *APIError {
-	timed, cancel := gioContext(ctx)
+	timed, cancel := context.WithTimeout(ctx, emptyTimeout)
 	defer cancel()
 	if err := gioRunner(timed, "trash", "--empty"); err != nil {
 		return gioError(timed, err)

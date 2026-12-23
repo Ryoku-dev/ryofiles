@@ -12,6 +12,7 @@ Item {
 
     property bool open: true
     readonly property bool down: press.pressed
+    readonly property alias hovered: hover.hovered
     readonly property real pressX: press.pressed ? press.mouseX : 0
     readonly property real pressY: press.pressed ? press.mouseY : 0
     readonly property color ink: hover.hovered || press.pressed ? Lithic.fg : Lithic.fg2

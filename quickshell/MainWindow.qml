@@ -455,6 +455,9 @@ DesignScope {
         window._syncActiveTab();
     }
 
+    // Enter or Down in the search field goes to the first result.
+    property bool _pickFirst: false
+
     function _applySearch(ownerId, id, result) {
         delete window._searchOwners[id];
         if (window._tabSearchPending[ownerId] !== id) return;
@@ -473,6 +476,8 @@ DesignScope {
             window.searchTruncated = state.searchTruncated;
             window.searchContentSkipped = state.searchContentSkipped;
             window.searchActive = true;
+            if (window._pickFirst) window.moveCursor("home", false);
+            window._pickFirst = false;
             window._syncActiveTab();
             return;
         }
@@ -927,8 +932,7 @@ DesignScope {
             else if (tracked) window.finishTask(taskId, ok);
             if (recordHistory && recorded.length) {
                 const historyKind = command === "restoreTrashItem" ? "restore" : command;
-                window.operationHistory = History.push(window.operationHistory,
-                    { kind: historyKind, items: recorded });
+                window.record({ kind: historyKind, items: recorded });
             }
             let shown = success;
             if (stopped) {
@@ -1074,6 +1078,16 @@ DesignScope {
             });
     }
 
+    // An undo rewrites the top of the history when it ends, so work that
+    // finishes meanwhile waits its turn or it would be taken for the undone one.
+    property var _lateHistory: []
+    function record(entry) {
+        if (window.undoBusy)
+            window._lateHistory.push(entry);
+        else
+            window.operationHistory = History.push(window.operationHistory, entry);
+    }
+
     function applyHistory(direction) {
         if (window.undoBusy) return;
         const entry = direction === "undo"
@@ -1121,6 +1135,7 @@ DesignScope {
                 window.undoBusy = false;
                 if (tracked) window.finishTask(taskId, ok);
                 window.operationHistory = History.applyResult(window.operationHistory, direction, succeeded);
+                window._lateHistory.splice(0).forEach(window.record);
                 if (pruned.length) window.pruneClipboard(pruned);
 
                 let success = "";
@@ -1561,8 +1576,7 @@ DesignScope {
                         .filter(item => item.mode !== previousMode)
                         .map(item => ({ path: item.path, from: previousMode, to: item.mode }));
                     if (items.length)
-                        window.operationHistory = History.push(window.operationHistory,
-                            { kind: "permissions", items: items });
+                        window.record({ kind: "permissions", items: items });
                 }
                 const finish = () => {
                     propertiesDialog.permissionsBusy = false;
@@ -1608,6 +1622,11 @@ DesignScope {
         }
         if (kind === "openInNewTab") {
             if (path) window.newTab(path);
+            return;
+        }
+        if (kind === "reveal") {
+            window.navigate(Files.dirname(path));
+            window.arrival = { select: path };
             return;
         }
         if (kind === "undo") {
@@ -1716,6 +1735,8 @@ DesignScope {
                 window.pruneClipboard(null);
             else if (command === "trash" || command === "deleteTrashItem" || command === "rename")
                 window.pruneClipboard(consumed);
+            if (command === "rename" && !window.searchActive)
+                window.arrival = { select: Files.dirname(consumed[0]).replace(/\/$/, "") + "/" + text };
         });
     }
 
@@ -1771,6 +1792,7 @@ DesignScope {
         fileMenu.selectionCount = window.selectedPaths.length;
         fileMenu.canPaste = window.hasClipboard() && !window.atTrash;
         fileMenu.atTrash = window.atTrash;
+        fileMenu.inSearch = window.searchActive;
         const contextPaths = path ? window.operationPaths(path) : [];
         fileMenu.canRestore = window.atTrash && contextPaths.length > 0
             && contextPaths.every(p => {
@@ -2342,7 +2364,12 @@ DesignScope {
         }
     }
 
-    readonly property var shownFiles: window.detailsView || Config.sortKey !== "name" ? fileDetails.ordered
+    // What changed lately comes newest first, unless another order was chosen.
+    readonly property string recentDate: window.searchActive && !window.searchText
+        ? window.searchFilters.date || "" : ""
+    readonly property var shownFiles: !window.detailsView && Config.sortKey === "name"
+            && window.recentDate && window.recentDate !== "any" ? window.filteredFiles
+        : window.detailsView || Config.sortKey !== "name" ? fileDetails.ordered
         : Details.sort(window.filteredFiles, "name", window.sortAscending, null)
 
     implicitWidth: 820
@@ -2422,8 +2449,14 @@ DesignScope {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: window.fieldGap
                     SidebarToggle {
-                        visible: true
+                        id: sidebarToggle
                         width: window.fieldHeight; height: window.fieldHeight
+                        Tooltip {
+                            parent: window
+                            anchorItem: sidebarToggle
+                            text: I18n.tr("Sidebar")
+                            visible: sidebarToggle.hovered
+                        }
                         open: window.isCompact ? nav.drawerOpen : !nav.collapsed
                         onClicked: {
                             if (window.isCompact)
@@ -2599,6 +2632,7 @@ DesignScope {
                 transfer: fileDrag
                 property bool closeOnNavigate: false
                 currentPath: window.currentPath
+                recent: window.recentDate
                 devices: window.devices
                 tasks: window.tasks
                 onNavigate: path => {
@@ -2651,12 +2685,14 @@ DesignScope {
                     scope: window.searchScope
                     onQueryEdited: text => {
                         window.searchText = text;
+                        window._pickFirst = false;
                         searchDebounce.restart();
                     }
                     onSubmitted: {
                         searchDebounce.stop();
                         window.commitSearch();
                         fileListPane.forceActiveFocus();
+                        window._pickFirst = true;
                     }
                     onCloseRequested: window.clearSearch()
                     onScopeRequested: scope => {
@@ -3105,6 +3141,7 @@ DesignScope {
                     visible: false
                     z: 10
                     onAction: (name, path) => window.startOperation(name, path)
+                    onReleased: fileListPane.forceActiveFocus()
                     submenu: CreateNewMenu {
                         id: createMenu
                         host: fileMenu
@@ -3497,8 +3534,7 @@ DesignScope {
         onCreated: (parentPath, name, command, createdPath) => {
             if (window.atTrash) return;
             if (createdPath && command)
-                window.operationHistory = History.push(window.operationHistory,
-                    { kind: "create", items: [{ path: createdPath, command: command }] });
+                window.record({ kind: "create", items: [{ path: createdPath, command: command }] });
             window.creationRefresh = {
                 id: window._requestListing(window.currentPath), name: name,
                 parentPath: parentPath, folder: createDialog.folder
