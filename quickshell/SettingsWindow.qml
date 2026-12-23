@@ -77,6 +77,9 @@ FloatingWindow {
         items: [
             { id: "sc-back", label: I18n.tr("Back"), keys: "Alt+Left", kw: "history previous" },
             { id: "sc-fwd", label: I18n.tr("Forward"), keys: "Alt+Right", kw: "history next" },
+            { id: "sc-up", label: I18n.tr("Parent folder"), keys: "Backspace / Alt+Up", kw: "parent enclosing" },
+            { id: "sc-move", label: I18n.tr("Move between items"), keys: "Left / Right / Up / Down / Home / End", kw: "arrow cursor page" },
+            { id: "sc-open", label: I18n.tr("Open the selected item"), keys: "Return", kw: "enter launch" },
             { id: "sc-path", label: I18n.tr("Focus path bar"), keys: "Ctrl+L", kw: "location address" },
             { id: "sc-search", label: I18n.tr("Open search bar"), keys: "Ctrl+F", kw: "find filter" },
             { id: "sc-search-files", label: I18n.tr("Search files"), keys: "Ctrl+Shift+F", kw: "recursive find filter" },

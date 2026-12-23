@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Browse with the keyboard alone, go up and back, rename and open the Recent rows.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir -p "$scratch"/{backend,config,cache,runtime,home/Documents/alpha,home/Documents/beta}
+chmod 700 "$scratch/runtime"
+docs="$scratch/home/Documents"
+mkdir -p "$scratch/config/ryofiles"
+printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"],"historyIndex":0}]}\n' "$docs" "$docs" > "$scratch/config/ryofiles/session.json"
+touch "$docs"/{item\ 1,item\ 2,item\ 10,notes.txt}
+touch -d '3 days ago' "$docs/item 2"
+touch -d '30 days ago' "$docs/item 1"
+printf inside > "$docs/alpha/inside.txt"
+
+cp -R quickshell "$scratch/"
+{ grep '^//@ pragma' quickshell/shell.qml; cat tests/Keyboard.qml; } > "$scratch/quickshell/shell.qml"
+(cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
+
+env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
+    XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" \
+    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software RYOFILES_AUTOUPDATE=0 \
+    LITHIC_DESIGN="${LITHIC_DESIGN:-lithic}" LITHIC_MODE="${LITHIC_MODE:-dark}" \
+    timeout 45 "${RYOKU_QS:-qs}" -p "$scratch/quickshell" 2>&1 | tee "$scratch/log"
+
+grep -q 'Keyboard passed' "$scratch/log"

@@ -94,12 +94,29 @@ function needsStat(key) {
     return key !== "name" && key !== "type";
 }
 
+// "file 2" comes before "file 10": runs of digits compare as numbers. The
+// names are split once, not in every comparison, for folders of thousands.
+function nameOrder(rows) {
+    const parts = new Map(rows.map(row => [row.name, row.name.match(/\d+|\D+/g) || []]));
+    return (a, b) => {
+        const left = parts.get(a.name), right = parts.get(b.name);
+        const shared = Math.min(left.length, right.length);
+        for (let i = 0; i < shared; i++) {
+            if (left[i] === right[i]) continue;
+            const delta = left[i] - right[i] || left[i].localeCompare(right[i]);
+            if (delta) return delta;
+        }
+        return left.length - right.length || a.name.localeCompare(b.name);
+    };
+}
+
 function sort(rows, key, ascending, stats) {
     const direction = ascending ? 1 : -1;
+    const names = nameOrder(rows);
     if (key === "name")
-        return rows.slice().sort((a, b) => direction * a.name.localeCompare(b.name));
+        return rows.slice().sort((a, b) => direction * names(a, b));
     return rows.slice().sort((a, b) => {
-        const byName = () => a.name.localeCompare(b.name);
+        const byName = () => names(a, b);
         if (key === "type") return direction * (a.detail.localeCompare(b.detail) || byName());
         const left = stats[a.path], right = stats[b.path];
         const badA = !left || !!left.error, badB = !right || !!right.error;

@@ -9,6 +9,10 @@
 - **Names that are not valid UTF-8 are refused, never guessed.** A look-alike name could have received the operation instead.
 - **Eject never powers off the disk the system runs from.** Long copies no longer hold up mounting or listing folders, and one operation takes up to 16384 items.
 
+- **Browse with the keyboard.** Arrows, Home, End and Page keys move between files, Shift extends the selection, Enter opens, Backspace or Alt+Up goes to the parent folder, and typing a name jumps to it. The folder you came out of stays selected.
+- **Names sort the way you count.** "file 2" comes before "file 10".
+- **Recent works.** Modified Today and Modified This Week list what changed in your home folder. The rows did nothing before.
+- **Rename selects the name and leaves the extension alone.** Clicking the sidebar or the preview no longer clears the selection.
 - **Ryofiles opens at once.** The window appears right away and fills with your files a moment later. Settings, the drawer for narrow windows and the preview pane are built when you first need them.
 - **The status line counts what you see.** It says how many items are hidden, and "1 item" for one.
 - **Folders refresh during a long download.** Constant changes used to hold the refresh back until they stopped.

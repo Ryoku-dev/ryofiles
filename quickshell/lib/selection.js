@@ -35,6 +35,37 @@ function all(allPaths) {
     return Array.isArray(allPaths) ? allPaths.slice() : [];
 }
 
+// Where a movement key lands in a grid read left to right. index is -1 when
+// nothing is current yet; page is the number of rows on screen.
+function step(count, index, columns, move, page) {
+    if (count < 1) return -1;
+    const last = count - 1;
+    if (move === "home") return 0;
+    if (move === "end") return last;
+    if (index < 0) return move === "up" || move === "left" ? last : 0;
+    const rows = move === "up" ? -1 : move === "down" ? 1
+        : move === "pageup" ? -page : move === "pagedown" ? page : 0;
+    if (rows === 0) return Math.max(0, Math.min(last, index + (move === "left" ? -1 : 1)));
+    const row = Math.floor(index / columns);
+    const target = Math.max(0, Math.min(Math.floor(last / columns), row + rows));
+    if (target === row) return index;
+    return Math.min(last, target * columns + index % columns);
+}
+
+// Typing a name jumps to the first match from the current item on. The same
+// letter again walks through every name that starts with it.
+function typed(names, text, index) {
+    const wanted = text.toLowerCase();
+    const same = wanted.split("").every(c => c === wanted[0]);
+    const needle = same ? wanted[0] : wanted;
+    const from = Math.max(0, index + (same ? 1 : 0));
+    for (let i = 0; i < names.length; i++) {
+        const at = (from + i) % names.length;
+        if (names[at].toLowerCase().startsWith(needle)) return at;
+    }
+    return -1;
+}
+
 // Each pass starts from the selection at press. Shrinking the box therefore
 // undoes a Ctrl toggle as soon as the item is outside it again.
 function inBox(areas, start, end, original, ctrl, shift) {
@@ -68,6 +99,8 @@ if (typeof module !== "undefined" && module.exports) {
         range: range,
         pick: pick,
         all: all,
+        step: step,
+        typed: typed,
         inBox: inBox,
         visibleOnly: visibleOnly
     };

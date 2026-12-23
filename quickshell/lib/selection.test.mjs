@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { toggle, range, pick, all, visibleOnly, inBox } = require("./selection.js");
+const { toggle, range, pick, all, visibleOnly, inBox, step, typed } = require("./selection.js");
 
 const visible = ["a", "b", "c", "d"];
 
@@ -44,4 +44,28 @@ assert.deepEqual([...inBox(areas, start, end, original, true)], ["c", "a"]);
 assert.deepEqual([...inBox(areas, start, end, original, false, true)], ["b", "c", "a"]);
 assert.deepEqual([...inBox(areas, start, { x: 3, y: 20 }, original, true)], original);
 assert.deepEqual(original, ["b", "c"]);
+
+// eight items in rows of three: 0 1 2 / 3 4 5 / 6 7
+const at = (index, move) => step(8, index, 3, move, 2);
+assert.equal(at(-1, "down"), 0);
+assert.equal(at(-1, "up"), 7);
+assert.equal(at(0, "left"), 0);
+assert.equal(at(2, "right"), 3);
+assert.equal(at(1, "up"), 1);
+assert.equal(at(1, "down"), 4);
+assert.equal(at(5, "down"), 7);
+assert.equal(at(7, "down"), 7);
+assert.equal(at(0, "pagedown"), 6);
+assert.equal(at(7, "pageup"), 1);
+assert.equal(at(4, "home"), 0);
+assert.equal(at(4, "end"), 7);
+assert.equal(step(0, -1, 3, "down", 2), -1);
+
+const named = ["alpha", "Beta", "bin", "Zed"];
+assert.equal(typed(named, "b", -1), 1);
+assert.equal(typed(named, "b", 1), 2);
+assert.equal(typed(named, "bb", 2), 1);
+assert.equal(typed(named, "bi", 1), 2);
+assert.equal(typed(named, "q", 0), -1);
+assert.equal(typed([], "a", -1), -1);
 console.log("ok selection");

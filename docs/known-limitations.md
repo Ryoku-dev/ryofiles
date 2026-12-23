@@ -45,8 +45,8 @@ than fixed ad hoc.
   selection, plus the tab order and the active tab. Search results
   themselves are not saved — a restored search reruns — and a missing,
   unreadable or malformed session falls back to opening Home.
-- There are no recent or frequent folders, no breadcrumb editing, no
-  type-to-search, and no drag reordering of pinned Places entries. Adding and
+- There are no recent or frequent folders, no breadcrumb editing,
+  typing jumps to a name but does not search, and there is no drag reordering of pinned Places entries. Adding and
   removing pins works.
 - Network shares such as SMB and NFS are not supported. Only local filesystems
   and mounted devices appear.

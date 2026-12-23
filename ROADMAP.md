@@ -180,8 +180,6 @@ Deferred, deliberately, with a reason:
   never overwrite it. Show progress in the work panel and honour cancel.
   Video upscaling stays separate because it is frame by frame and long-running.
   The exact command behaviour needs a primary-source check before coding.
-- **Natural sort**: backlog, unscheduled. Sort names so item2 comes before
-  item10 and remember the choice in the private config.
 - **Checksum tool**: backlog, unscheduled. Compute SHA-256 for selected files
   with Go's standard library, with bounded reads and cancellation. Copy the
   value to the clipboard and verify a pasted hash. No shell and no network.

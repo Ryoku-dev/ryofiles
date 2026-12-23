@@ -38,7 +38,7 @@ Dialog {
             dialog.submit();
     }
 
-    function openFor(prompt, label, initial, confirm, withField, cancel) {
+    function openFor(prompt, label, initial, confirm, withField, cancel, selected) {
         dialog.prompt = prompt;
         dialog.fieldLabel = label;
         dialog.initialText = initial || "";
@@ -49,6 +49,9 @@ Dialog {
         dialog.open();
         if (dialog.needsText)
             field.forceActiveFocus();
+        // a rename keeps the extension unless you ask for it
+        if (selected)
+            field.select(0, selected);
     }
 
     function submit() {

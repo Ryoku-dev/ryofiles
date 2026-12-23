@@ -73,5 +73,8 @@ assert.equal(order("size", false), "cdabe");
 assert.equal(order("modified"), "adcbe");
 assert.equal(order("owner"), "bdace");
 assert.equal(names(rows), "dbcae");
+const numbered = ["file 10", "file 2", "File 1", "file 02", "2 b", "10 a", "__proto__"].map(name => ({ name, path: "/" + name, detail: "" }));
+assert.deepEqual(Details.sort(numbered, "name", true, null).map(row => row.name).filter(name => /^file|^\d/.test(name)),
+    ["2 b", "10 a", "file 02", "file 2", "file 10"]);
 assert.equal(Details.needsStat("type"), false);
 assert.equal(Details.needsStat("size"), true);

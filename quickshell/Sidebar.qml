@@ -27,6 +27,7 @@ Rectangle {
     property bool showBrand: false
     signal navigate(string path)
     signal newTabRequested(string path)
+    signal recentRequested(string date)
     signal contextMenuOpened()
     signal dismissTask(int id)
     signal clearCompleted()
@@ -66,8 +67,8 @@ Rectangle {
             { label: I18n.tr("Network"), icon: "public", path: "/mnt" }
         ] },
         { num: "03", hue: 3, label: I18n.tr("Recent"), gloss: "近", folder: true, children: [
-            { label: I18n.tr("Modified Today"), icon: "today", path: "" },
-            { label: I18n.tr("Modified Yesterday"), icon: "history", path: "" }
+            { label: I18n.tr("Modified Today"), icon: "today", path: "", recent: "today" },
+            { label: I18n.tr("Modified This Week"), icon: "history", path: "", recent: "7d" }
         ] },
         { num: "04", hue: 4, label: I18n.tr("Devices"), gloss: "装", folder: true, children: [] }
     ]
@@ -432,6 +433,8 @@ Rectangle {
                                     sidebar.mountPromptRequested(modelData);
                                 } else if (modelData.path) {
                                     sidebar.navigate(modelData.path);
+                                } else if (modelData.recent) {
+                                    sidebar.recentRequested(modelData.recent);
                                 }
                             }
                             onContextRequested: (x, y) => {

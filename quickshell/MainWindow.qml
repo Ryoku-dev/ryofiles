@@ -217,6 +217,10 @@ DesignScope {
     property string operationKind: ""
     property string operationPath: ""
     property var selectedPaths: []
+    // the item the arrow keys move from
+    property string cursorPath: ""
+    // what to do once a folder that was asked for has arrived
+    property var arrival: null
     readonly property var highlighted: selectionBox.dragging ? selectionBox.preview : new Set(window.selectedPaths)
     readonly property string selectedPath: window.selectedPaths.length
         ? window.selectedPaths[window.selectedPaths.length - 1] : ""
@@ -1306,8 +1310,93 @@ DesignScope {
         const shiftHeld = !!(modifiers & Qt.ShiftModifier);
         window.selectedPaths = Selection.pick(window.selectedPaths, path,
             ctrlHeld, shiftHeld, visible, window.selectionAnchor);
-        if (!shiftHeld) window.selectionAnchor = path;
+        if (!shiftHeld || !window.selectionAnchor) window.selectionAnchor = path;
+        window.cursorPath = path;
+        // the arrow keys belong to the files after a click on one
+        fileListPane.forceActiveFocus();
     }
+
+    function revealIndex(index) {
+        const view = window.detailsView ? fileDetails.rows : window.activeListing;
+        view.positionViewAtIndex(index, GridView.Contain);
+    }
+
+    function cursorIndex() {
+        return window.shownFiles.findIndex(entry => entry.path === window.cursorPath);
+    }
+
+    function moveCursor(move, extend) {
+        const view = window.detailsView ? fileDetails.rows : window.activeListing;
+        const rowHeight = window.detailsView ? fileDetails.rowHeight : view.cellHeight;
+        const columns = window.detailsView ? 1 : view.sizing.columns;
+        const next = Selection.step(window.shownFiles.length, window.cursorIndex(), columns, move,
+            Math.max(1, Math.floor(view.height / rowHeight)));
+        if (next < 0) return;
+        window.pickFile(window.shownFiles[next].path, extend ? Qt.ShiftModifier : Qt.NoModifier);
+        window.revealIndex(next);
+    }
+
+    // The folder you came out of stays selected, so you see where you were.
+    function goUp() {
+        const here = window.currentPath;
+        if (window.atTrash || here === "/" || here.charAt(0) !== "/") return;
+        window.navigate(here.slice(0, here.lastIndexOf("/")) || "/");
+        window.arrival = { select: here };
+    }
+
+    function showRecent(date) {
+        const filters = Object.assign(window.emptySearchFilters(), { date: date });
+        Config.setSearchScope("here");
+        if (window.currentPath === window.homePath) {
+            window.runSearch("", filters, false);
+            return;
+        }
+        window.navigate("~");
+        window.arrival = { filters: filters };
+    }
+
+    property string typedName: ""
+    Timer {
+        id: typedNameTimer
+        interval: 1000
+        onTriggered: window.typedName = ""
+    }
+
+    // Keys reach here only when the focused control did not want them.
+    function fileKey(event) {
+        if (!window.fileShortcutsEnabled) return;
+        const ctrl = event.modifiers & (Qt.ControlModifier | Qt.MetaModifier);
+        const alt = event.modifiers & Qt.AltModifier;
+        const moves = {
+            [Qt.Key_Left]: "left", [Qt.Key_Right]: "right", [Qt.Key_Up]: "up", [Qt.Key_Down]: "down",
+            [Qt.Key_Home]: "home", [Qt.Key_End]: "end", [Qt.Key_PageUp]: "pageup", [Qt.Key_PageDown]: "pagedown"
+        };
+        if (ctrl) return;
+        if (alt) {
+            if (event.key !== Qt.Key_Up) return;
+            window.goUp();
+        } else if (moves[event.key]) {
+            window.moveCursor(moves[event.key], !!(event.modifiers & Qt.ShiftModifier));
+        } else if (event.key === Qt.Key_Backspace) {
+            window.goUp();
+        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            if (window.selectedPaths.length !== 1) return;
+            window.activateEntry(window.selectedPath);
+        } else if (event.text.length === 1 && event.text >= (window.typedName ? " " : "!")
+            && event.key !== Qt.Key_Delete) {
+            window.typedName += event.text;
+            typedNameTimer.restart();
+            const at = Selection.typed(window.shownFiles.map(entry => entry.name), window.typedName, window.cursorIndex());
+            if (at >= 0) {
+                window.pickFile(window.shownFiles[at].path, Qt.NoModifier);
+                window.revealIndex(at);
+            }
+        } else {
+            return;
+        }
+        event.accepted = true;
+    }
+    Keys.onPressed: event => window.fileKey(event)
 
     function selectAll() {
         window.selectedPaths = Selection.all(window.visiblePaths());
@@ -1340,7 +1429,9 @@ DesignScope {
         if (!sole) return;
         const name = Files.basename(sole);
         operationDialog.openFor(I18n.tr("Rename"), I18n.tr("New name for %1").arg(name),
-            name, I18n.tr("Rename"), true);
+            name, I18n.tr("Rename"), true, "",
+            window.selectedEntry && window.selectedEntry.kind !== "dir" && name.lastIndexOf(".") > 0
+                ? name.lastIndexOf(".") : name.length);
     }
 
     property var _propertiesFolderSizes: []
@@ -1646,7 +1737,9 @@ DesignScope {
     }
 
     function navigate(path) {
+        window.arrival = null;
         if (!path) return;
+        if (path === "~" || path.startsWith("~/")) path = window.homePath + path.slice(1);
         if (path === window.currentPath) {
             if (window.searchActive || window.searchBarOpen) window.clearSearch();
             return;
@@ -1668,6 +1761,7 @@ DesignScope {
         Backend.cancelThumbnails();
         Backend.resetThumbnails();
         window.historyIndex--;
+        window.arrival = { select: window.currentPath };
         window._resetSearchState();
         window.searchText = "";
         window._stopLiveRefresh();
@@ -1679,6 +1773,7 @@ DesignScope {
         Backend.cancelThumbnails();
         Backend.resetThumbnails();
         window.historyIndex++;
+        window.arrival = null;
         window._resetSearchState();
         window.searchText = "";
         window._stopLiveRefresh();
@@ -1699,13 +1794,16 @@ DesignScope {
             window.setNotice(I18n.tr("Created, but the item is not visible in this view"), false);
             return;
         }
+        window.selectShown(entry);
+    }
+
+    function selectShown(entry) {
         window.selectedPaths = [entry.path];
         window.selectionAnchor = entry.path;
+        window.cursorPath = entry.path;
         Qt.callLater(() => {
             const index = window.shownFiles.indexOf(entry);
-            if (index < 0 || window.selectedPath !== entry.path) return;
-            if (window.detailsView) fileDetails.rows.positionViewAtIndex(index, ListView.Contain);
-            else window.activeListing.positionViewAtIndex(index, GridView.Contain);
+            if (index >= 0 && window.selectedPath === entry.path) window.revealIndex(index);
         });
     }
 
@@ -1745,7 +1843,15 @@ DesignScope {
             // listing older than the protected refresh must not clear it.
             if (window.partialRefresh < 0 || id > window.partialRefresh)
                 window.setNotice("", false);
-            if (!samePlace) window.clearSelection();
+            if (!samePlace) {
+                window.clearSelection();
+                const arrival = window.arrival;
+                window.arrival = null;
+                const from = arrival && arrival.select
+                    ? window.shownFiles.find(entry => entry.path === arrival.select) : null;
+                if (from) window.selectShown(from);
+                if (arrival && arrival.filters) window.runSearch("", arrival.filters, false);
+            }
             if (window.creationRefresh && id >= window.creationRefresh.id) {
                 if (samePlace) window.showCreated(window.creationRefresh);
                 window.creationRefresh = null;
@@ -2159,15 +2265,6 @@ DesignScope {
             const insideMenu = fileMenu.containsPress(outsideClickArea, mouse.x, mouse.y);
             if (!insideMenu) {
                 fileMenu.visible = false;
-                // Layout and sizing controls operate on the current selection.
-                const inToolbar = actionGroup.mapFromItem(outsideClickArea, mouse.x, mouse.y);
-                // Inside the pane, SelectionBox and the item under the press
-                // decide whether to replace or extend the selection.
-                const inPane = listingPane.mapFromItem(outsideClickArea, mouse.x, mouse.y);
-                const inSearchBar = searchBar.mapFromItem(outsideClickArea, mouse.x, mouse.y);
-                if (!actionGroup.contains(inToolbar) && !listingPane.contains(inPane)
-                    && !searchBar.contains(inSearchBar))
-                    window.clearSelection();
                 // OB-030: a press outside a text field ends its edit. The
                 // pane takes focus so a blank click does not leave a caret
                 // behind in the toolbar or the sidebar.
@@ -2267,6 +2364,7 @@ DesignScope {
 
                     Search {
                         id: pathField
+                        objectName: "pathField"
                         width: parent.width
                         height: window.fieldHeight
                         text: window.currentPath
@@ -2419,6 +2517,10 @@ DesignScope {
                 }
                 onNewTabRequested: path => {
                     window.newTab(path);
+                    if (closeOnNavigate) nav.drawerOpen = false;
+                }
+                onRecentRequested: date => {
+                    window.showRecent(date);
                     if (closeOnNavigate) nav.drawerOpen = false;
                 }
                 onContextMenuOpened: window.closeOtherMenus()
@@ -3132,13 +3234,13 @@ DesignScope {
     Shortcut {
         sequence: "F2"
         context: Qt.WindowShortcut
-        enabled: !window.actionsBlocked && window.selectedPaths.length === 1
+        enabled: window.fileShortcutsEnabled && window.selectedPaths.length === 1
         onActivated: window.startOperation("rename", window.selectedPath)
     }
     Shortcut {
         sequence: "Alt+Return"
         context: Qt.WindowShortcut
-        enabled: !window.actionsBlocked && window.selectedPaths.length > 0
+        enabled: window.fileShortcutsEnabled && window.selectedPaths.length > 0
         onActivated: window.startOperation("properties", window.selectedPath)
     }
     Shortcut {
