@@ -121,7 +121,7 @@ Item {
         Behavior on scale { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutBack } }
         background: CutRect {
             part: "chip"
-            fill: chip.plain && !chip.hovered ? Lithic.stone4 : chip.hovered && !chip.plain ? Lithic.mix(Tone.chosenFill, Lithic.fg, 0.1) : Tone.chosenFill
+            fill: chip.plain && !chip.hovered ? Tone.raised : chip.hovered && !chip.plain ? Lithic.mix(Tone.chosenFill, Lithic.fg, 0.1) : Tone.chosenFill
             Behavior on fill { ColorAnimation { duration: Tone.quick } }
         }
         contentItem: Item {

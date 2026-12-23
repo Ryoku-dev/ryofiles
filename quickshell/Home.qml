@@ -503,7 +503,7 @@ Item {
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         background: CutRect {
                             cut: 6
-                            fill: row.hovered ? Lithic.stone3 : "transparent"
+                            fill: row.hovered ? Tone.warmed : "transparent"
                             Behavior on fill { ColorAnimation { duration: Tone.quick } }
                             FocusRing { keyboardFocusVisible: row.visualFocus; part: "row" }
                         }
@@ -515,7 +515,7 @@ Item {
                                 height: 28
                                 cut: 4
                                 design: Lithic.style.shape === "round" ? "native" : ""
-                                fill: Lithic.stone4
+                                fill: Tone.raised
                                 Sign {
                                     anchors.centerIn: parent
                                     size: 15

@@ -37,6 +37,9 @@ ShellRoot {
             function test_gate() {
                 const design = Quickshell.env("LITHIC_DESIGN");
                 compare(Tone.engraved, design === "lithic", "engraved flag");
+                // the files lie on a tone of their own, never on the sidebar's
+                const light = ink => 0.3 * ink.r + 0.6 * ink.g + 0.1 * ink.b;
+                verify(Math.abs(light(Tone.pane) - light(Tone.side)) > 0.025, "files and sidebar share a tone in " + design + ": " + Tone.side + " " + Tone.pane);
                 // the window itself carries none of the settings pages' ornaments, in any style
                 for (const type of ["RegSheet", "HeadingTicks", "FolderBarcode"])
                     compare(count(type), 0, type + " shown in " + design);

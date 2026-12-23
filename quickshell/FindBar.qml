@@ -146,7 +146,7 @@ Item {
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         background: CutRect {
             part: "iconButton"
-            fill: way.hovered ? Lithic.stone4 : "transparent"
+            fill: way.hovered ? Tone.raised : "transparent"
             Behavior on fill { ColorAnimation { duration: Tone.quick } }
         }
         contentItem: Item {

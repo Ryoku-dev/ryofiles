@@ -18,8 +18,12 @@ Singleton {
     readonly property bool engraved: _style.look.engraved
     // the planes of the style in use, from the library
     readonly property var _planes: Lithic.planes()
-    readonly property color side: _planes.side
-    readonly property color pane: _planes.pane
+    // The files never lie on the tone of the window's side. An older Lithic and
+    // some palettes give both the same one; then the sheet is lifted off it.
+    function _light(ink) { return 0.3 * ink.r + 0.6 * ink.g + 0.1 * ink.b; }
+    readonly property bool _flat: Math.abs(_light(_planes.pane) - _light(_planes.side)) < 0.028
+    readonly property color side: _flat && !Lithic.dark ? Lithic.mix(_planes.side, Lithic.fg, 0.07) : _planes.side
+    readonly property color pane: _flat && Lithic.dark ? Lithic.mix(Lithic.mix(_planes.side, Lithic.fg, 0.075), Lithic.gold, 0.02) : _planes.pane
     // Lithic sets a sheet apart by its tone and draws it with a fine line as well
     readonly property color paneStroke: engraved ? Lithic.mix(pane, Lithic.fg, 0.13) : _planes.paneStroke
     readonly property color card: _planes.card
@@ -34,6 +38,9 @@ Singleton {
         : Lithic.alpha(Lithic.fg, _style.alpha.pressRow)
     readonly property color accent: engraved ? Lithic.gold : Lithic.sel
 
+    // a small button on a sheet, and a line under the pointer
+    readonly property color raised: engraved ? Lithic.mix(pane, Lithic.fg, 0.085) : Lithic.stone4
+    readonly property color warmed: engraved ? Lithic.mix(pane, Lithic.fg, 0.05) : Lithic.stone3
     // a folder is paper too, a shade over its sheet, and drawn by its line
     readonly property color folderFront: Lithic.mix(pane, Lithic.fg, 0.055)
     readonly property color folderBack: Lithic.mix(pane, Lithic.fg, 0.14)

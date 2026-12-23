@@ -59,7 +59,7 @@ Item {
         height: root.height
         part: Tone.engraved ? "" : "row"
         cut: Tone.engraved ? 5 : partCut(part, "")
-        fill: Lithic.stone3
+        fill: Tone.raised
     }
     Row {
         id: words
