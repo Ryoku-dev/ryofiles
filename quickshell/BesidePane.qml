@@ -391,7 +391,6 @@ FocusScope {
         Row {
             id: buttons
             x: I18n.rtl ? parent.width - width - 14 : 14
-            layoutDirection: I18n.rtl ? Qt.RightToLeft : Qt.LeftToRight
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
             PaneButton {

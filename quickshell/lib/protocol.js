@@ -155,6 +155,33 @@ function validateArchiveResult(result) {
         entries: result.entries.map(entry => ({ name: entry.name, kind: entry.kind, size: Math.max(0, entry.size) })) };
 }
 
+// What fills a folder. The largest parts come first; count is how many there are.
+function validateSpaceResult(result) {
+    const whole = value => Number.isSafeInteger(value) && value >= 0;
+    const part = value => value && typeof value.name === "string" && value.name !== "" && !value.name.includes("/") && typeof value.kind === "string"
+        && whole(value.size) && whole(value.files) && whole(value.count) && (value.parts === undefined || Array.isArray(value.parts) && value.parts.every(part));
+    const file = value => value && typeof value.path === "string" && value.path.charAt(0) === "/" && typeof value.kind === "string" && whole(value.size);
+    if (!result || typeof result.path !== "string" || result.path.charAt(0) !== "/" || !["size", "files", "folders", "unread", "apart", "count"].every(name => whole(result[name]))
+        || !Array.isArray(result.parts) || !result.parts.every(part) || !Array.isArray(result.largest) || !result.largest.every(file)) return null;
+    const told = value => ({ name: value.name, kind: value.kind, most: typeof value.most === "string" ? value.most : "", size: value.size, files: value.files, count: value.count,
+        parts: (value.parts || []).map(told) });
+    return { path: result.path, size: result.size, files: result.files, folders: result.folders, unread: result.unread, apart: result.apart,
+        count: result.count, parts: result.parts.map(told), largest: result.largest.map(_spaceFile) };
+}
+function _spaceFile(value) {
+    return { path: value.path, name: value.path.slice(value.path.lastIndexOf("/") + 1), kind: value.kind, size: value.size, modified: Number(value.modified) || 0 };
+}
+
+// Files that are the same byte for byte, two and more to a group.
+function validateCopiesResult(result) {
+    const whole = value => Number.isSafeInteger(value) && value >= 0;
+    if (!result || typeof result.path !== "string" || result.path.charAt(0) !== "/" || !whole(result.spare) || !Array.isArray(result.groups)
+        || !result.groups.every(group => group && whole(group.size) && Array.isArray(group.files) && group.files.length > 1
+            && group.files.every(file => file && typeof file.path === "string" && file.path.charAt(0) === "/" && typeof file.kind === "string"))) return null;
+    return { path: result.path, spare: result.spare, groups: result.groups.map(group => ({ size: group.size,
+        files: group.files.map(file => _spaceFile(Object.assign({}, file, { size: group.size }))) })) };
+}
+
 // What a repository says about its files. An empty root is no repository.
 function validateGitStatusResult(result) {
     const whole = value => Number.isInteger(value) && value >= 0;
@@ -468,6 +495,8 @@ var kinds = {
     mediaInfo: "mediaInfo",
     readText: "readText",
     listArchive: "listArchive",
+    space: "space",
+    copies: "copies",
     gitStatus: "gitStatus",
     gitDiff: "gitDiff",
     gitAdd: "gitAdd",
@@ -511,6 +540,8 @@ function validatorFor(kind) {
     if (kind === kinds.mediaInfo) return validateMediaInfoResult;
     if (kind === kinds.readText) return validateReadTextResult;
     if (kind === kinds.listArchive) return validateArchiveResult;
+    if (kind === kinds.space) return validateSpaceResult;
+    if (kind === kinds.copies) return validateCopiesResult;
     if (kind === kinds.gitStatus) return validateGitStatusResult;
     if (kind === kinds.gitDiff) return validateGitDiffResult;
     if ([kinds.gitAdd, kinds.gitDrop, kinds.gitCommit, kinds.gitUncommit].includes(kind)) return validateGitDoneResult;
@@ -545,6 +576,8 @@ if (typeof module !== "undefined" && module.exports) {
         validateMediaInfoResult: validateMediaInfoResult,
         validateReadTextResult: validateReadTextResult,
         validateArchiveResult: validateArchiveResult,
+        validateSpaceResult: validateSpaceResult,
+        validateCopiesResult: validateCopiesResult,
         validateGitStatusResult: validateGitStatusResult,
         validateGitDiffResult: validateGitDiffResult,
         validateGitDoneResult: validateGitDoneResult,

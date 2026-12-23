@@ -118,6 +118,12 @@ moment in the app's day, so it gets the strictest rules.
   it happens. If it changed halfway, the names already given are taken back.
 - Two files are called the same when size and time agree. What cannot be read
   counts as different, and folders both sides have are left without a word.
+- Two files are called copies only when every byte was read and is the same.
+  Hidden folders and those that programs fill are not searched. "Keep the oldest"
+  asks first, uses the Trash and has the same Undo. Nothing is chosen for the
+  reader, and nothing is ever deleted for good from there.
+- A sum of sizes says when it is not whole: folders that would not open and other
+  disks in there are named under it.
 - Git: a tick changes only what goes into the next commit, never a file. Undo
   takes back the last commit alone, only while nothing came after it and no
   server has it, and its files wait ticked. There is no way in here to throw
@@ -137,7 +143,7 @@ moment in the app's day, so it gets the strictest rules.
 
 Enforcement: `movedev_test.go`, `ob029_test.go`, `edit_test.go`, `archive_test.go`, `git_test.go`,
 `tests/file-gestures.sh`, `tests/text-editor.sh`, `tests/archive.sh`, `tests/git.sh`, `tests/shelf.sh`,
-`tests/beside.sh`, `names_test.go`, `tests/names.sh`,
+`tests/beside.sh`, `names_test.go`, `tests/names.sh`, `space_test.go`, `copies_test.go`, `tests/space.sh`,
 the sandbox isolation test and the race suite.
 
 ## P5 Updates are transactional or they do not happen

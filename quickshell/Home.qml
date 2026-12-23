@@ -38,6 +38,8 @@ Item {
     signal opened(string path)
     // a file, in the folder it lies in
     signal shown(string path)
+    // what fills the home folder, as a map
+    signal mapped()
 
     opacity: Math.max(0, Math.min(1, fading))
 
@@ -396,12 +398,22 @@ Item {
             turn: 1
             property int picked: -1
             id: diskTile
+            PaneTool {
+                objectName: "homeSpace"
+                visible: home.disk !== null
+                z: 1
+                x: I18n.rtl ? 10 : parent.width - width - 10
+                y: 9
+                glyph: "dashboard"
+                accessibleName: I18n.tr("What fills it")
+                onClicked: home.mapped()
+            }
             Column {
                 visible: home.disk !== null
                 x: 18
                 y: 16
                 width: parent.width - 36
-                Head { width: parent.width; text: !home.disk ? "" : I18n.tr("%1 free of %2").arg(Files.formatSize(home.disk.free)).arg(Files.formatSize(home.disk.total)) }
+                Head { width: parent.width - 32; text: !home.disk ? "" : I18n.tr("%1 free of %2").arg(Files.formatSize(home.disk.free)).arg(Files.formatSize(home.disk.total)) }
                 Item { width: 1; height: 14 }
                 Item {
                     id: gauge

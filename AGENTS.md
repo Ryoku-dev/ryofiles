@@ -165,6 +165,14 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
 - Many new names: `lib/names.js` works them out, `RenamePane` shows them and
   `renameAll` in the backend does them. `naming` in `MainWindow` is the list, in
   the shown order. A `rename` in the history with several items is one request.
+- What fills a folder: `backend/space.go` adds up with eight walkers and tells two
+  levels, `copies.go` walks the same way and then compares. `lib/space.js` turns
+  the answer into fields, `SpacePane` draws them. Going in shows the parent's word
+  for a folder (`Space.inside`, `early`) until it is measured. An id in QML may
+  not be `layer`.
+- The window mirrors anchors and rows by itself (`LayoutMirroring`). Only a plain
+  `x` asks `I18n.rtl`; an anchor or `layoutDirection` that does is turned twice,
+  and the style gate refuses it.
 - `drawerHasKeys` keeps Delete and the like from the files while a list in the
   drawer has the keyboard.
 - Git: `backend/git.go` asks in the sandbox and writes outside of it, after the

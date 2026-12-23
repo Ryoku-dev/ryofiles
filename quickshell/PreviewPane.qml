@@ -427,10 +427,10 @@ Item {
                 opacity: pane._came(5)
                 transform: Translate { y: (1 - pane._came(5)) * 10 }
                 Repeater {
-                    model: pane.place ? [[I18n.tr("New folder"), "createFolder"], [I18n.tr("New file"), "createFile"]]
+                    model: pane.place ? [[I18n.tr("New folder"), "createFolder"], [I18n.tr("New file"), "createFile"], [I18n.tr("What fills it"), "space"]]
                         : pane.atTrash ? [[I18n.tr("Restore"), "restore"], [I18n.tr("Delete"), "deleteTrashItem"]]
                         : (pane.archive ? [[I18n.tr("Extract"), "extract"]] : []).concat([[I18n.tr("Carry"), "cut"]])
-                            .concat(pane.single && pane.selectedCount < 2 ? [[I18n.tr("Open"), "open"], [I18n.tr("Copy"), "copy"], [I18n.tr("Rename"), "rename"], [I18n.tr("Shelf"), "shelve"]] : [[I18n.tr("Copy"), "copy"], [I18n.tr("Rename"), "rename"], [I18n.tr("Shelf"), "shelve"], [I18n.tr("Compress"), "compress"]])
+                            .concat(pane.single && pane.selectedCount < 2 ? [[I18n.tr("Open"), "open"], [I18n.tr("Copy"), "copy"], [I18n.tr("Rename"), "rename"], [I18n.tr("Shelf"), "shelve"]].concat(pane.entry.kind === "dir" ? [[I18n.tr("What fills it"), "space"]] : []) : [[I18n.tr("Copy"), "copy"], [I18n.tr("Rename"), "rename"], [I18n.tr("Shelf"), "shelve"], [I18n.tr("Compress"), "compress"]])
                             .concat([[I18n.tr("Trash"), "trash"]])
                     PaneButton {
                         required property var modelData

@@ -92,8 +92,14 @@ than fixed ad hoc.
   they are not, because the filter does not run for a look. The list holds
   2000 files, and a repository git needs more than 8 seconds for is not asked
   again.
-- There are no tags, ratings or colour labels, no checksum tool, no manifest export, no
-  duplicate finder and no image upscaling.
+- What fills a folder: other disks and btrfs subvolumes mounted in there are left
+  out, and said so. It adds up everything before it shows a number. A file with
+  several names counts once, and files that share their data on btrfs count each
+  in full.
+- Copies: only files of 1 MiB and more, and none in hidden folders or those that
+  programs fill, such as `node_modules`.
+- There are no tags, ratings or colour labels, no checksum tool, no manifest export
+  and no image upscaling.
 - Drops from other apps always ask for confirmation. There is no setting to
   skip that confirmation yet. Drags out of Ryofiles are copy-only.
 - Copy, cut and paste between Ryofiles and other apps need Wayland

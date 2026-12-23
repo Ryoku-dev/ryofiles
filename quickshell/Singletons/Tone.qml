@@ -41,9 +41,10 @@ Singleton {
     readonly property color main: engraved ? Lithic.gold : Lithic.sel
     readonly property color accent: engraved && Lithic.dark ? Lithic.gold : Lithic.sel
 
-    // a small button on a sheet, and a line under the pointer
-    readonly property color raised: engraved ? Lithic.mix(pane, Lithic.fg, 0.085) : Lithic.stone4
-    readonly property color warmed: engraved ? Lithic.mix(pane, Lithic.fg, 0.05) : Lithic.stone3
+    // a small button on a sheet, and a line under the pointer. From the sheet up:
+    // Fluent's dark sheet is a plane of its palette itself
+    readonly property color raised: Lithic.mix(pane, Lithic.fg, 0.085)
+    readonly property color warmed: Lithic.mix(pane, Lithic.fg, 0.055)
     // a folder is paper too, a shade over its sheet, and drawn by its line
     readonly property color folderFront: Lithic.mix(pane, Lithic.fg, 0.055)
     readonly property color folderBack: Lithic.mix(pane, Lithic.fg, 0.14)

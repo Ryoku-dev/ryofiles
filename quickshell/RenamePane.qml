@@ -167,6 +167,7 @@ FocusScope {
     Rectangle { x: 12; y: list.y; width: parent.width - 24; height: 1; color: Tone.line }
     Item {
         id: rail
+        z: 1
         anchors.right: parent.right
         anchors.top: list.top
         anchors.bottom: list.bottom
@@ -294,8 +295,8 @@ FocusScope {
         }
         Label {
             objectName: "nameSays"
-            anchors.left: I18n.rtl ? parent.left : go.right
-            anchors.right: I18n.rtl ? go.left : parent.right
+            anchors.left: go.right
+            anchors.right: parent.right
             anchors.leftMargin: 12
             anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter

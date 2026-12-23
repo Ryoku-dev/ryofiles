@@ -15,6 +15,9 @@
 - **Two folders side by side.** Press F3, the button beside the views or "Open Beside" on a folder. Move or copy what is chosen from either side to the other with one press, or drag it across. Every key and menu works on the side you are in, F6 goes to the other one, and one button swaps them. Both are there again when you open the window the next time.
 - **Compare two folders.** What is the same on both sides fades. New files carry a plus and different ones a dot, and "Choose the missing" picks what the other side lacks, ready to be copied.
 - **Rename many files at once.** Choose them and press F2. Type one name and they are numbered in the order you see, or put the old name, the day and a number where you want them. Find and replace words, change the letters, and see every new name before anything happens. It names what does not work, does all of it or nothing, and one Undo takes it back.
+- **See what fills a folder.** Press Ctrl+M, "What fills it" in the panel, or the button on the disk tile of Home. Every folder and file is a field as large as its share, in the colour of what is in it. Click a folder and its field grows until it is the map, and click the way above it to go back. The list beside it has the same in order, and another one the sixty largest files, however deep they lie.
+- **Find files you have twice.** "Copies" in the same drawer compares large files byte for byte and says how much room they waste. "Keep the oldest" puts the others in the Trash after a question, and Undo brings them back.
+- **From right to left the new drawers read right too.** The way, the rows of the Changes drawer and the words at the foot stood in the wrong order there.
 - **"Open" in the right-click menu of a folder opens it here,** in the same tab. It went through the desktop and could come back as another tab.
 - **Large jobs show how far they are.** Copying, extracting and compressing one large thing counts in percent.
 

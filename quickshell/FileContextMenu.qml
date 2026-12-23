@@ -114,7 +114,7 @@ FocusScope {
         }
         list.push({ label: I18n.tr("Open"), action: "open" });
         if (fileMenu.isFolder)
-            list.push({ label: I18n.tr("Open in New Tab"), action: "openInNewTab" }, { label: I18n.tr("Open Beside"), action: "openBeside" });
+            list.push({ label: I18n.tr("Open in New Tab"), action: "openInNewTab" }, { label: I18n.tr("Open Beside"), action: "openBeside" }, { label: I18n.tr("What Fills It"), action: "space" });
         if (fileMenu.isArchive && !fileMenu.atTrash)
             list.push({ label: I18n.tr("Extract"), action: "extract" });
         if (fileMenu.differs)

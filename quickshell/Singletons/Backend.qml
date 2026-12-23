@@ -247,6 +247,15 @@ Singleton {
         return backend._send(Protocol.kinds.listArchive, { path: path }, { callback: callback, onFailure: onFailure });
     }
 
+    // What fills a folder, and which files in it are the same. The second one
+    // reads them, so onPart hears how far it is.
+    function space(path, callback, onFailure) {
+        return backend._send(Protocol.kinds.space, { path: path }, { callback: callback, onFailure: onFailure });
+    }
+    function copies(path, callback, onFailure, onPart) {
+        return backend._send(Protocol.kinds.copies, { path: path }, { callback: callback, onFailure: onFailure, onPart: onPart });
+    }
+
     // A folder's repository, what changed in one of its files, and the four
     // things that write. Each of those can answer with programs that wait for
     // the reader's word; trusted says it was given.

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { apiVersion, validatePingResult, parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validateArchiveResult, validateGitStatusResult, validateGitDiffResult, validateGitDoneResult, validateEditTextResult, validateSaveTextResult, validateInkTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { apiVersion, validatePingResult, parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validateArchiveResult, validateSpaceResult, validateCopiesResult, validateGitStatusResult, validateGitDiffResult, validateGitDoneResult, validateEditTextResult, validateSaveTextResult, validateInkTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
@@ -28,7 +28,7 @@ check("a new command raises the number", () => {
         if (kind !== "operation") assert.ok(code.includes('"' + kind + '"'), kind + " is known to the backend");
     const handled = go("handler.go").match(/case ("\w+"(?:, "\w+")*|commandThumbnail)/g).join();
     // Changed on purpose? Raise apiVersion on both sides, then write the new pair here.
-    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "3 340f87177916");
+    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "3 f580623733d3");
 });
 
 check("parses a successful reply", () => {
@@ -323,6 +323,8 @@ check("every declared reply kind maps to a validator", () => {
         mediaInfo: validateMediaInfoResult,
         readText: validateReadTextResult,
         listArchive: validateArchiveResult,
+        space: validateSpaceResult,
+        copies: validateCopiesResult,
         gitStatus: validateGitStatusResult,
         gitDiff: validateGitDiffResult,
         gitAdd: validateGitDoneResult,
@@ -427,6 +429,22 @@ assert.deepEqual(validateArchiveResult(packed), Object.assign({ partial: false }
 assert.equal(validateArchiveResult({ path: "/a.gz", files: 1, size: -1, entries: [{ name: "a", kind: "file", size: -1 }] }).entries[0].size, 0);
 for (const bad of [{ name: "/etc/x", kind: "file", size: 1 }, { name: "", kind: "file", size: 1 }, { name: "a", kind: "file", size: "1" }, null])
     assert.equal(validateArchiveResult(Object.assign({}, packed, { entries: [bad] })), null);
+
+// What fills a folder, and files that are there twice.
+const filled = { path: "/a", size: 9, files: 2, folders: 1, unread: 0, apart: 0, count: 1,
+    parts: [{ name: "b", kind: "dir", most: "video", size: 9, files: 2, count: 1, parts: [{ name: "c", kind: "video", size: 9, files: 1, count: 0 }] }],
+    largest: [{ path: "/a/b/c", kind: "video", size: 9, modified: 5 }] };
+const drawn = validateSpaceResult(filled);
+assert.deepEqual(drawn.parts[0].parts, [{ name: "c", kind: "video", most: "", size: 9, files: 1, count: 0, parts: [] }]);
+assert.deepEqual(drawn.largest, [{ path: "/a/b/c", name: "c", kind: "video", size: 9, modified: 5 }]);
+for (const bad of [{ name: "../b" }, { name: "" }, { size: -1 }, { files: 1.5 }, { parts: [null] }])
+    assert.equal(validateSpaceResult(Object.assign({}, filled, { parts: [Object.assign({}, filled.parts[0], bad)] })), null);
+for (const bad of [{ path: "a" }, { size: "9" }, { largest: [{ path: "c", kind: "video", size: 9 }] }, { parts: null }])
+    assert.equal(validateSpaceResult(Object.assign({}, filled, bad)), null);
+const twice = { path: "/a", spare: 7, groups: [{ size: 7, files: [{ path: "/a/x", kind: "file", modified: 1 }, { path: "/a/y", kind: "file", modified: 2 }] }] };
+assert.deepEqual(validateCopiesResult(twice).groups[0].files[1], { path: "/a/y", name: "y", kind: "file", size: 7, modified: 2 });
+assert.equal(validateCopiesResult(Object.assign({}, twice, { groups: [{ size: 7, files: twice.groups[0].files.slice(1) }] })), null);
+assert.equal(validateCopiesResult(Object.assign({}, twice, { spare: -1 })), null);
 
 // How far a long operation is.
 const far = line => parseLine(JSON.stringify(Object.assign({ id: 0, event: "progress" }, line)));

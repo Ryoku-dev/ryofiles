@@ -44,6 +44,7 @@ Item {
             height: name.height
             Label {
                 id: name
+                anchors.left: parent.left
                 width: Math.min(implicitWidth, parent.width - (root.marked ? 14 : 0))
                 horizontalAlignment: Text.AlignLeft
                 text: root.title

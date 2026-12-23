@@ -61,6 +61,7 @@ FocusScope {
 
     Item {
         id: rail
+        z: 1
         anchors.right: parent.right
         anchors.top: list.top
         anchors.bottom: list.bottom

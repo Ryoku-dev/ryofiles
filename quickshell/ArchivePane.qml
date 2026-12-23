@@ -111,6 +111,7 @@ FocusScope {
 
     Item {
         id: rail
+        z: 1
         anchors.right: parent.right
         anchors.top: view.top
         anchors.bottom: view.bottom
@@ -275,8 +276,8 @@ FocusScope {
             Behavior on implicitWidth { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutCubic } }
         }
         Label {
-            anchors.left: I18n.rtl ? parent.left : go.right
-            anchors.right: I18n.rtl ? go.left : parent.right
+            anchors.left: go.right
+            anchors.right: parent.right
             anchors.leftMargin: 14
             anchors.rightMargin: 14
             anchors.verticalCenter: parent.verticalCenter

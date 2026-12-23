@@ -165,8 +165,8 @@ FocusScope {
                 onClicked: root.repo.pick(root.rows, ticked !== "all")
             }
             Label {
-                anchors.left: I18n.rtl ? parent.left : allBox.right
-                anchors.right: I18n.rtl ? allBox.left : parent.right
+                anchors.left: allBox.right
+                anchors.right: parent.right
                 anchors.leftMargin: 8
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
@@ -179,6 +179,7 @@ FocusScope {
         }
         Item {
             id: listRail
+            z: 1
             anchors.right: list.right
             anchors.top: list.top
             anchors.bottom: list.bottom
@@ -254,8 +255,7 @@ FocusScope {
                     }
                     Label {
                         id: title
-                        anchors.left: I18n.rtl ? undefined : box.right
-                        anchors.right: I18n.rtl ? box.left : undefined
+                        anchors.left: box.right
                         anchors.leftMargin: 8
                         anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
@@ -269,8 +269,8 @@ FocusScope {
                         elide: Text.ElideMiddle
                     }
                     Label {
-                        anchors.left: I18n.rtl ? sign.right : title.right
-                        anchors.right: I18n.rtl ? title.left : sign.left
+                        anchors.left: title.right
+                        anchors.right: sign.left
                         anchors.leftMargin: 10
                         anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
@@ -440,8 +440,8 @@ FocusScope {
                 onClicked: root.commit()
             }
             Label {
-                anchors.left: I18n.rtl ? parent.left : commitButton.right
-                anchors.right: I18n.rtl ? commitButton.left : parent.right
+                anchors.left: commitButton.right
+                anchors.right: parent.right
                 anchors.leftMargin: 12
                 anchors.rightMargin: 12
                 anchors.verticalCenter: commitButton.verticalCenter
@@ -473,8 +473,8 @@ FocusScope {
             height: 38
             visible: beside.open
             Label {
-                anchors.left: I18n.rtl ? numbers.right : parent.left
-                anchors.right: I18n.rtl ? parent.right : numbers.left
+                anchors.left: parent.left
+                anchors.right: numbers.left
                 anchors.leftMargin: 22
                 anchors.rightMargin: 22
                 anchors.verticalCenter: parent.verticalCenter
@@ -504,6 +504,7 @@ FocusScope {
         }
         Item {
             id: pageRail
+            z: 1
             anchors.right: page.right
             anchors.top: page.top
             anchors.bottom: page.bottom

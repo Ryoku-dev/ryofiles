@@ -90,6 +90,10 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return mediaInfoForContext(ctx, req.Path)
 	case "peekFolder":
 		return peekFolder(req.Path)
+	case "copies":
+		return copiesIn(ctx, req.Path)
+	case "space":
+		return spaceOf(ctx, req.Path)
 	case "shapes":
 		return pictureShapes(ctx, req.Paths)
 	case "overview":

@@ -2092,6 +2092,20 @@ Verified with `TestServeWatchesTwoFolders` and `tests/beside.sh`.
 Verified with `TestRenameAll`, `TestRenameAllIsAllOrNothing`, `names.test.mjs`
 and `tests/names.sh`.
 
+### 2026-12-23, what fills a folder
+
+- `space` and `copies` only read. Both walk down from one folder, follow no link
+  and stay off other mounts. `space` asks for sizes and opens no file. `copies`
+  opens files of 1 MiB and more that have the same length, without following a
+  link, only if they are plain files, and hashes them with SHA-256 in memory. No
+  hash is kept or shown.
+- Both can be cancelled, and are when the drawer closes. They tell at most 200
+  parts, 60 large files and 200 groups of copies.
+- Taking a file away from there is the ordinary move to the Trash.
+
+Verified with `TestSpace*`, `TestCopies*`, `protocol.test.mjs` and
+`tests/space.sh`.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

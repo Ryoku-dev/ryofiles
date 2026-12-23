@@ -20,7 +20,6 @@ Row {
     readonly property real most: tight ? Math.max(24, width / steps.length - 28) : 170
     FontMetrics { id: names; font.family: Lithic.font.sans; font.pixelSize: 13; font.weight: Font.DemiBold }
 
-    layoutDirection: I18n.rtl ? Qt.RightToLeft : Qt.LeftToRight
     visible: height > 0
     clip: true
     Behavior on height { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutCubic } }
@@ -33,7 +32,6 @@ Row {
             required property int index
             readonly property bool last: index === way.steps.length - 1
             height: way.height
-            layoutDirection: way.layoutDirection
             Glyph { visible: step.index > 0; anchors.verticalCenter: parent.verticalCenter; name: I18n.rtl ? "chevron_left" : "chevron_right"; size: 14; ink: Lithic.fg3 }
             T.AbstractButton {
                 id: button

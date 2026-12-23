@@ -5,6 +5,11 @@
 # Open the real window in each style and check where Lithic's ornaments show.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# The window mirrors anchors and rows by itself, so asking again turns them back.
+if grep -nE '(anchors\.(left|right)|layoutDirection): I18n\.rtl' quickshell/*.qml; then
+    echo "style gate failed: mirrored twice" >&2
+    exit 1
+fi
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch"/{backend,config,cache,runtime,home/Documents/folder}

@@ -260,7 +260,8 @@ DesignScope {
     readonly property bool previewPaneVisible: Config.showPreview && !window.isCompact && !window.overview
     // ── the drawer: what grows out of the panel to show more ──
     // "" is the panel itself; read shows the chosen file, changes what git says,
-    // beside is a second folder, names renames many files at once
+    // beside is a second folder, names renames many files at once, space maps
+    // what fills a folder
     property string drawer: ""
     property bool drawerExpanded: false
     readonly property bool panelShown: window.previewPaneVisible || window.drawer !== ""
@@ -1963,6 +1964,15 @@ DesignScope {
                 ? name.lastIndexOf(".") : name.length);
     }
 
+    // ── what fills a folder ──
+    function openSpace(path) {
+        if (!window.usingBackend || path === "" || path === Protocol.trashLocation) return;
+        textPane.leave(() => {
+            if (window.drawer !== "space") window._draw("space");
+            spacePane.start(path);
+        });
+    }
+
     // ── new names for many ──
     // the files in question, when they were chosen in the second folder
     property var _named: null
@@ -2104,6 +2114,10 @@ DesignScope {
         }
         if (kind === "openBeside") {
             window.openBeside(path);
+            return;
+        }
+        if (kind === "space") {
+            window.openSpace(path || window.workPath);
             return;
         }
         if (kind === "openInNewTab") {
@@ -3169,6 +3183,7 @@ DesignScope {
                 depth: findBar.line + FrameMetrics.bayRoom
                 onOpened: path => { outsideClickArea.spend(); window.navigate(path); }
                 onShown: path => { outsideClickArea.spend(); window.showFile(path); }
+                onMapped: window.openSpace(window.homePath)
             }
 
             Stage {
@@ -3498,7 +3513,7 @@ DesignScope {
                 id: previewPane
                 objectName: "previewPane"
                 anchors.fill: parent
-                opacity: textPane.shown || archivePane.shown || changesPane.shown || shelfPane.shown || besidePane.shown || renamePane.shown ? 0 : 1
+                opacity: textPane.shown || archivePane.shown || changesPane.shown || shelfPane.shown || besidePane.shown || renamePane.shown || spacePane.shown ? 0 : 1
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: Tone.quick } }
                 wide: window.drawer === "read"
@@ -3671,6 +3686,36 @@ DesignScope {
                 takenIn: window.namesIn
                 onCloseWanted: window.closeDrawer()
                 onRenameWanted: (paths, names) => window.renameAll(paths, names)
+            }
+
+            SpacePane {
+                id: spacePane
+                width: textPane.width
+                x: textPane.x
+                height: parent.height
+                shown: window.drawer === "space"
+                opacity: shown ? 1 : 0
+                visible: opacity > 0
+                enabled: shown
+                Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                expanded: window.drawerExpanded
+                roots: window.roots
+                onCloseWanted: window.closeDrawer()
+                onExpandWanted: window.drawerExpanded = !window.drawerExpanded
+                onExited: fileListPane.forceActiveFocus()
+                onOpened: path => { window.drawerExpanded = false; window.navigate(path); }
+                onPointed: path => { window.drawerExpanded = false; window.showFile(path); }
+                onTrashWanted: paths => {
+                    window.operationKind = "trash";
+                    window.pendingPaths = paths;
+                    window.startTrash(paths);
+                }
+                // what was done or undone may have been in there
+                Connections {
+                    target: window
+                    enabled: spacePane.shown
+                    function onOperationHistoryChanged() { spacePane.refresh(); }
+                }
             }
 
             // the edge towards the files can be taken along
@@ -3870,7 +3915,7 @@ DesignScope {
         || conflictDialog.visible
     readonly property bool textInputActive: findBar.searchField.activeFocus || textPane.typing || changesPane.typing || renamePane.typing
     // the keys of a list in the drawer are not meant for the files beside it
-    readonly property bool drawerHasKeys: archivePane.activeFocus || changesPane.activeFocus || shelfPane.activeFocus
+    readonly property bool drawerHasKeys: archivePane.activeFocus || changesPane.activeFocus || shelfPane.activeFocus || spacePane.activeFocus
     readonly property bool fileShortcutsEnabled: !window.actionsBlocked && !window.textInputActive && !window.drawerHasKeys
         && !viewMenu.visible && !fileDetails.columnsOpen
         && !fileMenu.visible
@@ -4070,6 +4115,15 @@ DesignScope {
             if (window.atBeside) return fileListPane.forceActiveFocus();
             besidePane.forceActiveFocus();
             if (!besidePane.chosen.length) besidePane.step("home", false);
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+M"
+        context: Qt.WindowShortcut
+        enabled: !window.actionsBlocked && !window.textInputActive && !window.atTrash
+        onActivated: {
+            const entry = window.atBeside ? besidePane.find(window.chosenPath) : window.selectedEntry;
+            window.drawer === "space" ? window.closeDrawer() : window.openSpace(entry && entry.kind === "dir" ? entry.path : window.workPath);
         }
     }
     Shortcut {
