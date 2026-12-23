@@ -85,3 +85,9 @@ assert.equal(capabilityLines[0].line, "//@ pragma Env QML_XHR_ALLOW_FILE_READ=1"
 
 const shell = readFileSync(join(root, "shell.qml"), "utf8");
 assert.ok(shell.includes("// OB-015:"), "shell.qml must document why the capability exists");
+
+// Tone keeps the sidebar and the files on two tones. A surface that asks the
+// library for its planes skips that, and in light mode the two ran together.
+for (const file of files)
+    if (!file.endsWith("Tone.qml"))
+        assert.ok(!readFileSync(file, "utf8").includes("Lithic.planes("), `${relative(root, file)} takes a plane past Tone`);

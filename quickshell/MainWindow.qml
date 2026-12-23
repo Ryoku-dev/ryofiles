@@ -62,9 +62,6 @@ DesignScope {
     // to the files.
     readonly property bool isCompact: width < FrameMetrics.compactMax
 
-    readonly property var roles: { Lithic.source; Lithic.mode; Lithic.contrast; Lithic.tint; return Lithic.rolesFor(lithicDesign); }
-    readonly property var planes: Lithic.planes(lithicDesign, roles)
-
     // A design fixture, no longer rendered. A failed read leaves the pane
     // empty with a notice, so sample rows can never be mistaken for files.
     // The block stays because a backend test guards these sentinel paths.
@@ -2514,7 +2511,7 @@ DesignScope {
     implicitHeight: 560
     lithicDesign: Lithic.design
 
-    Rectangle { anchors.fill: parent; color: window.planes.side }
+    Rectangle { anchors.fill: parent; color: Tone.side }
 
     // A press outside the menu dismisses it; the event is passed on so
     // controls still receive it.

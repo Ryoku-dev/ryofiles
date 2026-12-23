@@ -140,7 +140,9 @@ Item {
     readonly property var bars: {
         if (!home.disk) return [];
         const used = home.disk.total - home.disk.free;
-        const inks = [Tone.accent, Lithic.jade, Lithic.amber];
+        // an ink close to the accent would make two parts look like one
+        const far = ink => Math.hypot(ink.r - Tone.accent.r, ink.g - Tone.accent.g, ink.b - Tone.accent.b) > 0.3;
+        const inks = [Tone.accent].concat([Lithic.jade, Lithic.lapis, Lithic.amber].filter(far));
         const list = home.parts.filter(part => part.size < used).map((part, i) => Object.assign({ ink: inks[i] }, part));
         const rest = Math.max(0, used - list.reduce((sum, part) => sum + part.size, 0));
         return list.concat([{ name: list.length ? I18n.tr("Rest") : I18n.tr("In use"), path: "", size: rest, ink: Lithic.mix(Tone.pane, Lithic.fg, 0.52) }]);

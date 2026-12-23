@@ -59,7 +59,7 @@ ShellRoot {
         minimumSize: Qt.size(480, 560)
         onClosed: Qt.quit()
 
-        color: Lithic.planes().side
+        color: Tone.side
 
         // The window opens on its first frame, in the desktop's own colour, and the
         // app fills it. Its files compile off this thread while that frame is drawn.
