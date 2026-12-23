@@ -75,6 +75,12 @@ ShellRoot {
                 chosen("Documents");
                 mouseClick(findChild(main, "ryofilesSidebar"), 60, 640 - main.panesTop - 60);
                 chosen("Documents");
+                // a folder that does not open leaves no entry behind
+                const before = main.history.join();
+                main.navigate(root + "/missing");
+                tryVerify(() => main.noticeIsError);
+                compare(main.history.join(), before);
+                compare(main.history[main.historyIndex], main.currentPath);
                 // Recent lists what changed in Home, one row for each period
                 main.showRecent("today");
                 tryVerify(() => main.searchActive && !main.searchPending);

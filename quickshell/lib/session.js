@@ -70,7 +70,7 @@ function hasFilters(filters) {
 function normalizeHistory(raw, path, rawIndex, home) {
     var history = [];
     if (Array.isArray(raw)) {
-        for (var i = 0; i < raw.length && history.length < MAX_HISTORY; i++) {
+        for (var i = 0; i < raw.length; i++) {
             var entry = normalizePath(raw[i], home);
             if (entry) history.push(entry);
         }

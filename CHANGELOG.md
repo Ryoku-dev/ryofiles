@@ -12,6 +12,7 @@
 - **Browse with the keyboard.** Arrows, Home, End and Page keys move between files, Shift extends the selection, Enter opens, Backspace or Alt+Up goes to the parent folder, and typing a name jumps to it. The folder you came out of stays selected.
 - **Names sort the way you count.** "file 2" comes before "file 10".
 - **Recent works.** Modified Today and Modified This Week list what changed in your home folder. The rows did nothing before.
+- **Back always leads somewhere.** A folder that fails to open leaves no entry in the history, and a long session keeps the newest hundred folders instead of the first.
 - **Rename selects the name and leaves the extension alone.** Clicking the sidebar or the preview no longer clears the selection.
 - **Ryofiles opens at once.** The window appears right away and fills with your files a moment later. Settings, the drawer for narrow windows and the preview pane are built when you first need them.
 - **The status line counts what you see.** It says how many items are hidden, and "1 item" for one.

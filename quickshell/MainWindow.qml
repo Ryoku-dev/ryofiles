@@ -1836,6 +1836,7 @@ DesignScope {
             if (!samePlace && createDialog.visible && !createDialog.busy) createDialog.close();
             window.files = decorated;
             window.currentPath = path;
+            window.history[window.historyIndex] = path;
             window.usingBackend = true;
             window.syncWatch();
             // A good listing retires any stale error so a notice from an
@@ -1899,6 +1900,12 @@ DesignScope {
                     window.refreshListing(window.currentPath);
                 }
                 return;
+            }
+            // the folder never opened, so Back and Forward must not hold it
+            const at = window.historyIndex;
+            if (kind === Protocol.kinds.listDir && window.history[at] !== window.currentPath && window.history.length > 1) {
+                window.history = window.history.filter((path, index) => index !== at);
+                window.historyIndex = window.history[at] === window.currentPath ? at : Math.max(0, at - 1);
             }
             if (kind === Protocol.kinds.setClipboard
                 || kind === Protocol.kinds.getClipboard

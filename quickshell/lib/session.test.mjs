@@ -130,4 +130,14 @@ const Session = require("./session.js");
     assert.equal(saved.tabs[0].historyIndex, 1);
 }
 
+{
+    // a long session keeps the newest folders, not the first hundred
+    const history = Array.from({ length: 150 }, (_, i) => "/d" + i);
+    const saved = Session.parse(Session.serialize({
+        activeTabId: 1, tabs: [{ id: 1, path: "/d149", history, historyIndex: 149 }]
+    }, "/home/clem"), "/home/clem").tabs[0];
+    assert.equal(saved.history[saved.historyIndex], "/d149");
+    assert.equal(saved.history[saved.historyIndex - 1], "/d148");
+}
+
 console.log("ok session");
