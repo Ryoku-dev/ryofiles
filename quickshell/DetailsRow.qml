@@ -25,7 +25,7 @@ Item {
     width: view ? view.width : 0
 
     function value(key) {
-        if (key === "name") return Files.fileName(modelData);
+        if (key === "name") return Files.rowName(modelData);
         if (key === "type") return I18n.tr(Files.fileType(modelData));
         if (!stat) return "…";
         if (stat.error) return I18n.tr("Unavailable");

@@ -24,7 +24,7 @@ Item {
     signal contextRequested(string path, var source, real x, real y)
 
     readonly property string fileName: Files.fileName(modelData)
-    readonly property string fileType: Files.fileType(modelData)
+    readonly property string fileType: Files.fileFolder(modelData) || Files.fileType(modelData)
     readonly property string iconName: Files.iconName(modelData)
     readonly property real contentOpacity: Files.contentOpacity(modelData.hidden)
 

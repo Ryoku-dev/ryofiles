@@ -50,10 +50,20 @@ function detailFor(kind) {
     return own(detailByKind, kind) || detailByKind.file;
 }
 
-// The delegate fields both the grid tile and the list row show. A search
-// result carries its relative path so two nested matches stay distinct.
 function fileName(data) {
-    return data.displayName || data.name || "";
+    return data.name || "";
+}
+
+// Where a search result sits below the searched folder. The tile shows it on
+// its own line; a one-line row puts it after the name, so the name never gets cut.
+function fileFolder(data) {
+    const relative = data.relative || "";
+    return relative.slice(0, Math.max(0, relative.lastIndexOf("/")));
+}
+
+function rowName(data) {
+    const folder = fileFolder(data);
+    return fileName(data) + (folder ? "  ·  " + folder : "");
 }
 
 function fileType(data) {
@@ -77,7 +87,6 @@ function decorate(entries) {
         var baseKind = entry.kind === "link" ? (entry.linkKind || "file") : entry.kind;
         rows.push({
             name: entry.name,
-            displayName: entry.relative || entry.name,
             relative: entry.relative || "",
             path: entry.path,
             kind: entry.kind,
@@ -89,12 +98,6 @@ function decorate(entries) {
         });
     }
     return rows;
-}
-
-// A double-click opens folders in place. A link follows its target, and the
-// window decides whether that target is a folder or a file.
-function activates(kind) {
-    return kind === "dir" || kind === "link";
 }
 
 // Hidden rows are visibly quieter while still selectable and hoverable.
@@ -143,7 +146,8 @@ if (typeof module !== "undefined" && module.exports) {
         fileType: fileType,
         iconName: iconName,
         decorate: decorate,
-        activates: activates,
+        fileFolder: fileFolder,
+        rowName: rowName,
         contentOpacity: contentOpacity,
         basename: basename,
         dirname: dirname,

@@ -153,6 +153,30 @@ ShellRoot {
                 tryCompare(menu, "visible", false);
                 keyClick(Qt.Key_End);
                 chosen("notes.txt");
+                // Shift+F10 and the menu key open the menu on the item
+                keyClick(Qt.Key_F10, Qt.ShiftModifier);
+                tryCompare(menu, "visible", true);
+                compare(menu.filePath, root + "/notes.txt");
+                keyClick(Qt.Key_Escape);
+                tryCompare(menu, "visible", false);
+                chosen("notes.txt");
+                keyClick(Qt.Key_Menu);
+                tryCompare(menu, "visible", true);
+                keyClick(Qt.Key_Escape);
+                tryCompare(menu, "visible", false);
+                // Enter opens a file; keyboard.sh looks for it
+                keyClick(Qt.Key_Return);
+                wait(500);
+                verify(!main.noticeIsError, main.notice);
+                chosen("notes.txt");
+                // Enter in the Trash question answers yes, and undo brings it back
+                keyClick(Qt.Key_Delete);
+                tryCompare(dialog, "opened", true);
+                verify(dialog.contentItem.Window.activeFocusItem.visualFocus);
+                keyClick(Qt.Key_Return);
+                tryVerify(() => main.shownFiles.every(file => file.name !== "notes.txt"));
+                main.undo();
+                chosen("notes.txt");
                 // Down in the search field takes the first result, and the
                 // menu shows a result in its folder
                 main.openSearchBar(true);

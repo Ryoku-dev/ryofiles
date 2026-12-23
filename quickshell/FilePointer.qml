@@ -4,7 +4,6 @@
 // A press stays a click until the pointer crosses the desktop drag threshold.
 // In particular, pressing an already selected item must not collapse the group.
 import QtQuick
-import "lib/files.js" as Files
 
 MouseArea {
     id: pointer
@@ -53,7 +52,7 @@ MouseArea {
     onDoubleClicked: mouse => {
         if (mouse.button !== Qt.LeftButton || (mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)))
             mouse.accepted = false;
-        else if (!dragged && Files.activates(entry.kind))
+        else if (!dragged)
             opened();
     }
 

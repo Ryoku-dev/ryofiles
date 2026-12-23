@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { iconFor, detailFor, fileName, fileType, iconName, decorate, activates, basename, dirname, formatSize, formatDate, contentOpacity } = require("./files.js");
+const { iconFor, detailFor, fileName, fileType, iconName, decorate, fileFolder, rowName, basename, dirname, formatSize, formatDate, contentOpacity } = require("./files.js");
 
 assert.equal(iconFor("dir"), "folder");
 assert.equal(iconFor("link"), "emblem-symbolic-link");
@@ -14,9 +14,6 @@ assert.equal(iconFor("unknown"), "text-x-generic");
 assert.equal(detailFor("dir"), "Folder");
 assert.equal(detailFor("link"), "Link");
 assert.equal(detailFor("video"), "Video");
-assert.equal(activates("dir"), true);
-assert.equal(activates("link"), true);
-assert.equal(activates("file"), false);
 assert.equal(fileName({ name: "Notes" }), "Notes");
 assert.equal(fileName({}), "");
 assert.equal(fileType({ detail: "Video" }), "Video");
@@ -70,8 +67,10 @@ assert.equal(rows[0].originalPath, "");
 const found = decorate([
     { name: "report.txt", path: "/home/clem/sub/report.txt", kind: "text", relative: "sub/report.txt" }
 ]);
-assert.equal(found[0].displayName, "sub/report.txt");
-assert.equal(fileName(found[0]), "sub/report.txt");
+assert.equal(fileName(found[0]), "report.txt");
+assert.equal(fileFolder(found[0]), "sub");
+assert.equal(rowName(found[0]), "report.txt  ·  sub");
+assert.equal(rowName({ name: "a.txt", relative: "a.txt" }), "a.txt");
 assert.equal(found[0].hidden, false);
 assert.equal(contentOpacity(true), 0.55);
 assert.equal(contentOpacity(false), 1);

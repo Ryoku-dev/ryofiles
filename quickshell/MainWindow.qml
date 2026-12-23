@@ -955,7 +955,15 @@ DesignScope {
                 }
                 shown = base ? I18n.tr("%1; %2").arg(base).arg(skippedText) : skippedText;
             }
+            // Opening a file changes nothing here: the selection and the place stay.
+            if (ok && command === "open") {
+                window.setNotice(shown, false);
+                return;
+            }
             window.finishOperation(ok, failed, shown, ok && (stopped || skipped > 0));
+            // What just landed in this folder is what you want to act on next.
+            if (ok && !window.searchActive && ["copy", "move", "link"].includes(command))
+                window.arrival = { select: recorded.map(item => item.to) };
             // A sibling can succeed even when one item fails. Refresh both
             // the listing and the selection without losing the cause.
             if (!ok && completed) {
@@ -1195,6 +1203,8 @@ DesignScope {
                     }
                 }
                 window.finishOperation(ok, failed, success);
+                if (ok && !window.searchActive && plan.kind === "trash" && direction === "undo")
+                    window.arrival = { select: succeeded.map(item => item.from) };
                 if (!ok && completed) {
                     if (window.searchActive) window.refreshCurrentView(true);
                     else window.partialRefresh = window._requestListing(window.currentPath);
@@ -1383,6 +1393,18 @@ DesignScope {
         view.positionViewAtIndex(index, GridView.Contain);
     }
 
+    // The menu key and Shift+F10 open the menu on the current item, or on the
+    // folder when nothing is selected.
+    function openMenuFromKeys() {
+        const path = window.isSelectedPath(window.cursorPath) ? window.cursorPath : window.selectedPath;
+        const index = path ? window.shownFiles.findIndex(entry => entry.path === path) : -1;
+        const view = window.detailsView ? fileDetails.rows : window.activeListing;
+        if (index >= 0) view.positionViewAtIndex(index, GridView.Contain);
+        const item = index >= 0 ? view.itemAtIndex(index) : null;
+        if (item) window.showContextMenu(path, item, item.width / 2, item.height / 2);
+        else window.showContextMenu("", fileListPane, 24, 24);
+    }
+
     function cursorIndex() {
         return window.shownFiles.findIndex(entry => entry.path === window.cursorPath);
     }
@@ -1454,6 +1476,8 @@ DesignScope {
             window.goUp();
         } else if (moves[event.key]) {
             window.moveCursor(moves[event.key], !!(event.modifiers & Qt.ShiftModifier));
+        } else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
+            window.openMenuFromKeys();
         } else if (event.key === Qt.Key_Space && !window.typedName) {
             window.togglePreviewPane();
         } else if (event.key === Qt.Key_Backspace) {
@@ -1482,7 +1506,8 @@ DesignScope {
         window.selectionAnchor = window.selectedPaths.length ? window.selectedPaths[0] : "";
     }
 
-    function confirmDestructive(title, label) {
+    function confirmDestructive(title, label, undoable) {
+        operationDialog.undoable = !!undoable;
         operationDialog.openFor(title, label, "", title, false);
     }
 
@@ -1491,7 +1516,7 @@ DesignScope {
         const label = paths.length > 1
             ? I18n.tr("Move %1 items to the trash?").arg(paths.length)
             : I18n.tr("Move %1 to the trash?").arg(Files.basename(paths[0]));
-        window.confirmDestructive(I18n.tr("Move to Trash"), label);
+        window.confirmDestructive(I18n.tr("Move to Trash"), label, true);
     }
 
     function startTrashDelete(paths) {
@@ -1818,11 +1843,11 @@ DesignScope {
     property var history: ["~"]
     property int historyIndex: 0
 
-    // A double-click opens a folder in place. A link follows its target: a
-    // folder target navigates, anything else goes through the guarded open.
+    // Folders, and links to one, open in place. Anything else goes through the
+    // guarded open.
     function activateEntry(path) {
         const entry = window.findEntry(path);
-        if (!entry || !Files.activates(entry.kind)) return;
+        if (!entry) return;
         if (entry.kind === "dir") {
             window.navigate(path);
             return;
@@ -1916,7 +1941,7 @@ DesignScope {
         window.cursorPath = entry.path;
         Qt.callLater(() => {
             const index = window.shownFiles.indexOf(entry);
-            if (index >= 0 && window.selectedPath === entry.path) window.revealIndex(index);
+            if (index >= 0 && window.isSelectedPath(entry.path)) window.revealIndex(index);
         });
     }
 
@@ -1961,8 +1986,11 @@ DesignScope {
             if (window.arrival) {
                 const arrival = window.arrival;
                 window.arrival = null;
-                const from = window.shownFiles.find(entry => entry.path === arrival.select);
-                if (from) window.selectShown(from);
+                const wanted = {};
+                [].concat(arrival.select || []).forEach(path => wanted[path] = true);
+                const found = window.shownFiles.filter(entry => wanted[entry.path]);
+                if (found.length) window.selectShown(found[0]);
+                if (found.length > 1) window.selectedPaths = found.map(entry => entry.path);
                 if (arrival.filters) window.runSearch(arrival.query || "", arrival.filters, false);
             }
             if (window.askedPath) {
@@ -3413,8 +3441,12 @@ DesignScope {
                 fileListPane.forceActiveFocus();
                 return;
             }
-            fileMenu.visible = false;
-            nav.drawerOpen = false;
+            // one step at a time: what is open goes first, the selection last
+            if (fileMenu.visible || nav.drawerOpen) {
+                fileMenu.visible = false;
+                nav.drawerOpen = false;
+                return;
+            }
             window.clearSelection();
         }
     }

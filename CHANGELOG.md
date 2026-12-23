@@ -9,6 +9,11 @@
 - **Names that are not valid UTF-8 are refused, never guessed.** A look-alike name could have received the operation instead.
 - **Eject never powers off the disk the system runs from.** Long copies no longer hold up mounting or listing folders, and one operation takes up to 16384 items.
 
+- **Double-click and Enter open files.** They only opened folders and links; a file needed the right-click menu. Opening one keeps it selected.
+- **Search results show the name first,** with the folder under it. The path used to push the name out of sight.
+- **The menu key and Shift+F10 open the menu** on the selected item. Escape closes it and keeps the selection.
+- **Enter answers Move to Trash with yes,** since one Undo brings the item back. Deleting for good starts on Cancel. The button Enter will press is marked.
+- **What you paste, link or bring back from the Trash is selected.**
 - **Copies on one disk are instant.** On btrfs and xfs a copy shares the data until one side changes, so 4 GB takes milliseconds and no extra space.
 - **Stop a running copy.** The cross on a job in the sidebar stops it and removes the half-made copy. It used to hide the job while the copy went on.
 - **A replace that stops or fails puts the old item back** from the Trash.

@@ -41,7 +41,7 @@ ShellRoot {
             }
 
             function relativeNames() {
-                return main.searchResults.map(file => file.displayName);
+                return main.searchResults.map(file => file.relative || file.name);
             }
 
             function waitSearch(count) {

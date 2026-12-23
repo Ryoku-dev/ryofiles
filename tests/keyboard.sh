@@ -18,8 +18,12 @@ touch -d '30 days ago' "$docs/item 1"
 printf inside > "$docs/alpha/inside.txt"
 
 cp -R quickshell "$scratch/"
+# opening is only written down, never done
+mkdir "$scratch/bin"
+printf '#!/bin/sh\n[ "$1" = open ] || exec %s "$@"\necho "$@" >> %s/opened\n' "$(command -v gio)" "$scratch" > "$scratch/bin/gio"
+chmod +x "$scratch/bin/gio"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Keyboard.qml; } > "$scratch/quickshell/shell.qml"
-(cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
+(cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-} -X main.gioBin=$scratch/bin/gio" -o "$scratch/backend/ryofiles-backend" .)
 
 env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
     XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" \
@@ -29,3 +33,4 @@ env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
 
 grep -q 'Keyboard passed' "$scratch/log"
 grep -q 'Sort speed passed' "$scratch/log"
+grep -q "notes.txt" "$scratch/opened"

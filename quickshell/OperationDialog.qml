@@ -21,6 +21,9 @@ Dialog {
     // names already used here; typing one keeps the dialog open and says so
     property var taken: []
 
+    // Enter confirms what one Undo brings back; anything else starts on Cancel.
+    property bool undoable: false
+
     signal confirmed(string text)
     // Closing without confirming (Cancel, Escape or an outside press) tells
     // flows that treat a dismissal as an answer, like the update prompt.
@@ -68,7 +71,18 @@ Dialog {
         dialog.confirmed(field.text);
     }
 
+    // Without a field the keyboard starts on a button, and shows which one.
+    onOpened: {
+        if (dialog.needsText) return;
+        let button = dialog.contentItem.Window.activeFocusItem;
+        if (button && dialog.undoable) button = button.nextItemInFocusChain();
+        if (!button) return;
+        button.forceActiveFocus(Qt.TabFocusReason);
+        if (button.focusReason !== undefined) button.focusReason = Qt.TabFocusReason;
+    }
+
     onClosed: {
+        dialog.undoable = false;
         if (!dialog._submitted)
             dialog.dismissed();
         dialog._submitted = false;
