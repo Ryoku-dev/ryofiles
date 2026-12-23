@@ -12,7 +12,7 @@ QtObject {
     readonly property string version: "0.36.1"
 
     readonly property string viewSize: ViewSize.modes.indexOf(layout.viewSize) >= 0
-        ? layout.viewSize : "normal"
+        ? layout.viewSize : "large"
     readonly property int sizeStep: ViewSize.indexOf(viewSize) + 1
     readonly property int sizeCount: ViewSize.modes.length
     readonly property string sizeSummary: sizeStep + " / " + sizeCount
@@ -36,9 +36,9 @@ QtObject {
         location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation)
             + "/ryofiles/view.ini"
         property int listColumns: 2
-        property bool gridView: false
+        property bool gridView: true
         property bool detailsView: false
-        property string viewSize: "normal"
+        property string viewSize: "large"
         property bool sortAscending: true
         property string sortKey: "name"
         property bool showHidden: false
@@ -97,8 +97,8 @@ QtObject {
     readonly property var viewMetrics: ViewSize.metrics(viewSize, viewBase)
     readonly property var detailMetrics: ViewSize.detailsMetrics(viewSize, viewBase)
 
-    function gridMetrics(width, itemCount) {
-        return ViewSize.gridMetrics(width, viewSize, viewBase, itemCount);
+    function gridMetrics(width, itemCount, places) {
+        return ViewSize.gridMetrics(width, viewSize, viewBase, itemCount, places);
     }
 
     function listMetrics(width) {

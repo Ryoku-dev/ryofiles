@@ -39,7 +39,7 @@ line failed: a documented limit is not a bug.
 - [ ] Double-click a folder to enter it, then use Back and Forward
 - [ ] Ctrl+L, type a path, press Enter
 - [ ] Ctrl+F opens the search bar above the file list pane and focuses the field; Escape clears the text then closes the bar
-- [ ] The toolbar search button opens the same bar, and the old sort button is gone
+- [ ] A click in the bar at the foot starts a search, and typing `~/` goes to a path instead
 - [ ] Opening another folder or place clears search and closes the bar
 - [ ] Ctrl+H shows hidden files dimmed, and hides them again
 - [ ] Places opens home, Documents, Pictures and Downloads
@@ -50,8 +50,8 @@ line failed: a documented limit is not a bug.
 
 ## Search
 
-- [ ] Ctrl+Shift+F, the toolbar search button and **⋮ → Search files** open the search bar above the file list pane with the field focused and Here selected
-- [ ] The sidebar has no search field, and its rows start at the top with no empty head space
+- [ ] Ctrl+Shift+F, the bar at the foot and **⋮ → Search files** start a search with the field focused and Here selected
+- [ ] The bar is one slim line at rest, grows upwards for scope and filters, and never covers the last row for good
 - [ ] Typing waits briefly, then searches the current folder recursively and shows relative names
 - [ ] Enter commits immediately and moves focus to the file list; Down does the same
 - [ ] Clearing the text and pressing Enter restores the folder listing while the bar stays open
@@ -68,10 +68,10 @@ line failed: a documented limit is not a bug.
 
 ## Tabs
 
-- [ ] With one tab open there is no tab strip; New Tab in the three-dot menu opens a second tab in the current folder
-- [ ] The tab strip appears with one tab per folder, the active tab is highlighted, and each title names its folder
-- [ ] The tab strip lines up with the file list pane
-- [ ] Opening the tab strip moves only the file pane down; the sidebar stays flush under the toolbar
+- [ ] With one tab open there is no tab in the line beside the sheet; New Tab in the three-dot menu opens a second tab in the current folder
+- [ ] The line holds the folders above the open one, then every tab but the open one, which is the sheet
+- [ ] A folder tile shows its first pictures and its count; hovering lifts them, and opening it deals the files out of it
+- [ ] A right-click menu near the foot lies over the bar
 - [ ] Dragging a tab to a new position reorders the strip and keeps the active tab's folder
 - [ ] Right-clicking a folder in the file pane offers Open in New Tab and opens it in a new tab
 - [ ] Right-clicking a sidebar place, pinned folder or mounted device offers Open in New Tab, opens the menu at the pointer and opens the folder in a new tab
@@ -131,7 +131,7 @@ line failed: a documented limit is not a bug.
 - [ ] Dropping on a folder or a Place opens Copy Here, Move Here, Link Here and Cancel
 - [ ] Escape cancels the drop menu
 - [ ] Holding Ctrl while dropping copies without the menu
-- [ ] Dropping one folder on the Places heading pins it
+- [ ] Dropping one folder on the free space of the rail pins it
 - [ ] Dragging out of Ryofiles to another app offers local files and stays copy-only
 - [ ] Dropping local files from another app onto a folder, Place or the open pane opens the drop menu, then a confirmation listing paths and destination
 - [ ] Cancelling the external-drop confirmation leaves both sides alone
@@ -296,8 +296,8 @@ Use a fresh destination name so it is clear which file this move created.
 
 - [ ] With `LITHIC_DESIGN=material`, `adwaita` and `fluent`, the window, sidebar, menus, dialogs and Settings follow the design
 - [ ] Engraved ornaments appear only in Lithic
-- [ ] In Material, sidebar subrow icons stand on the style's shapes with icon-free headers, and Settings → View → Sidebar switches icon colours between the wallpaper accent and fixed category hues
-- [ ] In Material, the tab strip uses the label-width indicator and a rounded hover wash
+- [ ] Settings → View → Sidebar switches icon colours between the wallpaper accent and fixed category hues
+- [ ] The sheet, its folder tab and the bay for the bar follow each style: one 45 degree cut in Lithic, curves elsewhere
 
 ## Report
 

@@ -82,7 +82,7 @@ ShellRoot {
                 tryCompare(main, "currentPath", main.homePath);
                 chosen("Documents");
                 // keys typed into the location field stay there
-                const field = findChild(main, "pathField");
+                const field = findChild(main, "searchField");
                 field.forceActiveFocus();
                 keyClick(Qt.Key_Backspace);
                 keyClick(Qt.Key_F2);
@@ -92,7 +92,7 @@ ShellRoot {
                 findChild(main, "fileListPane").forceActiveFocus();
                 // a click beside the files keeps the selection
                 chosen("Documents");
-                mouseClick(findChild(main, "ryofilesSidebar"), 60, 640 - main.panesTop - 60);
+                mouseClick(findChild(main, "ryofilesSidebar"), 2, findChild(main, "trashPlace").parent.y - 30);
                 chosen("Documents");
                 // a folder that does not open leaves no entry behind
                 const before = main.history.join();
@@ -128,9 +128,9 @@ ShellRoot {
                 Config.setSortAscending(true);
                 // a folder outside the tree lights no row of it
                 main.navigate(root + "/alpha");
-                tryVerify(() => findChild(main, "ryofilesSidebar").markH === 0);
+                tryVerify(() => !findChild(main, "ryofilesSidebar").anyOpen);
                 main.goBack();
-                tryVerify(() => findChild(main, "ryofilesSidebar").markH > 0);
+                tryVerify(() => findChild(main, "ryofilesSidebar").anyOpen);
                 // Back from a search hit returns to the results
                 main.runSearch("inside", main.emptySearchFilters(), false);
                 tryVerify(() => main.searchActive && !main.searchPending && main.shownFiles.length === 1);

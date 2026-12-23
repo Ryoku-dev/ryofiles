@@ -13,7 +13,7 @@ Item {
 
     property bool selected: false
     property bool hovered: false
-    // the part whose corner the wash takes: a list row or a grid tile
+    // the part whose corner the wash takes
     property string part: "row"
     // the pointer that presses the item: outside Lithic a press shows a layer, and a ripple
     // where the style has one
@@ -26,9 +26,6 @@ Item {
         fill: wash.selected
             ? (wash.hovered && !wash.held ? Tone.selectionHoverWash : Tone.selectionWash)
             : "transparent"
-        strokeColor: accentRing ? Tone.accent : "transparent"
-        strokeWidth: accentRing ? 2 : 0
-        readonly property bool accentRing: wash.part === "tile" && Tone.ringedTiles
         opacity: wash.selected ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Tone.quick } }
     }

@@ -4,26 +4,19 @@
 pragma Singleton
 import QtQuick
 
-// The frame numbers that were once repeated across MainWindow, the masthead
-// and the status line. One place to change the app's geometry.
+// The numbers of the window's frame. Everything that stands beside something
+// else reads its room here.
 QtObject {
+    // below this the details panel gives its room to the files
     readonly property int compactMax: 760
-    readonly property int mediumMax: 1100
 
     readonly property int windowPadding: 8
-    readonly property int toolbarGap: 8
-    readonly property int sidebarGap: 0
-    readonly property int fieldGap: 8
-    readonly property int toolbarGroupGap: 13
+    readonly property int gap: 6
+    readonly property int railWidth: 42
+    readonly property int spineWidth: 36
+    readonly property int panelWidth: 260
+    readonly property int lid: 44
+    // the air around the find bar in its bay
+    readonly property int bayGap: 8
     readonly property int fieldHeight: 36
-    readonly property int toolbarBrandRoom: 40
-
-    readonly property int sidebarTreeWidth: 272
-    readonly property int contentInsetExpanded: 34
-    readonly property int contentInsetMedium: 21
-    readonly property int contentInsetCompact: 13
-
-    readonly property int mastheadInset: 28
-    readonly property int mastheadCompactInset: 52
-    readonly property int mastheadEndRoom: 48
 }

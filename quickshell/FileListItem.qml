@@ -15,6 +15,9 @@ Item {
     readonly property alias hitArea: rowHover
     required property FileDrag transfer
     required property var modelData
+    required property int index
+    // files that are cut wait half faded
+    property bool carried: false
     property bool isSelected: false
     property int rowHeight: Config.viewMetrics.rowHeight
     property int imageSize: Config.viewMetrics.imageSize
@@ -24,6 +27,10 @@ Item {
     readonly property string fileName: Files.rowName(modelData)
     readonly property string iconName: Files.iconName(modelData)
     readonly property real contentOpacity: Files.contentOpacity(modelData.hidden)
+
+    Arrival { id: arrival; tile: fileRow; view: fileRow.GridView.view; index: fileRow.index }
+    transform: arrival.moves
+    opacity: (carried ? 0.5 : 1) * (1 - arrival.away)
 
     width: GridView.view ? GridView.view.cellWidth : 0
     height: fileRow.rowHeight

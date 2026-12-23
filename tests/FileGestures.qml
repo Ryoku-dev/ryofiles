@@ -243,12 +243,12 @@ ShellRoot {
                         compare(main.selectedPaths, []);
                         select(0);
                     }
-                    mouseClick(pane, pane.width / 2, pane.height - 20);
+                    mouseClick(pane, pane.width - 6, pane.height - 20);
                     compare(main.selectedPaths, []);
                 }
 
                 const choices = findChild(menu, "dropChoices");
-                const home = sidebar.rows.find(r => r.path === "~").row;
+                const home = findChild(sidebar, "place-~");
                 drop(2, home);
                 tryCompare(menu, "opened", true);
                 keyClick(Qt.Key_End);
@@ -275,12 +275,12 @@ ShellRoot {
                 tryVerify(() => main.lastListingId > listing && !main.updateBusy && !menu.visible);
                 verify(!main.noticeIsError);
 
-                drop(2, sidebar.rows.find(r => r.row.numeral === "01").row);
+                drop(2, findChild(sidebar, "pinArea"));
                 compare(Config.pinnedPlaces, [folder + "/target"]);
                 select(0);
                 select(1, Qt.ControlModifier);
                 listing = main.lastListingId;
-                drop(0, sidebar.rows.find(r => r.path === "~/Downloads").row, Qt.ControlModifier);
+                drop(0, findChild(sidebar, "place-~/Downloads"), Qt.ControlModifier);
                 tryVerify(() => main.lastListingId > listing && !main.updateBusy);
                 tryCompare(main, "selectedPaths", []);
 
@@ -289,7 +289,7 @@ ShellRoot {
                 main.setClipboard("cut", [a, b]);
                 select(0);
                 select(1, Qt.ControlModifier);
-                drop(0, sidebar.rows.find(r => r.path === folder + "/target").row);
+                drop(0, findChild(sidebar, "place-" + folder + "/target"));
                 tryCompare(menu, "opened", true);
                 mouseClick(choices, choices.width / 2, choices.height * 3 / 8);
                 const conflictDialog = findChild(main, "conflictDialog");

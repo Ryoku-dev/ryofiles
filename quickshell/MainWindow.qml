@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Ryofiles contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Ryofiles main window. Top: toolbar (rail toggle, back, forward, path, search, menu).
-// Below: Places rail on the left, file list on the right.
+// Ryofiles main window, the Folio: places as icons, one long line that holds the
+// folders above and the other tabs, the open folder as a sheet with its name on
+// a tab, details beside it, and one slim bar at the foot.
 // Draws in the shell's live design.
 
 import QtQuick
@@ -12,8 +13,8 @@ import Quickshell.Io
 import Lithic
 import Ryoku.Ui.Singletons
 import "Singletons"
-import "nav"
 import "lib/files.js" as Files
+import "lib/folio.js" as Folio
 import "lib/details.js" as Details
 import "lib/search.js" as FileSearch
 import "lib/clipboard.js" as Clipboard
@@ -40,59 +41,25 @@ DesignScope {
 
     // ── SPACING: change these numbers to change the gaps ───────────────
     readonly property real windowPadding: FrameMetrics.windowPadding
-    readonly property real toolbarGap: FrameMetrics.toolbarGap
-    readonly property real sidebarGap: FrameMetrics.sidebarGap
-    readonly property real fieldGap: FrameMetrics.fieldGap
-    readonly property real toolbarGroupGap: FrameMetrics.toolbarGroupGap
-    readonly property int fieldHeight: Tone.fieldHeight
+    readonly property real gap: FrameMetrics.gap
+    readonly property int railWidth: FrameMetrics.railWidth
+    readonly property int spineWidth: FrameMetrics.spineWidth
+    readonly property int panelWidth: FrameMetrics.panelWidth
+    // the sheet's tab, and the strip beside it that holds the view buttons
+    readonly property int lid: FrameMetrics.lid
+    // files scroll under the bay, so the last row needs this much below it
+    readonly property int footRoom: findBar.line + FrameMetrics.bayGap + 22
+    Binding { target: Backend; property: "pixelRatio"; value: window.Screen.devicePixelRatio }
+
     readonly property bool gridView: Config.currentLayout === 0
     readonly property bool detailsView: Config.currentLayout === Config.detailsLayout
     readonly property Item activeListing: detailsView ? fileDetails : gridView ? fileGrid : fileList
     readonly property bool sortAscending: Config.sortAscending
-    // Leaving Compact closes the drawer that belongs to it.
-    onIsCompactChanged: if (!window.isCompact) nav.drawerOpen = false
-
-    readonly property real sidebarExpandedWidth: FrameMetrics.sidebarTreeWidth
-    readonly property int headInset: LithicTokens.size.headerSide
-    // One text style for every piece of text in the file header, the Hub
-    // masthead's role: small mono, uppercase, tracked.
-    readonly property string headerTextRole: "monoSm"
-    readonly property real headerTextTracking: 1.4
-    readonly property int headerTextLine: LithicTokens.type.monoSm.line
-    // Title line, an 8px gap, then the ruler: the Hub's tick-ruler spacing.
-    // Outside the engraved style the file header is the Hub's plain bar.
-    readonly property real fileHeaderHeight: Tone.engraved
-        ? LithicTokens.size.headerTop + headerTextLine + LithicTokens.space.s2 + 7 + 2
-        : Tone.topBarHeight
-
     // ── responsive frame classes ────────────────────────────────────────
-    // Ryotunes 2.0.0 (look/geometry.go): Compact < 760, Medium 760–1099,
-    // Expanded >= 1100 dp. Compact uses an overlay drawer; Wide and Medium
-    // share the same tree, which the toggle closes fully.
+    // The same class as Ryotunes: below this the details panel gives its room
+    // to the files.
     readonly property bool isCompact: width < FrameMetrics.compactMax
-    readonly property bool isMedium: width >= FrameMetrics.compactMax && width < FrameMetrics.mediumMax
-    readonly property bool isExpanded: width >= FrameMetrics.mediumMax
-    readonly property int contentInset: isExpanded ? FrameMetrics.contentInsetExpanded
-        : (isMedium ? FrameMetrics.contentInsetMedium : FrameMetrics.contentInsetCompact)
 
-    // ── sidebar state ───────────────────────────────────────────────────
-    // Wide and Medium close the sidebar fully; Compact uses the overlay
-    // drawer. One object owns the state and every value derived from it.
-    QtObject {
-        id: nav
-        property bool collapsed: false
-        property bool drawerOpen: false
-        property real fold: 0
-        onCollapsedChanged: nav.fold = nav.collapsed ? 1 : 0
-        Behavior on fold { NumberAnimation { duration: Tone.unfold; easing.type: Easing.OutCubic } }
-        readonly property bool hidden: window.isCompact || nav.collapsed
-        readonly property real width: window.isCompact ? 0
-            : FrameMetrics.sidebarTreeWidth * (1 - nav.fold)
-        readonly property real expandedLeft: FrameMetrics.sidebarTreeWidth + window.windowPadding
-        readonly property real collapsedLeft: window.contentInset + FrameMetrics.toolbarBrandRoom
-        readonly property real toolbarLeft: window.isCompact ? window.contentInset
-            : expandedLeft + (collapsedLeft - expandedLeft) * nav.fold
-    }
     readonly property var roles: { Lithic.source; Lithic.mode; Lithic.contrast; Lithic.tint; return Lithic.rolesFor(lithicDesign); }
     readonly property var planes: Lithic.planes(lithicDesign, roles)
 
@@ -118,21 +85,23 @@ DesignScope {
     // The attached Window.window only resolves on Items, so keep the root's
     // window here for the closing handler below.
     readonly property var appWindow: Window.window
-    readonly property string folderId: {
-        const parts = String(window.currentPath).split("/").filter(p => p !== "");
-        const raw = (parts.length > 0 ? parts[parts.length - 1] : "ryofiles").toUpperCase();
-        // Code 39 only draws this set, and a long name would overrun the
-        // colophon, so keep the id to a short barcode-safe form.
-        const safe = raw.replace(/[^0-9A-Z\-. ]/g, "").slice(0, 24);
-        return safe !== "" ? safe : "RYOFILES";
-    }
-    // The plain title bar names the open folder the way the Hub's bar names
-    // the page.
     readonly property string folderTitle: {
-        if (window.currentPath === Protocol.trashLocation) return I18n.tr("Trash");
-        const parts = String(window.currentPath).split("/").filter(p => p !== "");
-        return parts.length > 0 ? parts[parts.length - 1] : "Ryofiles";
+        return window.placeTitle(window.currentPath);
     }
+    // where a chain of folders starts, and what its first one is called
+    readonly property var roots: [{ path: "/", title: I18n.tr("Computer") }, { path: window.homePath, title: I18n.tr("Home") }]
+        .concat(window.devices.filter(device => device.path && device.path !== "/" && device.mounted !== false)
+            .map(device => ({ path: device.path, title: device.name || window.tabTitle(device.path) })))
+    readonly property var foldersAbove: Folio.above(window.currentPath, window.roots)
+    function placeTitle(path) {
+        const root = window.roots.find(root => root.path === path || (path === "~" && root.path === window.homePath));
+        return root ? root.title : window.tabTitle(path);
+    }
+    // the disk that is open, when it can be let go
+    readonly property var openDisk: window.devices.find(device => device.path === window.currentPath && device.mounted !== false
+        && (device.removable || device.unmountable)) || null
+    // how many files each folder held when it was last open
+    property var folderCounts: ({})
     property string currentPath: "~"
     readonly property bool atTrash: window.currentPath === Protocol.trashLocation
     // Each tab keeps its own folder, history, listing, filter and selection.
@@ -186,12 +155,8 @@ DesignScope {
     property bool watchUnsupported: false
     property bool liveRefreshPending: false
     property bool liveSelectedChanged: false
-    readonly property bool tabBarVisible: window.tabs.length > 1
-    readonly property real tabBarHeight: window.tabBarVisible ? Tone.tabsHeight : 0
-    readonly property real tabBarTop: window.fieldHeight + window.toolbarGap
-    readonly property real panesTop: window.tabBarTop
-        + (window.tabBarVisible ? window.tabBarHeight + window.toolbarGap : 0)
     onCurrentPathChanged: {
+        arrived.restart();
         window.typedName = "";
         window._syncActiveTab();
     }
@@ -283,7 +248,6 @@ DesignScope {
     }
     readonly property string undoLabel: window.historyLabel(true, History.peekUndo(window.operationHistory))
     readonly property string redoLabel: window.historyLabel(false, History.peekRedo(window.operationHistory))
-    readonly property real statusBarHeight: LithicTokens.size.headerTop
 
     function refreshSelectedStats() {
         window.selectedFolderSize = null;
@@ -377,7 +341,7 @@ DesignScope {
             window.searchBarOpen = true;
             window._syncActiveTab();
         }
-        Qt.callLater(() => searchBar.focusField(!!selectAll));
+        Qt.callLater(() => findBar.focusField(!!selectAll));
     }
 
     function commitSearch() {
@@ -532,8 +496,8 @@ DesignScope {
         window.searchFilters = window.emptySearchFilters();
         window.searchText = "";
         window.searchBarOpen = false;
-        searchBar.closeFilterPopup();
-        if (searchBar.searchField.activeFocus) fileListPane.forceActiveFocus();
+        findBar.closeFilterPopup();
+        if (findBar.searchField.activeFocus) fileListPane.forceActiveFocus();
         window.clearSelection();
         window._syncActiveTab();
         window.refreshListing();
@@ -550,8 +514,8 @@ DesignScope {
         window.searchPending = false;
         window.searchFilters = window.emptySearchFilters();
         window.searchBarOpen = false;
-        searchBar.closeFilterPopup();
-        if (searchBar.searchField.activeFocus) fileListPane.forceActiveFocus();
+        findBar.closeFilterPopup();
+        if (findBar.searchField.activeFocus) fileListPane.forceActiveFocus();
         window._syncActiveTab();
     }
 
@@ -658,7 +622,7 @@ DesignScope {
 
     function _loadTab(tab) {
         window._stopSearchDebounce();
-        searchBar.closeFilterPopup();
+        findBar.closeFilterPopup();
         window._switchingTab = true;
         window.activeTabId = tab.id;
         window.currentPath = tab.path;
@@ -679,7 +643,7 @@ DesignScope {
         window.selectedPaths = (tab.selectedPaths || []).slice();
         window.selectionAnchor = tab.selectionAnchor || "";
         window._switchingTab = false;
-        if (!window.searchBarOpen && searchBar.searchField.activeFocus)
+        if (!window.searchBarOpen && findBar.searchField.activeFocus)
             fileListPane.forceActiveFocus();
         window._stopLiveRefresh();
         Backend.cancelThumbnails();
@@ -783,7 +747,12 @@ DesignScope {
     function setNotice(text, isError) {
         window.notice = text || "";
         window.noticeIsError = !!isError;
+        // Undo stands beside the words that tell of the work it takes back
+        window.noticeUndo = window._recorded && !isError;
+        window._recorded = false;
     }
+    property bool noticeUndo: false
+    property bool _recorded: false
 
     function startTask(kind, label, total) {
         const id = window.nextTaskId++;
@@ -1097,6 +1066,8 @@ DesignScope {
             window._lateHistory.push(entry);
         else
             window.operationHistory = History.push(window.operationHistory, entry);
+        window._recorded = true;
+        Qt.callLater(() => window._recorded = false);
     }
 
     function applyHistory(direction) {
@@ -1274,11 +1245,8 @@ DesignScope {
     function setClipboard(mode, paths) {
         window.clipboard = Clipboard.make(mode, paths);
         window.publishClipboard();
-        if (window.clipboard)
-            window.setNotice(I18n.tr(window.clipboard.paths.length === 1
-                    ? (mode === "copy" ? "Copied 1 item" : "Cut 1 item")
-                    : mode === "copy" ? "Copied %1 items" : "Cut %1 items")
-                .arg(window.clipboard.paths.length), false);
+        // the find bar shows what is carried
+        window.dropNotice();
     }
 
     function dragPaths(path) {
@@ -1400,6 +1368,11 @@ DesignScope {
     function revealIndex(index) {
         const view = window.detailsView ? fileDetails.rows : window.activeListing;
         view.positionViewAtIndex(index, GridView.Contain);
+        // clear of the bar, which covers the last rows
+        const item = view.itemAtIndex(index);
+        if (!item) return;
+        const under = item.y + item.height - (view.contentY + view.height - window.footRoom);
+        if (under > 0) view.contentY = Math.min(view.contentY + under, view.originY + Math.max(0, view.contentHeight - view.height));
     }
 
     // The menu key and Shift+F10 open the menu on the current item, or on the
@@ -1408,7 +1381,7 @@ DesignScope {
         const path = window.isSelectedPath(window.cursorPath) ? window.cursorPath : window.selectedPath;
         const index = path ? window.shownFiles.findIndex(entry => entry.path === path) : -1;
         const view = window.detailsView ? fileDetails.rows : window.activeListing;
-        if (index >= 0) view.positionViewAtIndex(index, GridView.Contain);
+        if (index >= 0) window.revealIndex(index);
         const item = index >= 0 ? view.itemAtIndex(index) : null;
         if (item) window.showContextMenu(path, item, item.width / 2, item.height / 2);
         else window.showContextMenu("", fileListPane, 24, 24);
@@ -1436,6 +1409,14 @@ DesignScope {
         if (window.atTrash || here === "/" || here.charAt(0) !== "/") return;
         window.navigate(here.slice(0, here.lastIndexOf("/")) || "/");
         window.arrival = { select: here };
+    }
+
+    // To a folder further up; the one that leads back here stays selected.
+    function climbTo(path) {
+        const here = window.currentPath;
+        window.navigate(path);
+        const rest = here.slice(path === "/" ? 1 : path.length + 1).split("/")[0];
+        window.arrival = { select: (path === "/" ? "" : path) + "/" + rest };
     }
 
     // A folder another program asked for gets its own tab; a file is shown
@@ -1652,7 +1633,7 @@ DesignScope {
         }
         if (kind === "pin" || kind === "pinCurrent") {
             const target = kind === "pin" ? path : window.currentPath;
-            (drawerLoader.item || placesSidebar).pin(target);
+            placesSidebar.pin(target);
             return;
         }
         if (kind === "openInNewTab") {
@@ -1778,9 +1759,10 @@ DesignScope {
     component BarButton: Plaque {
         id: barButton
         part: "iconButton"
-        width: window.fieldHeight
-        height: window.fieldHeight
+        width: 32
+        height: 32
         kind: "quiet"
+        focusPolicy: Qt.NoFocus
         Tooltip {
             parent: window
             anchorItem: barButton
@@ -1796,7 +1778,7 @@ DesignScope {
         viewMenu.close();
         sizePopup.close();
         if (fileDetails.columnsOpen) fileDetails.closeColumns();
-        if (searchBar.filterPopupVisible) searchBar.closeFilterPopup();
+        if (findBar.filterPopupVisible) findBar.closeFilterPopup();
     }
 
     function closeMenusForFilter() {
@@ -1805,13 +1787,11 @@ DesignScope {
         sizePopup.close();
         if (fileDetails.columnsOpen) fileDetails.closeColumns();
         placesSidebar.closeMenus();
-        if (drawerLoader.item) drawerLoader.item.closeMenus();
     }
 
     function closeAllMenus() {
         window.closeOtherMenus();
         placesSidebar.closeMenus();
-        if (drawerLoader.item) drawerLoader.item.closeMenus();
     }
 
     function showContextMenu(path, source, x, y) {
@@ -1822,7 +1802,7 @@ DesignScope {
         }
         fileMenu.invocation = source.mapToItem(fileListPane, x, y);
         const entry = path ? window.findEntry(path) : null;
-        const rail = drawerLoader.item || placesSidebar;
+        const rail = placesSidebar;
         fileMenu.filePath = path;
         fileMenu.selectionCount = window.selectedPaths.length;
         fileMenu.canPaste = window.hasClipboard() && !window.atTrash;
@@ -1873,6 +1853,9 @@ DesignScope {
         const entry = window.findEntry(path);
         if (!entry) return;
         if (entry.kind === "dir") {
+            const view = window.activeListing;
+            const tile = window.detailsView ? null : view.itemAtIndex(window.shownFiles.indexOf(entry));
+            window.openedAt = tile ? Qt.point(tile.x + tile.width / 2, tile.y - view.contentY + tile.height / 2) : null;
             window.navigate(path);
             return;
         }
@@ -1894,6 +1877,10 @@ DesignScope {
         });
     }
 
+    // where on the sheet the opened folder lay, so its files come out of it
+    property var openedAt: null
+    Timer { id: arrived; interval: 260; onTriggered: window.openedAt = null }
+
     // the search a folder was opened from, for Back
     property var leftSearch: null
 
@@ -1911,7 +1898,6 @@ DesignScope {
         window._resetSearchState();
         window.searchText = "";
         window._stopLiveRefresh();
-        nav.drawerOpen = false;
         Backend.cancelThumbnails();
         Backend.resetThumbnails();
         window.history = window.history.slice(0, window.historyIndex + 1);
@@ -2000,8 +1986,10 @@ DesignScope {
             const samePlace = window.currentPath === path;
             if (!samePlace) fileMenu.visible = false;
             if (!samePlace && createDialog.visible && !createDialog.busy) createDialog.close();
+            if (path !== window.currentPath) arrived.restart();
             window.files = decorated;
             window.currentPath = path;
+            window.folderCounts = Object.assign({}, window.folderCounts, { [path]: decorated.length });
             window.history[window.historyIndex] = path;
             window.usingBackend = true;
             window.syncWatch();
@@ -2453,7 +2441,7 @@ DesignScope {
                 // OB-030: a press outside a text field ends its edit. The
                 // pane takes focus so a blank click does not leave a caret
                 // behind in the toolbar or the sidebar.
-                const fields = [pathField, searchBar.searchField];
+                const fields = [findBar.searchField];
                 for (const field of fields) {
                     const fieldPos = field.mapToItem(outsideClickArea, 0, 0);
                     const insideField = mouse.x >= fieldPos.x
@@ -2470,325 +2458,245 @@ DesignScope {
         }
     }
 
-    // The Compact drawer overlays both rows and needs a free-standing frame.
+    // ── THE FRAME ───────────────────────────────────────────────────────
     Item {
+        id: frame
         anchors.fill: parent
-        anchors.topMargin: window.windowPadding
-        anchors.rightMargin: window.windowPadding
-        anchors.bottomMargin: window.windowPadding
-        // With no sidebar the pane needs the same edge inset as the right side.
-        anchors.leftMargin: nav.hidden ? window.windowPadding : 0
+        anchors.margins: window.windowPadding
 
-        // ── TOOLBAR ─────────────────────────────────────────────────────
-        Item {
-            width: parent.width
-            height: window.fieldHeight
-
-            RyokuBrand {
-                visible: !window.isCompact
-                anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-                showWordmark: !nav.collapsed
-            }
-
-            Row {
-                x: I18n.rtl ? window.contentInset : nav.toolbarLeft
-                width: Math.max(0, parent.width - x - (I18n.rtl ? nav.toolbarLeft : 0))
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 0
-
-                // Nav group: the toggle is always present. It opens the
-                // Compact drawer and closes the tree in Wide and Medium.
-                // The hairline after it belongs to Expanded only.
-                Row {
-                    id: navGroup
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: window.fieldGap
-                    SidebarToggle {
-                        id: sidebarToggle
-                        width: window.fieldHeight; height: window.fieldHeight
-                        Tooltip {
-                            parent: window
-                            anchorItem: sidebarToggle
-                            text: I18n.tr("Sidebar")
-                            visible: sidebarToggle.hovered
-                        }
-                        open: window.isCompact ? nav.drawerOpen : !nav.collapsed
-                        onClicked: {
-                            if (window.isCompact)
-                                nav.drawerOpen = !nav.drawerOpen;
-                            else
-                                nav.collapsed = !nav.collapsed;
-                        }
-                    }
-                    Rectangle {
-                        visible: window.isExpanded
-                        width: LithicTokens.size.hairline; height: window.fieldHeight / 2
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: Tone.guide
-                    }
-                    BarButton {
-                        glyph: "arrow_back"; accessibleName: I18n.tr("Back")
-                        focusPolicy: Qt.NoFocus
-                        enabled: window.historyIndex > 0
-                        onClicked: window.goBack()
-                    }
-                    BarButton {
-                        glyph: "arrow_forward"; accessibleName: I18n.tr("Forward")
-                        focusPolicy: Qt.NoFocus
-                        enabled: window.historyIndex < window.history.length - 1
-                        onClicked: window.goForward()
-                    }
-                }
-
-                Item { width: window.toolbarGroupGap; height: 1 }
-
-                // One field: the folder path. Search lives in the sidebar head.
-                Row {
-                    id: fieldGroup
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.max(0, parent.width - navGroup.width - actionGroup.width - window.toolbarGroupGap * 2)
-
-                    Search {
-                        id: pathField
-                        objectName: "pathField"
-                        width: parent.width
-                        height: window.fieldHeight
-                        text: window.currentPath
-                        glyph: "folder"
-                        placeholderText: I18n.tr("Path")
-                        Keys.onReturnPressed: {
-                            const typed = pathField.text;
-                            window.navigate(typed);
-                            fileListPane.forceActiveFocus();
-                        }
-                        // An abandoned edit must not break the path binding or
-                        // leave a half-typed path in the bar.
-                        onActiveFocusChanged: {
-                            if (!activeFocus)
-                                pathField.text = Qt.binding(() => window.currentPath);
-                        }
-                    }
-                }
-
-                Item { width: window.toolbarGroupGap; height: 1 }
-
-                // Action group: search, view layout, menu.
-                Row {
-                    id: actionGroup
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: window.fieldGap
-                    // First, so the others keep their place when Trash opens.
-                    BarButton {
-                        id: emptyTrashButton
-                        glyph: "delete_forever"
-                        accessibleName: I18n.tr("Empty Trash")
-                        visible: window.atTrash
-                        focusPolicy: Qt.NoFocus
-                        onClicked: window.startOperation("emptyTrash", "")
-                    }
-                    BarButton {
-                        id: searchButton
-                        objectName: "searchButton"
-                        kind: window.searchBarOpen ? "gold" : "quiet"
-                        glyph: "search"
-                        accessibleName: I18n.tr("Search files")
-                        focusPolicy: Qt.NoFocus
-                        onClicked: window.openSearchBar()
-                    }
-                    BarButton {
-                        glyph: Config.layoutGlyph(Config.nextLayout)
-                        accessibleName: Config.nextLayout === Config.detailsLayout ? I18n.tr("Details view")
-                            : Config.nextLayout === 0 ? I18n.tr("Grid view") : I18n.tr("List view")
-                        focusPolicy: Qt.NoFocus
-                        onClicked: window.chooseLayout(Config.nextLayout)
-                    }
-                    BarButton {
-                        id: sizeButton
-                        glyph: "text_fields"
-                        accessibleName: I18n.tr("View size: %1").arg(Config.sizeSummary)
-                        focusPolicy: Qt.TabFocus
-                        onClicked: sizePopup.toggle()
-                        ViewSizePopup {
-                            id: sizePopup
-                            parent: sizeButton
-                            anchorItem: sizeButton
-                            opener: sizeButton
-                        }
-                    }
-                    BarButton {
-                        id: menuButton
-                        objectName: "menuButton"
-                        glyph: "more_vert"
-                        accessibleName: I18n.tr("Menu")
-                        focusPolicy: Qt.TabFocus
-                        onClicked: viewMenu.visible ? viewMenu.close() : viewMenu.open()
-                        ViewMenu {
-                            id: viewMenu
-                            parent: menuButton
-                            sortAscending: window.sortAscending
-                            showHidden: window.showHidden
-                            showPreview: Config.showPreview
-                            canUndo: window.canUndo
-                            canRedo: window.canRedo
-                            undoLabel: window.undoLabel
-                            redoLabel: window.redoLabel
-                            onChosen: columns => window.chooseLayout(columns)
-                            onChooseColumns: fileDetails.chooseColumns()
-                            // the biggest and the newest are what those two are for
-                            onSortBy: key => {
-                                Config.layout.sortKey = key;
-                                Config.setSortAscending(key !== "size" && key !== "modified");
-                            }
-                            onSortOrder: ascending => Config.setSortAscending(ascending)
-                            onToggleHidden: window.toggleHiddenFiles()
-                            onTogglePreview: window.togglePreviewPane()
-                            onRefresh: window.refreshFolder()
-                            onUndo: window.undo()
-                            onRedo: window.redo()
-                            onVisibleChanged: if (visible) settingsLoader.loading = true
-                            onShowShortcuts: window.openSettings(3)
-                            onShowSettings: window.openSettings(0)
-                            onShowAbout: aboutDialog.open()
-                            onNewTab: window.newTab()
-                            onSearch: window.openSearchBar()
-                        }
-                    }
-                }
-            }
+        Sidebar {
+            id: placesSidebar
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: window.railWidth
+            stage: window
+            transfer: fileDrag
+            currentPath: window.currentPath
+            recent: window.recentDate
+            devices: window.devices
+            onNavigate: path => window.navigate(path)
+            onNewTabRequested: path => window.newTab(path)
+            onRecentRequested: date => window.showRecent(date)
+            onContextMenuOpened: window.closeOtherMenus()
+            onMountRequested: device => window.mountDevice(device)
+            onMountPromptRequested: device => window.requestMountDevice(device)
+            onUnmountRequested: device => window.unmountDevice(device)
+            onEjectRequested: device => window.requestEjectDevice(device)
         }
 
-        TabBar {
-            id: tabBar
-            visible: window.tabBarVisible
-            x: fileColumn.x
-            width: fileColumn.width
-            y: window.tabBarTop
-            height: window.tabBarHeight
+        Spine {
+            id: spine
+            anchors.left: placesSidebar.right
+            anchors.leftMargin: window.gap
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: window.spineWidth
+            stage: window
             transfer: fileDrag
+            ups: window.foldersAbove
             tabs: window.tabs
             activeTabId: window.activeTabId
+            counts: window.folderCounts
+            onClimbed: path => window.climbTo(path)
+            onOpened: path => window.newTab(path)
             onTabSelected: id => window.selectTab(id)
             onTabClosed: id => window.closeTab(id)
-            onNewTabRequested: window.newTab()
             onTabMoved: (id, toIndex) => window.moveTab(id, toIndex)
         }
 
-        // ── PANES: Places rail | file list ─────────────────────────────
-        // The rail starts under the toolbar even when the tab strip is open;
-        // only the file column moves down for the tabs.
-        Row {
-            y: window.tabBarTop
-            width: parent.width
-            height: Math.max(0, parent.height - y)
-            spacing: window.sidebarGap
+        // the sheet gives the line its room, and takes it back
+        Spring {
+            id: lineRoom
+            kind: "move"
+            target: spine.filled ? window.spineWidth + window.gap : 0
+            epsilon: 0.3
+            duration: 240
+        }
+        Spring {
+            id: panelRoom
+            kind: "move"
+            target: window.previewPaneVisible ? window.panelWidth + window.gap : 0
+            epsilon: 0.3
+            duration: 240
+        }
 
-            // One place for the rail bindings, so the inline and drawer
-            // copies cannot drift apart.
-            component PlacesRail: Sidebar {
-                transfer: fileDrag
-                property bool closeOnNavigate: false
-                currentPath: window.currentPath
-                recent: window.recentDate
-                devices: window.devices
-                tasks: window.tasks
-                onNavigate: path => {
-                    window.navigate(path);
-                    if (closeOnNavigate) nav.drawerOpen = false;
+        Sheet {
+            id: sheet
+            anchors.left: placesSidebar.right
+            anchors.leftMargin: window.gap + lineRoom.value
+            anchors.right: parent.right
+            anchors.rightMargin: panelRoom.value
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            lid: window.lid
+            tab: folderTab.width
+            bayWidth: findBar.width + 2 * FrameMetrics.bayGap
+            bayX: (width - bayWidth) / 2
+            bayDepth: findBar.height + FrameMetrics.bayGap
+
+            // ── the folder's tab ──
+            Item {
+                id: folderTab
+                readonly property real most: Math.max(120, sheet.width - tools.width - sheet.look.slope * 2 - 40)
+                width: tabWidth.value
+                height: window.lid
+                Spring {
+                    id: tabWidth
+                    kind: "move"
+                    target: Math.min(folderTab.most, 20 + folderName.implicitWidth + 12 + folderCount.implicitWidth + (leave.visible ? 34 : 8))
+                    epsilon: 0.3
+                    duration: 220
                 }
-                onNewTabRequested: path => {
-                    window.newTab(path);
-                    if (closeOnNavigate) nav.drawerOpen = false;
+                Label {
+                    id: folderName
+                    objectName: "folderName"
+                    anchors.left: parent.left
+                    anchors.leftMargin: 20
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, Math.max(40, folderTab.most - 20 - 12 - folderCount.implicitWidth - (leave.visible ? 34 : 8)))
+                    text: !window.searchActive ? window.folderTitle
+                        : window.searchText.trim() !== "" ? "\u201c" + window.searchText.trim() + "\u201d"
+                        : window.recentDate === "7d" ? I18n.tr("Recent") : window.recentDate === "today" ? I18n.tr("Today") : I18n.tr("Results")
+                    typeRole: "section"
+                    font.pixelSize: 18
+                    font.weight: Font.Bold
+                    elide: Text.ElideMiddle
                 }
-                onRecentRequested: date => {
-                    window.showRecent(date);
-                    if (closeOnNavigate) nav.drawerOpen = false;
+                Label {
+                    id: folderCount
+                    objectName: "folderCount"
+                    anchors.left: folderName.right
+                    anchors.leftMargin: 12
+                    anchors.baseline: folderName.baseline
+                    text: window.statusText
+                    typeRole: "monoSm"
+                    inkRole: "fg3"
                 }
-                onContextMenuOpened: window.closeOtherMenus()
-                onDismissTask: id => window.dismissTask(id)
-                onClearCompleted: window.clearCompletedTasks()
-                onMountRequested: device => window.mountDevice(device)
-                onMountPromptRequested: device => window.requestMountDevice(device)
-                onUnmountRequested: device => window.unmountDevice(device)
-                onEjectRequested: device => window.requestEjectDevice(device)
+                Plaque {
+                    id: leave
+                    objectName: "leaveFolder"
+                    visible: window.tabs.length > 1 || window.searchActive
+                    anchors.left: folderCount.right
+                    anchors.leftMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    part: "iconButton"
+                    kind: "quiet"
+                    width: 24
+                    height: 24
+                    glyph: "close"
+                    focusPolicy: Qt.NoFocus
+                    accessibleName: window.searchActive ? I18n.tr("Quit searching") : I18n.tr("Close tab")
+                    onClicked: window.searchActive ? window.clearSearch() : window.closeTab(window.activeTabId)
+                }
             }
 
-            Item {
-                width: nav.width
-                height: parent.height
-                clip: true
-
-                PlacesRail {
-                    id: placesSidebar
-                    anchors.fill: parent
+            // ── how the folder is shown ──
+            Row {
+                id: tools
+                anchors.right: parent.right
+                anchors.rightMargin: 2
+                y: (window.lid - height) / 2 - 1
+                spacing: 2
+                // First, so the others keep their place when Trash opens.
+                BarButton {
+                    id: emptyTrashButton
+                    glyph: "delete_forever"
+                    accessibleName: I18n.tr("Empty Trash")
+                    visible: window.atTrash
+                    onClicked: window.startOperation("emptyTrash", "")
+                }
+                BarButton {
+                    objectName: "letGoDisk"
+                    visible: window.openDisk !== null
+                    glyph: "eject"
+                    accessibleName: window.openDisk && window.openDisk.removable ? I18n.tr("Eject") : I18n.tr("Unmount")
+                    onClicked: window.openDisk.removable ? window.requestEjectDevice(window.openDisk) : window.unmountDevice(window.openDisk)
+                }
+                Repeater {
+                    // a narrow sheet shows the next layout only
+                    model: sheet.width < 560 ? [Config.nextLayout] : [0, Config.listColumns, Config.detailsLayout]
+                    BarButton {
+                        required property var modelData
+                        objectName: "layout-" + (modelData > 0 ? "list" : modelData === 0 ? "grid" : "details")
+                        kind: modelData === Config.currentLayout ? "tonal" : "quiet"
+                        glyph: Config.layoutGlyph(modelData)
+                        accessibleName: modelData === Config.detailsLayout ? I18n.tr("Details view")
+                            : modelData === 0 ? I18n.tr("Grid view") : I18n.tr("List view")
+                        onClicked: window.chooseLayout(modelData)
+                    }
+                }
+                Item { width: 6; height: 1 }
+                BarButton {
+                    id: sizeButton
+                    glyph: "text_fields"
+                    accessibleName: I18n.tr("View size: %1").arg(Config.sizeSummary)
+                    focusPolicy: Qt.TabFocus
+                    onClicked: sizePopup.toggle()
+                    ViewSizePopup {
+                        id: sizePopup
+                        parent: sizeButton
+                        anchorItem: sizeButton
+                        opener: sizeButton
+                    }
+                }
+                BarButton {
+                    id: menuButton
+                    objectName: "menuButton"
+                    glyph: "more_vert"
+                    accessibleName: I18n.tr("Menu")
+                    focusPolicy: Qt.TabFocus
+                    onClicked: viewMenu.visible ? viewMenu.close() : viewMenu.open()
+                    ViewMenu {
+                        id: viewMenu
+                        parent: menuButton
+                        sortAscending: window.sortAscending
+                        showHidden: window.showHidden
+                        showPreview: Config.showPreview
+                        canUndo: window.canUndo
+                        canRedo: window.canRedo
+                        undoLabel: window.undoLabel
+                        redoLabel: window.redoLabel
+                        onChosen: columns => window.chooseLayout(columns)
+                        onChooseColumns: fileDetails.chooseColumns()
+                        // the biggest and the newest are what those two are for
+                        onSortBy: key => {
+                            Config.layout.sortKey = key;
+                            Config.setSortAscending(key !== "size" && key !== "modified");
+                        }
+                        onSortOrder: ascending => Config.setSortAscending(ascending)
+                        onToggleHidden: window.toggleHiddenFiles()
+                        onTogglePreview: window.togglePreviewPane()
+                        onRefresh: window.refreshFolder()
+                        onUndo: window.undo()
+                        onRedo: window.redo()
+                        onVisibleChanged: if (visible) settingsLoader.loading = true
+                        onShowShortcuts: window.openSettings(3)
+                        onShowSettings: window.openSettings(0)
+                        onShowAbout: aboutDialog.open()
+                        onNewTab: window.newTab()
+                        onSearch: window.openSearchBar()
+                    }
                 }
             }
 
+            // Tab stops at the files. It marks the first one, so the reader
+            // sees where the arrow keys start.
             Item {
-                id: fileColumn
-                // Follow the rail's animated width directly. A second
-                // animation here would lag and push the right edge past the window.
-                y: window.tabBarVisible ? window.tabBarHeight + window.toolbarGap : 0
-                width: Math.max(0, parent.width - nav.width - window.sidebarGap)
-                height: Math.max(0, parent.height - y)
-
-                SearchBar {
-                    id: searchBar
-                    visible: window.searchBarOpen
-                    width: parent.width
-                    height: window.searchBarOpen ? implicitHeight : 0
-                    query: window.searchText
-                    filters: window.searchFilters
-                    scope: window.searchScope
-                    onQueryEdited: text => {
-                        window.searchText = text;
-                        window._pickFirst = false;
-                        searchDebounce.restart();
-                    }
-                    onSubmitted: {
-                        searchDebounce.stop();
-                        window.commitSearch();
-                        fileListPane.forceActiveFocus();
-                        window._pickFirst = true;
-                    }
-                    onCloseRequested: window.clearSearch()
-                    onScopeRequested: scope => {
-                        if (scope === window.searchScope) return;
-                        Config.setSearchScope(scope);
-                        searchDebounce.stop();
-                        window.commitSearch();
-                    }
-                    onFiltersEdited: filters => {
-                        searchDebounce.stop();
-                        window.searchFilters = filters;
-                        window.commitSearch();
-                    }
-                    onFilterOpened: window.closeMenusForFilter()
+                activeFocusOnTab: !fileListPane.activeFocus && window.shownFiles.length > 0
+                onActiveFocusChanged: {
+                    if (!activeFocus) return;
+                    fileListPane.forceActiveFocus();
+                    if (!window.selectedPaths.length) window.moveCursor("home", false);
                 }
+            }
 
-                CutRect {
-                    id: fileListPane
-                    objectName: "fileListPane"
-                    width: parent.width
-                    height: Math.max(0, parent.height - y)
-                    y: window.searchBarOpen ? searchBar.height + window.toolbarGap : 0
-                    // Native frame cuts: larger at the head, smaller at the foot.
-                    part: "pane"
-                    fill: window.planes.pane
-                    strokeWidth: 1
-                    strokeColor: window.planes.paneStroke
-                    focus: true
-
-                // Tab stops at the files. It marks the first one, so the reader
-                // sees where the arrow keys start.
-                Item {
-                    activeFocusOnTab: !fileListPane.activeFocus && window.shownFiles.length > 0
-                    onActiveFocusChanged: {
-                        if (!activeFocus) return;
-                        fileListPane.forceActiveFocus();
-                        if (!window.selectedPaths.length) window.moveCursor("home", false);
-                    }
-                }
+            FocusScope {
+                id: fileListPane
+                objectName: "fileListPane"
+                anchors.fill: parent
+                anchors.topMargin: window.lid
+                focus: true
 
                 // Ctrl changes a live in-window drag to a copy. File shortcuts
                 // are window-level so they keep working after a menu or dialog
@@ -2800,499 +2708,457 @@ DesignScope {
                     if (fileDrag.active && event.key === Qt.Key_Control) fileDrag.copy = true;
                 }
 
-                // Registration paper under everything, as on the Hub's sheet.
-                RegSheet { visible: Tone.engraved; anchors.fill: parent }
-
-                Column {
+                Item {
+                    id: listingPane
                     anchors.fill: parent
+                    anchors.margins: 1
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    clip: true
+                readonly property real filesWidth: Math.max(0, width - scrollRail.width)
+                property real sizeWheelRemainder: 0
 
-                    // Masthead: number, place, gloss, fact and tick ruler.
-                    Item {
-                        width: parent.width
-                        height: window.fileHeaderHeight
-                        FileMasthead {
-                            readonly property int lead: Tone.engraved
-                                ? (window.isCompact ? FrameMetrics.mastheadCompactInset : FrameMetrics.mastheadInset)
-                                : 16
-                            x: I18n.rtl ? 10 : lead
-                            y: Tone.engraved ? 4 : 0
-                            width: parent.width - lead - 10
-                            number: String(window.historyIndex + 1).padStart(2, "0")
-                            place: window.folderId
-                            title: window.folderTitle
-                        }
-                    }
+                function applySizeWheelDelta(delta, threshold) {
+                    const direction = delta > 0 ? 1 : -1;
+                    if (sizeWheelRemainder !== 0
+                            && Math.sign(sizeWheelRemainder) !== direction)
+                        sizeWheelRemainder = 0;
+                    sizeWheelRemainder += delta;
+                    const steps = Math.floor(Math.abs(sizeWheelRemainder) / threshold);
+                    if (steps < 1) return;
+                    sizeWheelRemainder -= direction * steps * threshold;
+                    Config.setSizeStep(Config.sizeStep + direction * steps);
+                }
 
-                    Item {
-                        id: listingPane
-                        width: previewPane.visible
-                            ? Math.max(0, parent.width - previewPane.width - window.sidebarGap)
-                            : parent.width
-                        height: parent.height - window.fileHeaderHeight
-                            - window.statusBarHeight - LithicTokens.space.s2
-                        clip: true
-                        readonly property real filesWidth: Math.max(0, width - scrollRail.width)
-                        property real sizeWheelRemainder: 0
-
-                        function applySizeWheelDelta(delta, threshold) {
-                            const direction = delta > 0 ? 1 : -1;
-                            if (sizeWheelRemainder !== 0
-                                    && Math.sign(sizeWheelRemainder) !== direction)
-                                sizeWheelRemainder = 0;
-                            sizeWheelRemainder += delta;
-                            const steps = Math.floor(Math.abs(sizeWheelRemainder) / threshold);
-                            if (steps < 1) return;
-                            sizeWheelRemainder -= direction * steps * threshold;
-                            Config.setSizeStep(Config.sizeStep + direction * steps);
-                        }
-
-                        WheelHandler {
-                            target: null
-                            enabled: window.fileShortcutsEnabled
-                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                            acceptedModifiers: Qt.ControlModifier
-                            onEnabledChanged: if (!enabled) listingPane.sizeWheelRemainder = 0
-                            onWheel: event => {
-                                const angle = event.angleDelta.y;
-                                const delta = angle !== 0 ? angle : event.pixelDelta.y;
-                                if (delta === 0) return;
-                                listingPane.applySizeWheelDelta(delta, angle !== 0 ? 120 : 48);
-                                event.accepted = true;
-                            }
-                        }
-
-                        // Measure with the whole pane first. Reserving the bar can
-                        // itself wrap a row, which must not keep the bar visible.
-                        Item {
-                            id: scrollRail
-                            objectName: "fileScrollRail"
-                            readonly property bool needed: {
-                                const count = window.shownFiles.length;
-                                if (window.detailsView) return count * fileDetails.rowHeight > fileDetails.rows.height;
-                                const full = window.gridView ? Config.gridMetrics(listingPane.width, count)
-                                                             : Config.listMetrics(listingPane.width);
-                                return Math.ceil(count / full.columns) * full.cellHeight > window.activeListing.height;
-                            }
-                            width: needed ? 2 * LithicTokens.space.s2 : 0
-                            visible: needed
-                            x: parent.width - width
-                            y: selectionBox.y
-                            height: selectionBox.height
-                            z: 1
-                        }
-
-                        // Right-click on blank space opens the same menu, so
-                        // Paste is reachable even when no file is selected.
-                        MouseArea {
-                            anchors.fill: parent
-                            z: -1
-                            acceptedButtons: Qt.RightButton
-                            onClicked: mouse => window.showContextMenu("", this, mouse.x, mouse.y)
-                        }
-
-                        // External files can also land in the open directory.
-                        // The item targets above this surface get first choice.
-                        FileDropArea {
-                            anchors.fill: parent
-                            transfer: fileDrag
-                            folder: window.usingBackend ? window.currentPath : ""
-                        }
-
-                        // An empty pane says why. A failed read shows the
-                        // error in the pane itself instead of only in the
-                        // thin status strip, and a folder that really is
-                        // empty says so, so blank space is never a guess.
-                        Label {
-                            anchors.centerIn: parent
-                            width: parent.width - 2 * LithicTokens.space.s4
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.Wrap
-                            visible: (window.searchActive ? window.shownFiles.length === 0
-                                    : window.files.length === 0)
-                                && (window.usingBackend || window.notice !== "")
-                            text: window.noticeIsError && window.notice !== ""
-                                ? window.notice
-                                : window.searchActive
-                                    ? (window.searchPending ? I18n.tr("Searching...") : I18n.tr("No matches"))
-                                    : I18n.tr("This folder is empty")
-                            typeRole: "body"
-                            inkRole: window.noticeIsError ? "jasper" : "fg3"
-                        }
-
-                        // Both views share their frame and model here, so a
-                        // metric change cannot leave one behind. cacheBuffer
-                        // keeps one screen of tiles alive above and below the
-                        // viewport, so scrolling back does not rebuild every
-                        // delegate and re-request every preview.
-                        component FileListing: GridView {
-                            id: listing
-                            required property var sizing
-                            readonly property real inset: Config.viewMetrics.itemGap / 2
-                            y: inset
-                            height: Math.max(0, parent.height - 2 * inset)
-                            width: Math.max(0, listingPane.filesWidth - 2 * x)
-                            T.ScrollBar.vertical: FileScrollBar {
-                                parent: scrollRail
-                                view: listing
-                            }
-                            clip: true
-                            cacheBuffer: Math.max(0, height * 2)
-                            cellWidth: sizing.cellWidth
-                            cellHeight: sizing.cellHeight
-                            // the hidden layout holds no rows, so it builds and draws none
-                            model: window.activeListing === listing ? window.shownFiles : []
-
-                            // View-driven prefetch. The delegate asks only for
-                            // what it renders; this warms the rows a fast
-                            // scroll is about to reach so the user never
-                            // catches up with an empty tile.
-                            property int prefetchDirection: 1
-                            property real prefetchLastY: 0
-                            property bool prefetchDirty: true
-                            // Change triggers only: runPrefetch does not read
-                            // these; the handlers below react to them.
-                            property string prefetchFolder: window.currentPath
-                            property string prefetchSize: Config.viewSize
-                            property bool prefetchActive: window.usingBackend
-
-                            readonly property int prefetchColumns: sizing.columns
-
-                            function schedulePrefetch(immediate) {
-                                if (immediate) {
-                                    prefetchDirty = false;
-                                    runPrefetch();
-                                } else {
-                                    prefetchDirty = true;
-                                }
-                            }
-
-                            // Let the view settle its contentY and count before
-                            // the window is measured. A folder change resets
-                            // the scroll position in the same turn.
-                            function schedulePrefetchSoon() {
-                                Qt.callLater(function () {
-                                    prefetchLastY = contentY;
-                                    schedulePrefetch(true);
-                                });
-                            }
-
-                            function resetPrefetch() {
-                                prefetchDirection = 1;
-                                schedulePrefetchSoon();
-                            }
-
-                            function warmRow(row, range, files, size) {
-                                const columns = prefetchColumns;
-                                const first = Math.max(range.start, row * columns);
-                                const last = Math.min(range.end, files.length - 1,
-                                    (row + 1) * columns - 1);
-                                for (let i = first; i <= last; i++) {
-                                    const entry = files[i];
-                                    if (!entry || !Prefetch.eligible(entry.kind)) continue;
-                                    if (Backend.thumbnailReady(entry.path, size)
-                                        || Backend.thumbnailPending(entry.path, size)) continue;
-                                    const onScreen = row >= range.firstVisible
-                                        && row <= range.lastVisible;
-                                    Backend.thumbnail(entry.path, size, onScreen ? 0 : 1, null);
-                                }
-                            }
-
-                            function runPrefetch() {
-                                if (!visible || !window.usingBackend) return;
-                                const files = window.shownFiles;
-                                if (!files || files.length === 0) return;
-                                const range = Prefetch.rowWindow({
-                                    count: files.length,
-                                    columns: prefetchColumns,
-                                    cellHeight: cellHeight,
-                                    contentY: contentY,
-                                    viewHeight: height,
-                                    direction: prefetchDirection
-                                });
-                                if (range.end < range.start) return;
-                                const size = sizing.imageSize;
-                                // Nearest rows first: the row just past the
-                                // viewport, then the rows just above it, so a
-                                // fast scroll finds its next tiles already warm.
-                                for (let row = range.lastVisible + 1; row <= range.lastRow; row++)
-                                    warmRow(row, range, files, size);
-                                for (let row = range.firstVisible - 1; row >= range.firstRow; row--)
-                                    warmRow(row, range, files, size);
-                            }
-
-                            // A short throttle, not a debounce: a flick keeps
-                            // warming rows while it moves instead of waiting
-                            // for the scroll to stop.
-                            Timer {
-                                interval: 100
-                                repeat: true
-                                running: listing.visible
-                                onTriggered: {
-                                    if (!listing.prefetchDirty) return;
-                                    listing.prefetchDirty = false;
-                                    listing.runPrefetch();
-                                }
-                            }
-
-                            onContentYChanged: {
-                                prefetchDirection = Prefetch.direction(
-                                    prefetchLastY, contentY, prefetchDirection);
-                                prefetchLastY = contentY;
-                                prefetchDirty = true;
-                            }
-                            onVisibleChanged: {
-                                if (visible) schedulePrefetchSoon();
-                            }
-                            onCountChanged: schedulePrefetchSoon()
-                            onModelChanged: schedulePrefetchSoon()
-                            onWidthChanged: schedulePrefetchSoon()
-                            onHeightChanged: schedulePrefetchSoon()
-                            onPrefetchFolderChanged: resetPrefetch()
-                            onPrefetchSizeChanged: resetPrefetch()
-                            onPrefetchColumnsChanged: schedulePrefetchSoon()
-                            onPrefetchActiveChanged: {
-                                if (prefetchActive) schedulePrefetchSoon();
-                            }
-                            Component.onCompleted: {
-                                prefetchLastY = contentY;
-                                prefetchDirection = 1;
-                            }
-                        }
-
-                        FileListing {
-                            id: fileList
-                            visible: window.activeListing === fileList
-                            x: inset
-                            sizing: Config.listMetrics(listingPane.filesWidth)
-                            delegate: FileListItem {
-                                transfer: fileDrag
-                                width: fileList.cellWidth
-                                rowHeight: fileList.cellHeight
-                                imageSize: fileList.sizing.imageSize
-                                isSelected: window.highlighted.has(modelData.path)
-                                opacity: window.cutPaths.has(modelData.path) ? 0.5 : 1
-                                onPicked: (path, modifiers) => window.pickFile(path, modifiers)
-                                onOpened: path => window.activateEntry(path)
-                                onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
-                            }
-                        }
-
-                        FileListing {
-                            id: fileGrid
-                            visible: window.gridView
-                            sizing: Config.gridMetrics(width, count)
-                            delegate: FileGridItem {
-                                transfer: fileDrag
-                                tileWidth: fileGrid.sizing.tileWidth
-                                nameLines: fileGrid.sizing.nameLines
-                                isSelected: window.highlighted.has(modelData.path)
-                                opacity: window.cutPaths.has(modelData.path) ? 0.5 : 1
-                                onPicked: (path, modifiers) => window.pickFile(path, modifiers)
-                                onOpened: path => window.activateEntry(path)
-                                onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
-                            }
-                        }
-
-                        DetailsView {
-                            transfer: fileDrag
-                            scrollTrack: scrollRail
-                            id: fileDetails
-                            width: listingPane.filesWidth
-                            height: parent.height
-                            visible: window.detailsView
-                            entries: window.detailsView || Config.sortKey !== "name" ? window.filteredFiles : []
-                            highlighted: window.highlighted
-                            cutPaths: window.cutPaths
-                            ascending: window.sortAscending
-                            onReverseOrder: Config.setSortAscending(!window.sortAscending)
-                            onPicked: (path, modifiers) => window.pickFile(path, modifiers)
-                            onOpened: path => window.activateEntry(path)
-                            onClearSelection: window.clearSelection()
-                            onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
-                            onUnavailable: message => window.setNotice(message, true)
-                        }
-
-                        SelectionBox {
-                            id: selectionBox
-                            objectName: "selectionBox"
-                            width: listingPane.filesWidth
-                            y: window.detailsView ? fileDetails.rows.y : 0
-                            height: parent.height - y
-                            view: window.detailsView ? fileDetails.rows : window.activeListing
-                            entries: window.shownFiles
-                            selectedPaths: window.selectedPaths
-                            onFinished: paths => {
-                                window.dropNotice();
-                                window.selectedPaths = paths;
-                                window.selectionAnchor = paths.length ? paths[0] : "";
-                            }
-                        }
-                    }
-
-                    // Details at the left, the sheet's colophon at the right.
-                    Item {
-                        width: parent.width
-                        height: window.statusBarHeight
-                        Rectangle {
-                            anchors.top: parent.top
-                            width: parent.width
-                            height: LithicTokens.size.hairline
-                            visible: Tone.hasDivider
-                            color: Tone.divider
-                        }
-                        Label {
-                            id: statusLabel
-                            anchors.left: parent.left
-                            anchors.leftMargin: Tone.engraved
-                                ? (window.isCompact ? FrameMetrics.mastheadCompactInset : FrameMetrics.mastheadInset)
-                                : 16
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: window.statusText
-                            typeRole: "caption"
-                            inkRole: window.noticeIsError ? "jasper" : "fg3"
-                        }
-                        Label {
-                            anchors.left: statusLabel.right
-                            anchors.leftMargin: LithicTokens.space.s4
-                            anchors.right: parent.right
-                            anchors.rightMargin: LithicTokens.space.s4
-                                + (colophon.visible ? colophon.width + colophon.anchors.rightMargin : 0)
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: window.selectionStatus
-                            typeRole: "caption"
-                            inkRole: window.noticeIsError ? "jasper" : "fg3"
-                            elide: Text.ElideRight
-                            visible: text !== ""
-                        }
-                        FileColophon {
-                            id: colophon
-                            anchors.right: parent.right
-                            anchors.rightMargin: 20
-                            anchors.verticalCenter: parent.verticalCenter
-                            // Leave room for the selection or an error in a narrow pane.
-                            // The barcode is an engraved ornament.
-                            visible: Tone.engraved && width + anchors.rightMargin < parent.width / 2
-                            folderId: window.folderId
-                        }
+                WheelHandler {
+                    target: null
+                    enabled: window.fileShortcutsEnabled
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    acceptedModifiers: Qt.ControlModifier
+                    onEnabledChanged: if (!enabled) listingPane.sizeWheelRemainder = 0
+                    onWheel: event => {
+                        const angle = event.angleDelta.y;
+                        const delta = angle !== 0 ? angle : event.pixelDelta.y;
+                        if (delta === 0) return;
+                        listingPane.applySizeWheelDelta(delta, angle !== 0 ? 120 : 48);
+                        event.accepted = true;
                     }
                 }
 
-                PreviewPane {
-                    id: previewPane
-                    objectName: "previewPane"
-                    visible: window.previewPaneVisible
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.topMargin: window.fileHeaderHeight
-                    width: 264
-                    height: listingPane.height
-                    // a hidden pane decodes and reads nothing
-                    path: window.previewPaneVisible ? window.selectedPath : ""
-                    entry: window.selectedEntry
-                    stat: window.selectedStats
-                    folderSize: window.selectedFolderSize
-                    selectedCount: window.selectedPaths.length
-                    refreshTick: window.previewRefresh
-                    folderTitle: window.folderTitle
-                    files: visible ? window.shownFiles : []
-                    atTrash: window.atTrash
-                    chosen: visible && window.selectedPaths.length > 1
-                        ? window.selectedPaths.slice(0, 3).map(window.findEntry).filter(entry => entry) : []
-                    onActed: kind => {
-                        if (kind === "open") window.activateEntry(window.selectedPath, true);
-                        else window.startOperation(kind, window.selectedPath);
+                // Measure with the whole pane first. Reserving the bar can
+                // itself wrap a row, which must not keep the bar visible.
+                Item {
+                    id: scrollRail
+                    objectName: "fileScrollRail"
+                    readonly property bool needed: {
+                        const count = window.shownFiles.length;
+                        if (window.detailsView) return count * fileDetails.rowHeight + window.footRoom > fileDetails.rows.height;
+                        const full = window.gridView ? Config.gridMetrics(listingPane.width, count, window.searchActive)
+                                                     : Config.listMetrics(listingPane.width);
+                        return Math.ceil(count / full.columns) * full.cellHeight + window.footRoom > window.activeListing.height;
                     }
-                    onLooked: window.lookAt(window.selectedPath)
+                    width: needed ? 2 * LithicTokens.space.s2 : 0
+                    visible: needed
+                    x: parent.width - width
+                    y: selectionBox.y
+                    height: selectionBox.height - window.footRoom
+                    z: 1
                 }
 
-                FileContextMenu {
-                    id: fileMenu
-                    objectName: "fileMenu"
-                    property point invocation
-                    readonly property bool offersCreation: items.some(item => item.submenu)
-                    width: offersCreation ? createMenu.outerWidth : implicitWidth
-                    height: parent ? Math.min(implicitHeight, parent.height) : implicitHeight
-                    x: offersCreation ? createMenu.positionHost(invocation.x)
-                        : Math.max(0, Math.min(invocation.x, parent.width - width))
-                    y: Math.max(0, Math.min(invocation.y, parent.height - height))
-                    canCreate: window.canCreate
-                    canUndo: window.canUndo
-                    canRedo: window.canRedo
-                    undoLabel: window.undoLabel
-                    redoLabel: window.redoLabel
-                    visible: false
-                    z: 10
-                    onAction: (name, path) => window.startOperation(name, path)
-                    onReleased: fileListPane.forceActiveFocus()
-                    submenu: CreateNewMenu {
-                        id: createMenu
-                        host: fileMenu
-                        onChosen: (command, extension) => window.startOperation(command, fileMenu.filePath, extension)
+                // Right-click on blank space opens the same menu, so
+                // Paste is reachable even when no file is selected.
+                MouseArea {
+                    anchors.fill: parent
+                    z: -1
+                    acceptedButtons: Qt.RightButton
+                    onClicked: mouse => window.showContextMenu("", this, mouse.x, mouse.y)
+                }
+
+                // External files can also land in the open directory.
+                // The item targets above this surface get first choice.
+                FileDropArea {
+                    anchors.fill: parent
+                    transfer: fileDrag
+                    folder: window.usingBackend ? window.currentPath : ""
+                }
+
+                // An empty pane says why. A failed read shows the
+                // error in the pane itself instead of only in the
+                // thin status strip, and a folder that really is
+                // empty says so, so blank space is never a guess.
+                Label {
+                    anchors.centerIn: parent
+                    width: parent.width - 2 * LithicTokens.space.s4
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    visible: (window.searchActive ? window.shownFiles.length === 0
+                            : window.files.length === 0)
+                        && (window.usingBackend || window.notice !== "")
+                    text: window.noticeIsError && window.notice !== ""
+                        ? window.notice
+                        : window.searchActive
+                            ? (window.searchPending ? I18n.tr("Searching...") : I18n.tr("No matches"))
+                            : I18n.tr("This folder is empty")
+                    typeRole: "body"
+                    inkRole: window.noticeIsError ? "jasper" : "fg3"
+                }
+
+                // Both views share their frame and model here, so a
+                // metric change cannot leave one behind. cacheBuffer
+                // keeps one screen of tiles alive above and below the
+                // viewport, so scrolling back does not rebuild every
+                // delegate and re-request every preview.
+                component FileListing: GridView {
+                    id: listing
+                    required property var sizing
+                    readonly property bool arriving: arrived.running
+                    readonly property var from: window.openedAt
+                    readonly property real inset: Config.viewMetrics.itemGap / 2
+                    y: inset
+                    height: Math.max(0, parent.height - inset)
+                    width: Math.max(0, listingPane.filesWidth - 2 * x)
+                    T.ScrollBar.vertical: FileScrollBar {
+                        parent: scrollRail
+                        view: listing
+                    }
+                    clip: true
+                    cacheBuffer: Math.max(0, height * 2)
+                    footer: Item { width: 1; height: window.footRoom }
+                    cellWidth: sizing.cellWidth
+                    cellHeight: sizing.cellHeight
+                    // the hidden layout holds no rows, so it builds and draws none
+                    model: window.activeListing === listing ? window.shownFiles : []
+
+                    // View-driven prefetch. The delegate asks only for
+                    // what it renders; this warms the rows a fast
+                    // scroll is about to reach so the user never
+                    // catches up with an empty tile.
+                    property int prefetchDirection: 1
+                    property real prefetchLastY: 0
+                    property bool prefetchDirty: true
+                    // Change triggers only: runPrefetch does not read
+                    // these; the handlers below react to them.
+                    property string prefetchFolder: window.currentPath
+                    property string prefetchSize: Config.viewSize
+                    property bool prefetchActive: window.usingBackend
+
+                    readonly property int prefetchColumns: sizing.columns
+
+                    function schedulePrefetch(immediate) {
+                        if (immediate) {
+                            prefetchDirty = false;
+                            runPrefetch();
+                        } else {
+                            prefetchDirty = true;
+                        }
+                    }
+
+                    // Let the view settle its contentY and count before
+                    // the window is measured. A folder change resets
+                    // the scroll position in the same turn.
+                    function schedulePrefetchSoon() {
+                        Qt.callLater(function () {
+                            prefetchLastY = contentY;
+                            schedulePrefetch(true);
+                        });
+                    }
+
+                    function resetPrefetch() {
+                        prefetchDirection = 1;
+                        schedulePrefetchSoon();
+                    }
+
+                    function warmRow(row, range, files, size) {
+                        const columns = prefetchColumns;
+                        const first = Math.max(range.start, row * columns);
+                        const last = Math.min(range.end, files.length - 1,
+                            (row + 1) * columns - 1);
+                        for (let i = first; i <= last; i++) {
+                            const entry = files[i];
+                            if (!entry || !Prefetch.eligible(entry.kind)) continue;
+                            if (Backend.thumbnailReady(entry.path, size)
+                                || Backend.thumbnailPending(entry.path, size)) continue;
+                            const onScreen = row >= range.firstVisible
+                                && row <= range.lastVisible;
+                            Backend.thumbnail(entry.path, size, onScreen ? 0 : 1, null);
+                        }
+                    }
+
+                    function runPrefetch() {
+                        if (!visible || !window.usingBackend) return;
+                        const files = window.shownFiles;
+                        if (!files || files.length === 0) return;
+                        const range = Prefetch.rowWindow({
+                            count: files.length,
+                            columns: prefetchColumns,
+                            cellHeight: cellHeight,
+                            contentY: contentY,
+                            viewHeight: height,
+                            direction: prefetchDirection
+                        });
+                        if (range.end < range.start) return;
+                        const size = sizing.pictureSize;
+                        // Nearest rows first: the row just past the
+                        // viewport, then the rows just above it, so a
+                        // fast scroll finds its next tiles already warm.
+                        for (let row = range.lastVisible + 1; row <= range.lastRow; row++)
+                            warmRow(row, range, files, size);
+                        for (let row = range.firstVisible - 1; row >= range.firstRow; row--)
+                            warmRow(row, range, files, size);
+                    }
+
+                    // A short throttle, not a debounce: a flick keeps
+                    // warming rows while it moves instead of waiting
+                    // for the scroll to stop.
+                    Timer {
+                        interval: 100
+                        repeat: true
+                        running: listing.visible
+                        onTriggered: {
+                            if (!listing.prefetchDirty) return;
+                            listing.prefetchDirty = false;
+                            listing.runPrefetch();
+                        }
+                    }
+
+                    onContentYChanged: {
+                        prefetchDirection = Prefetch.direction(
+                            prefetchLastY, contentY, prefetchDirection);
+                        prefetchLastY = contentY;
+                        prefetchDirty = true;
+                    }
+                    onVisibleChanged: {
+                        if (visible) schedulePrefetchSoon();
+                    }
+                    onCountChanged: schedulePrefetchSoon()
+                    onModelChanged: schedulePrefetchSoon()
+                    onWidthChanged: schedulePrefetchSoon()
+                    onHeightChanged: schedulePrefetchSoon()
+                    onPrefetchFolderChanged: resetPrefetch()
+                    onPrefetchSizeChanged: resetPrefetch()
+                    onPrefetchColumnsChanged: schedulePrefetchSoon()
+                    onPrefetchActiveChanged: {
+                        if (prefetchActive) schedulePrefetchSoon();
+                    }
+                    Component.onCompleted: {
+                        prefetchLastY = contentY;
+                        prefetchDirection = 1;
+                    }
+                }
+
+                FileListing {
+                    id: fileList
+                    visible: window.activeListing === fileList
+                    x: inset
+                    sizing: Config.listMetrics(listingPane.filesWidth)
+                    delegate: FileListItem {
+                        transfer: fileDrag
+                        width: fileList.cellWidth
+                        rowHeight: fileList.cellHeight
+                        imageSize: fileList.sizing.imageSize
+                        isSelected: window.highlighted.has(modelData.path)
+                        carried: window.cutPaths.has(modelData.path)
+                        onPicked: (path, modifiers) => window.pickFile(path, modifiers)
+                        onOpened: path => window.activateEntry(path)
+                        onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
+                    }
+                }
+
+                FileListing {
+                    id: fileGrid
+                    visible: window.gridView
+                    sizing: Config.gridMetrics(width, count, window.searchActive)
+                    delegate: FileGridItem {
+                        transfer: fileDrag
+                        tileWidth: fileGrid.sizing.tileWidth
+                        nameLines: fileGrid.sizing.nameLines
+                        artWidth: fileGrid.sizing.artWidth
+                        pictureSize: fileGrid.sizing.pictureSize
+                        isSelected: window.highlighted.has(modelData.path)
+                        carried: window.cutPaths.has(modelData.path)
+                        onPicked: (path, modifiers) => window.pickFile(path, modifiers)
+                        onOpened: path => window.activateEntry(path)
+                        onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
+                    }
+                }
+
+                DetailsView {
+                    transfer: fileDrag
+                    scrollTrack: scrollRail
+                    footRoom: window.footRoom
+                    id: fileDetails
+                    width: listingPane.filesWidth
+                    height: parent.height
+                    visible: window.detailsView
+                    entries: window.detailsView || Config.sortKey !== "name" ? window.filteredFiles : []
+                    highlighted: window.highlighted
+                    cutPaths: window.cutPaths
+                    ascending: window.sortAscending
+                    onReverseOrder: Config.setSortAscending(!window.sortAscending)
+                    onPicked: (path, modifiers) => window.pickFile(path, modifiers)
+                    onOpened: path => window.activateEntry(path)
+                    onClearSelection: window.clearSelection()
+                    onContextRequested: (path, source, x, y) => window.showContextMenu(path, source, x, y)
+                    onUnavailable: message => window.setNotice(message, true)
+                }
+
+                SelectionBox {
+                    id: selectionBox
+                    objectName: "selectionBox"
+                    width: listingPane.filesWidth
+                    y: window.detailsView ? fileDetails.rows.y : 0
+                    height: parent.height - y
+                    view: window.activeListing === fileDetails ? fileDetails.rows : window.activeListing
+                    entries: window.shownFiles
+                    selectedPaths: window.selectedPaths
+                    onFinished: paths => {
+                        window.dropNotice();
+                        window.selectedPaths = paths;
+                        window.selectionAnchor = paths.length ? paths[0] : "";
                     }
                 }
                 }
+
             }
         }
 
-        // Compact: the rail slides over the pane, it does not push it away.
-        Rectangle {
-            id: compactScrim
-            anchors.fill: parent
-            z: 40
-            visible: window.isCompact
-            color: Lithic.alpha(Lithic.scrim, Lithic.dark ? 0.42 : 0.3)
-            opacity: nav.drawerOpen ? 1 : 0
-            enabled: nav.drawerOpen
-            Behavior on opacity { NumberAnimation { duration: Tone.move } }
-            MouseArea {
-                anchors.fill: parent
-                onClicked: nav.drawerOpen = false
-            }
-        }
-
-        Item {
-            id: compactDrawer
+        PreviewPane {
+            id: previewPane
+            objectName: "previewPane"
+            visible: panelRoom.value > 1
+            anchors.right: parent.right
+            anchors.rightMargin: panelRoom.value - window.panelWidth - window.gap
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            width: window.sidebarExpandedWidth
-            x: I18n.rtl
-                ? (nav.drawerOpen ? parent.width - width : parent.width)
-                : (nav.drawerOpen ? 0 : -width)
-            z: 41
-            visible: window.isCompact
-            clip: true
-            Behavior on x {
-                NumberAnimation {
-                    duration: Tone.move
-                    easing.type: Easing.OutCubic
-                }
+            width: window.panelWidth
+            // a hidden pane decodes and reads nothing
+            path: window.previewPaneVisible ? window.selectedPath : ""
+            entry: window.selectedEntry
+            stat: window.selectedStats
+            folderSize: window.selectedFolderSize
+            selectedCount: window.selectedPaths.length
+            refreshTick: window.previewRefresh
+            folderTitle: window.folderTitle
+            folderPath: window.currentPath
+            files: window.previewPaneVisible ? window.shownFiles : []
+            atTrash: window.atTrash
+            chosen: window.previewPaneVisible && window.selectedPaths.length > 1
+                ? window.selectedPaths.slice(0, 3).map(window.findEntry).filter(entry => entry) : []
+            onActed: kind => {
+                if (kind === "open") window.activateEntry(window.selectedPath, true);
+                else window.startOperation(kind, window.selectedPath);
             }
-            // A second rail costs as much as the first, so only a narrow
-            // window builds one.
-            Loader {
-                id: drawerLoader
-                anchors.fill: parent
-                active: window.isCompact
-                sourceComponent: PlacesRail {
-                    showBrand: true
-                    closeOnNavigate: true
+            onLooked: window.lookAt(window.selectedPath)
+        }
+
+        FindBar {
+            id: findBar
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: sheet.horizontalCenter
+            width: implicitWidth
+            height: implicitHeight
+            room: Math.max(220, sheet.width - 2 * (FrameMetrics.bayGap + sheet.look.slope + sheet.corner) - 12)
+            transfer: fileDrag
+            path: window.currentPath
+            open: window.searchBarOpen
+            query: window.searchText
+            filters: window.searchFilters
+            scope: window.searchScope
+            canBack: window.historyIndex > 0
+            canForward: window.historyIndex < window.history.length - 1
+            notice: selectionBox.dragging ? I18n.tr("%1 selected").arg(selectionBox.preview.size) : window.notice
+            noticeIsError: window.noticeIsError
+            noticeUndo: window.noticeUndo && window.canUndo
+            carried: window.atTrash ? null : window.clipboard
+            canPaste: window.usingBackend
+            tasks: window.tasks
+            onBack: window.goBack()
+            onForward: window.goForward()
+            onEntered: if (!window.atTrash && !goes && !window.searchBarOpen) window.searchBarOpen = true
+            onWentTo: path => {
+                window.navigate(path);
+                window.searchBarOpen = false;
+                fileListPane.forceActiveFocus();
+            }
+            onQueryEdited: text => {
+                window.searchText = text;
+                window._pickFirst = false;
+                searchDebounce.restart();
+            }
+            onSubmitted: {
+                searchDebounce.stop();
+                window.commitSearch();
+                fileListPane.forceActiveFocus();
+                window._pickFirst = true;
+            }
+            onCloseRequested: window.clearSearch()
+            onScopeRequested: scope => {
+                if (scope === window.searchScope) return;
+                Config.setSearchScope(scope);
+                searchDebounce.stop();
+                window.commitSearch();
+            }
+            onFiltersEdited: filters => {
+                searchDebounce.stop();
+                window.searchFilters = filters;
+                window.commitSearch();
+            }
+            onFilterOpened: window.closeMenusForFilter()
+            onPasted: window.paste()
+            onPutDown: {
+                window.clipboard = null;
+                window.publishClipboard();
+                window.setNotice("", false);
+            }
+            onUndone: window.undo()
+            onNoticeRead: window.setNotice("", false)
+            onDismissTask: id => window.dismissTask(id)
+            onClearCompleted: window.clearCompletedTasks()
+        }
+
+        // Over the file list, and over the find bar at its foot.
+        Item {
+            anchors.fill: sheet
+            anchors.topMargin: window.lid
+
+            FileContextMenu {
+                id: fileMenu
+                objectName: "fileMenu"
+                property point invocation
+                readonly property bool offersCreation: items.some(item => item.submenu)
+                width: offersCreation ? createMenu.outerWidth : implicitWidth
+                height: parent ? Math.min(implicitHeight, parent.height) : implicitHeight
+                x: offersCreation ? createMenu.positionHost(invocation.x)
+                    : Math.max(0, Math.min(invocation.x, parent.width - width))
+                y: Math.max(0, Math.min(invocation.y, parent.height - height))
+                canCreate: window.canCreate
+                canUndo: window.canUndo
+                canRedo: window.canRedo
+                undoLabel: window.undoLabel
+                redoLabel: window.redoLabel
+                visible: false
+                z: 10
+                onAction: (name, path) => window.startOperation(name, path)
+                onReleased: fileListPane.forceActiveFocus()
+                submenu: CreateNewMenu {
+                    id: createMenu
+                    host: fileMenu
+                    onChosen: (command, extension) => window.startOperation(command, fileMenu.filePath, extension)
                 }
             }
         }
-
     }
 
     readonly property bool canCreate: window.usingBackend && !window.atTrash
     readonly property bool actionsBlocked: selectionBox.tracking || fileDrag.active || dropMenu.visible
-        || dialogVisible || searchBar.filterPopupVisible
+        || dialogVisible || findBar.filterPopupVisible
     readonly property bool dialogVisible: look.open || transferDialog.visible || createDialog.visible
         || operationDialog.visible || propertiesDialog.visible || aboutDialog.visible
         || conflictDialog.visible
-    readonly property bool textInputActive: pathField.activeFocus
-        || searchBar.searchField.activeFocus
+    readonly property bool textInputActive: findBar.searchField.activeFocus
     readonly property bool fileShortcutsEnabled: !window.actionsBlocked && !window.textInputActive
         && !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
-        && !fileMenu.visible && !nav.drawerOpen
+        && !fileMenu.visible
     Shortcut {
         sequence: "Ctrl+C"
         context: Qt.WindowShortcut
@@ -3346,7 +3212,7 @@ DesignScope {
         context: Qt.WindowShortcut
         enabled: window.canUndo && !window.actionsBlocked && !window.textInputActive
             && !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
-            && !fileMenu.visible && !nav.drawerOpen
+            && !fileMenu.visible
         onActivated: window.undo()
     }
     Shortcut {
@@ -3354,49 +3220,49 @@ DesignScope {
         context: Qt.WindowShortcut
         enabled: window.canRedo && !window.actionsBlocked && !window.textInputActive
             && !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
-            && !fileMenu.visible && !nav.drawerOpen
+            && !fileMenu.visible
         onActivated: window.redo()
     }
     Shortcut {
         sequence: "F5"
         context: Qt.WindowShortcut
         enabled: !window.actionsBlocked && !viewMenu.visible && !sizePopup.visible
-            && !fileDetails.columnsOpen && !fileMenu.visible && !nav.drawerOpen
+            && !fileDetails.columnsOpen && !fileMenu.visible
         onActivated: window.refreshFolder()
     }
     Shortcut {
         sequence: "Ctrl+R"
         context: Qt.WindowShortcut
         enabled: !window.actionsBlocked && !window.textInputActive && !viewMenu.visible
-            && !sizePopup.visible && !fileDetails.columnsOpen && !fileMenu.visible && !nav.drawerOpen
+            && !sizePopup.visible && !fileDetails.columnsOpen && !fileMenu.visible
         onActivated: window.refreshFolder()
     }
     Shortcut {
         sequence: "Ctrl+,"
         context: Qt.WindowShortcut
         enabled: !window.actionsBlocked && !window.textInputActive && !viewMenu.visible
-            && !sizePopup.visible && !fileDetails.columnsOpen && !fileMenu.visible && !nav.drawerOpen
+            && !sizePopup.visible && !fileDetails.columnsOpen && !fileMenu.visible
         onActivated: window.openSettings(0)
     }
     Shortcut {
         sequence: "Ctrl+/"
         context: Qt.WindowShortcut
         enabled: !window.actionsBlocked && !window.textInputActive && !viewMenu.visible
-            && !sizePopup.visible && !fileDetails.columnsOpen && !fileMenu.visible && !nav.drawerOpen
+            && !sizePopup.visible && !fileDetails.columnsOpen && !fileMenu.visible
         onActivated: window.openSettings(3)
     }
     Shortcut {
         sequence: "Ctrl+Shift+N"
         context: Qt.WindowShortcut
         enabled: window.canCreate && !window.actionsBlocked && !viewMenu.visible
-            && !sizePopup.visible && !fileDetails.columnsOpen && !nav.drawerOpen
+            && !sizePopup.visible && !fileDetails.columnsOpen
         onActivated: window.startOperation("createFolder", "")
     }
     Shortcut {
         sequence: "Ctrl+T"
         context: Qt.WindowShortcut
         enabled: !window.actionsBlocked && !window.textInputActive && !viewMenu.visible
-            && !sizePopup.visible && !fileDetails.columnsOpen && !fileMenu.visible && !nav.drawerOpen
+            && !sizePopup.visible && !fileDetails.columnsOpen && !fileMenu.visible
         onActivated: window.newTab()
     }
     Shortcut {
@@ -3404,7 +3270,7 @@ DesignScope {
         context: Qt.WindowShortcut
         enabled: window.tabs.length > 1 && !window.actionsBlocked && !window.textInputActive
             && !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
-            && !fileMenu.visible && !nav.drawerOpen
+            && !fileMenu.visible
         onActivated: window.closeTab(window.activeTabId)
     }
     Shortcut {
@@ -3424,8 +3290,7 @@ DesignScope {
         enabled: !window.actionsBlocked
         context: Qt.WindowShortcut
         onActivated: {
-            pathField.forceActiveFocus();
-            pathField.selectAll();
+            findBar.editPath();
         }
     }
     Shortcut {
@@ -3485,7 +3350,7 @@ DesignScope {
         context: Qt.WindowShortcut
         enabled: !viewMenu.visible && !sizePopup.visible && !fileDetails.columnsOpen
             && !dropMenu.visible && !dialogVisible && !createMenu.visible
-            && !searchBar.filterPopupVisible
+            && !findBar.filterPopupVisible
         onActivated: {
             if (selectionBox.tracking) {
                 selectionBox.cancel();
@@ -3495,12 +3360,8 @@ DesignScope {
                 fileDrag.cancel();
                 return;
             }
-            if (searchBar.searchField.activeFocus) {
-                if (searchBar.searchField.text.length > 0) {
-                    searchBar.searchField.clear();
-                } else {
-                    window.clearSearch();
-                }
+            if (findBar.searchField.activeFocus) {
+                findBar.leave();
                 return;
             }
             if (window.textInputActive) {
@@ -3508,9 +3369,8 @@ DesignScope {
                 return;
             }
             // one step at a time: what is open goes first, the selection last
-            if (fileMenu.visible || nav.drawerOpen) {
+            if (fileMenu.visible) {
                 fileMenu.visible = false;
-                nav.drawerOpen = false;
                 return;
             }
             window.clearSelection();

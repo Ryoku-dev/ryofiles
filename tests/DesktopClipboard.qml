@@ -112,7 +112,7 @@ ShellRoot {
 
                 // And while another part of the window holds focus.
                 const sidebar = findChild(main, "ryofilesSidebar");
-                const row = sidebar.rows.find(r => r.path === "~/Downloads").row;
+                const row = findChild(sidebar, "place-~/Downloads");
                 row.forceActiveFocus();
                 keyClick(Qt.Key_A, Qt.ControlModifier);
                 compare(main.selectedPaths.length, main.shownFiles.length);

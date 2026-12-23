@@ -48,9 +48,19 @@ function serialize(list) {
     return JSON.stringify(list);
 }
 
+// The mark a well known folder of Home wears.
+var marks = { Desktop: "desktop_windows", Documents: "description", Downloads: "download", Music: "music_note",
+    Pictures: "image", Videos: "movie", Public: "group", Templates: "draft", Projects: "code", Games: "sports_esports" };
+function mark(path, home) {
+    if (home && path === home) return "home";
+    const at = String(path).lastIndexOf("/");
+    const name = String(path).slice(at + 1);
+    return home && String(path).slice(0, at) === home && Object.prototype.hasOwnProperty.call(marks, name) ? marks[name] : "";
+}
+
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         valid: valid, parse: parse, add: add, remove: remove,
-        label: label, serialize: serialize
+        label: label, mark: mark, serialize: serialize
     };
 }

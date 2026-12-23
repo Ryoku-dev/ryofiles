@@ -128,7 +128,7 @@ ShellRoot {
                 compare(main.undoLabel, "Undo Rename");
                 compare(main.redoLabel, "Redo");
 
-                // Ctrl+Z while typing in pathField must NOT trigger file undo.
+                // Ctrl+Z while typing a path must NOT trigger file undo.
                 keyClick(Qt.Key_L, Qt.ControlModifier);
                 keyClick(Qt.Key_Z, Qt.ControlModifier);
                 wait(100);

@@ -18,7 +18,6 @@ ShellRoot {
 
         TestCase {
             when: main.usingBackend && main.files.length >= 4
-            property var searchButton
             property var searchBar
             property var searchField
             property var filterButton
@@ -75,7 +74,6 @@ ShellRoot {
             }
 
             function test_search() {
-                searchButton = findChild(main, "searchButton");
                 searchBar = findChild(main, "searchBar");
                 searchField = findChild(main, "searchField");
                 filterButton = findChild(main, "searchFilterButton");
@@ -93,27 +91,18 @@ ShellRoot {
                 everywhereButton = scope ? scope.contentItem.children.find(child => child.text === "Everywhere") : null;
                 viewMenu = findChild(main, "viewMenu");
                 viewMenuItems = findChild(main, "viewMenuItems");
-                verify(searchButton && searchBar && searchField && filterButton
+                verify(searchBar && searchField && filterButton
                     && closeButton && filterPopup && contentField && minField && maxField
                     && typePicker && datePicker && sidebar && filePane && hereButton
                     && everywhereButton && viewMenu && viewMenuItems);
                 const root = main.currentPath;
 
-                // 1. The search button replaced the sort button, the sidebar
-                //    has no search field, and its rows start at the top.
+                // 1. The bar rests at the foot of the window, over the files.
                 verify(!main.searchActive);
                 verify(!main.searchBarOpen);
-                verify(!searchBar.visible);
-                compare(filePane.y, 0);
-                verify(sidebar.searchField === undefined);
-                verify(sidebar.searchText === undefined);
-                tryVerify(() => sidebar.rows.some(row => row.path === "~/Documents"));
-                const firstGroup = sidebar.rows.find(row => row.depth === 0);
-                verify(firstGroup.row.mapToItem(sidebar, 0, 0).y < 12,
-                       "sidebar tree should start at the top without a head");
-                const docsRow = sidebar.rows.find(row => row.path === "~/Documents").row;
-                verify(docsRow.mapToItem(sidebar, 0, 0).y < 100,
-                       "sidebar rows should fill the old head space");
+                verify(searchBar.visible);
+                const slim = searchBar.height;
+                verify(slim < 40, "the bar is slim at rest: " + slim);
                 compare(main.everywhereRoot, "/");
                 compare(main.searchRootFor("everywhere"), "/");
                 compare(main.searchRootFor("here"), root);
@@ -126,20 +115,16 @@ ShellRoot {
                 verify(searchIndex >= 0, "missing Search files menu item");
                 viewMenuItems.triggered(searchIndex);
                 tryCompare(viewMenu, "visible", false);
-                tryVerify(() => main.searchBarOpen && searchBar.visible);
+                tryVerify(() => main.searchBarOpen);
                 mouseClick(closeButton);
-                tryVerify(() => !main.searchBarOpen && !searchBar.visible);
+                tryVerify(() => !main.searchBarOpen);
                 waitRestored();
 
-                // 2. The toolbar button opens the bar above the file list pane.
-                mouseClick(searchButton);
-                tryVerify(() => main.searchBarOpen && searchBar.visible);
+                // 2. A click in the bar is all it takes; it grows upwards for the scope.
+                mouseClick(searchField);
+                tryVerify(() => main.searchBarOpen);
                 tryVerify(() => searchField.activeFocus);
-                verify(filePane.y > 0);
-                compare(searchBar.mapToItem(main, 0, 0).x, filePane.mapToItem(main, 0, 0).x);
-                compare(searchBar.width, filePane.width);
-                verify(searchBar.implicitHeight > searchField.height,
-                       "scope row should sit under the search field");
+                tryVerify(() => searchBar.height > slim + 20);
 
                 // 3. Live search waits for the debounce, then finds matches
                 //    recursively with relative names and updates the status.
@@ -163,7 +148,7 @@ ShellRoot {
                 //    listing while the bar stays open.
                 commitQuery("");
                 waitRestored();
-                verify(main.searchBarOpen && searchBar.visible);
+                verify(main.searchBarOpen);
                 compare(main.searchText, "");
 
                 // 6. Filter popup: type, content, size validation and hidden files.
@@ -243,27 +228,26 @@ ShellRoot {
 
                 // 8. The close button hides the bar and restores the folder.
                 mouseClick(closeButton);
-                tryVerify(() => !main.searchBarOpen && !searchBar.visible && !main.searchActive);
+                tryVerify(() => !main.searchBarOpen && !main.searchActive);
                 compare(main.searchText, "");
                 compare(main.searchFilters.type, "any");
                 waitRestored();
-                compare(filePane.y, 0);
 
                 // 9. Escape clears the text first, then a second Escape closes the bar.
-                mouseClick(searchButton);
+                mouseClick(searchField);
                 tryVerify(() => searchField.activeFocus);
                 searchField.forceActiveFocus();
                 typeText(searchField, "report");
                 waitSearch(2);
                 keyClick(Qt.Key_Escape);
                 waitRestored();
-                verify(main.searchBarOpen && searchBar.visible);
+                verify(main.searchBarOpen);
                 compare(main.searchText, "");
                 keyClick(Qt.Key_Escape);
-                tryVerify(() => !main.searchBarOpen && !searchBar.visible);
+                tryVerify(() => !main.searchBarOpen);
 
                 // 10. Search bar and results belong to their tab.
-                mouseClick(searchButton);
+                mouseClick(searchField);
                 tryVerify(() => searchField.activeFocus);
                 commitQuery("report");
                 waitSearch(2);
@@ -272,11 +256,10 @@ ShellRoot {
                 compare(main.tabs.find(tab => tab.id === tabId).searchBarOpen, true);
                 main.newTab();
                 tryVerify(() => !main.searchActive && !main.searchBarOpen
-                    && main.searchText === "" && !searchBar.visible);
+                    && main.searchText === "");
                 main.selectTab(tabId);
                 tryVerify(() => main.searchActive && !main.searchPending
-                    && main.searchResults.length === 2 && main.searchBarOpen
-                    && searchBar.visible);
+                    && main.searchResults.length === 2 && main.searchBarOpen);
                 compare(main.searchText, "report");
                 verify(names().includes("report.txt"));
 
@@ -289,16 +272,16 @@ ShellRoot {
                 const subPath = main.searchResults[0].path;
                 main.activateEntry(subPath);
                 tryVerify(() => !main.searchActive && main.currentPath === subPath
-                    && !main.searchBarOpen && !searchBar.visible);
+                    && !main.searchBarOpen);
                 verify(main.files.some(file => file.name === "report-deep.md"));
 
                 // 12. Search is unavailable in Trash and says so.
                 main.navigate("trash:");
                 tryVerify(() => main.atTrash);
-                mouseClick(searchButton);
+                main.openSearchBar();
                 tryVerify(() => main.noticeIsError
                     && main.notice.indexOf("Search works in local folders") >= 0);
-                verify(!main.searchBarOpen && !searchBar.visible);
+                verify(!main.searchBarOpen);
 
                 console.log("Search passed");
                 Qt.quit();

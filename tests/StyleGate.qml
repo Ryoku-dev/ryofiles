@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The test runner installs this entry point only in its temporary checkout.
-// Lithic's sheet ornaments must show in Lithic and nowhere else.
+// The parts of the window that must follow the chosen style.
 import QtQuick
 import QtTest
 import Quickshell
@@ -36,26 +36,12 @@ ShellRoot {
             function test_gate() {
                 const design = Quickshell.env("LITHIC_DESIGN");
                 compare(Tone.engraved, design === "lithic", "engraved flag");
-                const ornaments = ["RegSheet", "HeadingTicks", "FileColophon", "FolderBarcode"];
-                for (const type of ornaments) {
-                    if (Tone.engraved)
-                        verify(count(type) > 0, type + " missing in " + design);
-                    else
-                        compare(count(type), 0, type + " shown in " + design);
-                }
-                const section = shown(main, []).filter(item => typeof item.text === "string" && item.text.startsWith("§ "));
-                compare(section.length > 0, Tone.engraved, "section number in " + design);
-
-                // the sidebar's kanji, mono numerals and spaced capitals; the 力 seal is the brand
-                const words = shown(main, []).filter(item => typeof item.text === "string" && item.text !== "" && item.font);
-                const kanji = words.filter(item => item.text !== "力" && /[぀-ヿ㐀-鿿]/.test(item.text));
-                compare(kanji.length > 0, Tone.engraved, "kanji in " + design);
-                const numerals = words.filter(item => /^\d\d$/.test(item.text));
-                compare(numerals.length > 0, Tone.engraved, "index numerals in " + design);
-                const stamped = words.filter(item => item.font.letterSpacing > 0 || item.font.capitalization === Font.AllUppercase);
-                compare(stamped.length > 0, Tone.engraved, "spaced capitals in " + design);
+                // the window itself carries none of the settings pages' ornaments, in any style
+                for (const type of ["RegSheet", "HeadingTicks", "FolderBarcode"])
+                    compare(count(type), 0, type + " shown in " + design);
 
                 // a chosen file wears the list's selection role outside Lithic, not the accent tint
+                main.chooseLayout(2);
                 main.pickFile(main.currentPath + "/a", Qt.NoModifier);
                 const chosen = shown(main, []).filter(item => String(item).startsWith("StateWash_QMLTYPE") && item.selected);
                 compare(chosen.length, 1, "one selected file in " + design);

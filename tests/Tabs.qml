@@ -26,6 +26,12 @@ ShellRoot {
                 return main.files.map(file => file.name);
             }
 
+            // the tabs in the line, from top to bottom
+            function tabParts() {
+                return tabBar.children.filter(part => String(part.objectName).startsWith("tab-"))
+                    .sort((a, b) => a.y - b.y).map(part => part.objectName).join();
+            }
+
             function openMenu() {
                 mouseClick(findChild(main, "menuButton"));
                 tryCompare(viewMenu, "opened", true);
@@ -44,10 +50,9 @@ ShellRoot {
                 const root = main.currentPath;
                 const alpha = root + "/alpha";
                 const beta = root + "/beta";
-                // 1. One tab by default, no strip.
+                // 1. One tab by default, and it is the sheet: nothing of it in the line.
                 compare(main.tabs.length, 1);
-                verify(!tabBar.visible);
-                compare(main.panesTop, main.fieldHeight + main.toolbarGap);
+                compare(tabParts(), "");
                 // 2. The three-dot menu opens a New Tab in the current folder.
                 openMenu();
                 const newIndex = viewMenuItems.items.findIndex(item => item.menuAction === "newTab");
@@ -56,16 +61,8 @@ ShellRoot {
                 tryCompare(viewMenu, "visible", false);
                 tryCompare(main, "activeTabId", 2);
                 compare(main.tabs.length, 2);
-                verify(tabBar.visible);
-                verify(tabBar.height > 0);
-                const filePane = findChild(main, "fileListPane");
-                verify(filePane !== null);
-                compare(tabBar.mapToItem(main, 0, 0).x, filePane.mapToItem(main, 0, 0).x);
-                compare(tabBar.width, filePane.width);
-                const rail = findChild(main, "ryofilesSidebar");
-                verify(rail !== null);
-                compare(rail.mapToItem(main, 0, 0).y, main.windowPadding + main.tabBarTop);
-                verify(main.panesTop > main.fieldHeight + main.toolbarGap);
+                // the open tab is the sheet, the other stands in the line beside it
+                compare(tabParts(), "tab-1");
                 compare(main.currentPath, root);
                 verify(names().includes("alpha.txt"));
                 // 3. Navigating the second tab leaves the first tab's folder.
@@ -123,24 +120,28 @@ ShellRoot {
                 main.navigate(beta);
                 waitFolder(beta);
                 tryVerify(() => names().includes("beta.txt"));
-                // 8. Dragging a tab reorders the strip and keeps the active tab.
+                // 8. Dragging a tab along the line reorders it and keeps the active tab.
+                tryVerify(() => tabParts() === "tab-1,tab-2");
+                wait(500);
                 const firstTab = findChild(tabBar, "tab-1");
-                const lastTab = findChild(tabBar, "tab-" + thirdId);
-                verify(firstTab !== null && lastTab !== null);
-                const start = firstTab.mapToItem(tabBar, firstTab.width / 2, firstTab.height / 2);
-                const end = lastTab.mapToItem(tabBar, lastTab.width * 0.8, lastTab.height / 2);
-                mousePress(tabBar, start.x, start.y, Qt.LeftButton);
-                mouseMove(tabBar, start.x + 12, start.y, 10, Qt.LeftButton);
-                mouseMove(tabBar, end.x, end.y, 10, Qt.LeftButton);
-                tryCompare(findChild(tabBar, "tabDropMarker"), "visible", true);
-                mouseRelease(tabBar, end.x, end.y, Qt.LeftButton);
-                tryVerify(() => main.tabs.map(tab => tab.id).join(",") === "2," + thirdId + ",1");
+                const lastTab = findChild(tabBar, "tab-2");
+                const x = firstTab.width / 2;
+                const from = firstTab.y + firstTab.height / 2;
+                const to = lastTab.y + lastTab.height * 0.8;
+                mousePress(tabBar, x, from, Qt.LeftButton);
+                for (let step = 1; step <= 10; step++) mouseMove(tabBar, x, from + (to - from) * step / 10, 10, Qt.LeftButton);
+                verify(tabBar.dragging);
+                mouseRelease(tabBar, x, to, Qt.LeftButton);
+                tryVerify(() => main.tabs.map(tab => tab.id).join(",") === "2,1," + thirdId);
+                tryVerify(() => tabParts() === "tab-2,tab-1");
                 compare(main.activeTabId, thirdId);
                 compare(main.currentPath, beta);
-                mouseClick(findChild(tabBar, "tab-1"));
+                wait(400);
+                mouseClick(findChild(tabBar, "tab-1"), 10, 20);
                 tryCompare(main, "activeTabId", 1);
                 tryCompare(main, "currentPath", root);
-                mouseClick(findChild(tabBar, "tab-" + thirdId));
+                wait(400);
+                mouseClick(findChild(tabBar, "tab-" + thirdId), 10, 20);
                 tryCompare(main, "activeTabId", thirdId);
                 tryCompare(main, "currentPath", beta);
                 keyClick(Qt.Key_W, Qt.ControlModifier);
@@ -156,8 +157,7 @@ ShellRoot {
                 compare(main.activeTabId, activeBefore);
                 main.closeTab(activeBefore);
                 compare(main.tabs.length, 1);
-                verify(!tabBar.visible);
-                compare(main.panesTop, main.fieldHeight + main.toolbarGap);
+                compare(tabParts(), "");
                 // 10. Right-clicking a folder opens it in a new tab; files do
                 // not offer the action.
                 const fileMenu = findChild(main, "fileMenu");
@@ -196,9 +196,8 @@ ShellRoot {
                 const placeMenu = findChild(sidebar, "placeMenu");
                 const placeMenuItems = findChild(sidebar, "placeMenuItems");
                 verify(sidebar !== null && placeMenu !== null && placeMenuItems !== null);
-                tryVerify(() => sidebar.rows.some(row => row.path === "~/Documents"));
-                const docsRow = sidebar.rows.find(row => row.path === "~/Documents").row;
-                const picturesRow = sidebar.rows.find(row => row.path === "~/Pictures").row;
+                const docsRow = findChild(sidebar, "place-~/Documents");
+                const picturesRow = findChild(sidebar, "place-~/Pictures");
                 mouseClick(docsRow, docsRow.width / 2, docsRow.height / 2, Qt.RightButton);
                 tryCompare(placeMenu, "visible", true);
                 const docsPoint = docsRow.mapToItem(sidebar, docsRow.width / 2, docsRow.height / 2);
@@ -213,8 +212,10 @@ ShellRoot {
                 tryVerify(() => sidebar.menuPath === "~/Pictures");
                 verify(placeMenu.visible);
                 compare(placeMenuItems.items.map(item => item.action).join(","), "openInNewTab");
+                placeMenu.close();
+                tryCompare(placeMenu, "visible", false);
                 mouseClick(docsRow, docsRow.width / 2, docsRow.height / 2, Qt.RightButton);
-                tryVerify(() => sidebar.menuPath === "~/Documents");
+                tryVerify(() => sidebar.menuPath === "~/Documents" && placeMenu.opened);
                 placeMenuItems.triggered(placeMenuItems.items.findIndex(item => item.action === "openInNewTab"));
                 tryCompare(placeMenu, "visible", false);
                 tryVerify(() => main.tabs.length === 3);
@@ -236,9 +237,9 @@ ShellRoot {
                 placeMenu.close();
                 tryCompare(placeMenu, "visible", false);
                 sidebar.pin(alpha);
-                tryVerify(() => sidebar.rows.some(row => row.path === alpha));
+                tryVerify(() => findChild(sidebar, "place-" + alpha) !== null);
                 wait(100);
-                const pinnedRow = sidebar.rows.find(row => row.path === alpha).row;
+                const pinnedRow = findChild(sidebar, "place-" + alpha);
                 mouseClick(pinnedRow, pinnedRow.width / 2, pinnedRow.height / 2, Qt.RightButton);
                 tryCompare(placeMenu, "visible", true);
                 compare(placeMenuItems.items.map(item => item.action).join(","), "openInNewTab,removePlace");

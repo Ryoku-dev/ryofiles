@@ -43,4 +43,10 @@ const Places = require("./places.js");
     assert.deepEqual(Places.parse(Places.serialize(list)), list);
 }
 
+{
+    assert.equal(Places.mark("/home/clem", "/home/clem"), "home");
+    assert.equal(Places.mark("/home/clem/Pictures", "/home/clem"), "image");
+    for (const path of ["/home/clem/a/Pictures", "/home/clem/constructor", "/Pictures"]) assert.equal(Places.mark(path, "/home/clem"), "");
+}
+
 console.log("ok places");

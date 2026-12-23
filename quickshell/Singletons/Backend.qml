@@ -221,6 +221,42 @@ Singleton {
             { callback: callback, onFailure: onFailure });
     }
 
+    // What a folder holds, for its icon. A folder that cannot be looked into
+    // keeps a plain one, so a failure is no news.
+    function peekFolder(path, callback) {
+        backend._glance("peek|" + path, callback, done => backend._send(Protocol.kinds.peekFolder,
+            { path: path }, { callback: done, onFailure: () => done(null) }));
+    }
+
+    // The first lines of a text file, for its tile.
+    function firstLines(path, callback) {
+        backend._glance("text|" + path, callback, done => backend.readText(path, 24, done, () => done(null)));
+    }
+
+    // One answer for every tile that asks, kept as long as the previews are.
+    property var _glances: ({})
+    function _glance(key, callback, ask) {
+        const known = backend._glances[key];
+        if (known && !known.waiting) return callback(known.answer);
+        if (known) return known.waiting.push(callback);
+        const entry = { waiting: [callback], answer: null };
+        backend._glances[key] = entry;
+        ask(answer => {
+            const waiting = entry.waiting;
+            entry.waiting = null;
+            entry.answer = answer;
+            for (const tell of waiting) tell(answer);
+        });
+    }
+
+    // How many pixels of the screen one of ours covers. Previews are made for
+    // the screen, so they stay sharp on a dense one.
+    property real pixelRatio: 1
+    onPixelRatioChanged: backend.resetThumbnails()
+    function _pixels(size) {
+        return Math.min(1024, Math.ceil(size * backend.pixelRatio / 32) * 32);
+    }
+
     function setClipboard(mode, paths, callback, onFailure) {
         backend._send(Protocol.kinds.setClipboard, { mode: mode, paths: paths },
             { callback: callback, onFailure: onFailure });
@@ -277,7 +313,7 @@ Singleton {
         }
         const callbacks = callback ? [callback] : [];
         const id = backend._send(Protocol.kinds.thumbnail,
-            { path: path, size: size, priority: priority || 0 },
+            { path: path, size: backend._pixels(size), priority: priority || 0 },
             { path: key, callbacks: callbacks, priority: priority || 0 });
         if (backend._pending[id]) backend._thumbIds[key] = id;
         return true;
@@ -337,6 +373,7 @@ Singleton {
     // gets past Qt's per-URL image cache.
     function resetThumbnails() {
         backend.thumbnails = ({});
+        backend._glances = ({});
     }
 
     // A write operation. The callback receives (ok, code, message) so the
@@ -395,6 +432,8 @@ Singleton {
             if (pendingKind === Protocol.kinds.cancel) return;
             if (pendingKind === Protocol.kinds.thumbnail)
                 backend._clearThumbId(pending, reply.id);
+            // a tile that waits learns there is no picture
+            if (pending && pending.callbacks) for (const callback of pending.callbacks) callback("");
             if (pending && pendingKind === Protocol.kinds.operation) {
                 if (pending.callback) pending.callback(false, reply.code, reply.error, null, false, "");
                 return;

@@ -18,6 +18,7 @@ Item {
     required property var highlighted
     required property var cutPaths
     required property bool ascending
+    property real footRoom: 0
     signal reverseOrder()
     signal picked(string path, int modifiers)
     signal opened(string path)
@@ -113,6 +114,7 @@ Item {
         width: parent.width
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        footer: Item { width: 1; height: details.footRoom }
         T.ScrollBar.vertical: FileScrollBar {
             parent: details.scrollTrack
             view: list

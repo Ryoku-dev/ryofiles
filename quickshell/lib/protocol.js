@@ -161,6 +161,14 @@ function validateReadTextResult(result) {
     };
 }
 
+// A look into a folder, for its icon: how much is inside and its first pictures.
+function validatePeekResult(result) {
+    if (!result || typeof result.path !== "string" || result.path === ""
+        || !Number.isInteger(result.count) || result.count < 0
+        || !Array.isArray(result.pictures) || !result.pictures.every(path => typeof path === "string" && path.charAt(0) === "/")) return null;
+    return { path: result.path, count: result.count, more: result.more === true, pictures: result.pictures.slice(0, 3) };
+}
+
 // A mediaInfo result into plain numbers and EXIF text, or null when
 // malformed. Missing EXIF fields default to empty and orientation 1 so an
 // older reply shape cannot break the preview pane.
@@ -352,6 +360,7 @@ var kinds = {
     thumbnail: "thumbnail",
     mediaInfo: "mediaInfo",
     readText: "readText",
+    peekFolder: "peekFolder",
     devices: "devices",
     mountDevice: "mountDevice",
     unmountDevice: "unmountDevice",
@@ -376,6 +385,7 @@ function validatorFor(kind) {
     if (kind === kinds.thumbnail) return validateThumbnailResult;
     if (kind === kinds.mediaInfo) return validateMediaInfoResult;
     if (kind === kinds.readText) return validateReadTextResult;
+    if (kind === kinds.peekFolder) return validatePeekResult;
     if (kind === kinds.devices) return validateDevicesResult;
     if (kind === kinds.mountDevice || kind === kinds.unmountDevice || kind === kinds.ejectDevice) return validateDeviceActionResult;
     if (kind === kinds.setClipboard) return validateClipboardStateResult;
@@ -398,6 +408,7 @@ if (typeof module !== "undefined" && module.exports) {
         validateThumbnailResult: validateThumbnailResult,
         validateMediaInfoResult: validateMediaInfoResult,
         validateReadTextResult: validateReadTextResult,
+        validatePeekResult: validatePeekResult,
         validateDevicesResult: validateDevicesResult,
         validateDeviceActionResult: validateDeviceActionResult,
         validatePermissionsResult: validatePermissionsResult,

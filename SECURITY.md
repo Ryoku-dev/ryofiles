@@ -1860,6 +1860,24 @@ Previews may now be up to 1024 pixels (512 before). They come from the same
 decoders under the same caps. Verified with `go test ./...`,
 `node quickshell/lib/reader.test.mjs` and `tests/preview-pane.sh`.
 
+### 2026-12-23, a look into a folder for its icon
+
+New backend command `peekFolder`: one path in; the number of visible entries
+and the paths of the first three pictures out. It reads names only, at most
+513 of them, and opens no file in the folder.
+
+- The folder is opened with `O_NOFOLLOW` and refused when it is a link, not a
+  folder, or on another file system than its parent, so drawing an icon cannot
+  mount an automount point or wake a network share.
+- The pictures it names go through the existing thumbnail command and its
+  sandbox. The reply is validated in `protocol.js`: absolute paths, three at
+  most. A failure draws a plain folder and says nothing.
+- Text tiles use the existing `readText`, 24 lines, asked only for tiles near
+  the screen.
+
+Verified with `go test -run TestPeekFolder ./...` (links, files, `/proc`, a
+missing path, a folder past the limit) and `protocol.test.mjs`.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

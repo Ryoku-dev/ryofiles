@@ -19,6 +19,25 @@ ShellRoot {
         TestCase {
             when: main.usingBackend && main.devices.length > 0
 
+            function usbRow() {
+                const all = [];
+                (function walk(item) {
+                    if (item.objectName === "deviceRow" && item.device && item.device.device === "/dev/sdb1") all.push(item);
+                    for (const child of item.children) walk(child);
+                })(main);
+                compare(all.length, 1);
+                return all[0];
+            }
+            function choose(action) {
+                const menu = findChild(main, "deviceMenu");
+                const items = findChild(main, "deviceMenuItems");
+                const row = usbRow();
+                mouseClick(row, row.width / 2, row.height / 2, Qt.RightButton);
+                tryCompare(menu, "visible", true);
+                items.triggered(items.items.findIndex(entry => entry.action === action));
+                tryCompare(menu, "visible", false);
+            }
+
             function test_device_mount_and_eject() {
                 const mountPath = Quickshell.env("DEVICE_MOUNT_PATH");
                 const sidebar = findChild(main, "ryofilesSidebar");
@@ -32,13 +51,10 @@ ShellRoot {
                 const confirm = findChild(main, "ejectConfirm");
                 verify(confirm, "eject confirmation missing");
 
-                const trailing = findChild(main, "deviceTrailing");
-                verify(trailing, "device size missing from removable device row");
-                compare(trailing.text, "8G");
-
                 const mountConfirm = findChild(main, "mountConfirm");
                 verify(mountConfirm, "mount confirmation missing");
-                const deviceRow = findChild(main, "deviceRow");
+                const deviceRow = usbRow();
+                compare(deviceRow.note, "not mounted");
                 verify(deviceRow, "device row missing");
                 mouseClick(deviceRow);
                 tryVerify(() => mountConfirm.opened);
@@ -47,10 +63,7 @@ ShellRoot {
                 tryVerify(() => !mountConfirm.opened);
                 wait(300);
 
-                const mountIcon = findChild(main, "deviceMount");
-                verify(mountIcon, "mount icon missing from unmounted device row");
-                tryVerify(() => mountIcon.visible);
-                mouseClick(mountIcon);
+                choose("mount");
                 tryCompare(main, "currentPath", mountPath);
                 tryVerify(() => {
                     const mounted = main.devices.find(device => device.device === "/dev/sdb1");
@@ -61,7 +74,7 @@ ShellRoot {
                 compare(sidebar.deviceMenuItems(mounted).map(entry => entry.action).join(","), "openInNewTab,unmount,eject");
                 const deviceMenu = findChild(sidebar, "deviceMenu");
                 const deviceMenuItems = findChild(sidebar, "deviceMenuItems");
-                const mountedRow = findChild(main, "deviceRow");
+                const mountedRow = usbRow();
                 verify(deviceMenu !== null && deviceMenuItems !== null && mountedRow !== null);
                 mouseClick(mountedRow, mountedRow.width / 2, mountedRow.height / 2, Qt.RightButton);
                 tryCompare(deviceMenu, "visible", true);
@@ -70,22 +83,16 @@ ShellRoot {
                 tryCompare(deviceMenu, "visible", false);
                 tryVerify(() => main.tabs.length === 2);
                 compare(main.currentPath, mountPath);
-                const eject = findChild(main, "deviceEject");
-                verify(eject, "eject icon missing from removable device row");
-                tryVerify(() => eject.visible);
-                const unmountIcon = findChild(main, "deviceUnmount");
-                verify(unmountIcon, "unmount icon missing from mounted device row");
-                tryVerify(() => unmountIcon.visible);
-                mouseClick(unmountIcon);
+                // the open disk can be let go from its own sheet
+                const letGo = findChild(main, "letGoDisk");
+                tryVerify(() => letGo.visible);
+                choose("unmount");
                 tryVerify(() => {
                     const unmounted = main.devices.find(device => device.device === "/dev/sdb1");
                     return unmounted && !unmounted.mounted && unmounted.path === "";
                 });
                 tryVerify(() => main.currentPath !== mountPath);
-                const ejectAfter = findChild(main, "deviceEject");
-                verify(ejectAfter, "eject icon missing after unmount");
-                tryVerify(() => ejectAfter.visible);
-                mouseClick(ejectAfter);
+                choose("eject");
                 tryVerify(() => confirm.opened);
                 confirm.close();
                 compare(main.currentPath !== mountPath, true);

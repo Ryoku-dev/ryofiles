@@ -21,6 +21,13 @@ var iconByKind = {
     file: "text-x-generic"
 };
 
+// the mark on the page of a file that has no picture of its own
+var glyphByKind = {
+    text: "description", image: "image", audio: "music_note", video: "movie", archive: "folder_zip",
+    document: "picture_as_pdf", computer: "computer", partition: "hard_drive", ssd: "hard_drive",
+    hdd: "hard_drive", drive: "hard_drive", link: "link", file: "draft"
+};
+
 var detailByKind = {
     dir: "Folder",
     link: "Link",
@@ -44,6 +51,17 @@ function own(map, kind) {
 
 function iconFor(kind) {
     return own(iconByKind, kind) || iconByKind.file;
+}
+
+function glyphFor(kind) {
+    return own(glyphByKind, kind) || glyphByKind.file;
+}
+
+// The ending of a name, short enough to print on its page.
+function ending(name) {
+    var at = String(name).lastIndexOf(".");
+    var end = at > 0 ? String(name).slice(at + 1) : "";
+    return end.length <= 5 ? end.toUpperCase() : "";
 }
 
 function detailFor(kind) {
@@ -125,6 +143,19 @@ function formatDate(unixSeconds) {
     return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate());
 }
 
+// The same moment the way people say it: { day, time }, where day is "Today",
+// "Yesterday" or the date. now is a Date, so a test can hold it still.
+function when(unixSeconds, now) {
+    if (typeof unixSeconds !== "number" || unixSeconds <= 0) return { day: "", time: "" };
+    var date = new Date(unixSeconds * 1000);
+    var clock = String(date.getHours()).padStart(2, "0") + ":" + String(date.getMinutes()).padStart(2, "0");
+    var before = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    var same = function (a, b) { return a.toDateString() === b.toDateString(); };
+    if (same(date, now)) return { day: "Today", time: clock };
+    if (same(date, before)) return { day: "Yesterday", time: clock };
+    return { day: formatDate(unixSeconds), time: "" };
+}
+
 function basename(path) {
     return String(path).split("/").pop();
 }
@@ -141,6 +172,8 @@ function dirname(path) {
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         iconFor: iconFor,
+        glyphFor: glyphFor,
+        ending: ending,
         detailFor: detailFor,
         fileName: fileName,
         fileType: fileType,
@@ -152,6 +185,7 @@ if (typeof module !== "undefined" && module.exports) {
         basename: basename,
         dirname: dirname,
         formatSize: formatSize,
-        formatDate: formatDate
+        formatDate: formatDate,
+        when: when
     };
 }

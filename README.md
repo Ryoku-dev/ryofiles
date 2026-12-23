@@ -271,23 +271,25 @@ when changing code instead of launching from the app menu.
 | In Settings: Ctrl+K / / | Focus Settings search |
 | In Settings: Ctrl+Tab / Ctrl+Shift+Tab | Next / previous Settings page |
 
-Folder tabs open from **New Tab** in the three-dot menu or **Ctrl+T** and
-appear once a second tab exists. Each tab keeps its own folder, back and
-forward history, search bar state and selection; the strip lines up with the
-file list pane and tabs can be dragged to reorder. Right-click a folder, a
-sidebar place or a mounted device to open it in a new tab. Sidebar context
-menus open at the pointer.
+The open folder is the sheet. The folders above it stand in the long line at
+its side, from the root of its place down; click one to go back up to it. Other
+tabs stand below them. Open one from the **+** at the foot of the rail, the
+three-dot menu or **Ctrl+T**. Each tab keeps its own folder, back and forward
+history, search and selection. Drag a tab along the line to reorder it, click it
+with the middle button or press its cross to close it. Right-click a folder, a
+place or a mounted device to open it in a new tab.
 
 Tabs and their state are saved when the app closes and restored the next time
 it opens: folders, order, active tab, history, search bar state and
 selection, with an active search rerun on restore. The very first launch —
 or a session file that is missing or unreadable — opens the home folder.
 
-Search opens from the toolbar button, **Ctrl+F**, **Ctrl+Shift+F** or
+Search in the bar at the foot, with **Ctrl+F**, **Ctrl+Shift+F** or
 **Search files** in the three-dot menu. **Here** searches the open folder and
 its subfolders; **Everywhere** searches from the filesystem root, skipping
 system virtual folders. Filters narrow results by type, size, modified date
-and text content, and the scope choice is remembered.
+and text content, and the scope choice is remembered. Text that starts with `/`
+or `~` is a path to go to; **Ctrl+L** puts the open folder's path there.
 
 The open folder refreshes when another app creates, renames, deletes or edits
 a file, including selection details, previews and open search results. Trash
@@ -296,7 +298,7 @@ is not watched; **F5** or **Ctrl+R** still refreshes manually.
 **Settings** covers View defaults including sidebar icon colours (the
 wallpaper accent or fixed Material category hues), the preview cache, updates
 and keyboard shortcuts. With `LITHIC_DESIGN=material`, `adwaita` or `fluent`
-the window follows that design; engraved ornaments appear only in Lithic.
+the window follows that design.
 
 In any layout, **Ctrl+click** toggles individual items and **Shift+click**
 selects a range. Click blank space to clear the selection.
@@ -318,7 +320,7 @@ the right or scroll over it with the mouse wheel. This keeps your selection.
   Press **Escape** to cancel the drag or dismiss the menu.
 - Hold **Ctrl** when dropping to copy without the menu. If a name already
   exists, Ryofiles leaves that item alone. Other items can still succeed.
-- Drop one folder on the **Places** heading to pin it.
+- Drop one folder on the free space of the rail to pin it.
 - Drag out of the window to offer local files to another app. Drop local
   files from another app onto a folder, a Place or the open pane and confirm
   **Copy**. Transfers between apps are copy-only. Trash takes no drops.
@@ -342,16 +344,15 @@ filesystem that supports unnamed temporary files.
 
 Open the **three-dot menu** and click **Layout**. The submenu opens to the
 left, or to the right in right-to-left interfaces. Ryofiles remembers your
-layout between launches. The toolbar's layout button cycles through
-**List → Grid → Details → List**. Its icon shows the next view, and returning
-to List restores your preferred column count.
+layout between launches. The three buttons at the top right choose **Grid**,
+**List** and **Details**.
 
 - **List** shows **1, 2 or 3 files across**, each with an icon or preview
   and its name. Narrow panes temporarily show fewer files across. Widen the
   pane or reduce the icon size to bring the remaining columns back.
 - **Grid** shows preview tiles. A single row stays compact. With multiple
   rows, the gaps between tiles match the space along both sides of the pane.
-  Names wrap across up to three lines. If a name still needs more space,
+  Names wrap across up to two lines. If a name still needs more space,
   the middle of the last line becomes an ellipsis so you can see the ending.
 - **Details** shows one file per row with **Name, Type, Size and Modified**.
   Size shows file sizes and counts the immediate contents of folders.

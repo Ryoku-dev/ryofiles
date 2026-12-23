@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A new window.** The open folder is a sheet with its name on a folder tab. The folders above it stand in one long line at its side, with your other tabs below them, so one click goes up any number of levels. Places are plain icons at the edge.
+- **One slim bar at the foot does the finding and the going.** Type to search, or start with `/` or `~` to go to a path. It also says what just happened, with Undo beside it, holds the files you cut or copied until you put them down, and shows running jobs. It grows only when it has more to show.
+- **Folders show what is in them.** They are drawn in your colours, with their first pictures looking out and a count of what is inside. The pictures rise under the pointer, and opening the folder deals its files out of it.
+- **Text files show their first lines** as a small page, Markdown and code included. Films carry a play mark, and other files say what they are.
+- **Pictures are sharp on dense screens** and share one height, so rows line up. Very wide ones are trimmed at the sides in the grid only.
+- **New installs start in Grid** at the third size. Your own choice stays.
+- **List rows are half as high** at each size.
+
 - **A click tells you about a file first.** The panel at the right is on by default. It shows the picture in its own shape or the first lines, the facts, and what can be done with the file. With nothing chosen it says what the folder holds, so the files never move under the pointer. Ctrl+I hides it.
 - **Look closer without leaving the folder.** Space or a double click grows a picture out of the panel, and the arrow keys go to the next one. Space or Escape puts it back.
 - **Read text here.** Markdown is laid out as a page, with its tables, tasks, code and pictures, or shown as written. Code is coloured in about thirty languages with line numbers, and JSON on one line is laid out to read. The first MiB is read, nothing from the web is loaded, and a link opens only when clicked.

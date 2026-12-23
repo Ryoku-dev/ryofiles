@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validatePeekResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
@@ -273,6 +273,13 @@ check("validates pages to read", () => {
         assert.equal(validateReadTextResult(bad), null);
 });
 
+check("validates a look into a folder", () => {
+    assert.deepEqual(validatePeekResult({ path: "/a", count: 7, pictures: ["/a/1", "/a/2", "/a/3", "/a/4"] }),
+        { path: "/a", count: 7, more: false, pictures: ["/a/1", "/a/2", "/a/3"] });
+    for (const bad of [null, {}, { path: "/a", count: -1, pictures: [] }, { path: "/a", count: 1 }, { path: "/a", count: 1, pictures: ["b.jpg"] }])
+        assert.equal(validatePeekResult(bad), null);
+});
+
 check("every declared reply kind maps to a validator", () => {
     const validators = {
         listDir: validateListResult,
@@ -284,6 +291,7 @@ check("every declared reply kind maps to a validator", () => {
         thumbnail: validateThumbnailResult,
         mediaInfo: validateMediaInfoResult,
         readText: validateReadTextResult,
+        peekFolder: validatePeekResult,
         devices: validateDevicesResult,
         mountDevice: validateDeviceActionResult,
         unmountDevice: validateDeviceActionResult,

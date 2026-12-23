@@ -27,8 +27,8 @@ than fixed ad hoc.
 
 ## Navigation and search
 
-- Search opens from the toolbar search button, Ctrl+F, Ctrl+Shift+F or Search
-  files in the three-dot menu as a bar above the file list pane. Here searches
+- Search is in the bar at the foot, also with Ctrl+F, Ctrl+Shift+F or Search
+  files in the three-dot menu. Here searches
   the open folder and its subfolders; Everywhere searches from the filesystem
   root and skips top-level virtual folders (/proc, /sys, /dev and /run), and
   the chosen scope is remembered. Search filters by name, type, size, modified
@@ -38,14 +38,14 @@ than fixed ad hoc.
   counting the large ones in the status line. Hidden files and folders follow
   the Ctrl+H toggle. Search is unavailable in Trash, and each tab keeps its
   own search; a restored tab brings back its query, filters and open bar and
-  reruns the search. The sidebar has no search field.
+  reruns the search.
 - There is no split view. The three-dot menu has no Split View entry.
 - Tabs are saved in `~/.config/ryofiles/session.json` and restored at launch:
   each tab's folder, back and forward history, search bar state and
   selection, plus the tab order and the active tab. Search results
   themselves are not saved — a restored search reruns — and a missing,
   unreadable or malformed session falls back to opening Home.
-- There are no recent or frequent folders, no breadcrumb editing,
+- There are no frequent folders,
   typing jumps to a name but does not search, and there is no drag reordering of pinned Places entries. Adding and
   removing pins works.
 - Network shares such as SMB and NFS are not supported. Only local filesystems
@@ -57,9 +57,8 @@ than fixed ad hoc.
   numbered name) and Replace, which moves the existing item to Trash first.
   Link conflicts still refuse with the existing-name message.
 - Copy and move have no detailed progress dialog with pause and resume. The
-  sidebar work panel shows running work and lets you dismiss finished rows; a
-  running copy or move cannot be cancelled yet.
-- There is no bulk rename, duplicate, open-with chooser, middle-click open or
+  bar at the foot shows running work and can stop it.
+- There is no bulk rename, duplicate, open-with chooser or
   session operation history.
 - Undo and Redo live in memory for the current session and are lost when the
   app closes. They cover renames, same-filesystem moves, Trash and Restore,

@@ -56,7 +56,9 @@ MouseArea {
             opened();
     }
 
+    readonly property bool dropping: drop.containsDrag
     FileDropArea {
+        id: drop
         anchors.fill: parent
         transfer: pointer.transfer
         folder: pointer.entry.kind === "dir" ? pointer.entry.path : ""

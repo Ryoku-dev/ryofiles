@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { iconFor, detailFor, fileName, fileType, iconName, decorate, fileFolder, rowName, basename, dirname, formatSize, formatDate, contentOpacity } = require("./files.js");
+const Files = require("./files.js");
+const { iconFor, detailFor, fileName, fileType, iconName, decorate, fileFolder, rowName, basename, dirname, formatSize, formatDate, contentOpacity } = Files;
 
 assert.equal(iconFor("dir"), "folder");
 assert.equal(iconFor("link"), "emblem-symbolic-link");
@@ -74,4 +75,17 @@ assert.equal(rowName({ name: "a.txt", relative: "a.txt" }), "a.txt");
 assert.equal(found[0].hidden, false);
 assert.equal(contentOpacity(true), 0.55);
 assert.equal(contentOpacity(false), 1);
+{
+    const now = new Date(2026, 0, 1, 9, 30);
+    const at = (...parts) => new Date(...parts).getTime() / 1000;
+    assert.deepEqual(Files.when(at(2026, 0, 1, 5, 7), now), { day: "Today", time: "05:07" });
+    assert.deepEqual(Files.when(at(2025, 11, 31, 23, 59), now), { day: "Yesterday", time: "23:59" });
+    assert.deepEqual(Files.when(at(2025, 11, 30, 12, 0), now), { day: "2025-12-30", time: "" });
+    assert.equal(Files.when(0, now).day, "");
+    assert.equal(Files.ending("a.tar.gz"), "GZ");
+    for (const name of ["README", ".bashrc", "a.verylongend"]) assert.equal(Files.ending(name), "");
+    assert.equal(Files.glyphFor("audio"), "music_note");
+    assert.equal(Files.glyphFor("toString"), Files.glyphFor("file"));
+}
+
 console.log("ok files");

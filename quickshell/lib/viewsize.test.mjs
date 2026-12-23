@@ -36,7 +36,7 @@ const base = {
 
     const maximum = ViewSize.metrics("maximum", base);
     assert.equal(maximum.imageSize, 288);
-    assert.equal(maximum.labelSize, 21);
+    assert.equal(maximum.labelSize, 17);
     assert.equal(maximum.captionSize, 15);
     assert.equal(maximum.inset, 13);
     assert.equal(maximum.rowHeight, 324);
@@ -46,7 +46,7 @@ const base = {
         assert.equal(m.itemGap, 10);
         assert.ok(m.imageSize > 0);
         assert.ok(m.imageSize <= m.rowHeight);
-        assert.ok(m.labelSize >= base.label);
+        assert.ok(m.labelSize >= base.label - 1);
     }
 
     assert.deepEqual(ViewSize.modes.map(mode => ViewSize.metrics(mode, base).inset),
@@ -54,21 +54,22 @@ const base = {
 }
 
 {
-    // Step five at 644 px: two 223 px tiles and three equal 66 px gaps.
+    // Step five at 644 px: two tiles 274 wide plus their padding, and three equal gaps.
     const grid = ViewSize.modes.map(mode => ViewSize.gridMetrics(644, mode, base, 55));
-    assert.deepEqual(grid.map(g => g.columns), [5, 4, 4, 3, 2, 2, 1]);
-    assert.deepEqual(grid.map(g => g.tileWidth), [115, 124, 135, 178, 223, 269, 314]);
-    assert.equal(grid[4].cellWidth, 289);
-    assert.equal(ViewSize.gridMetrics(647, "huge", base, 3).cellWidth, 290,
-        "three more pixels add one to each gap, including both edges");
+    assert.deepEqual(grid.map(g => g.artWidth), [43, 101, 158, 216, 274, 331, 389], "art is wider than high");
+    assert.deepEqual(grid.map(g => g.columns), [5, 5, 3, 2, 2, 1, 1]);
+    assert.equal(grid[4].tileWidth, 294);
+    assert.ok(Math.abs(grid[4].cellWidth - 294 - 56 / 3) < 1e-9);
     for (const count of [0, 1, 2])
-        assert.equal(ViewSize.gridMetrics(644, "huge", base, count).cellWidth, 233,
+        assert.equal(ViewSize.gridMetrics(644, "huge", base, count).cellWidth, 304,
             "a folder or search result with only one row stays compact");
     assert.equal(ViewSize.gridMetrics(644, "huge", base, 3).cellWidth, grid[4].cellWidth,
         "a partial final row follows the same columns");
-    assert.equal(ViewSize.gridMetrics(657, "maximum", base, 4).columns, 1);
-    assert.equal(ViewSize.gridMetrics(658, "maximum", base, 4).columns, 2);
     assert.equal(ViewSize.gridMetrics(0, "maximum", base, 4).columns, 1);
+    // a search says under each name where the file lies
+    assert.equal(ViewSize.gridMetrics(644, "large", base, 9, true).cellHeight
+        - ViewSize.gridMetrics(644, "large", base, 9).cellHeight, ViewSize.metrics("large", base).captionLine);
+    for (const g of grid) assert.ok(g.pictureSize >= g.artWidth, "a picture is asked for at least as wide as it is shown");
 }
 
 {
@@ -78,9 +79,9 @@ const base = {
         const m = ViewSize.metrics(mode, base);
         assert.equal(list.columns, 2, "a normal pane lists two across");
         assert.ok(Math.abs(pane - m.itemGap - list.columns * list.cellWidth) < 0.001);
-        assert.equal(list.cellHeight - m.itemGap, m.imageSize + 2 * m.inset,
+        assert.equal(list.cellHeight - m.itemGap, list.imageSize + 2 * m.inset,
             "the List highlight has the same padding above, below and beside the preview");
-        assert.equal(list.imageSize, m.imageSize);
+        assert.equal(list.imageSize, Math.max(24, Math.round(m.imageSize / 2)), "a row takes half a tile's picture");
     }
 
     const narrow = ViewSize.listMetrics(400, "normal", base);
@@ -94,18 +95,18 @@ const base = {
     // pane margins, so the prefetch count must agree even on wide screens.
     for (const mode of ViewSize.modes) {
         const m = ViewSize.metrics(mode, base);
-        assert.equal(m.gridNameGap, 2, "Grid keeps the filename close at every preview size");
+        assert.equal(m.gridNameGap, base.gap, "Grid leaves room for the ring between art and name");
         assert.equal(m.gap, base.gap, "List keeps the existing icon-to-name gap");
-        const contentHeight = m.imageSize + m.gridNameGap + 3 * m.labelLine + m.captionLine;
-        const contentWidth = Math.max(m.imageSize, 7 * m.labelSize);
-        assert.ok(m.labelLine / m.labelSize >= base.labelLine / base.label);
+        const contentHeight = m.imageSize + m.gridNameGap + 2 * m.labelLine;
+                assert.ok(m.labelLine / m.labelSize >= base.labelLine / base.label);
         for (let pane = 400; pane <= 1920; pane++) {
             const grid = ViewSize.gridMetrics(pane, mode, base, 100);
+            const contentWidth = Math.max(Math.min(Math.round(m.imageSize * 1.35), pane - 2 * m.inset - 20), 7 * m.labelSize);
             const list = ViewSize.listMetrics(pane, mode, base);
             const gap = grid.cellWidth - grid.tileWidth;
             const trailingGap = pane - grid.columns * grid.cellWidth;
             assert.equal(grid.tileWidth, contentWidth + 2 * m.inset);
-            assert.equal(grid.nameLines, 3, "all sizes allow three lines above the caption");
+            assert.equal(grid.nameLines, 2, "all sizes allow two lines");
             assert.ok(gap >= 10, "tile padding and the minimum gap always fit");
             assert.ok(Math.abs(trailingGap - gap) < 1e-9, "both edges match the gaps between tiles");
             assert.equal(Math.floor(pane / grid.cellWidth), grid.columns);
@@ -113,9 +114,8 @@ const base = {
                 "wrap only when another tile would crowd the row");
             assert.equal(grid.cellHeight - contentHeight - 2 * m.inset, 10);
             assert.ok(list.columns >= 1 && list.columns <= 2, "list keeps a sane column count");
-            assert.ok(list.cellWidth >= m.imageSize + 2 * m.inset + m.itemGap + m.gap,
+            assert.ok(list.cellWidth >= list.imageSize + 2 * m.inset + m.itemGap + m.gap,
                 "the List preview and its padding fit inside the row");
-            assert.equal(grid.imageSize, list.imageSize, "both views keep one icon size");
         }
     }
     assert.equal(ViewSize.gridMetrics(600, "normal", base, 12).columns, 4,
@@ -146,12 +146,12 @@ const base = {
     const normal = ViewSize.detailsMetrics("normal", base);
     const maximum = ViewSize.detailsMetrics("maximum", base);
     assert.deepEqual(compact,
-        { iconSize: 28, inset: 5, rowHeight: 48, labelSize: 15, detailSize: 13 });
+        { iconSize: 28, inset: 5, rowHeight: 48, labelSize: 14, detailSize: 13 });
     assert.equal(normal.iconSize, 39);
     assert.equal(normal.rowHeight, 59);
     assert.equal(maximum.iconSize, 92);
     assert.equal(maximum.rowHeight, 116);
-    assert.equal(maximum.labelSize, 21);
+    assert.equal(maximum.labelSize, 17);
     assert.equal(maximum.detailSize, 16);
 
     let previousIcon = 0;

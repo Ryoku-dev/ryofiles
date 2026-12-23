@@ -104,6 +104,13 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
 
 - The window shows first. Anything heavy is built when it is first needed, so
   bindings that reach into a lazy part must wait for its items to exist.
+- The frame, 2026-12-23: `Sidebar` is the rail of places, `Spine` the long line
+  (folders above, then the other tabs; the open tab is the sheet itself),
+  `Sheet` the paper with its tab and bay, `FindBar` the one bar at the foot.
+  `lib/folio.js` holds every outline. The owner wants no panels, meters or
+  lists at the left. The right-click menu lies over the bar on purpose.
+- `FilePreview` draws a file in every view; `rich` is the tile. A picture asks
+  for `pictureSize`, and `Backend.pixelRatio` turns that into screen pixels.
 - Qt's JavaScript engine searches `Map` and `Set` one entry at a time. Never
   look things up in one inside a sort or a loop over a folder; a plain object
   is fast. `tests/Keyboard.qml` times this in the real engine, Node hides it.

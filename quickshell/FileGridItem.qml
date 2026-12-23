@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Ryofiles contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-// One tile in the file grid: preview over name over type, on the live design.
+// One tile in the file grid: its art over its name. The chosen one wears a ring
+// round the art, and the one under the pointer lifts.
 import QtQuick
 import Lithic
 import Ryoku.Ui.Singletons
@@ -16,17 +17,27 @@ Item {
     readonly property alias hitArea: hover
     required property FileDrag transfer
     required property var modelData
+    required property int index
+    // files that are cut wait half faded
+    property bool carried: false
     required property int tileWidth
     required property int nameLines
+    required property int artWidth
+    required property int pictureSize
     property bool isSelected: false
     signal opened(string path)
     signal picked(string path, int modifiers)
     signal contextRequested(string path, var source, real x, real y)
 
     readonly property string fileName: Files.fileName(modelData)
-    readonly property string fileType: Files.fileFolder(modelData) || Files.fileType(modelData)
+    // where a search result lies
+    readonly property string fileFolder: Files.fileFolder(modelData)
     readonly property string iconName: Files.iconName(modelData)
     readonly property real contentOpacity: Files.contentOpacity(modelData.hidden)
+
+    Arrival { id: arrival; tile: tile; view: tile.GridView.view; index: tile.index }
+    transform: arrival.moves
+    opacity: (carried ? 0.5 : 1) * (1 - arrival.away)
 
     width: GridView.view ? GridView.view.cellWidth : 0
     height: GridView.view ? GridView.view.cellHeight : 0
@@ -44,32 +55,55 @@ Item {
 
     // Leave the flexible gap before the tile. Mirroring moves it to the
     // other side, and blank space stays available for the pane menu.
-    StateWash {
+    Item {
         id: highlight
-        visible: Viewport.onScreen(tile.attachedView, tile.y + y, height)
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.topMargin: Config.viewMetrics.itemGap / 2
         width: tile.tileWidth
-        height: caption.y + caption.height + tile.inset - y
-        part: "tile"
-        selected: tile.isSelected
-        hovered: hover.containsMouse
-        pressSource: hover
+        height: (caption.visible ? caption.y + caption.height : nameLabel.y + nameLabel.height) + tile.inset - y
     }
+
+    property real lifted: hover.containsMouse || hover.dropping ? 1 : 0
+    Behavior on lifted { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
 
     FilePreview {
         id: preview
         anchors.horizontalCenter: highlight.horizontalCenter
         anchors.top: highlight.top
-        anchors.topMargin: tile.inset
+        anchors.topMargin: tile.inset - 4 * tile.lifted
         modelData: tile.modelData
         iconName: tile.iconName
+        rich: true
         imageSize: Config.viewMetrics.imageSize
+        artWidth: tile.artWidth
+        pictureSize: tile.pictureSize
+        lifted: tile.lifted
+        chosen: tile.isSelected
         verticalAlignment: Image.AlignBottom
         nearViewport: tile.nearViewport
         priority: tile.onScreen ? 0 : 1
         opacity: tile.contentOpacity
+        // a half faded folder must not show its pictures through the flap
+        layer.enabled: preview.isFolder && tile.opacity * opacity < 1
+    }
+
+    CutRect {
+        readonly property Item art: preview.art
+        property real grow: tile.isSelected ? 4 : 0
+        visible: opacity > 0 && art !== null
+        width: art ? art.width + 2 * grow : 0
+        height: art ? art.height + 2 * grow : 0
+        anchors.horizontalCenter: preview.horizontalCenter
+        anchors.bottom: preview.bottom
+        anchors.bottomMargin: -grow
+        design: Lithic.style.shape === "round" ? "native" : ""
+        cut: preview.corner + (preview.corner > 0 ? grow * (design ? 1 : 0.6) : 0)
+        strokeColor: Tone.accent
+        strokeWidth: 2
+        opacity: tile.isSelected && !preview.isFolder ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+        Behavior on grow { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutCubic } }
     }
 
     FontMetrics {
@@ -95,8 +129,7 @@ Item {
     Label {
         id: nameLabel
         anchors.horizontalCenter: highlight.horizontalCenter
-        anchors.top: preview.bottom
-        anchors.topMargin: Config.viewMetrics.gridNameGap
+        y: highlight.y + tile.inset + preview.height + Config.viewMetrics.gridNameGap
         width: Math.max(0, highlight.width - 2 * tile.inset)
         lineHeight: Config.viewMetrics.labelLine
         height: lineCount * lineHeight
@@ -106,8 +139,7 @@ Item {
         textFormat: Text.PlainText
         text: GridName.layout(tile.fileName, width, tile.nameLines, nameMetrics)
         typeRole: "row"
-        // a round design's chosen tile reads in its own on-colour
-        ink: tile.isSelected && !Tone.engraved ? Tone.rowOnInk : Lithic.fg
+        ink: tile.isSelected ? Lithic.goldInk : Lithic.fg
         font.pixelSize: Config.viewMetrics.labelSize
         elide: Text.ElideNone
         clip: true
@@ -123,10 +155,11 @@ Item {
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         maximumLineCount: 1
-        text: I18n.tr(tile.fileType)
+        visible: tile.fileFolder !== ""
+        text: tile.fileFolder
         typeRole: "caption"
         font.pixelSize: Config.viewMetrics.captionSize
-        elide: Text.ElideRight
+        elide: Text.ElideMiddle
         opacity: tile.contentOpacity
     }
 

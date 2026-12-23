@@ -27,6 +27,7 @@ Item {
     property int refreshTick: 0
     // the folder on screen, shown while nothing is chosen
     property string folderTitle: ""
+    property string folderPath: ""
     property var files: []
     property bool atTrash: false
     // up to three chosen pictures, for the fan
@@ -88,7 +89,8 @@ Item {
                     ? pane.folderSize.size : pane.stat.size;
                 out.push({ label: "Size", value: Files.formatSize(size), kind: "mono" });
             }
-            out.push({ label: "Modified", value: Files.formatDate(pane.stat.modified), kind: "mono" });
+            const when = Files.when(pane.stat.modified, new Date());
+            out.push({ label: "Modified", value: I18n.tr(when.day) + (when.time ? " " + when.time : ""), kind: "mono" });
             if (folder && pane.folderSize && !pane.folderSize.error) {
                 out.push({
                     label: "Contains",
@@ -221,6 +223,14 @@ Item {
         easing.type: Easing.OutCubic
     }
 
+    CutRect {
+        anchors.fill: parent
+        part: "pane"
+        fill: Tone.pane
+        strokeWidth: 1
+        strokeColor: Tone.paneStroke
+    }
+
     Flickable {
         id: scroller
         anchors.top: parent.top
@@ -245,8 +255,8 @@ Item {
                 id: stage
                 width: parent.width
                 // a picture keeps its own shape
-                height: generated.visible ? Math.round(Math.max(96, Math.min(196, width * generated.implicitHeight / Math.max(1, generated.implicitWidth))))
-                    : pane.readable ? 178 : 124
+                height: generated.visible ? Math.round(Math.max(96, Math.min(250, width * generated.implicitHeight / Math.max(1, generated.implicitWidth))))
+                    : pane.readable ? 190 : 150
                 scale: 0.975 + 0.025 * pane.settled
 
                 CutRect {
@@ -316,18 +326,27 @@ Item {
                     }
                 }
 
-                Image {
-                    id: fallback
+                Loader {
                     anchors.centerIn: parent
-                    width: 64
-                    height: width
-                    source: pane.single ? Icons.path(Files.iconFor(pane.entry.kind), "text-x-generic")
-                        : Icons.path(pane.atTrash ? "user-trash" : "folder", "folder")
-                    sourceSize.width: width * 2
-                    sourceSize.height: height * 2
-                    fillMode: Image.PreserveAspectFit
-                    visible: !generated.visible && !pane.readable && pane.selectedCount < 2
+                    active: !generated.visible && !pane.readable && pane.selectedCount < 2
+                    sourceComponent: pane.atTrash && !pane.single ? emptied : sign
                 }
+                Component {
+                    id: sign
+                    FilePreview {
+                        rich: true
+                        imageSize: 100
+                        artWidth: 128
+                        behind: Lithic.mix(Tone.pane, Lithic.fg, 0.045)
+                        lifted: signHover.hovered ? 1 : 0
+                        Behavior on lifted { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
+                        // the pane asks for the picture itself
+                        nearViewport: isFolder
+                        modelData: pane.single ? pane.entry : { path: pane.folderPath, name: pane.folderTitle, kind: "dir" }
+                        HoverHandler { id: signHover }
+                    }
+                }
+                Component { id: emptied; Glyph { name: "delete"; size: 52; ink: Lithic.fg3 } }
 
                 HoverHandler { id: stageHover; enabled: pane.lookable; cursorShape: Qt.PointingHandCursor }
                 TapHandler { enabled: pane.lookable; onTapped: pane.looked() }
