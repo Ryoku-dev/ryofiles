@@ -14,6 +14,7 @@
 - **A shelf for files from many folders.** While you drag, the bar at the foot turns into "Keep on the shelf". Drop files there, or press Ctrl+B, in as many folders as you like. The number in the bar opens the shelf in the place of the panel, and one press moves or copies all of it into the open folder. Until then every file stays where it is. The shelf is still there after you close the window.
 - **Two folders side by side.** Press F3, the button beside the views or "Open Beside" on a folder. Move or copy what is chosen from either side to the other with one press, or drag it across. Every key and menu works on the side you are in, F6 goes to the other one, and one button swaps them. Both are there again when you open the window the next time.
 - **Compare two folders.** What is the same on both sides fades. New files carry a plus and different ones a dot, and "Choose the missing" picks what the other side lacks, ready to be copied.
+- **Rename many files at once.** Choose them and press F2. Type one name and they are numbered in the order you see, or put the old name, the day and a number where you want them. Find and replace words, change the letters, and see every new name before anything happens. It names what does not work, does all of it or nothing, and one Undo takes it back.
 - **"Open" in the right-click menu of a folder opens it here,** in the same tab. It went through the desktop and could come back as another tab.
 - **Large jobs show how far they are.** Copying, extracting and compressing one large thing counts in percent.
 

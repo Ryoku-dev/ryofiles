@@ -113,6 +113,9 @@ moment in the app's day, so it gets the strictest rules.
   the folder and points to it. A key or a menu acts on the side that has the
   keyboard, never on what is chosen on the other one. What was sent is not
   chosen on arrival, so a second press cannot send it back.
+- Many new names are all given or none is. Each one is shown before, a name that
+  is taken or wanted twice holds back the button, and the disk is asked again when
+  it happens. If it changed halfway, the names already given are taken back.
 - Two files are called the same when size and time agree. What cannot be read
   counts as different, and folders both sides have are left without a word.
 - Git: a tick changes only what goes into the next commit, never a file. Undo
@@ -134,7 +137,7 @@ moment in the app's day, so it gets the strictest rules.
 
 Enforcement: `movedev_test.go`, `ob029_test.go`, `edit_test.go`, `archive_test.go`, `git_test.go`,
 `tests/file-gestures.sh`, `tests/text-editor.sh`, `tests/archive.sh`, `tests/git.sh`, `tests/shelf.sh`,
-`tests/beside.sh`,
+`tests/beside.sh`, `names_test.go`, `tests/names.sh`,
 the sandbox isolation test and the race suite.
 
 ## P5 Updates are transactional or they do not happen

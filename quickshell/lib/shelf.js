@@ -24,8 +24,14 @@ function put(list, paths) {
 // These paths are gone, and so is what was in them.
 function take(list, paths) { return list.filter(path => !paths.some(gone => within(path, gone))); }
 
-// Something got another name, itself or a folder above it.
-function follow(list, from, to) { return list.map(path => within(path, from) ? to + path.slice(from.length) : path); }
+// Things got other names, themselves or a folder above them. All at once: one
+// may have now what another was called.
+function follow(list, renamed) {
+    return list.map(path => {
+        const step = renamed.find(step => within(path, step.from));
+        return step ? step.to + path.slice(step.from.length) : path;
+    });
+}
 
 // What the list shows: the paths in their order with what the disk says.
 function rows(list, stats) {

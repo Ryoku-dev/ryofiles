@@ -46,7 +46,7 @@ FocusScope {
     property string problem: ""
     property bool read: false
     // what to choose once the folder was read
-    property string arrival: ""
+    property var arrival: ""
     property var chosen: []
     property string _anchor: ""
     property string _cursor: ""
@@ -66,7 +66,8 @@ FocusScope {
         if (path === root.path) return root.load();
         root.files = [];
         root.chosen = [];
-        root._anchor = root._cursor = root.problem = root.arrival = "";
+        root._anchor = root._cursor = root.problem = "";
+        root.arrival = "";
         root.read = false;
         board.contentY = 0;
         root.path = path;
@@ -94,13 +95,15 @@ FocusScope {
             root.problem = "";
             root.read = true;
             root.files = Files.decorate(entries);
-            const found = root.arrival;
+            const wanted = {};
+            [].concat(root.arrival || []).forEach(path => wanted[path] = true);
             root.arrival = "";
-            if (!found || !root.find(found)) return;
-            root._anchor = root._cursor = found;
+            const found = root.rows.filter(entry => wanted[entry.path]).map(entry => entry.path);
+            if (!found.length) return;
+            root._anchor = root._cursor = found[0];
             // files that wait on the other side stay what is carried
-            if (!root.otherChosen.length) root.chosen = [found];
-            Qt.callLater(() => root._reveal(found));
+            if (!root.otherChosen.length) root.chosen = found;
+            Qt.callLater(() => root._reveal(found[0]));
         }, message => {
             if (turn !== root._turn) return;
             root.files = [];

@@ -269,7 +269,7 @@ when changing code instead of launching from the app menu.
 | F3 | Open a second folder beside this one, or close it |
 | F6 | Go to the other of the two folders |
 | Ctrl+Shift+N | New folder in the open location |
-| F2 | Rename the selected item |
+| F2 | Rename the chosen file, or many at once |
 | Alt+Enter | Open Properties |
 | Delete | Move to Trash; in Trash, delete selected items or empty Trash |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo the last supported action |

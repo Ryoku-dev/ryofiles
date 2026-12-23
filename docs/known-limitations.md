@@ -131,6 +131,8 @@ than fixed ad hoc.
   disk holding the running system are hidden.
 - There is no default-handler integration through `mimeapps.list`, no
   Terminal Here action and no drag to the dock.
+- The date in many new names is the day a file was changed, not the day a photo
+  was taken. A pattern that takes very long to match holds the window up.
 - Live folder icons need a per-user launcher, `jq` and the optional
   `./install.sh --adaptive-icon` systemd user watch. System packages use
   the static icon. An in-app upgrade alone leaves an older launcher unchanged.

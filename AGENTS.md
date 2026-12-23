@@ -162,6 +162,9 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
   dialogs need no second version. It reads with a callback of its own
   (`Backend.listDir(path, callback, onFailure)`) and is watched by `watchBeside`.
   `lib/beside.js` compares. `_back` brings it back after a look at a file.
+- Many new names: `lib/names.js` works them out, `RenamePane` shows them and
+  `renameAll` in the backend does them. `naming` in `MainWindow` is the list, in
+  the shown order. A `rename` in the history with several items is one request.
 - `drawerHasKeys` keeps Delete and the like from the files while a list in the
   drawer has the keyboard.
 - Git: `backend/git.go` asks in the sandbox and writes outside of it, after the

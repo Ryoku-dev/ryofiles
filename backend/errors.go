@@ -55,6 +55,7 @@ const (
 	msgBadName            = "That name cannot be used"
 	msgEnterName          = "Enter a name"
 	msgExists             = "Something with that name is already there"
+	msgRenamedPartly      = "Something changed while the names did. Look at the folder before you go on"
 	msgBadConflict        = "Choose how to handle the existing item"
 	msgNoFreeName         = "Could not find a free name"
 	msgReplaceHoldsSource = "That folder holds the item you are moving. Choose another name"

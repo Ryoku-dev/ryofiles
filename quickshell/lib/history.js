@@ -57,7 +57,7 @@ function normalizeEntry(entry) {
             clean.push(normalizeItem(entry.kind, entry.items[i]));
     }
     if (!clean.length) return null;
-    if ((entry.kind === "rename" || entry.kind === "create") && clean.length !== 1) return null;
+    if (entry.kind === "create" && clean.length !== 1) return null;
     return { kind: entry.kind, items: clean };
 }
 
@@ -183,6 +183,24 @@ function stepsFor(entry, direction) {
         return { kind: kind, command: command, steps: steps };
     }
 
+    // many new names are one request: all of them or none
+    if (kind === "rename" && normalized.items.length > 1) {
+        var renamed = normalized.items.map(function (item) {
+            return isUndo ? { from: item.to, to: item.from } : item;
+        });
+        steps.push({
+            source: renamed[0].from,
+            dest: renamed[0].to,
+            fields: {
+                paths: renamed.map(function (item) { return item.from; }),
+                names: renamed.map(function (item) { return basename(item.to); })
+            },
+            renamed: renamed,
+            items: normalized.items
+        });
+        return { kind: kind, command: "renameAll", steps: steps };
+    }
+
     for (var i = 0; i < normalized.items.length; i++) {
         var item = normalized.items[i];
         var source = isUndo ? item.to : item.from;
@@ -242,8 +260,7 @@ function applyResult(state, direction, succeededItems) {
                 clean.push(normalizeItem(entry.kind, succeededItems[i]));
         }
     }
-    var single = entry.kind === "rename" || entry.kind === "create";
-    if (clean.length > 0 && (!single || clean.length === 1)) {
+    if (clean.length > 0 && (entry.kind !== "create" || clean.length === 1)) {
         nextTarget.push({ kind: entry.kind, items: clean });
         if (nextTarget.length > MAX_ENTRIES)
             nextTarget = nextTarget.slice(nextTarget.length - MAX_ENTRIES);

@@ -27,6 +27,7 @@ type Request struct {
 	Cmd            string   `json:"cmd"`
 	Path           string   `json:"path,omitempty"`
 	Paths          []string `json:"paths,omitempty"`
+	Names          []string `json:"names,omitempty"`
 	Mode           string   `json:"mode,omitempty"`
 	Perm           *int     `json:"perm,omitempty"`
 	Name           string   `json:"name,omitempty"`

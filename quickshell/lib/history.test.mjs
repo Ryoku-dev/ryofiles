@@ -20,7 +20,6 @@ for (const bad of [
     { kind: "emptyTrash", items: [{ from: "/a", to: "/b" }] },
     { kind: "rename", items: [] },
     { kind: "rename", items: [{ from: "/a", to: "/a" }] },
-    { kind: "rename", items: [{ from: "/a", to: "/b" }, { from: "/c", to: "/d" }] },
     { kind: "move", items: [{ from: "", to: "/b" }] },
     { kind: "copy", items: [{ from: "/a", to: "/a" }] },
     { kind: "link", items: [{ from: "/a", to: "" }] },
@@ -232,6 +231,17 @@ for (let i = 0; i < History.MAX_ENTRIES + 10; i++) {
 assert.equal(full.undo.length, History.MAX_ENTRIES);
 assert.equal(full.undo[0].items[0].from, "/d/10");
 
+
+// Many new names go back in one request, and on again.
+{
+    const items = [{ from: "/d/a", to: "/d/b" }, { from: "/d/b", to: "/d/c" }];
+    const state = History.push(History.make(), { kind: "rename", items: items });
+    const undo = History.stepsFor(History.peekUndo(state), "undo"), redo = History.stepsFor(History.peekUndo(state), "redo");
+    assert.deepEqual([undo.command, undo.steps.length, undo.steps[0].fields], ["renameAll", 1, { paths: ["/d/b", "/d/c"], names: ["a", "b"] }]);
+    assert.deepEqual(redo.steps[0].fields, { paths: ["/d/a", "/d/b"], names: ["b", "c"] });
+    assert.deepEqual(undo.steps[0].renamed, [{ from: "/d/b", to: "/d/a" }, { from: "/d/c", to: "/d/b" }]);
+    assert.deepEqual(History.peekRedo(History.applyResult(state, "undo", undo.steps[0].items)), { kind: "rename", items: items });
+}
 
 // A commit is remembered with its words, and never becomes a file operation.
 {

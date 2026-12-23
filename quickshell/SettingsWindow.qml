@@ -114,7 +114,7 @@ FloatingWindow {
         title: I18n.tr("Files and history"),
         items: [
             { id: "sc-new-folder", label: I18n.tr("New folder"), keys: "Ctrl+Shift+N", kw: "create directory" },
-            { id: "sc-rename", label: I18n.tr("Rename selected item"), keys: "F2", kw: "edit name" },
+            { id: "sc-rename", label: I18n.tr("Rename what is chosen, one or many"), keys: "F2", kw: "edit name batch number" },
             { id: "sc-copy", label: I18n.tr("Copy"), keys: "Ctrl+C", kw: "clipboard" },
             { id: "sc-cut", label: I18n.tr("Cut"), keys: "Ctrl+X", kw: "move clipboard" },
             { id: "sc-paste", label: I18n.tr("Paste"), keys: "Ctrl+V", kw: "clipboard" },

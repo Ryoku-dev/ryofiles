@@ -42,6 +42,8 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return StartPathResult{Path: path}, apiErr
 	case "rename":
 		return renameEntry(req.Path, req.Name)
+	case "renameAll":
+		return renameAll(req.Paths, req.Names)
 	case "createFile", "createFolder", "createDocument":
 		return createEntry(req)
 	case "copy":

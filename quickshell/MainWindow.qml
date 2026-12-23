@@ -200,6 +200,8 @@ DesignScope {
         window._syncActiveTab();
         // a drawer over the files would hide the folder that was just opened
         if (window.drawerOver && window.drawer !== "beside" && !textPane.dirty) window._draw(window._back ? "beside" : "");
+        // the files that were to be renamed stay behind
+        if (window.drawer === "names") window._draw(window._back ? "beside" : "");
         // nothing can be put into the Trash from the side
         if (window.drawer === "beside" && window.currentPath === Protocol.trashLocation) window._draw("");
     }
@@ -258,7 +260,7 @@ DesignScope {
     readonly property bool previewPaneVisible: Config.showPreview && !window.isCompact && !window.overview
     // ── the drawer: what grows out of the panel to show more ──
     // "" is the panel itself; read shows the chosen file, changes what git says,
-    // beside is a second folder
+    // beside is a second folder, names renames many files at once
     property string drawer: ""
     property bool drawerExpanded: false
     readonly property bool panelShown: window.previewPaneVisible || window.drawer !== ""
@@ -1061,7 +1063,7 @@ DesignScope {
                 const dir = Files.dirname(fields.path);
                 const fallback = (dir === "/" ? "" : dir) + "/" + fields.name;
                 const to = (typeof result === "string" && result) ? result : fallback;
-                shelf.follow(fields.path, to);
+                shelf.follow([{ from: fields.path, to: to }]);
                 recorded.push({ from: fields.path, to: to });
             } else if (recordHistory && command === "move" && !crossDevice) {
                 const from = (typeof source === "string" && source) ? source : fields.path;
@@ -1286,7 +1288,9 @@ DesignScope {
             (step, callback) => Backend.operation(command, step.fields, (ok, code, message, result) => {
                 if (ok) {
                     completed++;
-                    if (step.record) {
+                    if (step.items) {
+                        succeeded.push(...step.items);
+                    } else if (step.record) {
                         const record = Object.assign({}, step.record);
                         // made again, it may have got another free name
                         if (step.record.fields && command === plan.kind && typeof result === "string" && result) record.to = result;
@@ -1302,8 +1306,10 @@ DesignScope {
                         }
                         succeeded.push({ from: itemFrom, to: itemTo });
                     }
-                    if (plan.kind === "rename") shelf.follow(step.source, step.dest);
-                    if (step.prune !== undefined) {
+                    if (plan.kind === "rename") shelf.follow(step.renamed || [{ from: step.source, to: step.dest }]);
+                    if (step.renamed) {
+                        window.pruneCarried(step.fields.paths);
+                    } else if (step.prune !== undefined) {
                         if (step.prune) pruned.push(step.prune);
                     } else {
                         pruned.push(step.source);
@@ -1322,7 +1328,11 @@ DesignScope {
 
                 let success = "";
                 if (ok) {
-                    if (plan.kind === "rename") {
+                    if (command === "renameAll") {
+                        success = direction === "undo"
+                            ? I18n.tr("Undid the new names of %1 items").arg(succeeded.length)
+                            : I18n.tr("Renamed %1 items").arg(succeeded.length);
+                    } else if (plan.kind === "rename") {
                         const targetName = Files.basename(plan.steps[0].dest);
                         success = direction === "undo"
                             ? I18n.tr("Undid rename to %1").arg(targetName)
@@ -1380,6 +1390,8 @@ DesignScope {
                     }
                 }
                 window.finishOperation(ok, failed, success);
+                if (ok && !window.searchActive && command === "renameAll")
+                    window.arrival = { select: plan.steps[0].renamed.map(item => item.to) };
                 if (ok && !window.searchActive && plan.kind === "trash" && direction === "undo")
                     window.arrival = { select: succeeded.map(item => item.from) };
                 if (!ok && completed) {
@@ -1517,6 +1529,10 @@ DesignScope {
             // the last one was put down
             if (window.drawer === "shelf" && !shelf.count) window.closeDrawer();
         }
+        window.pruneCarried(consumed);
+    }
+    // what was cut or copied and is not there any more
+    function pruneCarried(consumed) {
         const next = consumed === null ? null : Clipboard.prune(window.clipboard, consumed);
         if (next !== window.clipboard) {
             window.clipboard = next;
@@ -1935,6 +1951,7 @@ DesignScope {
         return files.map(file => file.name);
     }
     function startRename(paths) {
+        if (paths.length > 1) return window.openNames(paths);
         const sole = window.onlyPath(paths);
         if (!sole) return;
         const name = Files.basename(sole);
@@ -1944,6 +1961,39 @@ DesignScope {
             name, I18n.tr("Rename"), true, "",
             entry && entry.kind !== "dir" && name.lastIndexOf(".") > 0
                 ? name.lastIndexOf(".") : name.length);
+    }
+
+    // ── new names for many ──
+    // the files in question, when they were chosen in the second folder
+    property var _named: null
+    readonly property var naming: {
+        if (window.drawer !== "names" || window._named) return window._named || [];
+        const chosen = {};
+        window.selectedPaths.forEach(path => chosen[path] = true);
+        return window.shownFiles.filter(file => chosen[file.path]);
+    }
+    function openNames(paths) {
+        if (window.atTrash || !window.usingBackend) return;
+        if (window.drawer !== "names") window._named = window.atBeside ? besidePane.rows.filter(file => paths.includes(file.path)) : null;
+        window.openDrawer("names");
+        if (window.drawer === "names") Qt.callLater(renamePane.enter);
+    }
+    function renameAll(paths, names) {
+        const there = window._named !== null;
+        renamePane.busy = true;
+        Backend.operation("renameAll", { paths: paths, names: names }, (ok, code, message, result) => {
+            renamePane.busy = false;
+            if (!ok) return window.finishOperation(false, code === "unknown_command" ? I18n.tr("Update the Ryofiles backend to rename many files") : message);
+            const items = paths.map((path, at) => ({ from: path, to: result[at] }));
+            shelf.follow(items);
+            window.pruneCarried(paths);
+            window.record({ kind: "rename", items: items });
+            if (there) besidePane.arrival = result;
+            if (window.drawer === "names") window.closeDrawer();
+            if (there && window.drawer === "beside") besidePane.forceActiveFocus();
+            window.finishOperation(true, "", items.length === 1 ? I18n.tr("Renamed to %1").arg(names[0]) : I18n.tr("Renamed %1 items").arg(items.length));
+            if (!there && !window.searchActive) window.arrival = { select: result };
+        });
     }
 
     property var _propertiesFolderSizes: []
@@ -3448,7 +3498,7 @@ DesignScope {
                 id: previewPane
                 objectName: "previewPane"
                 anchors.fill: parent
-                opacity: textPane.shown || archivePane.shown || changesPane.shown || shelfPane.shown || besidePane.shown ? 0 : 1
+                opacity: textPane.shown || archivePane.shown || changesPane.shown || shelfPane.shown || besidePane.shown || renamePane.shown ? 0 : 1
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: Tone.quick } }
                 wide: window.drawer === "read"
@@ -3604,6 +3654,23 @@ DesignScope {
                     fileListPane.forceActiveFocus();
                 }
                 onUnavailable: message => window.setNotice(message, true)
+            }
+
+            RenamePane {
+                id: renamePane
+                width: textPane.width
+                x: textPane.x
+                height: parent.height
+                shown: window.drawer === "names"
+                opacity: shown ? 1 : 0
+                visible: opacity > 0
+                enabled: shown
+                Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                // it keeps what it showed while it slides away
+                Binding { target: renamePane; when: renamePane.shown; restoreMode: Binding.RestoreNone; property: "files"; value: window.naming }
+                takenIn: window.namesIn
+                onCloseWanted: window.closeDrawer()
+                onRenameWanted: (paths, names) => window.renameAll(paths, names)
             }
 
             // the edge towards the files can be taken along
@@ -3801,7 +3868,7 @@ DesignScope {
     readonly property bool dialogVisible: look.open || transferDialog.visible || createDialog.visible
         || operationDialog.visible || propertiesDialog.visible || aboutDialog.visible
         || conflictDialog.visible
-    readonly property bool textInputActive: findBar.searchField.activeFocus || textPane.typing || changesPane.typing
+    readonly property bool textInputActive: findBar.searchField.activeFocus || textPane.typing || changesPane.typing || renamePane.typing
     // the keys of a list in the drawer are not meant for the files beside it
     readonly property bool drawerHasKeys: archivePane.activeFocus || changesPane.activeFocus || shelfPane.activeFocus
     readonly property bool fileShortcutsEnabled: !window.actionsBlocked && !window.textInputActive && !window.drawerHasKeys
@@ -4008,7 +4075,7 @@ DesignScope {
     Shortcut {
         sequence: "F2"
         context: Qt.WindowShortcut
-        enabled: window.fileShortcutsEnabled && window.chosenPaths.length === 1
+        enabled: window.fileShortcutsEnabled && window.chosenPaths.length > 0
         onActivated: window.startOperation("rename", window.chosenPath)
     }
     Shortcut {
@@ -4054,6 +4121,7 @@ DesignScope {
             }
             if (textPane.shown && textPane.stepOut()) return;
             if (changesPane.shown && changesPane.stepOut()) return;
+            if (renamePane.typing) return window.closeDrawer();
             if (window.textInputActive) {
                 fileListPane.forceActiveFocus();
                 return;

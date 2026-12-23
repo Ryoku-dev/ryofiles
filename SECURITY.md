@@ -2077,6 +2077,21 @@ Verified with `shelf.test.mjs` and `tests/shelf.sh`.
 
 Verified with `TestServeWatchesTwoFolders` and `tests/beside.sh`.
 
+### 2026-12-23, many new names
+
+- `renameAll` takes up to 16384 paths and as many names. Every name passes the
+  check a single rename has, so it cannot lead out of its folder. The folders
+  are opened first, without following a link, and each step is a rename on that
+  handle that never replaces a file.
+- A name one item gives up may go to another. In a ring one item waits under a
+  hidden random name. When a step fails the ones before it are undone; if that
+  fails too, the message says that the folder has to be looked at.
+- The pattern to find is a regular expression of the reader's own, run in the
+  window over names only.
+
+Verified with `TestRenameAll`, `TestRenameAllIsAllOrNothing`, `names.test.mjs`
+and `tests/names.sh`.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

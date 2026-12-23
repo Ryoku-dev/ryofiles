@@ -31,8 +31,9 @@ Item {
         const next = Rules.take(root.paths, paths);
         if (next.length !== root.paths.length) Config.setShelf(next);
     }
-    function follow(from, to) {
-        const next = Rules.follow(root.paths, from, to);
+    // renamed: [{ from, to }]
+    function follow(renamed) {
+        const next = Rules.follow(root.paths, renamed);
         if (next.some((path, at) => path !== root.paths[at])) Config.setShelf(next);
     }
     function clear() { Config.setShelf([]); }
