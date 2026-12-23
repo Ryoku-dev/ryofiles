@@ -6,7 +6,8 @@ Type=Application
 Name=Ryofiles
 GenericName=File Manager
 Comment=Browse files and places in the Ryoku style
-Exec=/usr/bin/env RYOFILES_AUTOUPDATE=0 ryoku-ryofiles-lock /usr/bin/qs -p /usr/share/ryofiles/quickshell
+Exec=/usr/bin/env RYOFILES_AUTOUPDATE=0 ryoku-ryofiles-lock /usr/bin/qs -p /usr/share/ryofiles/quickshell -- %F
+MimeType=inode/directory;
 Terminal=false
 Icon=ryofiles
 Categories=Utility;FileManager;System;

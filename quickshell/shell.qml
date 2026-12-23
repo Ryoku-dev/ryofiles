@@ -41,6 +41,12 @@ ShellRoot {
     // starts both while the app compiles, so the first listing finds them ready.
     readonly property var warm: [Backend, Icons]
 
+    // a second launch hands its folder to this window
+    IpcHandler {
+        target: "files"
+        function open(path: string): void { if (stage.main) stage.main.openFromOutside(path); }
+    }
+
     Component.onCompleted: Quickshell.watchFiles = !Quickshell.shellDir.startsWith(
         (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/quickshell/")
 
@@ -62,6 +68,7 @@ ShellRoot {
 
         Item {
             id: stage
+            property var main: null
             anchors.fill: parent
             Connections {
                 target: stage.Window.window
@@ -72,7 +79,10 @@ ShellRoot {
                 anchors.fill: parent
                 active: window.shown && window.app.status !== Component.Loading
                 sourceComponent: window.app
-                onLoaded: item.forceActiveFocus()
+                onLoaded: {
+                    stage.main = item;
+                    item.forceActiveFocus();
+                }
                 Component.onCompleted: if (window.app.status === Component.Error) console.error(window.app.errorString())
             }
         }

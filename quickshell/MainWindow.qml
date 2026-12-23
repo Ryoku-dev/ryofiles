@@ -1344,6 +1344,20 @@ DesignScope {
         window.arrival = { select: here };
     }
 
+    // A folder another program asked for gets its own tab; a file is shown
+    // selected in its folder.
+    property string askedPath: Quickshell.env("RYOFILES_OPEN") || ""
+    function openFromOutside(path) {
+        if (path.charAt(0) !== "/") return;
+        Backend.stat([path], stats => {
+            const folder = stats[0] && (stats[0].kind === "dir" || stats[0].targetKind === "dir");
+            const place = folder ? path : Files.dirname(path);
+            if (place !== window.currentPath || window.searchActive) window.newTab(place);
+            else if (!folder) window.refreshListing();
+            window.arrival = { select: folder ? "" : path };
+        });
+    }
+
     function showRecent(date) {
         const filters = Object.assign(window.emptySearchFilters(), { date: date });
         Config.setSearchScope("here");
@@ -1844,14 +1858,18 @@ DesignScope {
             // listing older than the protected refresh must not clear it.
             if (window.partialRefresh < 0 || id > window.partialRefresh)
                 window.setNotice("", false);
-            if (!samePlace) {
-                window.clearSelection();
+            if (!samePlace) window.clearSelection();
+            if (window.arrival) {
                 const arrival = window.arrival;
                 window.arrival = null;
-                const from = arrival && arrival.select
-                    ? window.shownFiles.find(entry => entry.path === arrival.select) : null;
+                const from = window.shownFiles.find(entry => entry.path === arrival.select);
                 if (from) window.selectShown(from);
-                if (arrival && arrival.filters) window.runSearch("", arrival.filters, false);
+                if (arrival.filters) window.runSearch("", arrival.filters, false);
+            }
+            if (window.askedPath) {
+                const asked = window.askedPath;
+                window.askedPath = "";
+                window.openFromOutside(asked);
             }
             if (window.creationRefresh && id >= window.creationRefresh.id) {
                 if (samePlace) window.showCreated(window.creationRefresh);

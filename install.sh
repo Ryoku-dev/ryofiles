@@ -56,14 +56,7 @@ else
 
     mkdir -p "$HOME/.local/bin"
     ln -sfn "$here/ryoku-ryofiles-lock" "$HOME/.local/bin/ryoku-ryofiles-lock"
-    target="\"$here/ryoku-ryofiles-lock\" $(command -v qs) -p \"$here/quickshell\""
-fi
-
-# ryoku-summon focuses an open Ryofiles window instead of starting another.
-if command -v ryoku-summon >/dev/null 2>&1; then
-    launch="ryoku-summon \"Ryofiles\" $target"
-else
-    launch="$target"
+    target="\"$here/ryoku-ryofiles-lock\" $(command -v qs) -p \"$here/quickshell\" --"
 fi
 
 cat > "$apps/ryofiles.desktop" <<EOF
@@ -75,7 +68,8 @@ Type=Application
 Name=Ryofiles
 GenericName=File Manager
 Comment=Browse files and places in the Ryoku style
-Exec=$launch
+Exec=$target %F
+MimeType=inode/directory;
 Terminal=false
 Icon=ryofiles
 Categories=Utility;FileManager;System;

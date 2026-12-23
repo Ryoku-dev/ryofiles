@@ -136,7 +136,7 @@ if [ ! -x "$qs_bin" ]; then
     exit 1
 fi
 export RYOFILES_INSTALL_ROOT="$here"
-exec "$here/bin/ryoku-ryofiles-lock" "$qs_bin" -p "$here/share/ryofiles/quickshell"
+exec "$here/bin/ryoku-ryofiles-lock" "$qs_bin" -p "$here/share/ryofiles/quickshell" -- "$@"
 LAUNCHER
 chmod 755 "$out/bin/ryofiles"
 

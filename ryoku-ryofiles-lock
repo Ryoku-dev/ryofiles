@@ -18,5 +18,19 @@ if [ -L "$lock" ] || { [ -e "$lock" ] && [ ! -f "$lock" ]; }; then
 	exit 1
 fi
 
+# Everything after -- is a folder or file to show. The first launch passes it
+# on in the environment; a later one hands it to the running window instead.
+command=()
+while [ "$#" -gt 0 ] && [ "$1" != -- ]; do command+=("$1"); shift; done
+[ "$#" -gt 0 ] && shift
+target=""
+[ -n "${1:-}" ] && target="$(realpath -s -- "$1")"
+export RYOFILES_OPEN="$target"
+
 flock_bin="${RYOKU_FLOCK:-/usr/bin/flock}"
-exec "$flock_bin" -n -o "$lock" "$@"
+"$flock_bin" -n -E 75 -o "$lock" "${command[@]}"
+status=$?
+[ "$status" -eq 75 ] || exit "$status"
+
+"${command[0]}" ipc "${command[@]:1}" call files open "$target" >/dev/null || exit 1
+ryoku wm act window.summon app-id:ryofiles >/dev/null 2>&1 || true

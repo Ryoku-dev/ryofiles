@@ -1826,6 +1826,14 @@ was seen to fail without its fix. The updater also refuses an install root
 whose folder name does not start with `ryofiles`, since the swap replaces the
 whole folder.
 
+### 2026-12-22, a folder from the command line
+
+`ryoku-ryofiles-lock` takes one path after `--` and makes it absolute. The
+first launch reads it from `RYOFILES_OPEN`, a later one receives it over
+Quickshell's per-user socket. The app only accepts an absolute path and only
+lists or selects it, through the same backend checks as a typed path. It never
+opens a file. `tests/open-folder.sh` covers both ways in.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

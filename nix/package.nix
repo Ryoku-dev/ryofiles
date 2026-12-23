@@ -209,11 +209,11 @@ buildGoModule {
     ln -s ../licenses/ryofiles/LICENSE $share/LICENSE
 
     makeWrapper $out/libexec/ryoku-ryofiles-lock $out/bin/ryofiles \
-      --add-flags "${qs} -p $share/quickshell"
+      --add-flags "${qs} -p $share/quickshell --"
 
     substitute ../ryofiles.desktop $out/share/applications/ryofiles.desktop \
-      --replace-fail 'Exec=/usr/bin/env RYOFILES_AUTOUPDATE=0 ryoku-ryofiles-lock /usr/bin/qs -p /usr/share/ryofiles/quickshell' \
-      "Exec=$out/bin/ryofiles"
+      --replace-fail 'Exec=/usr/bin/env RYOFILES_AUTOUPDATE=0 ryoku-ryofiles-lock /usr/bin/qs -p /usr/share/ryofiles/quickshell -- %F' \
+      "Exec=$out/bin/ryofiles %F"
   '';
 
   passthru = {
