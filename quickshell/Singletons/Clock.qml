@@ -19,6 +19,9 @@ QtObject {
     readonly property bool still: Lithic.reduceMotion
     function _of(spring, speed) { return spring && spring[1] > 0 ? [Math.max(0.5, spring[0]), Math.sqrt(spring[1])] : [1, speed]; }
 
+    // a press anywhere in the window: what coasts stops under it
+    signal held()
+
     property var _runs: new Map()
     // inside an object, so that asking for a name binds nobody to it
     readonly property var _names: ({ last: 0 })

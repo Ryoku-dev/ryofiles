@@ -212,6 +212,7 @@ Item {
         interactive: contentHeight > height
         clip: interactive
         boundsBehavior: Flickable.StopAtBounds
+        PadScroll {}
 
         // ── where you left off ──
         Tile {

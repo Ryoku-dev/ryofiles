@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A touchpad moves files as it does in other apps.** They follow your fingers at two and a half times the old pace, coast on when you let go, and stop under a press or the next touch.
+- **The wheel and the touchpad work over text files too.** The small page on a card took every turn of the wheel for itself, so tiles of text files did not move at all.
 - **A new window size no longer breaks what is in it.** Making the window large and small again put an empty sheet over Home. Every view now holds at any size, and a test goes through them all.
 - **The way to the open folder stands beside its tab,** one step for each folder. Click a step to go there, drop files on it, or click the last one to type a path. The folders you came up from stay, so the way back down is one click. In a small window the first steps fold into a list.
 - **Nothing moves on a click.** The sheet, its tab and the buttons keep their place from folder to folder, and the panel at the right is there from the start: it tells about the open folder until you choose a file.

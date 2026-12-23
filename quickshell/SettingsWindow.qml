@@ -659,7 +659,8 @@ FloatingWindow {
                             easing.bezierCurve: Lithic.curve
                         }
 
-                        RyokuUi.WheelScroll { }
+                        RyokuUi.WheelScroll { acceptedDevices: PointerDevice.Mouse }
+                        PadScroll {}
 
                         Column {
                             id: contentCol

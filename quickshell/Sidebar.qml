@@ -194,7 +194,8 @@ Item {
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
 
-        Ui.WheelScroll { }
+        Ui.WheelScroll { acceptedDevices: PointerDevice.Mouse }
+        PadScroll {}
 
         Column {
             id: icons

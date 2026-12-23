@@ -240,6 +240,7 @@ Item {
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
         clip: true
+        PadScroll {}
 
         Column {
             id: body

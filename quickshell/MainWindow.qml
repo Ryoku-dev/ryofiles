@@ -2568,6 +2568,7 @@ DesignScope {
         onClicked: mouse => mouse.accepted = true
         onDoubleClicked: mouse => mouse.accepted = true
         onPressed: mouse => {
+            Clock.held();
             const now = { x: mouse.x, y: mouse.y, at: Date.now(), plain: mouse.button === Qt.LeftButton && mouse.modifiers === Qt.NoModifier };
             const first = picked;
             press = now;

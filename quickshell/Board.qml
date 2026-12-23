@@ -393,6 +393,7 @@ Flickable {
     }
     function positionViewAtBeginning() { board.flush(); board.contentY = 0; }
 
+    PadScroll {}
     FontMetrics { id: heading; font.family: Lithic.font.sans; font.pixelSize: 14; font.weight: Font.Bold }
     Repeater {
         model: board.plan.heads

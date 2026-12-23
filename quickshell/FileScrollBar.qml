@@ -23,10 +23,11 @@ T.ScrollBar {
     minimumSize: Math.min(1, FrameMetrics.fieldHeight / Math.max(1, availableHeight))
 
     // The track sits beside the viewport, so wheel events here would
-    // otherwise miss the view. Prefer the touchpad's exact pixel distance.
+    // otherwise miss the view.
+    PadScroll { view: bar.view }
     WheelHandler {
         target: null
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        acceptedDevices: PointerDevice.Mouse
         acceptedModifiers: Qt.NoModifier
         onWheel: event => {
             const list = bar.view;

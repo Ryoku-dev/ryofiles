@@ -127,6 +127,7 @@ Item {
             parent: details.scrollTrack
             view: list
         }
+        PadScroll {}
         // List and Grid borrow the order, not the rows
         model: details.visible ? metadata.ordered : []
         delegate: DetailsRow {

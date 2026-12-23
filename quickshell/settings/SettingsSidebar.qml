@@ -9,6 +9,7 @@ import QtQuick.Templates as T
 import Lithic
 import Ryoku.Ui as RyokuUi
 import Ryoku.Ui.Singletons
+import ".."
 import "../Singletons"
 
 Rectangle {
@@ -138,7 +139,8 @@ Rectangle {
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutCubic } }
 
-            RyokuUi.WheelScroll { }
+            RyokuUi.WheelScroll { acceptedDevices: PointerDevice.Mouse }
+            PadScroll {}
 
             // Travelling liquid selection wash across pages (0, 1, 3), matching Hub's NavTree.
             // Uses reactive pageBlock.y + navRow.y so collapsing outlines never strand the wash.

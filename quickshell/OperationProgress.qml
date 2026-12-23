@@ -50,7 +50,8 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         interactive: root.listRows.length > root.visibleLimit
 
-        Ui.WheelScroll { }
+        Ui.WheelScroll { acceptedDevices: PointerDevice.Mouse }
+        PadScroll {}
 
         Column {
             id: workColumn

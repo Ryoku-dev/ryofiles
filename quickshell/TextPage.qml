@@ -93,6 +93,8 @@ Item {
         anchors.leftMargin: root.sideInset
         anchors.rightMargin: root.sideInset
         clip: true
+        // a page on a card is a picture: it must not take the wheel from the files
+        enabled: !root.small
         interactive: !root.small
         boundsBehavior: Flickable.StopAtBounds
         cacheBuffer: root.small ? 0 : 400
@@ -101,7 +103,8 @@ Item {
         model: root.still ? 0 : root.items.length
         delegate: root.composed ? blockItem : lineItem
 
-        Ui.WheelScroll { }
+        Ui.WheelScroll { acceptedDevices: PointerDevice.Mouse }
+        PadScroll {}
     }
 
     Code {

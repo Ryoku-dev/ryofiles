@@ -1,0 +1,103 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Loaded only in the disposable checkout made by scroll.sh.
+import QtQuick
+import QtTest
+import Quickshell
+import "Singletons"
+
+ShellRoot {
+    FloatingWindow {
+        id: win
+        implicitWidth: 1100
+        implicitHeight: 800
+        MainWindow {
+            id: main
+            anchors.fill: parent
+        }
+
+        TestCase {
+            when: main.usingBackend && main.files.length > 0
+
+            property var stage
+
+            // as Qt on Wayland tells it: whole pixels, and an angle of twelve
+            // times the true way
+            function fingers(pad, way, times) {
+                pad.take(Qt.ScrollBegin, 0, 0, Date.now());
+                for (let i = 0; i < times; i++) {
+                    pad.take(Qt.ScrollUpdate, Math.round(-way), Math.round(-way * 12), Date.now());
+                    wait(8);
+                }
+            }
+            function lift(pad) { pad.take(Qt.ScrollEnd, 0, 0, Date.now()); }
+
+            function checkPad(view, label) {
+                const pad = findChild(view, "padScroll");
+                verify(pad, label);
+                compare(pad.view, view, label);
+                const from = view.contentY;
+                fingers(pad, 4.5, 20);
+                fuzzyCompare(view.contentY - from, 4.5 * 20 * 2.5, 0.5, label + ": it follows the fingers");
+                const left = view.contentY;
+                lift(pad);
+                tryVerify(() => view.contentY > left + 60, 1000, label + ": it coasts");
+                tryVerify(() => !pad.coasting, 4000, label + ": and comes to rest");
+                const rest = view.contentY;
+                wait(80);
+                compare(view.contentY, rest, label);
+
+                // fingers that rest before they leave let go of nothing
+                fingers(pad, 4.5, 8);
+                wait(120);
+                lift(pad);
+                verify(!pad.coasting, label + ": no push, no coasting");
+
+                // a press takes hold of it
+                fingers(pad, -4.5, 12);
+                lift(pad);
+                verify(pad.coasting, label);
+                mousePress(main, main.width / 2, 4);
+                verify(!pad.coasting, label + ": a press stops it");
+                mouseRelease(main, main.width / 2, 4);
+
+                // whatever else moves it wins
+                fingers(pad, 4.5, 12);
+                lift(pad);
+                view.contentY = 900;
+                tryVerify(() => !pad.coasting, 500, label + ": a jump ends it");
+                compare(view.contentY, 900, label);
+
+                // and it ends where the sheet does
+                fingers(pad, -400, 6);
+                lift(pad);
+                tryVerify(() => !pad.coasting, 500, label);
+                compare(view.contentY, view.originY, label + ": the top is the top");
+            }
+            function checkWheel(view, label) {
+                view.contentY = view.originY;
+                mouseWheel(view, view.width / 2, view.height / 2, 0, -120);
+                tryVerify(() => view.contentY > view.originY + 20, 1000, label + ": a notch moves it");
+                wait(700);
+                verify(view.contentY < view.originY + 300, label + ": one notch is a step: " + view.contentY);
+                view.cancelFlick();
+            }
+
+            function test_scroll() {
+                stage = findChild(main, "stage");
+                compare(main.files.length, 3000);
+                for (const [layout, label] of [[Config.tilesLayout, "tiles"], [Config.listLayout, "list"], [Config.daysLayout, "days"], [Config.detailsLayout, "details"]]) {
+                    Config.chooseLayout(layout);
+                    wait(700);
+                    tryVerify(() => !stage.turning);
+                    const view = main.detailsView ? main.activeListing.rows : stage.board;
+                    checkWheel(view, label);
+                    checkPad(view, label);
+                }
+                console.log("Scroll passed");
+                Qt.quit();
+            }
+        }
+    }
+}
