@@ -15,7 +15,10 @@ import (
 
 const (
 	requestWorkers = 4
-	requestQueue   = 256
+	// Long jobs get their own workers, so four running copies cannot make the
+	// next folder wait for one of them to finish.
+	longWorkers  = 4
+	requestQueue = 256
 	// Thumbnail jobs get their own workers so a burst of previews can never
 	// occupy the pool that serves listDir, stat and operations.
 	thumbWorkers = 8
@@ -33,6 +36,16 @@ type activeRequest struct {
 func cancelableCommand(cmd string) bool {
 	switch cmd {
 	case commandThumbnail, "mediaInfo", "search", "trash", "emptyTrash", "deleteTrashItem", "restoreTrashItem", "copy", "move", "open":
+		return true
+	default:
+		return false
+	}
+}
+
+// longCommand lists the commands that can run for as long as the data is big.
+func longCommand(cmd string) bool {
+	switch cmd {
+	case "copy", "move", "folderSize", "search", "trash", "emptyTrash", "deleteTrashItem", "restoreTrashItem":
 		return true
 	default:
 		return false
@@ -140,16 +153,20 @@ func (s *server) handleCancel(req Request) {
 // startWorkers starts both bounded pools. The general pool serves every
 // command except thumbnails; the thumbnail pool drains its own visible-first
 // queue.
-func (s *server) startWorkers(jobs <-chan requestJob, workers, thumbWorkersWG *sync.WaitGroup) {
-	for i := 0; i < requestWorkers; i++ {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
-			for job := range jobs {
-				s.runJob(job)
-			}
-		}()
+func (s *server) startWorkers(jobs, long <-chan requestJob, workers, thumbWorkersWG *sync.WaitGroup) {
+	pool := func(count int, queue <-chan requestJob) {
+		for i := 0; i < count; i++ {
+			workers.Add(1)
+			go func() {
+				defer workers.Done()
+				for job := range queue {
+					s.runJob(job)
+				}
+			}()
+		}
 	}
+	pool(requestWorkers, jobs)
+	pool(longWorkers, long)
 	for i := 0; i < thumbWorkers; i++ {
 		thumbWorkersWG.Add(1)
 		go func() {
@@ -172,6 +189,7 @@ func (s *server) startWorkers(jobs <-chan requestJob, workers, thumbWorkersWG *s
 // by id in QML.
 func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (any, *APIError)) {
 	jobs := make(chan requestJob, requestQueue)
+	long := make(chan requestJob, requestQueue)
 	var output sync.Mutex
 	writeLine := func(raw []byte) {
 		output.Lock()
@@ -210,7 +228,7 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 		},
 	}
 	var workers, thumbWorkersWG sync.WaitGroup
-	s.startWorkers(jobs, &workers, &thumbWorkersWG)
+	s.startWorkers(jobs, long, &workers, &thumbWorkersWG)
 
 	reader := bufio.NewReader(in)
 	for {
@@ -255,13 +273,18 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 			}
 			continue
 		}
+		queue := jobs
+		if longCommand(req.Cmd) {
+			queue = long
+		}
 		select {
-		case jobs <- job:
+		case queue <- job:
 		default:
 			s.refuseBusy(req, entry, cancel)
 		}
 	}
 	close(jobs)
+	close(long)
 	s.thumbs.close()
 	workers.Wait()
 	thumbWorkersWG.Wait()

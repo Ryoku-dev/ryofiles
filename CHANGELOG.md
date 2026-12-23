@@ -4,6 +4,11 @@
 
 - **Files answer a press in Material.** Holding a file darkens it and ripples from the pointer, as the sidebar's rows do, and hover, selection and folding move at Material's own pace. Properties, the rail head and the app name drop Lithic's spaced capitals and rules, and Properties groups its rows on toned cards. Properties keeps a long location on one line with both ends showing, and closes with the style's own button in every style. Lithic keeps all of it.
 
+- **Moves to another disk only remove what was copied.** A file that changes or appears in the source during the move stays where it was, and the copy is flushed to the disk before the source goes. Copies keep their modified dates, and empty files open.
+- **Replace refuses a folder that holds the item being moved.** It used to put that folder, with the item inside, in the Trash.
+- **Names that are not valid UTF-8 are refused, never guessed.** A look-alike name could have received the operation instead.
+- **Eject never powers off the disk the system runs from.** Long copies no longer hold up mounting or listing folders, and one operation takes up to 16384 items.
+
 ## 0.36.1 pre-alpha (2026-12-16)
 
 - **Prepare version bumps on a release branch.** Running `./scripts/release.sh VERSION --push` from `unstable` pushes a separate branch for review. The helper refuses to bump the frozen `main` branch.

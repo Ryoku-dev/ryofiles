@@ -62,7 +62,7 @@ QtObject {
         const snapshot = stats;
         const paths = [];
         const queued = new Set();
-        let room = Protocol.maxRequestCodeUnits - 128;
+        let room = Protocol.statBatchCodeUnits - 128;
         function add(index) {
             const path = ordered[index].path;
             if (snapshot[path] || queued.has(path)) return true;

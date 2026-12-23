@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 )
 
@@ -146,15 +147,32 @@ func ownerAndGroup(info os.FileInfo) (string, string) {
 		uid, gid = sys.Uid, sys.Gid
 	}
 
-	owner := strconv.FormatUint(uint64(uid), 10)
-	if found, err := user.LookupId(owner); err == nil && found.Username != "" {
-		owner = found.Username
-	}
+	return cachedName(&ownerNames, uid, func(id string) string {
+			if found, err := user.LookupId(id); err == nil {
+				return found.Username
+			}
+			return ""
+		}), cachedName(&groupNames, gid, func(id string) string {
+			if found, err := user.LookupGroupId(id); err == nil {
+				return found.Name
+			}
+			return ""
+		})
+}
 
-	group := strconv.FormatUint(uint64(gid), 10)
-	if found, err := user.LookupGroupId(group); err == nil && found.Name != "" {
-		group = found.Name
-	}
+// A lookup reads the account files again each time, which made sorting a big
+// folder by size take a second. A handful of ids covers every file.
+// ponytail: kept for the session; an account renamed meanwhile shows after a restart
+var ownerNames, groupNames sync.Map
 
-	return owner, group
+func cachedName(cache *sync.Map, id uint32, lookup func(string) string) string {
+	if name, ok := cache.Load(id); ok {
+		return name.(string)
+	}
+	name := strconv.FormatUint(uint64(id), 10)
+	if found := lookup(name); found != "" {
+		name = found
+	}
+	cache.Store(id, name)
+	return name
 }

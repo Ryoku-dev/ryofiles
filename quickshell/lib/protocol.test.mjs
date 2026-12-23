@@ -285,9 +285,10 @@ check("every declared reply kind maps to a validator", () => {
 });
 
 check("caps request lines before they reach the backend", () => {
-    assert.equal(maxRequestCodeUnits, 16000);
-    assert.equal(requestFits("x".repeat(16000)), true);
-    assert.equal(requestFits("x".repeat(16001)), false);
+    // ten thousand ordinary paths, a big folder selected and copied, must fit
+    assert.equal(requestFits(JSON.stringify(Array(10000).fill("/home/someone/Pictures/Holiday/IMG_20260704_120000.jpg"))), true);
+    assert.equal(requestFits("x".repeat(maxRequestCodeUnits)), true);
+    assert.equal(requestFits("x".repeat(maxRequestCodeUnits + 1)), false);
     assert.equal(requestFits(null), false);
 });
 

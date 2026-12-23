@@ -13,8 +13,8 @@ const (
 	clipboardModeCopy = "copy"
 	clipboardModeCut  = "cut"
 
-	clipboardMaxPayloadBytes = 1 << 20
-	clipboardMaxPaths        = 1024
+	clipboardMaxPayloadBytes = 4 << 20
+	clipboardMaxPaths        = 16384
 	clipboardMaxPathBytes    = 4096
 
 	mimeURIList          = "text/uri-list"

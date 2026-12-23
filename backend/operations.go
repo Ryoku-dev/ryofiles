@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
@@ -215,6 +216,12 @@ func destinationForConflict(ctx context.Context, path, target, conflict, chosenN
 				root.Close()
 				return nil, "", "", false, apiError(errBadTarget, msgSameItem)
 			}
+			// Replacing dir/foo with dir/foo/foo would trash the source with
+			// the folder that holds it.
+			if info, err := root.Lstat(name); err == nil && info.IsDir() && targetInsideSource(full, filepath.Dir(path)) {
+				root.Close()
+				return nil, "", "", false, apiError(errBadTarget, msgReplaceHoldsSource)
+			}
 			if _, trashErr := trashEntry(ctx, full); trashErr != nil {
 				root.Close()
 				return nil, "", "", false, trashErr
@@ -402,8 +409,8 @@ func copyEntryWithConflict(ctx context.Context, path, target, conflict, chosenNa
 	sourceBase := filepath.Base(clean)
 	for {
 		// OB-004: walk by pinned directory fd, never by reopened path strings.
-		dirs := make([]pendingDirMode, 0)
-		created, err := copyPathAt(ctx, sourceFd, sourceBase, root, name, &dirs)
+		log := &copyLog{copied: map[string]copiedStamp{}}
+		created, err := copyPathAt(ctx, sourceFd, sourceBase, root, name, log)
 		if err != nil {
 			if conflict == conflictKeepBoth && chosenName == "" && !created && errors.Is(err, unix.EEXIST) {
 				// A racing writer took the chosen name; pick the next one.
@@ -429,7 +436,7 @@ func copyEntryWithConflict(ctx context.Context, path, target, conflict, chosenNa
 			}
 			return "", classifyOpError(err)
 		}
-		applyDirModes(root, dirs)
+		applyDirModes(root, log.dirs)
 		return full, nil
 	}
 }
@@ -476,8 +483,28 @@ func copyWithContext(ctx context.Context, dst io.Writer, src io.Reader) error {
 // source folder, and holding the mode until the end keeps a failed copy
 // removable.
 type pendingDirMode struct {
-	path string
-	perm os.FileMode
+	path  string
+	perm  os.FileMode
+	mtime time.Time
+}
+
+// copyLog is what one copy did: the folders whose mode waits for the end, and
+// every entry it read, as it was when it was read. A move removes only those,
+// so a file that arrives or changes while the copy runs is never deleted.
+type copyLog struct {
+	dirs   []pendingDirMode
+	copied map[string]copiedStamp
+}
+
+type copiedStamp struct {
+	ino, dev uint64
+	size     int64
+	mtime    unix.Timespec
+	mode     uint32
+}
+
+func stampOf(stat *unix.Stat_t) copiedStamp {
+	return copiedStamp{ino: stat.Ino, dev: uint64(stat.Dev), size: stat.Size, mtime: stat.Mtim, mode: stat.Mode & unix.S_IFMT}
 }
 
 // applyDirModes sets the source permissions after the tree is complete. It
@@ -487,12 +514,13 @@ type pendingDirMode struct {
 func applyDirModes(root *os.Root, dirs []pendingDirMode) {
 	for i := len(dirs) - 1; i >= 0; i-- {
 		_ = root.Chmod(dirs[i].path, dirs[i].perm)
+		_ = root.Chtimes(dirs[i].path, dirs[i].mtime, dirs[i].mtime)
 	}
 }
 
 // copyPathAt copies one entry into root. The boolean reports whether it
 // created the entry, so copyEntry can remove a failed top-level copy.
-func copyPathAt(ctx context.Context, dirFd int, name string, root *os.Root, relative string, dirs *[]pendingDirMode) (bool, error) {
+func copyPathAt(ctx context.Context, dirFd int, name string, root *os.Root, relative string, log *copyLog) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
@@ -502,6 +530,8 @@ func copyPathAt(ctx context.Context, dirFd int, name string, root *os.Root, rela
 	}
 	mode := stat.Mode & unix.S_IFMT
 	perm := os.FileMode(stat.Mode & 0777)
+	mtime := time.Unix(stat.Mtim.Unix())
+	log.copied[relative] = stampOf(&stat)
 
 	switch mode {
 	case unix.S_IFLNK:
@@ -526,7 +556,7 @@ func copyPathAt(ctx context.Context, dirFd int, name string, root *os.Root, rela
 		if err := root.Mkdir(relative, perm|0o700); err != nil {
 			return false, err
 		}
-		*dirs = append(*dirs, pendingDirMode{path: relative, perm: perm})
+		log.dirs = append(log.dirs, pendingDirMode{path: relative, perm: perm, mtime: mtime})
 		childFd, err := unix.Openat2(dirFd, name, &unix.OpenHow{
 			Flags:   uint64(unix.O_RDONLY | unix.O_DIRECTORY | unix.O_CLOEXEC),
 			Resolve: unix.RESOLVE_NO_SYMLINKS,
@@ -546,7 +576,7 @@ func copyPathAt(ctx context.Context, dirFd int, name string, root *os.Root, rela
 				return true, err
 			}
 			if _, err := copyPathAt(ctx, childFd, entry.Name(), root,
-				filepath.Join(relative, entry.Name()), dirs); err != nil {
+				filepath.Join(relative, entry.Name()), log); err != nil {
 				dir.Close()
 				return true, err
 			}
@@ -574,6 +604,9 @@ func copyPathAt(ctx context.Context, dirFd int, name string, root *os.Root, rela
 		if err := out.Close(); err != nil {
 			return true, err
 		}
+		// A copy keeps its date, or sorting by date stops meaning anything. A
+		// filesystem that cannot store it keeps the copy anyway.
+		_ = root.Chtimes(relative, mtime, mtime)
 		return true, nil
 	default:
 		return false, fmt.Errorf("not a regular file")
@@ -682,8 +715,8 @@ func moveEntryChecked(ctx context.Context, path, target string, noCrossDevice bo
 // cancel arrived meanwhile, because stopping there would silently leave a
 // duplicate. A removal that fails says so instead of claiming a clean move.
 func moveAcrossDevices(ctx context.Context, clean string, sourceFd int, root *os.Root, name, full string) (string, *APIError) {
-	dirs := make([]pendingDirMode, 0)
-	created, err := copyPathAt(ctx, sourceFd, filepath.Base(clean), root, name, &dirs)
+	log := &copyLog{copied: map[string]copiedStamp{}}
+	created, err := copyPathAt(ctx, sourceFd, filepath.Base(clean), root, name, log)
 	if err != nil {
 		if created {
 			_ = root.RemoveAll(name)
@@ -696,20 +729,47 @@ func moveAcrossDevices(ctx context.Context, clean string, sourceFd int, root *os
 		}
 		return "", classifyOpError(err)
 	}
-	applyDirModes(root, dirs)
-	if err := removeTreeAt(sourceFd, filepath.Base(clean)); err != nil {
+	applyDirModes(root, log.dirs)
+	// The original goes only after the copy is on the disk, or pulling a USB
+	// drive after "moved" could lose both.
+	if err := syncDestination(root); err != nil {
+		return "", apiError(errOperation, msgMoveCopyLeftOriginal)
+	}
+	if err := removeCopiedAt(sourceFd, filepath.Base(clean), name, log.copied); err != nil {
 		return "", apiError(errOperation, msgMoveCopyLeftOriginal)
 	}
 	return full, nil
 }
 
-// removeTreeAt deletes one entry under a pinned directory, bottom-up through
-// open descriptors and never through a path string. Symlinks are unlinked as
-// links, so removing a moved tree can never reach a target outside it.
-func removeTreeAt(parentFd int, name string) error {
+// syncDestination flushes the filesystem a copy landed on. A var so a test can
+// act in the gap between the copy and the removal.
+var syncDestination = func(root *os.Root) error {
+	dir, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return unix.Syncfs(int(dir.Fd()))
+}
+
+// removeCopiedAt deletes one copied entry under a pinned directory, bottom-up
+// through open descriptors and never through a path string. Symlinks are
+// unlinked as links, so removing a moved tree can never reach a target outside
+// it. An entry the copy did not read, or that changed since, stays, and its
+// folders then fail to go with ENOTEMPTY.
+func removeCopiedAt(parentFd int, name, relative string, copied map[string]copiedStamp) error {
 	var stat unix.Stat_t
 	if err := unix.Fstatat(parentFd, name, &stat, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return err
+	}
+	was, ok := copied[relative]
+	now := stampOf(&stat)
+	if now.mode == unix.S_IFDIR {
+		// a folder's own size and date follow its contents
+		was.size, was.mtime = now.size, now.mtime
+	}
+	if !ok || was != now {
+		return errChangedSinceCopy
 	}
 	if stat.Mode&unix.S_IFMT != unix.S_IFDIR {
 		return unix.Unlinkat(parentFd, name, 0)
@@ -727,17 +787,23 @@ func removeTreeAt(parentFd int, name string) error {
 		dir.Close()
 		return err
 	}
+	// One entry that stays must not keep the others, so the first error waits.
+	var kept error
 	for _, entry := range entries {
-		if err := removeTreeAt(childFd, entry.Name()); err != nil {
-			dir.Close()
-			return err
+		if err := removeCopiedAt(childFd, entry.Name(), filepath.Join(relative, entry.Name()), copied); err != nil && kept == nil {
+			kept = err
 		}
 	}
 	if err := dir.Close(); err != nil {
 		return err
 	}
+	if kept != nil {
+		return kept
+	}
 	return unix.Unlinkat(parentFd, name, unix.AT_REMOVEDIR)
 }
+
+var errChangedSinceCopy = errors.New("changed since it was copied")
 
 func trashEntry(ctx context.Context, path string) (string, *APIError) {
 	clean, pathErr := expandTargetPath(path)
@@ -796,7 +862,7 @@ func unsafeToOpen(ctx context.Context, path string) (string, *APIError) {
 	defer file.Close()
 	buf := make([]byte, headerProbeBytes)
 	n, err := file.Read(buf)
-	if err != nil && n == 0 {
+	if err != nil && err != io.EOF {
 		return refuse()
 	}
 	if err := ctx.Err(); err != nil {

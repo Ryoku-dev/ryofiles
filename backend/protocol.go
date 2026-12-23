@@ -8,9 +8,10 @@ import (
 	"fmt"
 )
 
-// One request must fit in one small line. A large line is rejected instead of
-// being buffered without limit from a pipe we do not control.
-const maxRequestBytes = 64 * 1024
+// One request must fit in one line. A larger one is rejected instead of being
+// buffered without limit. Copying a big selection sends every path at once, so
+// the line has room for thousands of them.
+const maxRequestBytes = 4 << 20
 
 // Command names used in more than one place. A typo in one of these would
 // silently route a request to the wrong pool or cancel kind.

@@ -94,8 +94,7 @@ func TestCopyUsesPinnedDirectoryFd(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	dirs := make([]pendingDirMode, 0)
-	if _, err := copyPathAt(testCtx, fd, "file.txt", root, "file.txt", &dirs); err != nil {
+	if _, err := copyPathAt(testCtx, fd, "file.txt", root, "file.txt", &copyLog{copied: map[string]copiedStamp{}}); err != nil {
 		t.Fatalf("copy through pinned fd failed: %v", err)
 	}
 	data, err := os.ReadFile(filepath.Join(destination, "file.txt"))

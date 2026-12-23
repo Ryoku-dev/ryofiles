@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 )
 
 // expandTargetPath is the boundary for commands that act on a path. An empty
@@ -24,6 +25,12 @@ func expandTargetPath(path string) (string, *APIError) {
 func expandPath(path string) (string, *APIError) {
 	if strings.Contains(path, "\x00") {
 		return "", apiError(errBadPath, msgBadPath)
+	}
+	// JSON cannot carry a name that is not UTF-8: every bad byte arrives here as
+	// U+FFFD, so the path could name a different file. Refuse it.
+	// ponytail: such a file stays untouchable here; escape names both ways if that matters
+	if strings.ContainsRune(path, utf8.RuneError) {
+		return "", apiError(errBadPath, msgUnreadableName)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {

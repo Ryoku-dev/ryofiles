@@ -152,7 +152,15 @@ func TestRemoveTreeAtRefusesLockedParent(t *testing.T) {
 	defer unix.Close(parentFd)
 
 	lockFolder(t, sub)
-	if err := removeTreeAt(parentFd, "sub"); err == nil {
+	copied := map[string]copiedStamp{}
+	for _, rel := range []string{"sub", "sub/inner", "sub/inner/f.txt"} {
+		var stat unix.Stat_t
+		if err := unix.Lstat(filepath.Join(dir, rel), &stat); err != nil {
+			t.Fatal(err)
+		}
+		copied[rel] = stampOf(&stat)
+	}
+	if err := removeCopiedAt(parentFd, "sub", "sub", copied); err == nil {
 		t.Fatal("removal inside a write-protected folder succeeded")
 	}
 }

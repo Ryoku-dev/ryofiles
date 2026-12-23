@@ -55,6 +55,8 @@ func TestErrorMessageContract(t *testing.T) {
 		msgExists:               "Something with that name is already there",
 		msgBadConflict:          "Choose how to handle the existing item",
 		msgNoFreeName:           "Could not find a free name",
+		msgReplaceHoldsSource:   "That folder holds the item you are moving. Choose another name",
+		msgUnreadableName:       "This name has characters Ryofiles cannot read yet. Rename it in a terminal first",
 		msgSameItem:             "The source and destination are the same item",
 		msgBadFolder:            "Choose a folder",
 		msgShortcutFolder:       "Choose a real folder, not a shortcut",

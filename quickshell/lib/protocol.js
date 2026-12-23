@@ -296,8 +296,10 @@ function validateClipboardResult(result) {
 
 // A JS string counts UTF-16 code units. One unit maps to at most three UTF-8
 // bytes (RFC 3629), so this cap guarantees a line stays below the backend's
-// 64 KiB byte limit without needing a Web API like TextEncoder in QML.
-var maxRequestCodeUnits = 16000;
+// 4 MiB byte limit without needing a Web API like TextEncoder in QML.
+var maxRequestCodeUnits = 1000000;
+// Metadata is asked for in small batches, so visible rows never wait for all.
+var statBatchCodeUnits = 16000;
 var codes = { requestTooLarge: "request_too_large" };
 
 function requestFits(line) {
@@ -377,6 +379,7 @@ if (typeof module !== "undefined" && module.exports) {
         trashLocation: trashLocation,
         requestFits: requestFits,
         maxRequestCodeUnits: maxRequestCodeUnits,
+        statBatchCodeUnits: statBatchCodeUnits,
         validatorFor: validatorFor,
         isStaleListing: isStaleListing
     };

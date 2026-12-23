@@ -237,6 +237,12 @@ func ejectDevice(ctx context.Context, device string) (DeviceActionResult, *APIEr
 		return DeviceActionResult{}, apiError(errDeviceNotRemovable, msgDeviceNotRemovable)
 	}
 	for _, mounted := range nodes {
+		// checked before anything is unmounted: a hotplug disk can hold the system
+		if (mounted.driveName == driveName || mounted.name == driveName) && mounted.mountpoint == "/" {
+			return DeviceActionResult{}, apiError(errDeviceSystemMount, msgDeviceSystemMount)
+		}
+	}
+	for _, mounted := range nodes {
 		if mounted.driveName != driveName && mounted.name != driveName {
 			continue
 		}

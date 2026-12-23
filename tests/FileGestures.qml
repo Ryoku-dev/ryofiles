@@ -303,7 +303,7 @@ ShellRoot {
                 verify(main.notice.indexOf("Skipped 1 item") >= 0, main.notice);
                 // An escaped source exceeding the wire limit must not leave
                 // a task running indefinitely.
-                main.transferFiles("copy", ["/" + "\u0001".repeat(3000)], folder);
+                main.transferFiles("copy", ["/" + "\u0001".repeat(200000)], folder);
                 tryVerify(() => !main.updateBusy);
                 compare(main.notice, "Request too large");
                 checkScrolling();
