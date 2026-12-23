@@ -10,6 +10,8 @@ MouseArea {
     required property var entry
     required property FilePreview artwork
     required property FileDrag transfer
+    // dragged alone, whatever is chosen in the folder
+    property bool alone: false
     signal picked(int modifiers)
     signal opened()
     signal contextRequested(real x, real y)
@@ -35,7 +37,7 @@ MouseArea {
             const distance = Math.abs(mouse.x - origin.x) + Math.abs(mouse.y - origin.y);
             if (distance < Qt.styleHints.startDragDistance) return;
             dragged = true;
-            transfer.begin(pointer, entry);
+            transfer.begin(pointer, entry, alone ? [entry.path] : null);
         }
         transfer.track(pointer, mouse);
     }
@@ -61,6 +63,6 @@ MouseArea {
         id: drop
         anchors.fill: parent
         transfer: pointer.transfer
-        folder: pointer.entry.kind === "dir" ? pointer.entry.path : ""
+        folder: pointer.entry.kind === "dir" && !pointer.alone ? pointer.entry.path : ""
     }
 }

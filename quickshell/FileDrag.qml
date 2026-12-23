@@ -6,6 +6,7 @@
 import QtQuick
 import Lithic
 import "Singletons"
+import "lib/files.js" as Files
 import "lib/urls.js" as Urls
 
 Item {
@@ -18,6 +19,8 @@ Item {
     property Item owner: null
     property var paths: []
     property bool canPin: false
+    // the folder they are dragged out of, where a drop changes nothing
+    property string origin: ""
     property bool copy: false
     // Alt asks what to do, for a link or when in doubt
     property bool ask: false
@@ -33,10 +36,12 @@ Item {
     Drag.keys: ["ryofiles-files"]
     Drag.supportedActions: Qt.MoveAction | Qt.CopyAction
 
-    function begin(pointer, entry) {
+    // these: what is dragged when it is not the selection
+    function begin(pointer, entry, these) {
         if (active || !enabled) return;
-        paths = pathsFor(entry.path);
+        paths = these || pathsFor(entry.path);
         if (!paths.length) return;
+        origin = these ? Files.dirname(entry.path) : currentPath;
         canPin = paths.length === 1 && entry.kind === "dir";
         owner = pointer;
         // Grab just the rendered icon, thumbnail and any shortcut emblem.
@@ -111,8 +116,16 @@ Item {
         }
     }
 
+    // it draws in where it goes onto the shelf, so that can be read
+    property bool small: false
     Image {
         id: ghost
+        transform: Scale {
+            origin: Qt.vector3d(dragSource.grip.x, dragSource.grip.y, 0)
+            xScale: dragSource.small ? 0.42 : 1
+            yScale: xScale
+            Behavior on xScale { NumberAnimation { duration: Tone.move; easing.type: Easing.OutBack } }
+        }
         visible: dragSource.owner !== null
         width: dragSource.edge
         height: width

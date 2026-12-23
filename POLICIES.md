@@ -105,6 +105,10 @@ moment in the app's day, so it gets the strictest rules.
   whole. It never lands on something that is there. Packing fails as a whole if
   one file cannot be read: an archive that lacks something without a word is
   worse than none. Undo puts the result in the Trash and touches nothing else.
+- The shelf holds paths, never files. Nothing on it moves until the reader
+  presses Move or Copy there or drags one out, and then it is an ordinary move
+  or copy with the same questions and the same Undo. It takes only what this
+  window drags. A file that is gone stays listed as gone and is left out.
 - Git: a tick changes only what goes into the next commit, never a file. Undo
   takes back the last commit alone, only while nothing came after it and no
   server has it, and its files wait ticked. There is no way in here to throw
@@ -123,7 +127,7 @@ moment in the app's day, so it gets the strictest rules.
   drive again before running the pinned `udisksctl` helper.
 
 Enforcement: `movedev_test.go`, `ob029_test.go`, `edit_test.go`, `archive_test.go`, `git_test.go`,
-`tests/file-gestures.sh`, `tests/text-editor.sh`, `tests/archive.sh`, `tests/git.sh`,
+`tests/file-gestures.sh`, `tests/text-editor.sh`, `tests/archive.sh`, `tests/git.sh`, `tests/shelf.sh`,
 the sandbox isolation test and the race suite.
 
 ## P5 Updates are transactional or they do not happen

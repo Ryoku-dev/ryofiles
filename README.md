@@ -265,6 +265,7 @@ when changing code instead of launching from the app menu.
 | Ctrl+Scroll up / Ctrl+Scroll down | Increase / decrease item size |
 | Ctrl+A | Select all visible items |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |
+| Ctrl+B | Keep the chosen files on the shelf; with none chosen, open it |
 | Ctrl+Shift+N | New folder in the open location |
 | F2 | Rename the selected item |
 | Alt+Enter | Open Properties |

@@ -35,6 +35,9 @@ Item {
     property bool canPaste: true
     property var tasks: []
     required property FileDrag transfer
+    required property Shelf shelf
+    // the shelf is open beside the files
+    property bool shelfOpen: false
     // the most room it may take
     property real room: 600
     property bool _syncingField: false
@@ -90,6 +93,8 @@ Item {
     signal pasted()
     signal putDown()
     signal undone()
+    signal shelfWanted()
+    signal kept(var paths)
     signal noticeRead()
     signal dismissTask(int id)
     signal clearCompleted()
@@ -134,9 +139,12 @@ Item {
     readonly property int line: 34
     readonly property real more: (work.visible && !root.asking ? work.height + 8 : 0)
     readonly property real wide: Math.min(root.room, root.asking || field.activeFocus ? 596 : root.open ? 460 : root.tasks.length ? 420
-        : (root.telling ? Math.max(380, tale.implicitWidth + (undo.visible ? undo.width + 8 : 0) + 160) : 380) + (tray.visible ? tray.width : 0))
+        : (root.telling ? Math.max(380, tale.implicitWidth + (undo.visible ? undo.width + 8 : 0) + 160) : 380) + (tray.visible ? tray.width : 0)
+            + (stack.visible ? stack.width : 0))
+    // while files are dragged the bar is the way onto the shelf
+    readonly property bool offers: root.transfer.active && !root.asking && !root.shelfOpen
     Spring { id: broad; kind: "move"; target: root.wide; epsilon: 0.3; duration: 220 }
-    Spring { id: high; kind: "move"; target: root.line + root.more; epsilon: 0.3; duration: 220 }
+    Spring { id: high; kind: "move"; target: root.line + root.more + (root.offers ? 14 : 0); epsilon: 0.3; duration: 220 }
     implicitWidth: broad.value
     implicitHeight: high.value
 
@@ -202,6 +210,7 @@ Item {
             anchors.leftMargin: 5
             anchors.rightMargin: 5
             height: root.line
+            opacity: 1 - offer.opacity
 
             Row {
                 id: ways
@@ -349,8 +358,38 @@ Item {
                     Way { objectName: "putDown"; visible: !root.telling; glyph: "close"; accessibleName: I18n.tr("Put down"); onClicked: root.putDown() }
                 }
 
+                // what was collected, to be put down somewhere
+                T.AbstractButton {
+                    id: stack
+                    objectName: "shelfChip"
+                    visible: root.shelf.count > 0 && !root.open && !field.activeFocus
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 24 + number.implicitWidth + 16
+                    height: 26
+                    hoverEnabled: true
+                    focusPolicy: Qt.NoFocus
+                    Accessible.name: hint.text
+                    onClicked: root.shelfWanted()
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    background: CutRect {
+                        part: "iconButton"
+                        fill: stack.hovered || root.shelfOpen ? Tone.raised : "transparent"
+                        Behavior on fill { ColorAnimation { duration: Tone.quick } }
+                    }
+                    contentItem: Item {
+                        Sign { id: board; x: I18n.rtl ? parent.width - width - 6 : 6; anchors.verticalCenter: parent.verticalCenter; name: "shelf"; size: 17; ink: stack.hovered || root.shelfOpen ? Lithic.fg : Lithic.fg2 }
+                        Label { id: number; x: I18n.rtl ? 9 : parent.width - width - 9; anchors.verticalCenter: parent.verticalCenter; text: root.shelf.count; typeRole: "monoSm"; font.pixelSize: 12; font.weight: Font.DemiBold; ink: Tone.accent; numeric: true }
+                    }
+                    // one more came: it nods
+                    property int had: 0
+                    property int now: root.shelf.count
+                    onNowChanged: { if (now > had && visible) nod.restart(); had = now; }
+                    NumberAnimation { id: nod; target: stack; property: "scale"; from: 1.28; to: 1; duration: Lithic.duration(420); easing.type: Easing.OutBack }
+                    Tooltip { id: hint; parent: root; anchorItem: stack; text: root.shelf.count === 1 ? I18n.tr("1 item on the shelf") : I18n.tr("%1 items on the shelf").arg(root.shelf.count); visible: stack.hovered && !root.shelfOpen }
+                }
+
                 Label {
-                    visible: !root.open && !root.telling && !field.activeFocus && !tray.visible
+                    visible: !root.open && !root.telling && !field.activeFocus && !tray.visible && !stack.visible
                     anchors.verticalCenter: parent.verticalCenter
                     rightPadding: 10
                     text: "/"
@@ -368,10 +407,43 @@ Item {
         }
     }
 
-    // dropping on the bar puts files in the open folder
+    CutRect {
+        id: offer
+        objectName: "shelfOffer"
+        readonly property bool known: root.shelf.holds(root.transfer.paths)
+        anchors.fill: parent
+        part: "search"
+        fill: Lithic.mix(plate.fill, Tone.accent, over.containsDrag ? 0.34 : 0.13)
+        strokeWidth: 1.5
+        strokeColor: over.containsDrag ? Tone.accent : Lithic.alpha(Tone.accent, 0.5)
+        opacity: root.offers ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+        Behavior on fill { ColorAnimation { duration: Tone.quick } }
+        Row {
+            anchors.centerIn: parent
+            spacing: 9
+            scale: over.containsDrag ? 1.06 : 1
+            Behavior on scale { NumberAnimation { duration: Tone.move; easing.type: Easing.OutBack } }
+            Sign { anchors.verticalCenter: parent.verticalCenter; name: "shelf"; size: 20; ink: Lithic.fg }
+            Label { anchors.verticalCenter: parent.verticalCenter; text: offer.known ? I18n.tr("Already on the shelf") : I18n.tr("Keep on the shelf"); typeRole: "detail" }
+        }
+    }
+    FileDropArea {
+        id: over
+        anchors.fill: parent
+        transfer: root.transfer
+        keeps: true
+        bare: true
+        enabled: root.offers && root.transfer.enabled
+        onContainsDragChanged: root.transfer.small = containsDrag
+        onKept: paths => root.kept(paths)
+    }
+    // files from another app go into the open folder, as they do on the sheet
     FileDropArea {
         anchors.fill: parent
         transfer: root.transfer
+        enabled: !root.transfer.active && root.transfer.enabled && folder !== ""
         folder: root.path.startsWith("/") ? root.path : ""
     }
 

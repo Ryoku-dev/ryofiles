@@ -63,13 +63,15 @@ func statPaths(paths []string) (StatResult, *APIError) {
 			continue
 		}
 
-		kind := "file"
+		kind, named := "file", ""
 		target, targetKind := "", ""
 		if info.Mode()&os.ModeSymlink != 0 {
 			kind = "link"
 			target, targetKind = linkTarget(clean)
 		} else if info.IsDir() {
 			kind = "dir"
+		} else {
+			named = string(kindOfName(clean))
 		}
 
 		owner, group := ownerAndGroup(info)
@@ -95,6 +97,7 @@ func statPaths(paths []string) (StatResult, *APIError) {
 		result.Stats = append(result.Stats, FileStat{
 			Path:        clean,
 			Kind:        kind,
+			Type:        named,
 			Size:        info.Size(),
 			Modified:    info.ModTime().Unix(),
 			Owner:       owner,

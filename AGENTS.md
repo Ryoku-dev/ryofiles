@@ -152,6 +152,12 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
   drawer. `sandboxWith` takes limits and extra system calls; a new tool that dies
   with exit 159 lacks one (`gdb`, `catch syscall`). `progress` in the context
   tells the window how far a job is: set a total, add bytes.
+- The shelf: `Shelf` keeps the paths in `Config.shelf`, `lib/shelf.js` has the
+  rules, `ShelfPane` stands in the panel's place with the panel's width. A drag
+  out of it passes its paths to `FileDrag.begin` and sets `origin`, since those
+  files are not the selection. `pruneClipboard` also takes paths off the shelf.
+- `drawerHasKeys` keeps Delete and the like from the files while a list in the
+  drawer has the keyboard.
 - Git: `backend/git.go` asks in the sandbox and writes outside of it, after the
   reader allowed the programs a repository names (`Config.trusted`). `Repository`
   asks and queues the writes, since git locks its index; `BranchChip`, `GitSign`

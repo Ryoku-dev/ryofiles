@@ -55,6 +55,7 @@ QtObject {
         property string customPlaces: "[]"
         property string leftOff: "{}"
         property string trusted: "[]"
+        property string shelf: "[]"
     }
     readonly property var pinnedPlaces: Places.parse(layout.customPlaces)
     // the ways to look at a folder
@@ -107,6 +108,19 @@ QtObject {
     }
     function trust(root) {
         if (!trusted.includes(root)) layout.trusted = JSON.stringify(trusted.concat([root]).slice(-100));
+    }
+
+    // the paths that lie on the shelf
+    readonly property var shelf: {
+        try {
+            const list = JSON.parse(layout.shelf);
+            return Array.isArray(list) ? list.filter(Places.valid) : [];
+        } catch (error) {
+            return [];
+        }
+    }
+    function setShelf(paths) {
+        layout.shelf = JSON.stringify(paths);
     }
 
     function pinPlace(path) {

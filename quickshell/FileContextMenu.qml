@@ -92,7 +92,7 @@ FocusScope {
                 { label: I18n.tr("Cut"), action: "cut" }
             );
             if (!fileMenu.atTrash)
-                list.push({ label: I18n.tr("Compress"), action: "compress" });
+                list.push({ label: I18n.tr("Keep on the Shelf"), action: "shelve" }, { label: I18n.tr("Compress"), action: "compress" });
             list.push(
                 { divider: true },
                 { label: fileMenu.undoLabel, action: "undo", disabled: !fileMenu.canUndo },
@@ -132,7 +132,7 @@ FocusScope {
             { label: I18n.tr("Cut"), action: "cut" }
         );
         if (!fileMenu.atTrash)
-            list.push({ label: I18n.tr("Compress"), action: "compress" });
+            list.push({ label: I18n.tr("Keep on the Shelf"), action: "shelve" }, { label: I18n.tr("Compress"), action: "compress" });
         if (fileMenu.canPaste)
             list.push({ label: I18n.tr("Paste"), action: "paste" });
         if (fileMenu.isFolder)

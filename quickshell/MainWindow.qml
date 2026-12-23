@@ -264,7 +264,9 @@ DesignScope {
     readonly property bool drawerOver: window.drawer !== "" && (window.isCompact || window.overview)
     readonly property real drawerWidth: {
         const room = frame.width - frame.start;
-        if (window.drawer === "") return window.panelWidth;
+        // the shelf takes the place of the panel, so the files stay where they are
+        if (window.drawer === "" || window.drawer === "shelf" && !window.drawerOver) return window.panelWidth;
+        if (window.drawer === "shelf") return Math.min(room, 320);
         if (window.drawerOver) return Math.min(room, 560);
         return Math.round(Math.max(400, Math.min(room - 250, room * Config.drawerShare)));
     }
@@ -1051,6 +1053,7 @@ DesignScope {
                 const dir = Files.dirname(fields.path);
                 const fallback = (dir === "/" ? "" : dir) + "/" + fields.name;
                 const to = (typeof result === "string" && result) ? result : fallback;
+                shelf.follow(fields.path, to);
                 recorded.push({ from: fields.path, to: to });
             } else if (recordHistory && command === "move" && !crossDevice) {
                 const from = (typeof source === "string" && source) ? source : fields.path;
@@ -1291,6 +1294,7 @@ DesignScope {
                         }
                         succeeded.push({ from: itemFrom, to: itemTo });
                     }
+                    if (plan.kind === "rename") shelf.follow(step.source, step.dest);
                     if (step.prune !== undefined) {
                         if (step.prune) pruned.push(step.prune);
                     } else {
@@ -1406,6 +1410,22 @@ DesignScope {
         // the drawer goes when the reader leaves the repository for good
         onHereChanged: departed.restart()
     }
+
+    // ── the shelf ──
+    Shelf { id: shelf; shown: window.drawer === "shelf" || findBar.offers }
+    function shelve(paths) {
+        const put = shelf.put(paths);
+        if (put.left) return window.setNotice(I18n.tr("The shelf is full. It holds %1 items.").arg(shelf.count), true);
+        window.setNotice(!put.added ? I18n.tr("Already on the shelf")
+            : put.added === 1 ? I18n.tr("Put 1 item on the shelf") : I18n.tr("Put %1 items on the shelf").arg(put.added), false);
+    }
+    function unshelve(command, paths) {
+        const target = window.currentPath;
+        // what lies here already need not be moved
+        const away = command === "move" ? paths.filter(path => Files.dirname(path) !== target) : paths;
+        if (!away.length) return window.setNotice(I18n.tr("Those items are already in this folder"), true);
+        window.transferFiles(command, away, target);
+    }
     Timer { id: departed; interval: 500; onTriggered: if (!repository.here && window.drawer === "changes") window.closeDrawer() }
     property var _trust: null
     function openChanges(path) {
@@ -1451,6 +1471,11 @@ DesignScope {
     }
 
     function pruneClipboard(consumed) {
+        if (consumed) {
+            shelf.take(consumed);
+            // the last one was put down
+            if (window.drawer === "shelf" && !shelf.count) window.closeDrawer();
+        }
         const next = consumed === null ? null : Clipboard.prune(window.clipboard, consumed);
         if (next !== window.clipboard) {
             window.clipboard = next;
@@ -1547,9 +1572,11 @@ DesignScope {
         });
     }
 
-    // Only what is still chosen is touched, however long the answer took.
+    // Only what is still chosen, or on the shelf, is touched, however long the
+    // answer took.
     function moveDropped(command, paths, folder) {
         const selected = window.operationPaths("");
+        if (paths.every(path => shelf.paths.includes(path))) return window.transferFiles(command, paths, folder);
         if (window.atTrash || selected.length !== paths.length || paths.some((path, i) => path !== selected[i]))
             return window.setNotice(I18n.tr("The selection changed. Drag the items again."), true);
         window.transferFiles(command, paths, folder);
@@ -1985,6 +2012,10 @@ DesignScope {
             return;
         }
         const paths = window.operationPaths(path);
+        if (kind === "shelve") {
+            if (paths.length) window.shelve(paths);
+            return;
+        }
         if (kind === "copy" || kind === "cut") {
             if (paths.length) window.setClipboard(kind, paths);
             return;
@@ -3318,7 +3349,7 @@ DesignScope {
                 id: previewPane
                 objectName: "previewPane"
                 anchors.fill: parent
-                opacity: textPane.shown || archivePane.shown || changesPane.shown ? 0 : 1
+                opacity: textPane.shown || archivePane.shown || changesPane.shown || shelfPane.shown ? 0 : 1
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: Tone.quick } }
                 wide: window.drawer === "read"
@@ -3418,12 +3449,32 @@ DesignScope {
                 }
             }
 
+            ShelfPane {
+                id: shelfPane
+                shelf: shelf
+                transfer: fileDrag
+                width: textPane.width
+                x: textPane.x
+                height: parent.height
+                shown: window.drawer === "shelf"
+                opacity: shown ? 1 : 0
+                visible: opacity > 0
+                enabled: shown
+                Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                canPut: window.usingBackend && !window.atTrash
+                onCloseWanted: window.closeDrawer()
+                onExited: fileListPane.forceActiveFocus()
+                onPointed: path => window.showFile(path)
+                onKept: paths => window.shelve(paths)
+                onPutHere: (command, paths) => window.unshelve(command, paths)
+            }
+
             // the edge towards the files can be taken along
             Item {
                 id: grip
                 objectName: "drawerGrip"
                 readonly property bool held: pull.active
-                visible: window.drawer !== "" && !window.drawerOver && !window.drawerExpanded
+                visible: window.drawer !== "" && window.drawer !== "shelf" && !window.drawerOver && !window.drawerExpanded
                 x: I18n.rtl ? parent.width - 3 : -window.gap
                 width: window.gap + 3
                 height: parent.height
@@ -3552,6 +3603,10 @@ DesignScope {
                 window.commitSearch();
             }
             onFilterOpened: window.closeMenusForFilter()
+            shelf: shelf
+            shelfOpen: window.drawer === "shelf"
+            onShelfWanted: shelfOpen ? window.closeDrawer() : window.openDrawer("shelf")
+            onKept: paths => window.shelve(paths)
             onPasted: window.paste()
             onPutDown: {
                 window.clipboard = null;
@@ -3609,7 +3664,9 @@ DesignScope {
         || operationDialog.visible || propertiesDialog.visible || aboutDialog.visible
         || conflictDialog.visible
     readonly property bool textInputActive: findBar.searchField.activeFocus || textPane.typing || changesPane.typing
-    readonly property bool fileShortcutsEnabled: !window.actionsBlocked && !window.textInputActive
+    // the keys of a list in the drawer are not meant for the files beside it
+    readonly property bool drawerHasKeys: archivePane.activeFocus || changesPane.activeFocus || shelfPane.activeFocus
+    readonly property bool fileShortcutsEnabled: !window.actionsBlocked && !window.textInputActive && !window.drawerHasKeys
         && !viewMenu.visible && !fileDetails.columnsOpen
         && !fileMenu.visible
     Shortcut {
@@ -3780,6 +3837,18 @@ DesignScope {
         context: Qt.WindowShortcut
         enabled: !window.actionsBlocked && window.historyIndex < window.history.length - 1
         onActivated: window.goForward()
+    }
+    // on the shelf with what is chosen, or a look at it
+    Shortcut {
+        sequence: "Ctrl+B"
+        context: Qt.WindowShortcut
+        enabled: !window.actionsBlocked && !window.textInputActive && !window.atTrash
+        onActivated: {
+            const paths = window.operationPaths("");
+            if (paths.length && !shelf.holds(paths)) window.shelve(paths);
+            else if (window.drawer === "shelf") window.closeDrawer();
+            else window.openDrawer("shelf");
+        }
     }
     Shortcut {
         sequence: "F2"

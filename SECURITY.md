@@ -2057,6 +2057,17 @@ Verified with `git_test.go` (`TestGitRunsNothingUnasked` plants a hook, a filter
 a file watcher and a diff tool, and none of them runs; names that lead out;
 linked work trees) and `tests/git.sh`.
 
+### 2026-12-23, the shelf
+
+- The shelf is a list of paths in the settings file, at most 500, each checked
+  like a pinned place when it is read. It opens and copies nothing by itself.
+- A move may now act on files that are not chosen in the open folder: only on
+  those that lie on the shelf. A drag of anything else still has to match the
+  selection. The backend checks every path again and never overwrites.
+- `stat` says of a plain file what the listing would (`type`), by its name alone.
+
+Verified with `shelf.test.mjs` and `tests/shelf.sh`.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

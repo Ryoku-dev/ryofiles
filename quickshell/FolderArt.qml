@@ -150,7 +150,8 @@ Item {
             ink: Lithic.fg3
         }
         Label {
-            visible: art.peek !== null
+            // not where it could only be a speck
+            visible: art.peek !== null && 11 * art.u >= 6
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.rightMargin: 12 * art.u

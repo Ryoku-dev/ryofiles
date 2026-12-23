@@ -140,7 +140,7 @@ check("validates stat properties", () => {
     assert.deepEqual(stats.stats[0], {
         path: "/home/clem/notes", kind: "dir", size: 4096, modified: 1700000000,
         owner: "clem", group: "clem", permissions: "drwxr-xr-x", mode: -1,
-        files: 3, folders: 2, target: "", targetKind: "", disk: 0, error: ""
+        type: "", files: 3, folders: 2, target: "", targetKind: "", disk: 0, error: ""
     });
     const withMode = validateStatResult({
         stats: [{

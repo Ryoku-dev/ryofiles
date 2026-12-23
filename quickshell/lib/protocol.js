@@ -118,6 +118,7 @@ function validateStatResult(result) {
         stats.push({
             path: stat.path,
             kind: typeof stat.kind === "string" ? stat.kind : "",
+            type: typeof stat.type === "string" ? stat.type : "",
             size: stat.size,
             modified: stat.modified,
             owner: typeof stat.owner === "string" ? stat.owner : "",

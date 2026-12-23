@@ -11,7 +11,7 @@ import "Singletons"
 import "lib/archive.js" as Archive
 import "lib/files.js" as Files
 
-Item {
+FocusScope {
     id: root
     objectName: "archivePane"
 

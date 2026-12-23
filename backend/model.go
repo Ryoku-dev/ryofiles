@@ -69,6 +69,8 @@ type FileStat struct {
 	Folders     int    `json:"folders"`
 	Target      string `json:"target,omitempty"`
 	TargetKind  string `json:"targetKind,omitempty"`
+	// Type is what a listing calls the kind of a plain file.
+	Type string `json:"type,omitempty"`
 	// Disk tells file systems apart: a move inside one is a rename.
 	Disk  uint64 `json:"disk,omitempty"`
 	Error string `json:"error,omitempty"`

@@ -80,6 +80,8 @@ than fixed ad hoc.
 - Archives: a zip can be opened with its password, a locked 7z or rar cannot.
   Names in an old archive that are not UTF-8 are left out of the look inside,
   and Compress makes no locked archives. The look inside lists 5000 entries.
+- The shelf holds 500 items, one shelf for all windows. A folder on it takes
+  what lies in it along. Files from another app cannot be dropped on it.
 - Git: no push, fetch, branch change, merge or throwing changes away. Whole
   files are committed, not parts of one. A repository of another user is left
   alone. Files kept with git-lfs or another filter can show as changed when
