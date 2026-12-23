@@ -140,9 +140,8 @@ Item {
     readonly property var bars: {
         if (!home.disk) return [];
         const used = home.disk.total - home.disk.free;
-        // an ink close to the accent would make two parts look like one
-        const far = ink => Math.hypot(ink.r - Tone.accent.r, ink.g - Tone.accent.g, ink.b - Tone.accent.b) > 0.3;
-        const inks = [Tone.accent].concat([Lithic.jade, Lithic.lapis, Lithic.amber].filter(far));
+        // the ink closest to the accent would make two parts look like one
+        const inks = [Tone.accent].concat(Files.apart(Tone.accent, [Lithic.jade, Lithic.lapis, Lithic.amber]));
         const list = home.parts.filter(part => part.size < used).map((part, i) => Object.assign({ ink: inks[i] }, part));
         const rest = Math.max(0, used - list.reduce((sum, part) => sum + part.size, 0));
         return list.concat([{ name: list.length ? I18n.tr("Rest") : I18n.tr("In use"), path: "", size: rest, ink: Lithic.mix(Tone.pane, Lithic.fg, 0.52) }]);
@@ -179,7 +178,7 @@ Item {
         id: tile
         property var at: [0, 0, 100, 100]
         property int turn: 0
-        property string path: Folio.box(width, height, tile.look)
+        property var points: Folio.corners(width, height)
         readonly property var look: ({ cut: Lithic.style.shape !== "round", corner: Lithic.partCorner("pane", width, height) || 6, slope: 20 })
         default property alias content: inside.data
         x: I18n.rtl ? home.width - at[0] - at[2] : at[0]
@@ -199,10 +198,11 @@ Item {
                 strokeColor: Tone.paneStroke
                 strokeWidth: 1.1
                 joinStyle: ShapePath.RoundJoin
-                PathSvg { path: tile.path }
+                PathSvg { path: Folio.outline(tile.points, tile.look) }
             }
         }
         Item { id: inside; anchors.fill: parent }
+        RimLight { points: tile.points; look: tile.look }
     }
     component Head: Label { typeRole: "row"; font.pixelSize: 15; font.weight: Font.Bold; elide: Text.ElideRight; horizontalAlignment: Text.AlignLeft }
     component Say: Label { typeRole: "detail"; font.pixelSize: 13; inkRole: "fg3"; wrapMode: Text.Wrap; elide: Text.ElideRight; maximumLineCount: 2; lineHeight: 19; horizontalAlignment: Text.AlignLeft }
@@ -222,10 +222,10 @@ Item {
             objectName: "home-left"
             at: home.plan.left
             readonly property real tab: Math.min(width * 0.6, 18 + title.implicitWidth + 12 + since.implicitWidth + 26)
-            path: {
+            points: {
                 const w = width, h = height, t = Math.max(120, tab);
-                return Folio.outline(look.cut ? [[0, 0], [t, 0], [t + 36, 36], [w, 36], [w, h - 54, 10], [w - 60, h - 54, 13], [w - 60, h, 10], [0, h]]
-                    : [[0, 0], [t, 0], [t + 30, 36], [w, 36], [w, h - 56], [w - 66, h - 56], [w - 78, h], [0, h]], look);
+                return look.cut ? [[0, 0], [t, 0], [t + 36, 36], [w, 36], [w, h - 54, 10], [w - 60, h - 54, 13], [w - 60, h, 10], [0, h]]
+                    : [[0, 0], [t, 0], [t + 30, 36], [w, 36], [w, h - 56], [w - 66, h - 56], [w - 78, h], [0, h]];
             }
             Item {
                 anchors.left: parent.left
@@ -332,7 +332,7 @@ Item {
                     property real held: go.down ? 3 : 0
                     Behavior on held { NumberAnimation { duration: Tone.quick } }
                     cut: (Tone.engraved ? 8 : Lithic.partCorner("button", 52, 46)) + held
-                    fill: go.hovered ? Lithic.mix(Tone.accent, Lithic.white, 0.1) : Tone.accent
+                    fill: go.hovered ? Lithic.mix(Tone.main, Lithic.white, 0.1) : Tone.main
                     Behavior on fill { ColorAnimation { duration: Tone.quick } }
                     FocusRing { anchors.fill: parent; anchors.margins: -outset; keyboardFocusVisible: go.visualFocus; part: "button" }
                 }
@@ -567,7 +567,7 @@ Item {
             at: home.plan.kept
             turn: 4
             readonly property real bay: home.wide ? home.depth : 0
-            path: Folio.sheet({ width: width, height: height, tab: 0, lid: 0,
+            points: Folio.points({ width: width, height: height, tab: 0, lid: 0,
                 bay: bay > 2 ? { x: (I18n.rtl ? home.width - home.barX - home.barWidth : home.barX) - at[0] - FrameMetrics.bayGap, width: home.barWidth + 2 * FrameMetrics.bayGap, depth: bay } : null }, look)
             readonly property real side: Math.max(96, Math.min(150, (width - 72) / 4))
             readonly property int across: Math.max(1, Math.floor((width - 36 + 12) / (side + 12)))

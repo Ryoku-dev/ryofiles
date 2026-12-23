@@ -40,6 +40,12 @@ ShellRoot {
                 tryVerify(() => home.disk !== null && home.disk.total > 0);
                 compare(main.notice, "");
 
+                // The outlines beside the pointer light up on Home too, in Lithic alone.
+                const lights = item => (item.lit === true && item.points ? 1 : 0) + Array.from(item.children).reduce((sum, child) => sum + lights(child), 0);
+                mouseMove(main, main.width / 2, main.height / 2);
+                if (Tone.engraved) tryVerify(() => lights(home) > 1);
+                else compare(lights(home), 0);
+
                 // 2. The view switch goes from the overview to the files and back.
                 tryVerify(() => findChild(main, "viewTools").opacity === 1 && home.risen === 1);
                 mouseClick(findChild(main, "layout-grid"));

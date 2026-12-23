@@ -26,12 +26,9 @@ Item {
     property real bayDepth: 0
     property color fill: Tone.pane
     property color behind: Tone.side
-    // the pointer, in this item's pixels, and how much light it gives
-    property point pointer
     // a little colour at the top of the sheet, from what lies on it
     property color tint: "transparent"
     property real tinted: 0
-    property real light: 0
     default property alias content: inside.data
 
     readonly property real corner: Lithic.partCorner("pane", width, height) || 6
@@ -86,25 +83,5 @@ Item {
             PathSvg { path: root.path }
         }
     }
-    Loader {
-        active: root.light > 0.01
-        anchors.fill: parent
-        opacity: root.light
-        sourceComponent: Drawn {
-            ShapePath {
-                strokeWidth: -1
-                fillRule: ShapePath.OddEvenFill
-                fillGradient: RadialGradient {
-                    centerX: I18n.rtl ? root.width - root.pointer.x : root.pointer.x
-                    centerY: root.pointer.y
-                    focalX: centerX
-                    focalY: centerY
-                    centerRadius: 190
-                    GradientStop { position: 0; color: Lithic.alpha(Tone.accent, 0.85) }
-                    GradientStop { position: 1; color: Lithic.alpha(Tone.accent, 0) }
-                }
-                PathSvg { path: Folio.rim(root.shape, root.look, 1.6) }
-            }
-        }
-    }
+    RimLight { enabled: root.grown === 1; points: Folio.points(root.shape, root.look); look: root.look }
 }

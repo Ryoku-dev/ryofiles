@@ -37,7 +37,7 @@ const cut = { cut: true, corner: 14, slope: 0 };
 const grown = folio.sheet({ width: 300, height: 200, tab: 90, lid: 20, bay: null, bow: 9, footBow: 4 }, cut);
 const xs = [...grown.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(m => +m[1]);
 assert.ok(Math.max(...xs) > 310 && Math.min(...xs) < -10);
-const rim = folio.rim({ width: 300, height: 200, tab: 90, lid: 20, bay: null }, cut, 1.6);
+const rim = folio.rim(folio.points({ width: 300, height: 200, tab: 90, lid: 20, bay: null }, cut), cut, 1.6);
 assert.equal(rim.match(/M/g).length, 2);
 assert.ok(rim.split("Z")[1].match(/[\d.]+/g).every(n => +n >= 1.5));
 console.log("folio ok");

@@ -126,7 +126,7 @@ Item {
             height: count.implicitHeight + LithicTokens.space.s1
             width: Math.max(height, count.implicitWidth + LithicTokens.space.s2)
             cut: Tone.rowCut
-            fill: Tone.accent
+            fill: Tone.main
             Label {
                 id: count
                 anchors.centerIn: parent

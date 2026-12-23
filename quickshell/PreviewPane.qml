@@ -207,6 +207,7 @@ Item {
         strokeWidth: 1.1
         strokeColor: Tone.paneStroke
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
+        RimLight {}
     }
 
     Flickable {

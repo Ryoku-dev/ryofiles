@@ -53,10 +53,6 @@ Item {
     readonly property bool fromHome: _turn !== null && _turn.home
     readonly property bool leavingHome: fromHome && !overview
 
-    HoverHandler { id: near }
-    property real _light: near.hovered && Tone.engraved ? 1 : 0
-    Behavior on _light { NumberAnimation { duration: Lithic.duration(180) } }
-
     component Side: Paper {
         id: side
         transfer: stage.transfer
@@ -64,8 +60,6 @@ Item {
         barX: stage.barX
         barWidth: stage.barWidth
         depth: stage.depth
-        pointer: Qt.point(near.point.position.x - x, near.point.position.y - y)
-        light: visible && grown === 1 ? stage._light : 0
         Binding { target: side; when: side.front; restoreMode: Binding.RestoreNone; property: "place"; value: stage.place }
         Binding { target: side; when: side.front; restoreMode: Binding.RestoreNone; property: "title"; value: stage.title }
         Binding { target: side; when: side.front; restoreMode: Binding.RestoreNone; property: "count"; value: stage.count }

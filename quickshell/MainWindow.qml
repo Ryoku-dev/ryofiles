@@ -2512,6 +2512,10 @@ DesignScope {
     lithicDesign: Lithic.design
 
     Rectangle { anchors.fill: parent; color: Tone.side }
+    HoverHandler {
+        onHoveredChanged: Near.inside = hovered
+        onPointChanged: if (hovered) Near.at = point.scenePosition
+    }
 
     // A press outside the menu dismisses it; the event is passed on so
     // controls still receive it.

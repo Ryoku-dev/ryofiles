@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The outlines light up around the pointer** on Home and on the panel too, in your accent, as they do round an open folder. In light mode the accent is deep enough to read, and the parts of your disk never share a colour.
 - **An update no longer breaks a window that is open.** It said "unknown command" and lost its folder pictures, because the new window files met the old background process. A packaged window now stays as it was opened, and one that is newer than its process starts the right one by itself.
 - **A new window.** The open folder is a sheet with its name on a folder tab, in a tone of its own beside the darker sidebar. The folders above it stand in one long line at its side, with your other tabs below them, so one click goes up any number of levels. Places are plain line icons at the edge.
 - **Home shows where you left off.** It has the last folder and file you had open, what fills your disk, old downloads, what changed today, and the folders you keep close. Press Tiles there to see the plain files instead.

@@ -178,8 +178,16 @@ function dirname(path) {
     return text.slice(0, cut);
 }
 
+// The inks that stand beside this one, without the one closest to it.
+function apart(ink, others) {
+    const far = other => Math.hypot(other.r - ink.r, other.g - ink.g, other.b - ink.b);
+    const near = Math.min(...others.map(far));
+    return others.filter(other => far(other) > near);
+}
+
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
+        apart: apart,
         iconFor: iconFor,
         glyphFor: glyphFor,
         ending: ending,

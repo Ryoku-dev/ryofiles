@@ -27,7 +27,7 @@ T.AbstractButton {
 
     background: CutRect {
         id: plate
-        readonly property color rest: root.main ? Tone.accent : Tone.raised
+        readonly property color rest: root.main ? Tone.main : Tone.raised
         readonly property real corner: Lithic.partCorner("button", width, height)
         // a press deepens the cut
         property real held: root.down && Tone.engraved ? 2 : 0

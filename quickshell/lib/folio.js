@@ -46,7 +46,8 @@ function outline(points, look) {
 }
 
 // A plain box.
-function box(w, h, look) { return outline([[0, 0], [w, 0], [w, h], [0, h]], look); }
+function corners(w, h) { return [[0, 0], [w, 0], [w, h], [0, h]]; }
+function box(w, h, look) { return outline(corners(w, h), look); }
 
 // The way round the bay, from right to left. bay: { x, width, depth }
 function _bay(height, bay, look) {
@@ -59,7 +60,7 @@ function _bay(height, bay, look) {
 }
 
 // A whole sheet. shape: { width, height, tab, lid, bay, bow, footBow }
-function _sheet(shape, look) {
+function points(shape, look) {
     const w = shape.width, h = shape.height, tab = shape.tab, lid = shape.lid;
     const bay = shape.bay && shape.bay.depth > 2 ? shape.bay : null;
     const points = [[0, 0]];
@@ -71,14 +72,13 @@ function _sheet(shape, look) {
     points.push([0, h, undefined, shape.bow]);
     return points;
 }
-function sheet(shape, look) { return outline(_sheet(shape, look), look); }
+function sheet(shape, look) { return outline(points(shape, look), look); }
 
-// The line round a sheet as a face of its own, so that light can lie on it.
-function rim(shape, look, thick) {
-    const points = _sheet(shape, look);
-    const n = points.length;
-    const inner = points.map((b, i) => {
-        const a = points[(i + n - 1) % n], c = points[(i + 1) % n];
+// The line round a shape as a face of its own, so that light can lie on it.
+function rim(corners, look, thick) {
+    const n = corners.length;
+    const inner = corners.map((b, i) => {
+        const a = corners[(i + n - 1) % n], c = corners[(i + 1) % n];
         const u = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, v = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1;
         // the way in from both edges, for a path that runs clockwise
         const p = [-(b[1] - a[1]) / u, (b[0] - a[0]) / u], q = [-(c[1] - b[1]) / v, (c[0] - b[0]) / v];
@@ -86,7 +86,7 @@ function rim(shape, look, thick) {
         const corner = b[2] === undefined ? look.corner : b[2];
         return [b[0] + (p[0] + q[0]) * k, b[1] + (p[1] + q[1]) * k, Math.max(0, corner - 0.6 * thick), b[3]];
     });
-    return outline(points, look) + outline(inner, look);
+    return outline(corners, look) + outline(inner, look);
 }
 
 // What lies around the foot of that sheet, to lay over the files that scroll
@@ -144,4 +144,4 @@ function above(path, roots) {
 }
 
 if (typeof module !== "undefined" && module.exports)
-    module.exports = { outline: outline, box: box, sheet: sheet, rim: rim, foot: foot, line: line, above: above };
+    module.exports = { outline: outline, corners: corners, box: box, points: points, sheet: sheet, rim: rim, foot: foot, line: line, above: above };

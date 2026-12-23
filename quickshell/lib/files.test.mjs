@@ -88,4 +88,12 @@ assert.equal(contentOpacity(false), 1);
     assert.equal(Files.glyphFor("toString"), Files.glyphFor("file"));
 }
 
+// a green accent beside jade: two inks are always left, and jade is not one
+{
+    const ink = hex => ({ r: parseInt(hex.slice(0, 2), 16) / 255, g: parseInt(hex.slice(2, 4), 16) / 255, b: parseInt(hex.slice(4), 16) / 255 });
+    const [jade, lapis, amber] = ["7ab8a0", "8aa2d6", "d8ad52"].map(ink);
+    assert.deepEqual(Files.apart(ink("97d5a5"), [jade, lapis, amber]), [lapis, amber]);
+    assert.deepEqual(Files.apart(ink("e9bd6a"), [jade, lapis, amber]), [jade, lapis]);
+}
+
 console.log("ok files");

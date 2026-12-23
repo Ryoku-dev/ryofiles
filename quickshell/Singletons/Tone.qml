@@ -36,7 +36,10 @@ Singleton {
         : Lithic.alpha(Lithic.fg, _style.alpha.hoverPlane)
     readonly property color press: engraved ? Lithic.alpha(Lithic.fg, Lithic.dark ? 0.1 : 0.12)
         : Lithic.alpha(Lithic.fg, _style.alpha.pressRow)
-    readonly property color accent: engraved ? Lithic.gold : Lithic.sel
+    // the face of the one main action, and the accent as a line, a mark or a word:
+    // on light paper that face is too pale to read
+    readonly property color main: engraved ? Lithic.gold : Lithic.sel
+    readonly property color accent: engraved && Lithic.dark ? Lithic.gold : Lithic.sel
 
     // a small button on a sheet, and a line under the pointer
     readonly property color raised: engraved ? Lithic.mix(pane, Lithic.fg, 0.085) : Lithic.stone4
