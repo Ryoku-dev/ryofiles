@@ -25,11 +25,7 @@ FocusScope {
     signal closeWanted()
     signal renameWanted(var paths, var names)
 
-    readonly property var rule: ({
-        pattern: pattern.text, find: seek.text, into: into.text, exact: root.exact,
-        letters: ["", "lower", "upper", "title"][letters.currentIndex], start: start.value
-    })
-    property bool exact: false
+    readonly property var rule: form.rule
     readonly property var rows: { void days.revision; return !root.visible ? [] : Names.plan(root.files, root.rule, root.takenIn, path => (days.lookup(path) || {}).modified || 0); }
     readonly property var tally: Names.tally(root.rows)
     readonly property bool ready: !root.busy && !days.sorting && root.tally.change > 0 && root.tally.wrong === 0
@@ -38,19 +34,12 @@ FocusScope {
     NumberAnimation { id: arrive; target: root; property: "came"; from: 0; to: 1; duration: Lithic.duration(420) }
     onShownChanged: {
         if (!shown) return;
-        pattern.text = "{name}";
-        seek.text = into.text = "";
-        root.exact = false;
-        letters.currentIndex = 0;
-        start.value = 1;
+        form.reset();
         list.positionViewAtBeginning();
         arrive.restart();
     }
     // the first word typed takes the place of the old names
-    function enter() {
-        pattern.forceActiveFocus(Qt.OtherFocusReason);
-        pattern.selectAll();
-    }
+    function enter() { form.enter(); }
     function apply() {
         if (!root.ready) return;
         const wanted = root.rows.filter(row => row.state === "");
@@ -78,90 +67,13 @@ FocusScope {
         onCloseWanted: root.closeWanted()
     }
 
-    Column {
+    NameRule {
         id: form
         x: 16
         y: head.height + 12
         width: parent.width - 32
-        spacing: 10
-        TextField {
-            id: pattern
-            objectName: "namePattern"
-            width: parent.width
-            label: I18n.tr("New name")
-            placeholderText: I18n.tr("The old name")
-            onAccepted: root.apply()
-        }
-        Row {
-            // the same with and without the number beside it
-            height: 32
-            spacing: 6
-            Repeater {
-                model: [[I18n.tr("Name"), "{name}"], [I18n.tr("Date"), "{date}"], [I18n.tr("Number"), "{n}"]]
-                PaneButton {
-                    required property var modelData
-                    objectName: "namePart-" + modelData[1]
-                    anchors.verticalCenter: parent.verticalCenter
-                    tall: 28
-                    text: modelData[0]
-                    Accessible.description: I18n.tr("Put it into the new name")
-                    onClicked: {
-                        if (pattern.selectedText) pattern.remove(pattern.selectionStart, pattern.selectionEnd);
-                        pattern.insert(pattern.cursorPosition, modelData[1]);
-                        pattern.forceActiveFocus(Qt.OtherFocusReason);
-                    }
-                }
-            }
-            Stepper {
-                id: start
-                objectName: "nameStart"
-                anchors.verticalCenter: parent.verticalCenter
-                visible: Names.counts(root.rule, root.files.length)
-                from: 0
-                to: 99999
-                value: 1
-                editable: true
-                accessibleName: I18n.tr("The first number")
-            }
-        }
-        Row {
-            width: parent.width
-            spacing: 8
-            readonly property real each: (width - pick.width - spacing * 2) / 2
-            TextField {
-                id: seek
-                objectName: "nameFind"
-                width: parent.each
-                label: I18n.tr("Find")
-                errorText: Names.broken(root.rule) ? I18n.tr("Not a whole pattern yet") : ""
-                onAccepted: root.apply()
-            }
-            TextField {
-                id: into
-                objectName: "nameInto"
-                width: parent.each
-                label: I18n.tr("Replace with")
-                onAccepted: root.apply()
-            }
-            PaneTool {
-                id: pick
-                objectName: "nameExact"
-                y: pattern.topPadding + (pattern.height - pattern.topPadding - height) / 2
-                kind: root.exact ? "tonal" : "quiet"
-                glyph: "regular_expression"
-                accessibleName: I18n.tr("Find a pattern")
-                Accessible.checkable: true
-                Accessible.checked: root.exact
-                onClicked: root.exact = !root.exact
-            }
-        }
-        Segmented {
-            id: letters
-            objectName: "nameLetters"
-            width: Math.min(parent.width, 340)
-            model: [I18n.tr("As it is"), I18n.tr("small"), I18n.tr("CAPITALS"), I18n.tr("Title")]
-            accessibleName: I18n.tr("Letters")
-        }
+        count: root.files.length
+        onAccepted: root.apply()
     }
 
     Rectangle { x: 12; y: list.y; width: parent.width - 24; height: 1; color: Tone.line }
