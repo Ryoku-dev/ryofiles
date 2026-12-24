@@ -608,3 +608,40 @@ func TestKeepBothName(t *testing.T) {
 		t.Errorf("multibyte name = %q (len %d)", got, len(got))
 	}
 }
+
+// An undo asks for the old name: a file that had to take another one on its way
+// comes back as it was, or stays where it is when the name is taken again.
+func TestMoveAndCopyUnderAName(t *testing.T) {
+	dir := t.TempDir()
+	here, there := filepath.Join(dir, "here"), filepath.Join(dir, "there")
+	for path, words := range map[string]string{filepath.Join(here, "x.txt"): "mine", filepath.Join(there, "x.txt"): "theirs"} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(words), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	moved, _, _, apiErr := moveEntryChecked(testCtx, filepath.Join(here, "x.txt"), there, true, conflictKeepBoth, "")
+	if apiErr != nil || filepath.Base(moved) != "x (1).txt" {
+		t.Fatal(moved, apiErr)
+	}
+	for _, name := range []string{"../x.txt", "a/b", ".."} {
+		if _, _, _, apiErr := moveEntryChecked(testCtx, moved, here, true, conflictRefuse, name); apiErr == nil || apiErr.Code != errBadName {
+			t.Fatalf("%q: %v", name, apiErr)
+		}
+	}
+	back, _, _, apiErr := moveEntryChecked(testCtx, moved, here, true, conflictRefuse, "x.txt")
+	if apiErr != nil || back != filepath.Join(here, "x.txt") {
+		t.Fatal(back, apiErr)
+	}
+	if _, apiErr := copyEntryWithConflict(testCtx, back, there, conflictRefuse, "x.txt"); apiErr == nil || apiErr.Code != errExists {
+		t.Fatal("a taken name was not refused:", apiErr)
+	}
+	if words, _ := os.ReadFile(filepath.Join(there, "x.txt")); string(words) != "theirs" {
+		t.Fatalf("written over: %s", words)
+	}
+	if again, apiErr := copyEntryWithConflict(testCtx, back, there, conflictRefuse, "x (1).txt"); apiErr != nil || filepath.Base(again) != "x (1).txt" {
+		t.Fatal(again, apiErr)
+	}
+}

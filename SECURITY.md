@@ -2137,7 +2137,9 @@ Verified with `TestGitBranches`, `TestLookInto`, `TestAlikeAmong`, `TestOtherDis
 - `kept.json` beside the settings holds what the reader keeps under a name: at
   most 1 MiB, at most 60 of a kind. It is read as far as it goes: a broken file,
   a wrong shape or a name that is not text is nothing, never an error and never
-  a command. Kept words are shown as text only.
+  a command. Kept words are shown as text only. A file that says more than was
+  understood, damaged or from a newer window, is copied to `kept.json.old` before
+  the first change is written over it.
 - A kept search is read back through one tolerant function: the line, the names
   and the filters are cut to fixed lengths, a folder has to be an absolute path,
   and a scope that is not known is "here". Its folder is asked with `stat` before
@@ -2165,7 +2167,10 @@ Verified with `kept.test.mjs`, `search.test.mjs`, `session.test.mjs` and
 - Stop of a paused job always gets through, ends the stopped tool and removes
   what was half written. A paused move across disks removes nothing at the
   source before every copy is done. When the window is gone (stdin ends), paused
-  jobs end as if stopped.
+  jobs end as if stopped. A job paused before its first step has not moved the file
+  it replaces to the Trash yet. Known limit: a backend that is killed (SIGKILL, power
+  cut) while it unpacks leaves its hidden `.ryofiles-*` folder behind. It is not
+  swept later, since a name is no proof of whose folder it is.
 - A window beside an older backend gets `unknown_command` for its first `pause`
   and hides the button; no error is shown.
 
@@ -2195,7 +2200,13 @@ and `tests/old-backend.sh`.
   never decoded without it. The copy holds only pixels, no EXIF, place or colour
   profile. It is written under a hidden random name in the same folder, synced, and
   put in place with a rename that cannot replace; a stop or a failure removes it.
-  It has the access and the date of the first picture, as a copy has.
+  It has the access and the date of the first picture, as a copy has. The folder may
+  be reached through a link; it is resolved once and then opened without following
+  any. A JPEG without its end mark is refused, since the decoder would fill in the
+  lost part with grey and call it done.
+- `copy` and `move` without a conflict choice take `name` as well, checked like the
+  name of a rename: the item lands under it or is refused. Undo uses it to give a
+  file the name back that it lost where its own was taken.
 - New words on the wire, all fixed: a size or a quality out of range, a picture that
   is too large, and a type that cannot be made smaller.
 

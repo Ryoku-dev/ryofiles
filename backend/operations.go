@@ -179,13 +179,15 @@ func conflictDestinationName(root *os.Root, name, chosen string) (string, *APIEr
 // destinationForConflict opens the destination folder as a confined root and
 // resolves the destination name according to the conflict choice. A skipped
 // copy or move returns skipped true with no error and no changes on disk.
-// chosenName is only accepted for keep-both, where empty means auto-number.
+// chosenName is for keep-both, where empty means auto-number, and for a plain
+// copy or move, which then lands under it or not at all: an undo gives a file
+// its old name back.
 // The last string is where a replaced item went in the Trash.
 func destinationForConflict(ctx context.Context, path, target, conflict, chosenName string) (*os.Root, string, string, bool, string, *APIError) {
 	if conflictErr := validConflict(conflict); conflictErr != nil {
 		return nil, "", "", false, "", conflictErr
 	}
-	if chosenName != "" && conflict != conflictKeepBoth {
+	if chosenName != "" && conflict != conflictKeepBoth && conflict != conflictRefuse {
 		return nil, "", "", false, "", apiError(errBadRequest, msgBadConflict)
 	}
 	root, realTarget, apiErr := openDestinationFolder(target)
@@ -196,6 +198,13 @@ func destinationForConflict(ctx context.Context, path, target, conflict, chosenN
 	if name == "." || name == ".." || name == "" {
 		root.Close()
 		return nil, "", "", false, "", apiError(errBadName, msgBadName)
+	}
+	if chosenName != "" && conflict == conflictRefuse {
+		if nameErr := validNewName(chosenName); nameErr != nil {
+			root.Close()
+			return nil, "", "", false, "", nameErr
+		}
+		name = chosenName
 	}
 	full := filepath.Join(realTarget, name)
 	if _, err := root.Lstat(name); err == nil {
@@ -223,7 +232,13 @@ func destinationForConflict(ctx context.Context, path, target, conflict, chosenN
 				root.Close()
 				return nil, "", "", false, "", apiError(errBadTarget, msgReplaceHoldsSource)
 			}
-			trashed, trashErr := trashEntry(ctx, full)
+			// paused before it began: the old one stays where it is until then
+			trashed, trashErr := "", (*APIError)(nil)
+			if waitWhilePaused(ctx) != nil {
+				trashErr = apiError(errCancelled, msgCancelled)
+			} else {
+				trashed, trashErr = trashEntry(ctx, full)
+			}
 			if trashErr != nil {
 				root.Close()
 				return nil, "", "", false, "", trashErr

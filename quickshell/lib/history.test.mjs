@@ -79,6 +79,15 @@ assert.deepEqual(undoMove.steps.map(s => s.fields), [
     { path: "/sub/b.txt", target: "/", noCrossDevice: true }
 ]);
 
+// A name that was taken gave the file another one on its way: it gets its own back,
+// and doing it again lands under the same one. A copy done again does so too.
+const crowded = { from: "/a/x.txt", to: "/b/x (1).txt" };
+const crowdedMove = History.push(History.make(), { kind: "move", items: [crowded] });
+assert.deepEqual(History.stepsFor(History.peekUndo(crowdedMove), "undo").steps[0].fields, { path: "/b/x (1).txt", target: "/a", name: "x.txt", noCrossDevice: true });
+assert.deepEqual(History.stepsFor(History.peekUndo(crowdedMove), "redo").steps[0].fields, { path: "/a/x.txt", target: "/b", name: "x (1).txt", noCrossDevice: true });
+const crowdedCopy = History.push(History.make(), { kind: "copy", items: [crowded] });
+assert.deepEqual(History.stepsFor(History.peekUndo(crowdedCopy), "redo").steps[0].fields, { path: "/a/x.txt", target: "/b", name: "x (1).txt" });
+
 // Partial undo keeps only the item that moved back on the redo stack.
 state = History.applyResult(state, "undo", [undoMove.steps[0]]);
 assert.equal(History.canRedo(state), true);

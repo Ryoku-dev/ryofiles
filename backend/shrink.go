@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"image"
 	"image/jpeg"
@@ -81,6 +82,9 @@ func shrinkPicture(ctx context.Context, path string, longest, quality int) (stri
 	}
 	orientation := 1
 	if format == stillJPEG {
+		if !jpegWhole(io.NewSectionReader(file, 0, info.Size())) {
+			return "", shrinkStopped(ctx)
+		}
 		orientation = exifOrientation(file, info.Size())
 	}
 	wide, high := fitThumbnail(config.Width, config.Height, longest)
@@ -160,6 +164,43 @@ func shrinkScale(src image.Image, wide, high int) image.Image {
 	return dst
 }
 
+// jpegWhole is false for a JPEG that was cut short, a download that broke off
+// for one: the decoder fills in the rest with grey and calls it done. The end
+// mark is looked for behind the first scan, since a thumbnail in the head has
+// one of its own, and a phone may have put a film behind the picture.
+func jpegWhole(data io.Reader) bool {
+	in := bufio.NewReaderSize(data, 256<<10)
+	scan := false
+	for {
+		sign, err := in.ReadByte()
+		if err != nil {
+			return false
+		}
+		if sign != 0xFF {
+			continue
+		}
+		for sign == 0xFF && err == nil {
+			sign, err = in.ReadByte()
+		}
+		switch {
+		case err != nil:
+			return false
+		case scan && sign == 0xD9:
+			return true
+		case scan || sign == 0xD8 || sign <= 0x01:
+			continue
+		}
+		scan = sign == 0xDA
+		var length [2]byte
+		if _, err := io.ReadFull(in, length[:]); err != nil {
+			return false
+		}
+		if _, err := in.Discard(max(0, int(binary.BigEndian.Uint16(length[:]))-2)); err != nil {
+			return false
+		}
+	}
+}
+
 // shrinkArgs is the picture decoder's argument list: as the previews have it,
 // but not turned, since the turn is done here from the picture's own tag.
 func shrinkArgs(size, lowres int) []string {
@@ -228,7 +269,12 @@ func opaqueImage(picture image.Image) bool {
 // complete or not there at all, never over something. It has the old one's date
 // and access, as a copy would.
 func shrinkWrite(ctx context.Context, source string, info os.FileInfo, longest int, ending string, data []byte) (string, *APIError) {
-	root, folder, apiErr := openDestinationFolder(filepath.Dir(source))
+	// the folder may be reached through a link, as Pictures on another disk is
+	beside, err := filepath.EvalSymlinks(filepath.Dir(source))
+	if err != nil {
+		return "", apiError(errBadSource, msgBadSource)
+	}
+	root, folder, apiErr := openDestinationFolder(beside)
 	if apiErr != nil {
 		return "", apiErr
 	}

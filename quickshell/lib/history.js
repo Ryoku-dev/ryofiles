@@ -107,6 +107,14 @@ function basename(path) {
     return String(path).split("/").pop();
 }
 
+// The request that puts source where dest was. A name taken there gave it another
+// one on the way, and it gets its own back.
+function placing(source, dest, more) {
+    var fields = { path: source, target: dirname(dest) };
+    if (basename(source) !== basename(dest)) fields.name = basename(dest);
+    return Object.assign(fields, more);
+}
+
 function dirname(path) {
     var text = String(path);
     var cut = text.lastIndexOf("/");
@@ -163,7 +171,7 @@ function stepsFor(entry, direction) {
                 dest: isUndo ? copyItem.from : copyItem.to,
                 fields: isUndo
                     ? { path: copyItem.to }
-                    : { path: copyItem.from, target: dirname(copyItem.to) },
+                    : kind === "copy" ? placing(copyItem.from, copyItem.to) : { path: copyItem.from, target: dirname(copyItem.to) },
                 prune: isUndo ? copyItem.to : null
             });
         }
@@ -241,7 +249,7 @@ function stepsFor(entry, direction) {
                 to: item.to,
                 source: source,
                 dest: dest,
-                fields: { path: source, target: dirname(dest), noCrossDevice: true }
+                fields: placing(source, dest, { noCrossDevice: true })
             });
         } else {
             // Trash entries store from = original path and to = trash path;

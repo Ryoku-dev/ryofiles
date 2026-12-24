@@ -15,6 +15,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -384,6 +385,41 @@ func TestShrinkTooLargeForTheSandbox(t *testing.T) {
 }
 
 // Stopped in the sandbox it still leaves nothing.
+// A download that broke off is no picture: not a small copy with half of it grey.
+func TestShrinkRefusesAPictureThatWasCutShort(t *testing.T) {
+	requireSandbox(t)
+	large := jpegBytes(t, halves(2400, 1600, 255), 1)
+	for name, data := range map[string][]byte{"large.jpg": large, "small.jpg": jpegBytes(t, halves(900, 900, 255), 1)} {
+		folder, path := shrinkFixture(t, name, data[:len(data)*2/3])
+		if got, apiErr := shrinkPicture(context.Background(), path, 300, 80); apiErr == nil || apiErr.Message != msgCouldNotRead {
+			t.Fatalf("%s cut short: %q %v", name, got, apiErr)
+		}
+		if names := listNames(t, folder); names != name {
+			t.Fatalf("%s cut short left %s", name, names)
+		}
+	}
+	// a film behind the picture is a phone's way, not damage
+	_, path := shrinkFixture(t, "moving.jpg", append(slices.Clip(large), bytes.Repeat([]byte("film"), 5000)...))
+	if _, apiErr := shrinkPicture(context.Background(), path, 300, 80); apiErr != nil {
+		t.Fatal(apiErr)
+	}
+}
+
+// Pictures may be a link to a folder on another disk.
+func TestShrinkInAFolderReachedThroughALink(t *testing.T) {
+	folder, _ := shrinkFixture(t, "photo.jpg", jpegBytes(t, halves(60, 30, 255), 1))
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(folder, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, apiErr := shrinkPicture(context.Background(), filepath.Join(link, "photo.jpg"), 40, 80); apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	if names := listNames(t, folder); !strings.Contains(names, "photo 40.jpg") {
+		t.Fatal(names)
+	}
+}
+
 func TestShrinkCancelInTheSandbox(t *testing.T) {
 	requireSandbox(t)
 	folder, path := shrinkFixture(t, "big.jpg", jpegBytes(t, halves(2400, 1600, 255), 1))

@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -564,7 +565,9 @@ func TestPauseAnswersForWhatCannotPause(t *testing.T) {
 	// the stop of a paused job still gets through
 	say(writer, 17, "cancel", 2)
 	answers(t, out, 17, `{"stopped":true}`)
-	if reply, ok := replyByID(out.String(), 2); !ok || reply.OK || reply.Code != errCancelled {
+	// its own answer comes from its worker, a moment after the stop was taken
+	waitFor(t, func() bool { _, ok := replyByID(out.String(), 2); return ok }, "job 2 did not answer")
+	if reply, _ := replyByID(out.String(), 2); reply.OK || reply.Code != errCancelled {
 		t.Fatalf("job 2: %+v", reply)
 	}
 	close(release)
@@ -635,4 +638,31 @@ func TestPauseOverTheWire(t *testing.T) {
 	writer.Close()
 	<-done
 	sameTree(t, source, filepath.Join(target, "from"))
+}
+
+// Paused before it began, a replace has not yet taken the old file away.
+func TestPausedReplaceLeavesTheOldOne(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(dir, ".local/share"))
+	from, folder := filepath.Join(dir, "doc.txt"), filepath.Join(dir, "there")
+	old := filepath.Join(folder, "doc.txt")
+	if err := errors.Join(os.Mkdir(folder, 0o755), os.WriteFile(from, []byte("new"), 0o644), os.WriteFile(old, []byte("old"), 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(withPause(t.Context()))
+	pauseOf(ctx).set(true)
+	done := make(chan *APIError, 1)
+	go func() { _, apiErr := copyEntryWithConflict(ctx, from, folder, conflictReplace, ""); done <- apiErr }()
+	time.Sleep(200 * time.Millisecond)
+	if words, err := os.ReadFile(old); err != nil || string(words) != "old" {
+		t.Fatalf("while paused: %q %v", words, err)
+	}
+	cancel()
+	if apiErr := <-done; apiErr == nil || apiErr.Code != errCancelled {
+		t.Fatal(apiErr)
+	}
+	if words, err := os.ReadFile(old); err != nil || string(words) != "old" {
+		t.Fatalf("after the stop: %q %v", words, err)
+	}
 }
