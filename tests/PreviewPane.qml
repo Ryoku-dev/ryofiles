@@ -109,6 +109,8 @@ ShellRoot {
                 keyClick(Qt.Key_Right);
                 tryVerify(() => !text.shown && pane.visible);
                 // the button makes it as large as the window, and Escape goes back a step at a time
+                // (its row closes up a frame after the button of the text has gone)
+                wait(50);
                 mouseClick(findChild(pane, "drawerExpand"));
                 tryVerify(() => look.open && look.entry.path === photo);
                 tryVerify(() => findChild(look, "lookImage").status === Image.Ready);
