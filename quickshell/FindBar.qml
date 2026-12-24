@@ -34,6 +34,7 @@ Item {
     property var carried: null
     property bool canPaste: true
     property var tasks: []
+    property real nowMs: Date.now()
     // false against a backend that cannot pause
     property bool canPause: true
     // a button of the work panel has the keys
@@ -149,7 +150,12 @@ Item {
 
     // ── its size ──
     readonly property int line: 34
-    readonly property real more: (work.visible && !root.asking ? work.height + 8 : 0)
+    // a round plate bends in at its corners: the rows keep clear of the arc, 8 below its top
+    readonly property real hug: {
+        const corner = Lithic.partCorner("search", root.width, root.height);
+        return corner > 8 ? corner - Math.sqrt(Math.max(0, corner * corner - (corner - 8) * (corner - 8))) : 0;
+    }
+    readonly property real more: (work.visible && !root.asking ? work.height + 18 : 0)
     readonly property real wide: Math.min(root.room, root.asking || field.activeFocus ? 596 : root.open ? 460 : root.tasks.length ? 420
         : (root.telling ? Math.max(380, tale.implicitWidth + (undo.visible ? undo.width + 8 : 0) + 160) : 380) + (tray.visible ? tray.width : 0)
             + (stack.visible ? stack.width : 0))
@@ -206,9 +212,12 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.margins: 10
+            anchors.leftMargin: Math.max(10, root.hug)
+            anchors.rightMargin: Math.max(10, root.hug)
             anchors.bottom: row.top
             height: implicitHeight
             tasks: root.tasks
+            nowMs: root.nowMs
             canPause: root.canPause
             onDismiss: id => root.dismissTask(id)
             onPauseWanted: (id, on) => root.pauseTask(id, on)

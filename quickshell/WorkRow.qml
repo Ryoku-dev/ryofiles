@@ -15,7 +15,7 @@ Rectangle {
     id: row
 
     property var task: ({})
-    property int nowMs: 0
+    property real nowMs: 0
     // false against a backend that cannot pause
     property bool canPause: true
     readonly property real fillRatio: Progress.ratio(task)
@@ -147,6 +147,8 @@ Rectangle {
         anchors.right: parent.right
         anchors.rightMargin: Tone.navInset
         anchors.top: name.bottom
+        height: 16
+        verticalAlignment: Text.AlignVCenter
         text: row.status
         typeRole: "caption"
         inkRole: "fg3"
@@ -162,7 +164,7 @@ Rectangle {
         anchors.right: parent.right
         anchors.rightMargin: Tone.navInset
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 3
+        anchors.bottomMargin: 2
         height: 7
 
         Rectangle {

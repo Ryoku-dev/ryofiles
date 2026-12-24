@@ -87,7 +87,7 @@ function ordered(tasks) {
 }
 
 const collapsedLimit = 2;
-const rowHeight = 46;
+const rowHeight = 50;
 
 // The cap stays in QML so every job remains reachable by scrolling.
 function partition(tasks, expanded, viewportLimit) {

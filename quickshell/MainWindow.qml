@@ -4259,6 +4259,7 @@ DesignScope {
             carried: window.atTrash ? null : window.clipboard
             canPaste: window.usingBackend
             tasks: Progress.shown(window.tasks, window.nowMs)
+            nowMs: window.nowMs
             onBack: window.goBack()
             onForward: window.goForward()
             onEntered: {

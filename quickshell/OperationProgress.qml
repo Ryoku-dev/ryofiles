@@ -15,7 +15,8 @@ Item {
     id: root
     property var tasks: []
     property bool expanded: false
-    property int nowMs: Date.now()
+    // an int cannot hold it
+    property real nowMs: Date.now()
 
     // false against a backend that cannot pause
     property bool canPause: true
