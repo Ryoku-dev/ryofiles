@@ -208,10 +208,10 @@ DesignScope {
         window.typedName = "";
         window._syncActiveTab();
         // a drawer over the files would hide the folder that was just opened
-        if (window.drawerOver && window.drawer !== "beside" && !textPane.dirty) window._draw(window._back ? "beside" : "");
+        if (window.drawerOver && window.drawer !== "beside" && !textPane.dirty) window._drawBack();
         else if (window.drawer === "beside" && !window.atBeside) Qt.callLater(window._shareRoom);
         // the files that were to be renamed stay behind
-        if (window.drawer === "names") window._draw(window._back ? "beside" : "");
+        if (window.drawer === "names") window._drawBack();
         // nothing can be put into the Trash from the side
         if (window.drawer === "beside" && window.currentPath === Protocol.trashLocation) window._draw("");
     }
@@ -300,6 +300,11 @@ DesignScope {
         window.drawerExpanded = false;
         window.drawer = kind;
     }
+    function _drawBack() {
+        const back = window._back;
+        window._draw(back && !window.crowded ? "beside" : "");
+        if (back && window.crowded) window.besideWaits = true;
+    }
 
     function openDrawer(kind) {
         if (window.drawer === kind) return;
@@ -307,7 +312,7 @@ DesignScope {
     }
     function closeDrawer() {
         textPane.leave(() => {
-            window._draw(window._back ? "beside" : "");
+            window._drawBack();
             fileListPane.forceActiveFocus();
         });
     }
@@ -1812,6 +1817,8 @@ DesignScope {
 
         window.undoBusy = true;
         const command = plan.command;
+        // an older helper refuses a name here, and without one the file still comes back
+        if (Backend.outdated && (command === "move" || command === "copy")) plan.steps.forEach(step => delete step.fields.name);
         const tracked = Progress.tracked(command);
         const taskId = tracked ? window.startTask(command, window.operationLabel(command), plan.steps.length) : 0;
         const succeeded = [];

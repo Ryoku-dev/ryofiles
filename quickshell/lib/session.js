@@ -133,9 +133,9 @@ function normalizeTab(raw, id, home) {
     };
 }
 
-// The id of the workspace that is open, or 0.
+// The id of the workspace that is open, or 0. It is the second it was kept in.
 function normalizeWorkspace(value) {
-    return Number.isInteger(value) && value > 0 && value <= 1000000000 ? value : 0;
+    return Number.isInteger(value) && value > 0 && value <= 2147483647 ? value : 0;
 }
 
 function parse(text, home) {

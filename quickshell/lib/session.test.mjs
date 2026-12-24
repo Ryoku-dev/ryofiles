@@ -158,8 +158,8 @@ console.log("ok session");
 {
     // the workspace that is open is remembered, and a wrong id is none
     const tabs = [{ id: 1, path: "/home/a" }];
-    assert.equal(Session.parse(Session.serialize({ tabs: tabs, workspace: 7 })).workspace, 7);
-    for (const bad of [0, -1, 1.5, "7", null, undefined, 2e9]) assert.equal(Session.parse(Session.serialize({ tabs: tabs, workspace: bad })).workspace, 0);
+    for (const good of [7, 1798000000]) assert.equal(Session.parse(Session.serialize({ tabs: tabs, workspace: good })).workspace, good);
+    for (const bad of [0, -1, 1.5, "7", null, undefined, 3e9]) assert.equal(Session.parse(Session.serialize({ tabs: tabs, workspace: bad })).workspace, 0);
     assert.equal(Session.parse(JSON.stringify({ version: 1, tabs: tabs })).workspace, 0);
 }
 

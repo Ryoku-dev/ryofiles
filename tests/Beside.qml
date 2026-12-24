@@ -202,6 +202,17 @@ ShellRoot {
                 tryVerify(() => main.currentPath === home + "/B" && main.drawer === "");
                 main.anchors.rightMargin = 0;
                 tryVerify(() => main.drawer === "beside" && !main.drawerOver && pane.path === kept);
+                // also when something else lay over it as the room went
+                main.openDrawer("shelf");
+                main.anchors.rightMargin = 740;
+                tryVerify(() => main.crowded);
+                main.navigate(home + "/A");
+                tryVerify(() => main.currentPath === home + "/A" && main.drawer === "" && main.besideWaits);
+                main.openDrawer("shelf");
+                main.closeDrawer();
+                tryVerify(() => main.drawer === "" && main.besideWaits);
+                main.anchors.rightMargin = 0;
+                tryVerify(() => main.drawer === "beside" && pane.path === kept);
                 console.log("Beside passed");
                 wait(400);
                 Qt.quit();

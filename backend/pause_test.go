@@ -665,4 +665,19 @@ func TestPausedReplaceLeavesTheOldOne(t *testing.T) {
 	if words, err := os.ReadFile(old); err != nil || string(words) != "old" {
 		t.Fatalf("after the stop: %q %v", words, err)
 	}
+	// the old one went another way during the pause: nothing is left to replace
+	ctx = withPause(t.Context())
+	pauseOf(ctx).set(true)
+	go func() { _, apiErr := copyEntryWithConflict(ctx, from, folder, conflictReplace, ""); done <- apiErr }()
+	time.Sleep(100 * time.Millisecond)
+	if err := os.Remove(old); err != nil {
+		t.Fatal(err)
+	}
+	pauseOf(ctx).set(false)
+	if apiErr := <-done; apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	if words, err := os.ReadFile(old); err != nil || string(words) != "new" {
+		t.Fatalf("after it went on: %q %v", words, err)
+	}
 }

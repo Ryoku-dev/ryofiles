@@ -47,10 +47,16 @@ func validNewName(name string) *APIError {
 	if strings.TrimSpace(name) == "" {
 		return apiError(errBadName, msgEnterName)
 	}
-	if name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") || len(name) > maxNameBytes {
+	if !staysInFolder(name) || strings.Contains(name, "\\") {
 		return apiError(errBadName, msgBadName)
 	}
 	return nil
+}
+
+// staysInFolder is all that is asked of a name a file had already, which an
+// undo gives back to it: Linux lets it be blank or hold a backslash.
+func staysInFolder(name string) bool {
+	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, "/\x00") && len(name) <= maxNameBytes
 }
 
 // openDestinationFolder opens the target folder as a confined root. The
@@ -200,11 +206,17 @@ func destinationForConflict(ctx context.Context, path, target, conflict, chosenN
 		return nil, "", "", false, "", apiError(errBadName, msgBadName)
 	}
 	if chosenName != "" && conflict == conflictRefuse {
-		if nameErr := validNewName(chosenName); nameErr != nil {
+		if !staysInFolder(chosenName) {
 			root.Close()
-			return nil, "", "", false, "", nameErr
+			return nil, "", "", false, "", apiError(errBadName, msgBadName)
 		}
 		name = chosenName
+	}
+	// Paused before it began: the old one stays where it is until then, and what
+	// is there is looked at afterwards.
+	if conflict == conflictReplace && waitWhilePaused(ctx) != nil {
+		root.Close()
+		return nil, "", "", false, "", apiError(errCancelled, msgCancelled)
 	}
 	full := filepath.Join(realTarget, name)
 	if _, err := root.Lstat(name); err == nil {
@@ -232,13 +244,7 @@ func destinationForConflict(ctx context.Context, path, target, conflict, chosenN
 				root.Close()
 				return nil, "", "", false, "", apiError(errBadTarget, msgReplaceHoldsSource)
 			}
-			// paused before it began: the old one stays where it is until then
-			trashed, trashErr := "", (*APIError)(nil)
-			if waitWhilePaused(ctx) != nil {
-				trashErr = apiError(errCancelled, msgCancelled)
-			} else {
-				trashed, trashErr = trashEntry(ctx, full)
-			}
+			trashed, trashErr := trashEntry(ctx, full)
 			if trashErr != nil {
 				root.Close()
 				return nil, "", "", false, "", trashErr

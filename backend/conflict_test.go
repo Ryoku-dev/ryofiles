@@ -644,4 +644,13 @@ func TestMoveAndCopyUnderAName(t *testing.T) {
 	if again, apiErr := copyEntryWithConflict(testCtx, back, there, conflictRefuse, "x (1).txt"); apiErr != nil || filepath.Base(again) != "x (1).txt" {
 		t.Fatal(again, apiErr)
 	}
+	// names nobody may type here, but that a file may have had
+	for _, name := range []string{`a\b.txt`, "  "} {
+		if _, _, _, apiErr := moveEntryChecked(testCtx, filepath.Join(there, "x (1).txt"), here, true, conflictRefuse, name); apiErr != nil {
+			t.Fatalf("%q: %v", name, apiErr)
+		}
+		if _, _, _, apiErr := moveEntryChecked(testCtx, filepath.Join(here, name), there, true, conflictRefuse, "x (1).txt"); apiErr != nil {
+			t.Fatalf("%q back: %v", name, apiErr)
+		}
+	}
 }
