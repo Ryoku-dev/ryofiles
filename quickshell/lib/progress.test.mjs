@@ -147,6 +147,8 @@ const Progress = require("./progress.js");
     // trash and the like cannot pause, nor what is over
     for (const kind of ["copy", "move", "extract", "compress"]) assert.equal(Progress.pausable(Progress.start([], 1, kind, "x", 1, 0)[0]), true, kind);
     for (const kind of ["trash", "link", "restoreTrashItem"]) assert.equal(Progress.pausable(Progress.start([], 1, kind, "x", 1, 0)[0]), false, kind);
+    assert.equal(Progress.pausableCommand("extract"), true);
+    assert.equal(Progress.pausableCommand("emptyTrash"), false);
     const done = Progress.finish(Progress.start([], 1, "copy", "x", 1, 0), 1, true, 1);
     assert.equal(Progress.pausable(done[0]), false);
     assert.equal(Progress.pause(Progress.start([], 1, "trash", "x", 1, 0), 1, 5)[0].paused, false);

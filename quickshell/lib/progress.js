@@ -122,8 +122,12 @@ function elapsed(task, now) {
 }
 
 // Only the work that copies, moves, unpacks or packs can pause.
+function pausableCommand(command) {
+    return command === "copy" || command === "move" || command === "extract" || command === "compress";
+}
+
 function pausable(task) {
-    return !task.finished && !task.failed && ["copy", "move", "extract", "compress"].includes(task.kind);
+    return !task.finished && !task.failed && pausableCommand(task.kind);
 }
 
 function pause(tasks, id, now) {
@@ -205,7 +209,7 @@ if (typeof module !== "undefined" && module.exports) {
         start: start, advance: advance, share: share, finish: finish,
         remove: remove, clearCompleted: clearCompleted, prune: prune, shown: shown,
         partition: partition, ratio: ratio, count: count, elapsed: elapsed, worked: worked,
-        pausable: pausable, pause: pause, resume: resume, bytes: bytes, rate: rate, left: left, pauses: pauses,
+        pausable: pausable, pausableCommand: pausableCommand, pause: pause, resume: resume, bytes: bytes, rate: rate, left: left, pauses: pauses,
         tracked: tracked, collapsedLimit: collapsedLimit,
         rowHeight: rowHeight
     };

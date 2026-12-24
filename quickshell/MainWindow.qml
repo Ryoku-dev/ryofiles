@@ -1156,6 +1156,15 @@ DesignScope {
         window._holdError = true;
     }
 
+    // A button of the work panel may go while it has the keys: they go back to the files.
+    function setTasks(next) {
+        const had = findBar.workHasKeys;
+        window.tasks = next;
+        if (had) Qt.callLater(() => {
+            if (!findBar.workHasKeys && !window.textInputActive) window.atBeside ? besidePane.forceActiveFocus() : fileListPane.forceActiveFocus();
+        });
+    }
+
     function startTask(kind, label, total) {
         const id = window.nextTaskId++;
         window.tasks = Progress.start(window.tasks, id, kind, label, total, Date.now());
@@ -1167,11 +1176,23 @@ DesignScope {
     }
 
     function finishTask(id, ok) {
-        window.tasks = Progress.finish(window.tasks, id, ok, Date.now());
+        window.setTasks(Progress.finish(window.tasks, id, ok, Date.now()));
     }
 
-    // How to stop each running task, by task id.
+    // How to stop each running task, by task id, and how to pause it or go on.
     property var _taskStops: ({})
+    property var _taskPauses: ({})
+
+    function pauseTask(id, on) {
+        const hold = window._taskPauses[id];
+        if (hold) hold(on);
+    }
+
+    // one press for all that can be held; the ones that cannot are not asked
+    function pauseAll(on) {
+        for (const task of window.tasks)
+            if (Progress.pausable(task) && task.paused !== on) window.pauseTask(task.id, on);
+    }
 
     // Closing a task that still runs stops it; a finished one just goes.
     function dismissTask(id) {
@@ -1179,11 +1200,11 @@ DesignScope {
             window._taskStops[id]();
             return;
         }
-        window.tasks = Progress.remove(window.tasks, id);
+        window.setTasks(Progress.remove(window.tasks, id));
     }
 
     function clearCompletedTasks() {
-        window.tasks = Progress.clearCompleted(window.tasks);
+        window.setTasks(Progress.clearCompleted(window.tasks));
     }
 
     function operationLabel(command) {
@@ -1264,21 +1285,61 @@ DesignScope {
         let locked = null;
         // how far each request is that runs now
         const running = {};
+        // and in bytes: those that run, what the finished ones moved, how many began
+        const sizes = {};
+        const wholeCount = fieldsList.length;
+        let movedBefore = 0;
+        let sizedBefore = 0;
+        let begun = 0;
+        // while held, nothing new is sent: it waits here for the go-on
+        let paused = false;
+        const waiting = [];
 
         // One request, remembered while it runs so a stop can reach it.
         function send(fields, callback) {
+            if (paused) {
+                waiting.push({ fields: fields, callback: callback });
+                return;
+            }
+            begun++;
             const id = Backend.operation(command, fields, (ok, code, ...rest) => {
+                if (sizes[id]) {
+                    movedBefore += ok ? sizes[id].total : sizes[id].done;
+                    sizedBefore += sizes[id].total;
+                    delete sizes[id];
+                }
                 delete running[id];
                 if (tracked) share();
                 callback(ok, code, ...rest);
-            }, part => {
+            }, (part, done, total) => {
                 running[id] = part;
+                sizes[id] = { done: done || 0, total: total || 0 };
                 if (tracked) share();
             });
             running[id] = 0;
         }
         function share() {
-            window.tasks = Progress.share(window.tasks, taskId, Object.values(running).reduce((sum, part) => sum + part, 0));
+            let moved = movedBefore;
+            let size = sizedBefore;
+            for (const id in sizes) {
+                moved += sizes[id].done;
+                size += sizes[id].total;
+            }
+            const parts = Object.values(running).reduce((sum, part) => sum + part, 0);
+            window.tasks = Progress.bytes(Progress.share(window.tasks, taskId, parts), taskId, moved, size, begun >= wholeCount, Date.now());
+        }
+
+        // Pausing holds what runs and sends nothing new; going on sends what waited.
+        function hold(on) {
+            if (finished || stopped || paused === on) return;
+            paused = on;
+            const now = Date.now();
+            window.tasks = on ? Progress.pause(window.tasks, taskId, now) : Progress.resume(window.tasks, taskId, now);
+            for (const id in running) {
+                if (on) Backend.pause(Number(id), ok => { if (!ok && !Backend.canPause) hold(false); });
+                else Backend.resume(Number(id));
+            }
+            if (!on) waiting.splice(0).forEach(item => send(item.fields, item.callback));
         }
 
         if (tracked) window._taskStops[taskId] = () => {
@@ -1286,7 +1347,10 @@ DesignScope {
             // What has not started never will.
             fieldsList.length = 0;
             for (const id in running) Backend.stop(Number(id));
+            paused = false;
+            waiting.splice(0).forEach(item => item.callback(false, "cancelled", ""));
         };
+        if (Progress.pausableCommand(command)) window._taskPauses[taskId] = hold;
 
         function noteSuccess(fields, result, crossDevice, source) {
             completed++;
@@ -1319,6 +1383,7 @@ DesignScope {
             if (finished) return;
             finished = true;
             delete window._taskStops[taskId];
+            delete window._taskPauses[taskId];
             if (locked) {
                 window.dismissTask(taskId);
                 window.askPassword(locked.fields, success, locked.message);
@@ -2974,7 +3039,7 @@ DesignScope {
         running: true
         onTriggered: {
             window.nowMs = Date.now();
-            window.tasks = Progress.prune(window.tasks, window.nowMs, 3000);
+            window.setTasks(Progress.prune(window.tasks, window.nowMs, 3000));
             if (window.updatePending && !window.updateBusy) {
                 window.updatePending = false;
                 Updater.apply();
@@ -3234,7 +3299,8 @@ DesignScope {
     function unmountDevice(device) {
         if (!device || !device.device || window.devicesBusy) return;
         if (window.tasks.some(task => !task.finished)) {
-            window.setNotice(I18n.tr("Wait for running work to finish before unmounting"), true);
+            window.setNotice(window.tasks.some(task => task.paused) ? I18n.tr("Go on with paused work or stop it before unmounting")
+                : I18n.tr("Wait for running work to finish before unmounting"), true);
             return;
         }
         window.devicesBusy = true;
@@ -3257,7 +3323,8 @@ DesignScope {
     function requestEjectDevice(device) {
         if (!device || !device.device || !device.removable) return;
         if (window.tasks.some(task => !task.finished)) {
-            window.setNotice(I18n.tr("Wait for running work to finish before ejecting"), true);
+            window.setNotice(window.tasks.some(task => task.paused) ? I18n.tr("Go on with paused work or stop it before ejecting")
+                : I18n.tr("Wait for running work to finish before ejecting"), true);
             return;
         }
         window.ejectTarget = device;
@@ -4245,6 +4312,9 @@ DesignScope {
             onUndone: window.undo()
             onNoticeRead: window.setNotice("", false)
             onDismissTask: id => window.dismissTask(id)
+            onPauseTask: (id, on) => window.pauseTask(id, on)
+            onPauseAll: on => window.pauseAll(on)
+            canPause: Backend.canPause
             onClearCompleted: window.clearCompletedTasks()
         }
 
@@ -4295,7 +4365,7 @@ DesignScope {
         || conflictDialog.visible
     readonly property bool textInputActive: findBar.searchField.activeFocus || textPane.typing || changesPane.typing || renamePane.typing || answer.typing || home.typing
     // the keys of a list in the drawer are not meant for the files beside it
-    readonly property bool drawerHasKeys: archivePane.activeFocus || changesPane.activeFocus || shelfPane.activeFocus || spacePane.activeFocus || answer.hasKeys || home.hasKeys || keepResults.activeFocus
+    readonly property bool drawerHasKeys: archivePane.activeFocus || changesPane.activeFocus || shelfPane.activeFocus || spacePane.activeFocus || answer.hasKeys || home.hasKeys || keepResults.activeFocus || findBar.workHasKeys
     readonly property bool fileShortcutsEnabled: !window.actionsBlocked && !window.textInputActive && !window.drawerHasKeys
         && !viewMenu.visible && !fileDetails.columnsOpen
         && !fileMenu.visible

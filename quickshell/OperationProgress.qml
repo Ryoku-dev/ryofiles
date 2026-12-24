@@ -4,6 +4,7 @@
 // Sidebar work panel. It draws task state owned by MainWindow and never
 // decides whether a path or operation is safe.
 import QtQuick
+import QtQuick.Window
 import Lithic
 import Ryoku.Ui as Ui
 import Ryoku.Ui.Singletons
@@ -16,14 +17,30 @@ Item {
     property bool expanded: false
     property int nowMs: Date.now()
 
+    // false against a backend that cannot pause
+    property bool canPause: true
+
     signal dismiss(int id)
     signal clearCompleted()
+    signal pauseWanted(int id, bool on)
+    signal pauseAll(bool on)
 
     readonly property bool hasCompleted: root.tasks.some(task => task.finished)
     readonly property int rowHeight: Progress.rowHeight
     readonly property int rowSpacing: 2
     readonly property int bottomPadding: 2
-    readonly property int toggleHeight: 20
+    readonly property int toggleHeight: 26
+    readonly property var pauses: Progress.pauses(root.tasks)
+    // one press for all of them, once two can be held
+    readonly property bool pauseAllShown: root.canPause && root.pauses.count >= 2
+    readonly property bool stripShown: root.tasks.length > root.collapsedLimit || root.pauseAllShown
+    // a tool of a row has the keys: Delete is not meant for the files then
+    readonly property bool hasKeys: {
+        const item = Window.window ? Window.window.activeFocusItem : null;
+        for (let up = item; up; up = up.parent)
+            if (up === workColumn) return true;
+        return false;
+    }
     readonly property int collapsedLimit: Progress.collapsedLimit
     // OB-021: cap the viewport at six rows while the scroller keeps every job.
     readonly property int expandedLimit: 6
@@ -35,7 +52,7 @@ Item {
         * (root.rowHeight + root.rowSpacing)
 
     implicitHeight: !root.tasks.length ? 0 : root.listHeight
-        + (root.tasks.length > root.collapsedLimit ? root.toggleHeight : 0)
+        + (root.stripShown ? root.toggleHeight : 0)
         + root.bottomPadding
 
     Flickable {
@@ -64,7 +81,9 @@ Item {
                     // OB-022: an int model keeps rows alive when task data changes.
                     task: root.listRows[index]
                     nowMs: root.nowMs
+                    canPause: root.canPause
                     onDismiss: id => root.dismiss(id)
+                    onPauseWanted: (id, on) => root.pauseWanted(id, on)
                 }
             }
         }
@@ -81,7 +100,7 @@ Item {
         anchors.top: workList.bottom
         width: parent.width
         height: root.toggleHeight
-        visible: root.tasks.length > root.collapsedLimit
+        visible: root.stripShown
         Accessible.name: root.expanded ? I18n.tr("Collapse work list") : I18n.tr("Expand work list")
 
         CutRect {
@@ -93,14 +112,27 @@ Item {
         MouseArea {
             id: toggleHover
             anchors.fill: parent
+            enabled: root.tasks.length > root.collapsedLimit
             hoverEnabled: true
             onClicked: root.expanded = !root.expanded
         }
 
+        PaneButton {
+            id: pauseAllButton
+            objectName: "pauseAll"
+            anchors.left: parent.left
+            anchors.leftMargin: 4
+            anchors.verticalCenter: parent.verticalCenter
+            tall: 22
+            visible: root.pauseAllShown
+            text: root.pauses.paused < root.pauses.count ? I18n.tr("Pause all") : I18n.tr("Go on with all")
+            onClicked: root.pauseAll(root.pauses.paused < root.pauses.count)
+        }
+
         Item {
             id: clearButton
-            anchors.left: parent.left
-            anchors.leftMargin: Tone.navInset
+            anchors.left: pauseAllButton.visible ? pauseAllButton.right : parent.left
+            anchors.leftMargin: pauseAllButton.visible ? 4 : Tone.navInset
             anchors.verticalCenter: parent.verticalCenter
             width: clearLabel.width + 12
             height: 18
@@ -127,7 +159,7 @@ Item {
             anchors.right: chevron.left
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.hidden.length > 0
+            visible: root.tasks.length > root.collapsedLimit && root.hidden.length > 0
             text: "+" + root.hidden.length
             typeRole: "caption"
             inkRole: root.hidden.some(task => task.failed) ? "jasper" : "fg3"
@@ -135,6 +167,7 @@ Item {
 
         Glyph {
             id: chevron
+            visible: root.tasks.length > root.collapsedLimit
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             name: root.expanded ? "expand_less" : "expand_more"

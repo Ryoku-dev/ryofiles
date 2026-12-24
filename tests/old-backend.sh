@@ -17,6 +17,7 @@ printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"
 printf alpha > "$docs/alpha.txt"
 printf beta > "$docs/beta.txt"
 printf inside > "$docs/sub/inside.txt"
+head -c 1000000 /dev/zero > "$docs/big.bin"
 
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/OldBackend.qml; } > "$scratch/quickshell/shell.qml"
@@ -27,6 +28,8 @@ here="$(dirname "$0")"
 echo start >> "$here/starts"
 [ -z "${STAYS_OLD:-}" ] && [ "$(wc -l < "$here/starts")" -gt 1 ] && exec "$here/new"
 unknown='s/"cmd":"(peekFolder|readText)"/"cmd":"notYet"/'
+# one that knows its number but not pause and resume
+[ "${STAYS_OLD:-}" = pause ] && { sed -uE 's/"cmd":"(pause|resume)"/"cmd":"notYet"/' | "$here/new"; exit; }
 [ -n "${STAYS_OLD:-}" ] || { sed -uE "$unknown" | "$here/new"; exit; }
 sed -uE "$unknown" | "$here/new" | sed -uE 's/,"api":[0-9]+//'
 STUB
@@ -40,7 +43,8 @@ run() {
         LITHIC_DESIGN="${LITHIC_DESIGN:-lithic}" LITHIC_MODE="${LITHIC_MODE:-dark}" \
         timeout 60 "${RYOKU_QS:-qs}" -p "$scratch/quickshell" 2>&1 | tee "$scratch/log"
     grep -q 'OldBackend passed' "$scratch/log"
-    [ "$(wc -l < "$scratch/backend/starts")" -eq 2 ]
+    [ "$(wc -l < "$scratch/backend/starts")" -eq "${2:-2}" ]
 }
 run ""
 run 1
+run pause 1

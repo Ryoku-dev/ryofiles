@@ -34,6 +34,10 @@ Item {
     property var carried: null
     property bool canPaste: true
     property var tasks: []
+    // false against a backend that cannot pause
+    property bool canPause: true
+    // a button of the work panel has the keys
+    readonly property bool workHasKeys: work.hasKeys
     required property FileDrag transfer
     required property Shelf shelf
     // the shelf is open beside the files
@@ -103,6 +107,8 @@ Item {
     property bool keepable: false
     signal keepFocusWanted()
     signal dismissTask(int id)
+    signal pauseTask(int id, bool on)
+    signal pauseAll(bool on)
     signal clearCompleted()
 
     function focusField(selectAll) {
@@ -203,7 +209,10 @@ Item {
             anchors.bottom: row.top
             height: implicitHeight
             tasks: root.tasks
+            canPause: root.canPause
             onDismiss: id => root.dismissTask(id)
+            onPauseWanted: (id, on) => root.pauseTask(id, on)
+            onPauseAll: on => root.pauseAll(on)
             onClearCompleted: root.clearCompleted()
         }
 

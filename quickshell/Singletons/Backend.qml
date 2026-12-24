@@ -599,6 +599,20 @@ Singleton {
             backend._send(Protocol.kinds.cancel, { cancelId: id });
     }
 
+    // Hold a running operation, or let it go on. An older backend does not know
+    // either: then nothing can be paused, and nobody is told of an error.
+    property bool canPause: true
+    function pause(id, callback) { backend._hold(Protocol.kinds.pause, id, callback); }
+    function resume(id, callback) { backend._hold(Protocol.kinds.resume, id, callback); }
+    function _hold(kind, id, callback) {
+        if (!backend.canPause || !backend._pending[id]) return;
+        backend._send(kind, { cancelId: id }, { callback: result => callback && callback(result.paused === true || result.resumed === true),
+            onFailure: (message, code) => {
+                if (code === Protocol.codes.unknownCommand) backend.canPause = false;
+                if (callback) callback(false);
+            } });
+    }
+
     // A deliberate restart after an update swapped the binary. The exit
     // handler's own restart brings the process back on the new file; the
     // crash counter is reset first so a planned restart is not counted
@@ -630,6 +644,7 @@ Singleton {
     function _checkAge() {
         backend._send(Protocol.kinds.ping, {}, { callback: result => {
             backend.outdated = result.api < Protocol.apiVersion && !backend._renew();
+            backend.canPause = result.api >= 5;
         } });
     }
 
@@ -655,7 +670,7 @@ Singleton {
             }
             if (reply.event === "progress") {
                 const running = backend._pending[reply.request];
-                if (running && running.onPart) running.onPart(reply.part);
+                if (running && running.onPart) running.onPart(reply.part, reply.done, reply.total);
                 return;
             }
             backend.failed(reply.code, reply.error, "protocol");
@@ -663,7 +678,8 @@ Singleton {
         }
 
         const pending = backend._pending[reply.id];
-        if (pending && reply.code === Protocol.codes.unknownCommand) {
+        const holding = pending && (pending.kind === Protocol.kinds.pause || pending.kind === Protocol.kinds.resume);
+        if (pending && reply.code === Protocol.codes.unknownCommand && !holding) {
             if (backend._renew()) return;
             backend.outdated = true;
             reply.error = backend.outdatedText;
@@ -673,7 +689,7 @@ Singleton {
 
         if (!reply.ok) {
             if (pending && pending.onFailure) pending.onFailure(reply.error, reply.code);
-            if (pendingKind === Protocol.kinds.cancel || pendingKind === Protocol.kinds.listDir && pending.callback) return;
+            if (holding || pendingKind === Protocol.kinds.cancel || pendingKind === Protocol.kinds.listDir && pending.callback) return;
             if (pendingKind === Protocol.kinds.thumbnail)
                 backend._clearThumbId(pending, reply.id);
             // a tile that waits learns there is no picture
