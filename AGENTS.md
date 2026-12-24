@@ -125,6 +125,7 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
 - Qt's JavaScript engine searches `Map` and `Set` one entry at a time. Never
   look things up in one inside a sort or a loop over a folder; a plain object
   is fast. `tests/Keyboard.qml` times this in the real engine, Node hides it.
+- Its `sort` is not stable: name every order you count on, down to the last one.
 - Its `for (key in object)` skips entries of a long-lived object while the loop
   deletes from it. Loop over `Object.keys()` there; `lib/forin.test.mjs` checks.
 - `FocusRing` has no size of its own: `anchors.fill: parent; anchors.margins:

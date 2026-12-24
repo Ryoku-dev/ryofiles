@@ -72,7 +72,8 @@ function branches(all, status, typed) {
     const own = all.some(one => one.name === here) || here === "" ? all : [{ name: here, when: 0, words: "", remote: false }].concat(all);
     const out = own.filter(one => one.name.toLowerCase().includes(low))
         .map(one => Object.assign({ here: one.name === here && !one.remote, begin: false }, one))
-        .sort((a, b) => b.here - a.here || a.remote - b.remote);
+        // Qt's sort mixes up equal ones, so the newest first is said again
+        .sort((a, b) => b.here - a.here || a.remote - b.remote || b.when - a.when || (a.name < b.name ? -1 : 1));
     // git takes no blanks in a name
     const name = words.replace(/\s+/g, "-");
     if (name !== "" && !own.some(one => one.name === name)) out.push({ name: name, when: 0, words: "", remote: false, here: false, begin: true });

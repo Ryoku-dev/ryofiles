@@ -56,6 +56,9 @@ assert.equal(told("try"), "try");
 assert.equal(told(" new  one "), "+new-one");
 assert.equal(told("team/far"), "team/far");
 assert.equal(told("", { branch: "1234567", detached: true }), "try main team/far");
+// not by the order they came in: Qt's own sort would not keep it
+const mixed = [3, 9, 1, 7, 7].map((when, i) => ({ name: "b" + i, when: when, words: "", remote: i === 1 }));
+assert.equal(branches(mixed, null, "").map(row => row.name).join(" "), "b3 b4 b0 b2 b1");
 assert.equal(told("", { branch: "first" }), "*first try main team/far", "a repository without a commit");
 
 console.log("ok git");
