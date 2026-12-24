@@ -53,7 +53,7 @@ ShellRoot {
                 choose();
 
                 // 1. The menu of the files offers it, and it opens at the right with three
-                // to begin from. Nowhere does it ask for a click on the left.
+                // to begin from, after the ones that are kept. Nowhere does it ask for a click on the left.
                 const menu = findChild(main, "fileMenu");
                 main.showContextMenu(home + "/P/a.jpg", main.activeListing, 60, 200);
                 tryVerify(() => menu.visible);
@@ -63,7 +63,7 @@ ShellRoot {
                 opened();
                 compare(main.drawer, "recipe");
                 verify(part("recipeStarter-small") && part("recipeStarter-pack") && part("recipeStarter-month"));
-                tryVerify(() => part("recipeStarter-small").activeFocus);
+                tryVerify(() => part("recipeKept-1").activeFocus);
                 compare(pane.files.length, 4);
                 compare(part("recipeRun").text, "Add a step to run it");
                 verify(!part("recipeRun").enabled);
@@ -79,6 +79,11 @@ ShellRoot {
                 const path = part("recipePath");
                 tryVerify(() => path.visible);
                 path.forceActiveFocus();
+                path.selectAll();
+                // a folder that cannot be is not run with the one before it
+                tryVerify(() => part("recipeRun").enabled);
+                write("../nowhere/a");
+                verify(!part("recipeRun").enabled && !part("recipeKeep").enabled);
                 path.selectAll();
                 write(home + "/P/Small");
                 keyClick(Qt.Key_Return);
@@ -117,6 +122,15 @@ ShellRoot {
                 compare(list(home + "/P/Small"), "a 1920.jpg,b 1920.jpg,c 1920.jpg,notes.txt");
                 compare(main.operationHistory.undo.length, 1);
                 compare(main.operationHistory.undo[0].kind, "recipe");
+                // what it made is chosen, and a second Enter does not run it on that
+                tryVerify(() => main.selectedPaths.length > 0 || main.arrival === null, 5000);
+                wait(300);
+                compare(pane.files.length, 0);
+                verify(!part("recipeRun").enabled);
+                keyClick(Qt.Key_Return);
+                wait(100);
+                verify(!pane.running);
+                compare(main.operationHistory.undo.length, 1);
 
                 // 6. One Undo takes all of it back: the folder it made too.
                 main.activeListing.forceActiveFocus();
@@ -192,6 +206,33 @@ ShellRoot {
                 verify(!main.noticeIsError);
                 main.undo();
                 tryVerify(() => list(home + "/P") === "a.jpg,b.jpg,notes.txt", 15000, main.notice);
+
+                // A name that is taken keeps both, and Undo gives the file its own name back.
+                main.editRecipe(null);
+                main.recipeAdd("move");
+                main.recipeChange(0, Object.assign({}, main.recipeSteps[0], { to: home + "/Q" }));
+                main.selectedPaths = [home + "/P/notes.txt"];
+                tryVerify(() => part("recipeRun").enabled);
+                main.runRecipe();
+                said("1 file done");
+                compare(list(home + "/Q"), "notes (1).txt,notes.txt");
+                main.undo();
+                tryVerify(() => list(home + "/P") === "a.jpg,b.jpg,notes.txt", 15000, list(home + "/P") + " / " + main.notice);
+                compare(list(home + "/Q"), "notes.txt");
+                main.redo();
+                tryVerify(() => list(home + "/Q") === "notes (1).txt,notes.txt", 15000, main.notice);
+                main.undo();
+                tryVerify(() => list(home + "/Q") === "notes.txt", 15000, main.notice);
+                // a step that does not say enough is not kept without it
+                main.recipeAdd("rename");
+                main.recipeChange(1, Object.assign({}, main.recipeSteps[1], { pattern: "" }));
+                tryVerify(() => !part("recipeKeep").enabled && !part("recipeRun").enabled);
+                // the way back leads to the first page, and Undo to the steps
+                part("drawerBack").clicked();
+                tryCompare(main.recipeSteps, "length", 0);
+                tryVerify(() => part("recipeKept-1").visible);
+                main.undo();
+                compare(steps(), "move,rename");
 
                 // 9. A kept recipe that holds a step nobody understands says so, and
                 // opens at its button without running.

@@ -51,6 +51,8 @@ FocusScope {
     property real unfolded: 0
     property real leaving: 0
     readonly property bool filled: bodyLoader.item !== null
+    // something typed into its settings cannot be
+    readonly property bool wrong: !!bodyLoader.item && bodyLoader.item.wrong === true
     Behavior on unfolded { NumberAnimation { duration: Tone.unfold; easing.type: Easing.OutCubic } }
     NumberAnimation { id: away; target: root; property: "leaving"; to: 1; duration: Tone.move; easing.type: Easing.InCubic; onFinished: root.removeWanted() }
     onOpenedChanged: unfolded = opened ? 1 : 0
@@ -65,6 +67,7 @@ FocusScope {
         else root.came = 1;
         root.unfolded = root.opened ? 1 : 0;
     }
+    Component.onDestruction: Clock.stop("recipe-in-" + root.step.id)
     function leave() {
         if (leaving > 0) return;
         root.opened = false;
@@ -297,6 +300,7 @@ FocusScope {
     Component {
         id: placeBody
         Item {
+            readonly property bool wrong: pick.wrong
             implicitHeight: placeColumn.implicitHeight + 8
             Column {
                 id: placeColumn
@@ -305,6 +309,7 @@ FocusScope {
                 width: parent.width - 8
                 spacing: 12
                 RecipePick {
+                    id: pick
                     width: parent.width
                     value: root.step.to
                     here: root.here

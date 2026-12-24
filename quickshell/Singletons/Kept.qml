@@ -74,9 +74,17 @@ Item {
         return { id: item.id, kind: item.kind, name: item.name, hint: hint, signs: signs };
     }
 
+    // what the file said when not all of it was understood: it is put aside before the first change
+    property string _foreign: ""
+    function _read(text) {
+        root._foreign = Rules.whole(text) ? "" : text;
+        root.list = Rules.parse(text);
+    }
     function _set(list) {
         root.gone = null;
         root.list = list;
+        if (root._foreign) aside.setText(root._foreign);
+        root._foreign = "";
         file.setText(Rules.text(list));
     }
     FileView {
@@ -89,8 +97,15 @@ Item {
         onFileChanged: reload()
         onLoaded: {
             const text = file.text();
-            if (text !== Rules.text(root.list)) root.list = Rules.parse(text);
+            if (text !== Rules.text(root.list)) root._read(text);
         }
     }
-    Component.onCompleted: root.list = Rules.parse(file.text())
+    FileView {
+        id: aside
+        path: file.path + ".old"
+        preload: false
+        printErrors: false
+        atomicWrites: true
+    }
+    Component.onCompleted: root._read(file.text())
 }

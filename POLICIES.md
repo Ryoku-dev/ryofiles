@@ -125,6 +125,7 @@ moment in the app's day, so it gets the strictest rules.
   Every step keeps both when a name is taken, moves stay on one disk, and a
   smaller picture is a new file beside the first. The first step that fails ends
   it and says which, and one Undo takes back all that was done, last step first.
+  After a run the button waits for a new choice: it never runs on its own results.
 - When a name is taken the reader sees both files before anything is written, and
   the answer is Skip, Keep Both or Replace. One answer for all of them counts only
   when a button gave it: closing the question skips that one file.

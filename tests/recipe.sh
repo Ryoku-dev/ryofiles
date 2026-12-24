@@ -20,6 +20,8 @@ ffmpeg -v error -f lavfi -i testsrc=size=2400x1600 -frames:v 1 "$at/P/a.jpg"
 ffmpeg -v error -f lavfi -i testsrc=size=1600x2400 -frames:v 1 "$at/P/b.jpg"
 ffmpeg -v error -f lavfi -i testsrc=size=2000x1200 -frames:v 1 "$at/P/c.png"
 printf 'notes\n' > "$at/P/notes.txt"
+mkdir "$at/Q"
+printf 'others\n' > "$at/Q/notes.txt"
 
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Recipe.qml; } > "$scratch/quickshell/shell.qml"
@@ -35,3 +37,4 @@ grep -q 'Recipe passed' "$scratch/log"
 if grep -E 'TypeError|ReferenceError|Binding loop' "$scratch/log"; then exit 1; fi
 # the Trash holds what was taken back, and the files are as they began
 [[ $(cd "$at/P" && ls | LC_ALL=C sort | tr '\n' ' ') == "a.jpg b.jpg notes.txt " ]]
+[[ $(cat "$at/P/notes.txt" "$at/Q/notes.txt" | tr '\n' ' ') == "notes others " ]]

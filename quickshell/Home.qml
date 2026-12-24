@@ -856,7 +856,7 @@ Item {
         closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
         Menu {
             items: [
-                { label: I18n.tr("Open"), glyph: "go", action: "open" },
+                { label: I18n.tr("Open"), glyph: "arrow_forward", action: "open" },
                 { label: I18n.tr("Rename"), glyph: "edit", action: "rename" },
                 { label: I18n.tr("Forget"), glyph: "close", action: "forget" }
             ]

@@ -28,6 +28,8 @@ Column {
         root.pinned.slice(0, 8).forEach(path => add(path));
         return out;
     }
+    // what is typed is no folder: the step is not to be run like that
+    readonly property bool wrong: typed.errorText !== ""
     signal picked(string path)
 
     spacing: 8

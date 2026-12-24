@@ -187,6 +187,21 @@ ShellRoot {
                 main.startOperation("open", home + "/B/Deep");
                 tryVerify(() => pane.path === home + "/B/Deep");
                 go(home + "/A", "Sub,a.txt,b.txt,same.txt,twin.txt");
+
+                // 12. Without room for two it steps aside for the open one, and is there
+                // again with the room. Asked for all the same, it lies over the files.
+                main.anchors.rightMargin = 740;
+                tryVerify(() => main.crowded && main.drawer === "" && main.besideWaits);
+                const kept = pane.path;
+                compare(Config.beside, kept);
+                main.toggleBeside();
+                compare(main.drawer, "beside");
+                verify(main.drawerOver && !main.besideWaits);
+                main.activeListing.forceActiveFocus();
+                main.navigate(home + "/B");
+                tryVerify(() => main.currentPath === home + "/B" && main.drawer === "");
+                main.anchors.rightMargin = 0;
+                tryVerify(() => main.drawer === "beside" && !main.drawerOver && pane.path === kept);
                 console.log("Beside passed");
                 wait(400);
                 Qt.quit();

@@ -25,6 +25,12 @@ ShellRoot {
         }
 
         FileView {
+            id: old
+            path: other.path + ".old"
+            blockLoading: true
+            printErrors: false
+        }
+        FileView {
             id: saved
             path: (Quickshell.env("XDG_CONFIG_HOME")) + "/ryofiles/session.json"
             blockLoading: true
@@ -319,6 +325,14 @@ ShellRoot {
                 other.setText(JSON.stringify({ version: 1, kept: [{ id: 1, kind: "search", name: "Photo", at: 1, data: { line: "photo", names: [], filters: {}, type: "image", scope: "here", root: home + "/A" } }] }));
                 tryVerify(() => Kept.list.length === 1);
                 compare(count > 4, true);
+                // What could not be read is put aside before the first change, not written over.
+                wait(400);
+                const later = JSON.stringify({ version: 2, kept: [{ id: 7, kind: "later", name: "From a newer window", data: {} }] });
+                other.setText(later);
+                tryVerify(() => Kept.list.length === 0, 5000);
+                verify(Kept.add("search", "Photo", { line: "photo", names: [], filters: {}, type: "image", scope: "here", root: home + "/A" }) !== null);
+                tryVerify(() => { old.reload(); return old.text() === later; }, 5000, "the file from before");
+                tryCompare(Kept.list, "length", 1);
 
                 // 15. At Home the kept searches stand after the folders, and a click opens one.
                 main.clearSearch();

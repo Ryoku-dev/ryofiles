@@ -27,6 +27,11 @@ FocusScope {
     property var steps: []
     property string title: ""
     property bool kept: false
+    // every step says all it needs, and what is typed into the open one makes sense
+    property bool whole: true
+    property bool wrong: false
+    // the ones to pick from on the first page
+    property var keptOnes: []
     // how many steps of a kept recipe were not understood
     property int dropped: 0
     property string here: ""
@@ -60,6 +65,8 @@ FocusScope {
     signal removeWanted(int index)
     signal moveWanted(int from, int to)
     signal starterWanted(string key)
+    signal keptWanted(int id)
+    signal newWanted()
     signal runWanted()
     signal stopWanted()
     signal keepWanted()
@@ -75,7 +82,7 @@ FocusScope {
     readonly property bool needsNew: root.outdated && root.steps.some(step => step.do === "shrink")
     // a folder it has not looked into yet, or a date it has not asked for
     readonly property bool looking: !!root.planned && (root.planned.waiting || root.planned.asked.length > 0)
-    readonly property bool ready: root.allowed && !root.needsNew && !root.running && !!root.planned && root.planned.ready && !root.looking
+    readonly property bool ready: root.allowed && !root.needsNew && !root.wrong && !root.running && !!root.planned && root.planned.ready && !root.looking
     onPlannedChanged: Qt.callLater(root._ask)
     function refresh() { root._lists = ({}); root._asked = ({}); }
     function _ask() {
@@ -149,6 +156,7 @@ FocusScope {
 
     // ── keys ──
     property var openId: null
+    onOpenIdChanged: root.wrong = false
     // a step just added opens at once when it has settings to make
     property int _opened: -1
     function _openFresh() {
@@ -226,6 +234,9 @@ FocusScope {
         objectName: "recipeHead"
         width: parent.width
         glyph: "keep"
+        // back to the first page, with the kept ones and the starters
+        returns: root.steps.length > 0 && !root.running
+        onBackWanted: root.newWanted()
         editable: true
         hint: I18n.tr("Name this recipe")
         title: root.title
@@ -294,22 +305,25 @@ FocusScope {
                 Label {
                     width: parent.width
                     horizontalAlignment: Text.AlignLeft
-                    text: I18n.tr("Begin with one of these")
+                    text: root.keptOnes.length ? I18n.tr("Your recipes, and three to begin from") : I18n.tr("Begin with one of these")
                     typeRole: "caption"
                     inkRole: "fg2"
                     font.weight: Font.DemiBold
                 }
                 Repeater {
                     id: begin
-                    model: [
+                    model: root.keptOnes.map(item => {
+                        const steps = Recipe.read(item.data).steps;
+                        return { key: "", id: item.id, sign: "keep", name: item.name, hint: steps.map(root.sentence).join(", ") };
+                    }).concat([
                         { key: "small", sign: "image", name: I18n.tr("Smaller pictures"), hint: I18n.tr("Make them smaller, into a folder called Small") },
                         { key: "pack", sign: "folder_zip", name: I18n.tr("Pack and tidy"), hint: I18n.tr("Pack them into a zip and trash the originals") },
                         { key: "month", sign: "go", name: I18n.tr("Sort by month"), hint: I18n.tr("Move them into a folder for each month") }
-                    ].filter(one => !(root.outdated && one.key === "small"))
+                    ].filter(one => !(root.outdated && one.key === "small")))
                     T.AbstractButton {
                         id: starter
                         required property var modelData
-                        objectName: "recipeStarter-" + modelData.key
+                        objectName: modelData.key ? "recipeStarter-" + modelData.key : "recipeKept-" + modelData.id
                         width: starters.width + 12
                         x: -6
                         height: 56
@@ -320,7 +334,7 @@ FocusScope {
                         Accessible.description: modelData.hint
                         Keys.onReturnPressed: click()
                         Keys.onEnterPressed: click()
-                        onClicked: root.starterWanted(modelData.key)
+                        onClicked: modelData.key ? root.starterWanted(modelData.key) : root.keptWanted(modelData.id)
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         background: CutRect {
                             part: "row"
@@ -423,6 +437,7 @@ FocusScope {
                         beside: root.beside
                         pinned: root.pinned
                         Component.onCompleted: chain.report(one.step.id, one.height)
+                        onWrongChanged: if (one.opened || !one.wrong) root.wrong = one.wrong
                         onToggled: {
                             root.openId = root.openId === one.step.id ? null : one.step.id;
                             if (root.openId !== null) Qt.callLater(() => scroll.reveal(one));
@@ -587,7 +602,7 @@ FocusScope {
             anchors.leftMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             visible: !root.running
-            enabled: root.steps.length > 0 && !root.kept
+            enabled: root.steps.length > 0 && !root.kept && root.whole && !root.wrong
             opacity: enabled || root.kept ? 1 : 0.5
             Behavior on opacity { NumberAnimation { duration: Tone.quick } }
             text: root.kept ? I18n.tr("Kept") : I18n.tr("Keep")
@@ -603,11 +618,12 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             horizontalAlignment: Text.AlignLeft
             text: root.running ? I18n.tr("Step %1 of %2").arg(Math.max(0, root.runStep) + 1).arg(root.steps.length)
+                : root.wrong ? I18n.tr("Say which folder first")
                 : root.needsNew ? I18n.tr("Update the Ryofiles backend to make pictures smaller")
                 : root.planned && root.planned.blocked ? I18n.tr("It would stop, see the words above")
                 : root.looking ? I18n.tr("Looking") : ""
             typeRole: "caption"
-            ink: (root.needsNew || root.planned && root.planned.blocked) && !root.running ? Lithic.jasper : Lithic.fg3
+            ink: (root.wrong || root.needsNew || root.planned && root.planned.blocked) && !root.running ? Lithic.jasper : Lithic.fg3
             numeric: true
         }
     }

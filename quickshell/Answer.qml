@@ -377,17 +377,14 @@ Item {
                     inkRole: root.note !== "" ? "jasper" : "fg3"
                     elide: Text.ElideRight
                 }
-                PaneButton {
+                KeepButton {
                     id: keep
                     objectName: "keepSearch"
                     anchors.right: parent.right
                     anchors.rightMargin: every.visible ? every.width + 6 : 0
                     Behavior on anchors.rightMargin { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutCubic } }
                     visible: root.said
-                    sign: "keep"
-                    signFilled: root.keptNow
-                    text: root.keptNow ? I18n.tr("Kept") : I18n.tr("Keep")
-                    Accessible.description: root.keptNow ? I18n.tr("Press to forget this search") : I18n.tr("Press to keep this search under a name")
+                    kept: root.keptNow
                     onClicked: root.keepWanted()
                     Keys.onBacktabPressed: root.released()
                 }

@@ -434,7 +434,7 @@ Item {
                         : pane.atTrash ? [[I18n.tr("Restore"), "restore"], [I18n.tr("Delete"), "deleteTrashItem"]]
                         : (pane.archive ? [[I18n.tr("Extract"), "extract"]] : []).concat(pane.single && pane.selectedCount < 2 ? [[I18n.tr("Open"), "open"]] : [])
                             .concat([[I18n.tr("Copy"), "copy"], [I18n.tr("Cut"), "cut"], [I18n.tr("Rename"), "rename"], [I18n.tr("Shelf"), "shelve"]])
-                            .concat(pane.selectedCount > 1 ? [[I18n.tr("Compress"), "compress"]] : pane.folder ? [[I18n.tr("What fills it"), "space"]] : [])
+                            .concat(pane.selectedCount > 1 ? [[I18n.tr("Compress"), "compress"], [I18n.tr("Recipes"), "recipes"]] : pane.folder ? [[I18n.tr("What fills it"), "space"]] : [])
                             .concat([[I18n.tr("Trash"), "trash"]])
                     PaneButton {
                         required property var modelData

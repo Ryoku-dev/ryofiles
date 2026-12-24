@@ -30,8 +30,12 @@ function parse(text) {
     }
     return out;
 }
+// false when a file says more than was read of it: it is damaged, or from a newer window
+function whole(text) { return !text || parse(text).length === (() => { try { return JSON.parse(text).kept.length; } catch (error) { return -1; } })(); }
 function text(list) { return JSON.stringify({ version: 1, kept: list }); }
 
+// The next free one. The time as the least of it, so that the number of something
+// forgotten is not given again while another window still has it open.
 function next(list) { return list.reduce((top, item) => Math.max(top, item.id), 0) + 1; }
 function of(list, kind) { return list.filter(item => item.kind === kind); }
 function find(list, id) { return list.find(item => item.id === id) || null; }
@@ -49,7 +53,7 @@ function fits(list) { return text(list).length <= largest; }
 // null when there is no room for one more
 function add(list, kind, name, data, now) {
     if (kinds.indexOf(kind) < 0 || of(list, kind).length >= most) return null;
-    const item = { id: next(list), kind: kind, name: free(list, kind, name), at: now || 0, data: data };
+    const item = { id: Math.max(next(list), now || 0), kind: kind, name: free(list, kind, name), at: now || 0, data: data };
     const out = list.concat([item]);
     return fits(out) ? { list: out, item: item } : null;
 }
@@ -84,4 +88,4 @@ var stepSigns = { rename: "edit", shrink: "image", copy: "content_copy", move: "
 function sign(search) { return kindSigns[search && (search.type || (search.filters && search.filters.type))] || "description"; }
 
 if (typeof module !== "undefined" && module.exports)
-    module.exports = { kinds, most, longest, tidy, parse, text, fits, of, find, free, add, change, drop, put, meant, stepSigns, sign };
+    module.exports = { kinds, most, longest, tidy, parse, whole, text, fits, of, find, free, add, change, drop, put, meant, stepSigns, sign };

@@ -209,6 +209,7 @@ DesignScope {
         window._syncActiveTab();
         // a drawer over the files would hide the folder that was just opened
         if (window.drawerOver && window.drawer !== "beside" && !textPane.dirty) window._draw(window._back ? "beside" : "");
+        else if (window.drawer === "beside" && !window.atBeside) Qt.callLater(window._shareRoom);
         // the files that were to be renamed stay behind
         if (window.drawer === "names") window._draw(window._back ? "beside" : "");
         // nothing can be put into the Trash from the side
@@ -281,9 +282,9 @@ DesignScope {
     property bool drawerExpanded: false
     readonly property bool panelShown: window.previewPaneVisible || window.drawer !== ""
     // a small window and Home have no room beside, so it lies over them
+    readonly property bool drawerOver: window.drawer !== "" && (window.drawer === "beside" ? window.crowded : window.overview || window.isCompact)
     // but two folders share it as long as they can
-    readonly property bool drawerOver: window.drawer !== "" && (window.overview
-        || window.isCompact && (window.drawer !== "beside" || frame.width - frame.start < 520))
+    readonly property bool crowded: window.overview || window.isCompact && frame.width - frame.start < 520
     readonly property real drawerWidth: {
         const room = frame.width - frame.start;
         // the shelf takes the place of the panel, so the files stay where they are
@@ -411,6 +412,7 @@ DesignScope {
     onSelectedPathsChanged: {
         if (window.selectedPaths[0] !== window.cameFrom || window.selectedPaths.length > 1) window.cameFrom = "";
         window._syncActiveTab();
+        window._recipeChosen();
         if (fileDrag.active) fileDrag.cancel();
         window.refreshSelectedStats();
         window._noteLeftOff();
@@ -741,8 +743,11 @@ DesignScope {
         if (Clock.still) window._landTabs();
         else if (window._coming.length) arrival.restart();
         Config.setShelf(state.shelf);
-        if (state.beside) window.openBeside(state.beside);
-        else if (window.drawer === "beside" || window._back) window._draw("");
+        if (state.beside) window._bringBeside(state.beside);
+        else {
+            window.besideWaits = false;
+            if (window.drawer === "beside" || window._back) window._draw("");
+        }
         window.workspaceId = state.workspace;
     }
     // the tabs still to come, in the order they were kept in
@@ -808,15 +813,30 @@ DesignScope {
     readonly property var recipeFiles: {
         if (window.drawer !== "recipe") return [];
         if (window._recipeFor) return window._recipeFor;
+        if (window.recipeSpent) return [];
         const chosen = {};
         window.selectedPaths.forEach(path => chosen[path] = true);
         return window.shownFiles.filter(file => chosen[file.path]);
     }
+    // A run chooses what it made. That is no choice of the reader's, so the recipe
+    // waits for one: a second press would run it on its own results.
+    property bool recipeSpent: false
+    property var _recipeMade: null
+    function _recipeChosen() {
+        if (!window.recipeSpent) return;
+        const now = window.selectedPaths, made = window._recipeMade;
+        if (made && (now.length === 0 || now.length === made.length && now.every(path => made.includes(path)))) {
+            if (now.length) window._recipeMade = null;
+        } else window.recipeSpent = false;
+    }
+    readonly property bool recipeWhole: Recipe.clean(window.recipeSteps).length === window.recipeSteps.length
     readonly property bool recipeKept: {
         const item = window.recipeKeptId ? Kept.find(window.recipeKeptId) : null;
-        return !!item && (window.recipeName === "" || window.recipeName === item.name) && Recipe.same(window.recipeSteps, item.data.steps || []);
+        return !!item && window.recipeWhole && (window.recipeName === "" || window.recipeName === item.name) && Recipe.same(window.recipeSteps, item.data.steps || []);
     }
     onDrawerChanged: {
+        if (window.drawer === "beside") window.besideWaits = false;
+        if (window.drawer !== "recipe") window.recipeSpent = false;
         if (window.drawer === "recipe") window._recipeHold = true;
         else if (window._recipeHold) recipeHold.restart();
     }
@@ -838,6 +858,17 @@ DesignScope {
         window.recipeKeptId = item ? item.id : 0;
         window.recipeDropped = read.dropped;
         window.recipeFresh = -1;
+        recipeRunner.ended = "";
+    }
+    // the first page again; steps that are not kept come back with Undo
+    function recipeNew() {
+        const was = { steps: window.recipeSteps, name: window.recipeName, id: window.recipeKeptId }, lost = !window.recipeKept && was.steps.length > 0;
+        window.editRecipe(null);
+        if (lost) window.setNotice(I18n.tr("Began a new recipe"), false, () => {
+            window.recipeSteps = was.steps;
+            window.recipeName = was.name;
+            window.recipeKeptId = was.id;
+        });
     }
     // a kept one shows its steps closed and its preview, ready to run
     function openRecipe(item) {
@@ -851,10 +882,10 @@ DesignScope {
         window._recipeLoad(item);
         window._recipeShow(pane => pane.enterEdit());
     }
-    // from the menu of the chosen files: what is being built goes on
+    // from the chosen files: what is being built goes on, and what is kept can be picked again
     function openRecipes() {
         if (recipeRunner.running) return;
-        if (window.drawer !== "recipe" && window.recipeSteps.length === 0 && window.recipeKeptId === 0) window._recipeLoad(null);
+        if (window.drawer !== "recipe" && (window.recipeKept || window.recipeSteps.length === 0)) window._recipeLoad(null);
         window._recipeShow(pane => pane.enterEdit());
     }
     function recipeAdd(kind) {
@@ -892,10 +923,10 @@ DesignScope {
     }
     function recipeKeep() {
         const data = { steps: Recipe.clean(window.recipeSteps) };
-        if (!data.steps.length) return;
+        if (!data.steps.length || !window.recipeWhole) return;
         const name = window.recipeName.trim() || I18n.tr("Recipe");
         let item = window.recipeKeptId ? Kept.find(window.recipeKeptId) : null;
-        if (item) Kept.change(item.id, { name: name, data: data });
+        if (item) item = Kept.change(item.id, { name: name, data: data }) ? item : null;
         else item = Kept.add("recipe", name, data);
         if (!item) return window.setNotice(I18n.tr("There is no room for another recipe"), true);
         window.recipeKeptId = item.id;
@@ -924,6 +955,8 @@ DesignScope {
         }
         besidePane.load();
         window.clearSelection();
+        window._recipeMade = report.finals;
+        window.recipeSpent = window.drawer === "recipe";
         const listing = window.refreshCurrentView();
         if (!window.searchActive && report.finals.length) window.arrival = { select: report.finals };
         if (report.ok) {
@@ -2001,14 +2034,34 @@ DesignScope {
         besidePane.go(here);
         window.navigate(there);
     }
+    // Where there is no room for two, the second folder steps aside for the open one and
+    // is there again as soon as there is. Asked for all the same, it lies over the files
+    // until the next folder opens.
+    property bool besideWaits: false
+    onCrowdedChanged: Qt.callLater(window._shareRoom)
+    function _shareRoom() {
+        if (window.crowded && window.drawer === "beside") {
+            window._draw("");
+            window.besideWaits = true;
+        } else if (!window.crowded && window.besideWaits) {
+            if (window.drawer === "") window._draw("beside"); else window._back = true;
+            window.besideWaits = false;
+        }
+    }
+    function _bringBeside(path) {
+        if (!window.crowded) return window.openBeside(path);
+        besidePane.go(path);
+        if (window.drawer === "beside" || window._back) window._draw("");
+        window.besideWaits = true;
+    }
     // It is there again when the window opens the next time.
-    readonly property string _besideNow: window.drawer === "beside" || window._back ? besidePane.path : ""
+    readonly property string _besideNow: window.drawer === "beside" || window._back || window.besideWaits ? besidePane.path : ""
     property bool _besideKept: false
     on_BesideNowChanged: if (window._besideKept) Config.setBeside(window._besideNow)
     onUsingBackendChanged: {
         if (window._besideKept) return;
         window._besideKept = true;
-        if (Config.beside && window.drawer === "") window.openBeside(Config.beside);
+        if (Config.beside && window.drawer === "") window._bringBeside(Config.beside);
     }
     Timer { id: departed; interval: 500; onTriggered: if (!repository.here && window.drawer === "changes") window.closeDrawer() }
     property var _trust: null
@@ -3001,6 +3054,13 @@ DesignScope {
         const paths = Places.typed(text, window.currentPath, window.homePath);
         Backend.stat(paths, stats => {
             const at = stats.findIndex(stat => stat && !stat.error);
+            // "/" opened the bar and words followed, no path
+            if (at < 0 && /^\/[^\/]+$/.test(text)) {
+                window.searchText = text.slice(1);
+                window.searchBarOpen = true;
+                window.commitSearch();
+                return window.showAll();
+            }
             const found = at < 0 ? null : stats[at];
             if (found && found.kind !== "dir" && found.targetKind !== "dir") window.showFile(paths[at]);
             else window.navigate(paths[Math.max(0, at)]);
@@ -3993,7 +4053,7 @@ DesignScope {
         }
 
         // ── to keep what was found, in the strip of the sheet's lid ──
-        PaneButton {
+        KeepButton {
             id: keepResults
             objectName: "keepResults"
             readonly property real edge: frame.width - tools.width - 14
@@ -4005,10 +4065,7 @@ DesignScope {
             opacity: shown * stage.beside
             visible: opacity > 0
             enabled: shown === 1
-            sign: "keep"
-            signFilled: window.keptNow !== null
-            text: window.keptNow ? I18n.tr("Kept") : I18n.tr("Keep")
-            Accessible.description: window.keptNow ? I18n.tr("Press to forget this search") : I18n.tr("Press to keep this search under a name")
+            kept: window.keptNow !== null
             onClicked: window.keepSearch()
         }
 
@@ -4359,6 +4416,8 @@ DesignScope {
                     steps: window.recipeSteps
                     title: window.recipeName
                     kept: window.recipeKept
+                    whole: window.recipeWhole
+                    keptOnes: Kept.recipes
                     dropped: window.recipeDropped
                     fresh: window.recipeFresh
                     here: window.workPath
@@ -4382,6 +4441,8 @@ DesignScope {
                     onRemoveWanted: index => window.recipeRemove(index)
                     onMoveWanted: (from, to) => window.recipeMove(from, to)
                     onStarterWanted: key => window.recipeStart(key)
+                    onKeptWanted: id => window.openRecipe(Kept.find(id))
+                    onNewWanted: window.recipeNew()
                     onRunWanted: window.runRecipe()
                     onStopWanted: recipeRunner.stop()
                     onKeepWanted: window.recipeKeep()

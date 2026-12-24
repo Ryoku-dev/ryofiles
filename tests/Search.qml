@@ -290,6 +290,16 @@ ShellRoot {
                 main.goBack();
                 tryVerify(() => main.currentPath === root);
 
+                // 10c. "/" opens the bar. Words after it that lead nowhere are looked for.
+                ask();
+                searchField.text = "/repor";
+                keyClick(Qt.Key_Return);
+                tryVerify(() => main.searchActive && !main.searchPending && !main.asking && main.searchText === "repor", 5000, main.notice);
+                verify(names().every(name => name.indexOf("repor") >= 0) && names().length > 0);
+                compare(main.currentPath, root);
+                main.clearSearch();
+                tryVerify(() => !main.searchActive);
+
                 // 11. Opening a folder result leaves search and opens that folder.
                 openFilter();
                 filterPopup.clearFilters();
