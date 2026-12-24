@@ -119,6 +119,12 @@ moment in the app's day, so it gets the strictest rules.
 - Many new names are all given or none is. Each one is shown before, a name that
   is taken or wanted twice holds back the button, and the disk is asked again when
   it happens. If it changed halfway, the names already given are taken back.
+- A recipe is only the steps the window already has, one after another, and never
+  a program: what a kept recipe says is read tolerantly and a step nobody
+  understands is dropped and said so. It shows what will happen before it runs.
+  Every step keeps both when a name is taken, moves stay on one disk, and a
+  smaller picture is a new file beside the first. The first step that fails ends
+  it and says which, and one Undo takes back all that was done, last step first.
 - When a name is taken the reader sees both files before anything is written, and
   the answer is Skip, Keep Both or Replace. One answer for all of them counts only
   when a button gave it: closing the question skips that one file.
@@ -155,7 +161,7 @@ moment in the app's day, so it gets the strictest rules.
 
 Enforcement: `pause_test.go`, `tests/pause.sh`, `movedev_test.go`, `ob029_test.go`, `edit_test.go`, `archive_test.go`, `git_test.go`,
 `tests/file-gestures.sh`, `tests/text-editor.sh`, `tests/archive.sh`, `tests/git.sh`, `tests/shelf.sh`, `tests/kept.sh`,
-`tests/beside.sh`, `names_test.go`, `tests/names.sh`, `space_test.go`, `copies_test.go`, `tests/space.sh`,
+`tests/beside.sh`, `names_test.go`, `tests/names.sh`, `shrink_test.go`, `tests/recipe.sh`, `space_test.go`, `copies_test.go`, `tests/space.sh`,
 the sandbox isolation test and the race suite.
 
 ## P5 Updates are transactional or they do not happen

@@ -184,6 +184,13 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
 - Many new names: `lib/names.js` works them out, `RenamePane` shows them and
   `renameAll` in the backend does them. `naming` in `MainWindow` is the list, in
   the shown order. A `rename` in the history with several items is one request.
+- Recipes: `lib/recipe.js` reads a kept one tolerantly, works out what it does
+  (`plan`, on a made-up disk) and does it (`execute`, the same flow with the real
+  operations); `RecipeRun` sends them, `RecipePane` with `RecipeStep`, `RecipePick`
+  and `RecipePlan` shows them. The draft lives in `MainWindow` (`recipeSteps`),
+  not in the pane. A run is one history entry of kind `recipe` whose parts are the
+  entries each step would have made; `_applyRecipe` takes them back last first
+  and stops at the first that fails. `backend/shrink.go` makes the smaller picture.
 - What fills a folder: `backend/space.go` adds up with eight walkers and tells two
   levels, `copies.go` walks the same way and then compares. `lib/space.js` turns
   the answer into fields, `SpacePane` draws them. Going in shows the parent's word

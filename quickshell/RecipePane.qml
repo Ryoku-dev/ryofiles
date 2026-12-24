@@ -73,7 +73,9 @@ FocusScope {
         mod: root._dates[file.path] !== undefined ? root._dates[file.path] : file.modified }))
     readonly property var planned: root.shown ? Recipe.plan(root.steps, root.sources, folder => root._lists[folder], root.tools) : null
     readonly property bool needsNew: root.outdated && root.steps.some(step => step.do === "shrink")
-    readonly property bool ready: root.allowed && !root.needsNew && !root.running && !!root.planned && root.planned.ready
+    // a folder it has not looked into yet, or a date it has not asked for
+    readonly property bool looking: !!root.planned && (root.planned.waiting || root.planned.asked.length > 0)
+    readonly property bool ready: root.allowed && !root.needsNew && !root.running && !!root.planned && root.planned.ready && !root.looking
     onPlannedChanged: Qt.callLater(root._ask)
     function refresh() { root._lists = ({}); root._asked = ({}); }
     function _ask() {
@@ -140,10 +142,18 @@ FocusScope {
         const step = root.steps.find(one => one.id === root.fresh);
         if (step && ["rename", "shrink", "copy", "move", "zip"].indexOf(step.do) >= 0) root.openId = step.id;
     }
+    // A kept recipe opens at its button. While the preview still looks into
+    // folders the button is not ready; the focus goes to it as soon as it is.
+    property bool _wantRun: false
+    Timer { id: wantOff; interval: 1500; onTriggered: root._wantRun = false }
+    onReadyChanged: if (root.ready && root._wantRun) { root._wantRun = false; go.forceActiveFocus(Qt.TabFocusReason); }
     function enter() {
         if (go.enabled) go.forceActiveFocus(Qt.TabFocusReason);
-        else if (rep.count > 0) rep.itemAt(0).focusPlate();
-        else head.forceActiveFocus(Qt.TabFocusReason);
+        else {
+            root._wantRun = root.files.length > 0 && root.steps.length > 0;
+            if (root._wantRun) wantOff.restart();
+            root.enterEdit();
+        }
     }
     function stepAt(index) { return rep.itemAt(index); }
     // the plate at this place, or the one before it when it was the last
@@ -197,6 +207,7 @@ FocusScope {
 
     DrawerHead {
         id: head
+        objectName: "recipeHead"
         width: parent.width
         glyph: "keep"
         editable: true
@@ -576,7 +587,7 @@ FocusScope {
             text: root.running ? I18n.tr("Step %1 of %2").arg(Math.max(0, root.runStep) + 1).arg(root.steps.length)
                 : root.needsNew ? I18n.tr("Update the Ryofiles backend to make pictures smaller")
                 : root.planned && root.planned.blocked ? I18n.tr("It would stop, see the words above")
-                : root.planned && root.planned.waiting ? I18n.tr("Looking") : ""
+                : root.looking ? I18n.tr("Looking") : ""
             typeRole: "caption"
             ink: (root.needsNew || root.planned && root.planned.blocked) && !root.running ? Lithic.jasper : Lithic.fg3
             numeric: true

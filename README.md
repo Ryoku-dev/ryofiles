@@ -78,6 +78,7 @@ project to try and to pick apart, not a daily driver.
 | Archives open in another program | Look inside, take out one file, extract and compress right here, with one Undo |
 | Changes in a repository are seen in a terminal | Marks on the files, the difference line by line, and a commit of the files you tick, with one Undo |
 | Another program tells what fills the disk | A map of any folder beside your files, its largest files, and those you have twice |
+| The same few steps for every batch of files | Keep them under a name as a recipe: rename, make smaller, copy, move, pack, unpack. It shows what will happen first, and one Undo takes it all back |
 | A thumbnail decoder runs with the app's permissions | Every C decoder runs in bwrap behind a syscall allowlist; small stills use Go's memory-safe decoders under fixed caps, with no unsandboxed fallback |
 | A corrupt image can hang or escape the previewer | Signatures are checked first, output is read without following links, and a failed preview never replaces the listing |
 | The app may have network code you did not notice | The Go backend has no network code at all |

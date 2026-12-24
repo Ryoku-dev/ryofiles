@@ -1,0 +1,202 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Loaded only in the disposable checkout made by recipe.sh.
+import QtQuick
+import QtTest
+import Quickshell
+import "Singletons"
+import "lib/protocol.js" as Protocol
+
+ShellRoot {
+    FloatingWindow {
+        implicitWidth: 1280
+        implicitHeight: 800
+        MainWindow {
+            id: main
+            anchors.fill: parent
+        }
+
+        TestCase {
+            when: main.usingBackend && main.shownFiles.length === 4
+
+            property var pane
+            readonly property string home: Quickshell.env("HOME")
+            readonly property string all: "a.jpg,b.jpg,c.png,notes.txt"
+            function part(name) { return findChild(pane, name); }
+            function write(text) { for (const sign of text) keyClick(sign); }
+            function choose() { main.selectedPaths = main.shownFiles.map(file => file.path); wait(60); }
+            function steps() { return main.recipeSteps.map(step => step.do).join(); }
+            // what a folder holds, sorted
+            function list(folder) {
+                let got = null;
+                Backend.listDir(folder, (path, entries) => got = entries.map(entry => entry.name).sort().join(), () => got = "missing");
+                tryVerify(() => got !== null, 5000, folder);
+                return got;
+            }
+            function opened() { tryVerify(() => { pane = findChild(main, "recipePane"); return !!pane && pane.shown && pane.opacity === 1; }, 5000); }
+            function said(text) { tryVerify(() => main.notice.indexOf(text) >= 0, 20000, text + " / " + main.notice); }
+            // a key on the button, as a hand without a mouse would
+            function press(item) { item.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Return); }
+            function add(kind) {
+                press(part("recipeAddButton"));
+                tryVerify(() => part("recipeKind-" + kind).height > 0 && part("recipeAdd").height > 80);
+                wait(300);
+                press(part("recipeKind-" + kind));
+            }
+
+            function test_recipe() {
+                main.Window.window.requestActivate();
+                tryCompare(main.Window.window, "active", true);
+                wait(400);
+                compare(list(home + "/P"), all);
+                choose();
+
+                // 1. The menu of the files offers it, and it opens at the right with three
+                // to begin from. Nowhere does it ask for a click on the left.
+                const menu = findChild(main, "fileMenu");
+                main.showContextMenu(home + "/P/a.jpg", main.activeListing, 60, 200);
+                tryVerify(() => menu.visible);
+                verify(menu.items.some(item => item.action === "recipes"));
+                menu.visible = false;
+                main.startOperation("recipes", home + "/P/a.jpg");
+                opened();
+                compare(main.drawer, "recipe");
+                verify(part("recipeStarter-small") && part("recipeStarter-pack") && part("recipeStarter-month"));
+                tryVerify(() => part("recipeStarter-small").activeFocus);
+                compare(pane.files.length, 4);
+                compare(part("recipeRun").text, "Add a step to run it");
+                verify(!part("recipeRun").enabled);
+
+                // 2. Built by the keyboard alone: a smaller picture beside each, then
+                // everything into a folder that is not there yet.
+                add("shrink");
+                compare(steps(), "shrink");
+                tryVerify(() => !part("recipeStarters").visible);
+                verify(part("recipeSizes").visible);
+                add("move");
+                compare(steps(), "shrink,move");
+                const path = part("recipePath");
+                tryVerify(() => path.visible);
+                path.forceActiveFocus();
+                path.selectAll();
+                write(home + "/P/Small");
+                keyClick(Qt.Key_Return);
+                compare(main.recipeSteps[1].to, home + "/P/Small");
+                compare(part("recipeRun").text, "Run on 4 files");
+                tryVerify(() => part("recipeRun").enabled);
+
+                // 3. It says what will happen before it happens.
+                tryVerify(() => !pane.looking && pane.planned.notes.some(note => note.code === "made"));
+                const rows = pane.planned.rows;
+                compare(rows.map(row => row.after).sort().join(), "a 1920.jpg,b 1920.jpg,c 1920.jpg,notes.txt");
+                verify(rows.every(row => row.folder === home + "/P/Small"));
+                compare(list(home + "/P"), all);
+
+                // 4. It takes a name, and is kept as it stands.
+                const head = part("recipeHead");
+                head.rename();
+                write("Small ones");
+                keyClick(Qt.Key_Return);
+                compare(main.recipeName, "Small ones");
+                compare(part("recipeKeep").text, "Keep");
+                press(part("recipeKeep"));
+                compare(Kept.recipes.filter(item => item.name === "Small ones").length, 1);
+                tryCompare(part("recipeKeep"), "text", "Kept");
+                verify(main.recipeKept);
+
+                // 5. Enter on the button runs it, one step after the other, and the
+                // bar says so. Nothing that was there is touched.
+                pane.enter();
+                verify(part("recipeRun").activeFocus);
+                keyClick(Qt.Key_Return);
+                verify(pane.running || main.notice !== "");
+                said("Small ones: 4 files done");
+                verify(!main.noticeIsError && main.noticeUndo);
+                compare(list(home + "/P"), "Small,a.jpg,b.jpg,c.png");
+                compare(list(home + "/P/Small"), "a 1920.jpg,b 1920.jpg,c 1920.jpg,notes.txt");
+                compare(main.operationHistory.undo.length, 1);
+                compare(main.operationHistory.undo[0].kind, "recipe");
+
+                // 6. One Undo takes all of it back: the folder it made too.
+                main.activeListing.forceActiveFocus();
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => list(home + "/P") === all, 15000, list(home + "/P") + " / " + main.notice);
+                verify(!main.noticeIsError);
+                compare(main.operationHistory.undo.length, 0);
+                compare(main.operationHistory.redo.length, 1);
+                // and Redo does it again
+                keyClick(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier);
+                tryVerify(() => list(home + "/P") === "Small,a.jpg,b.jpg,c.png", 15000, main.notice);
+                compare(list(home + "/P/Small"), "a 1920.jpg,b 1920.jpg,c 1920.jpg,notes.txt");
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => list(home + "/P") === all, 15000, main.notice);
+
+                // 7. Steps move by Alt and the arrows, and go by Delete. A recipe that
+                // is not as it was kept can be kept again.
+                main.recipePane.openId = null;
+                const plates = main.recipeSteps.map((step, at) => pane.stepAt(at).handle);
+                plates[0].forceActiveFocus(Qt.TabFocusReason);
+                keyClick(Qt.Key_Down, Qt.AltModifier);
+                tryCompare(main, "recipeSteps", main.recipeSteps);
+                compare(steps(), "move,shrink");
+                verify(!main.recipeKept);
+                tryVerify(() => part("recipeKeep").enabled);
+                keyClick(Qt.Key_Up, Qt.AltModifier);
+                compare(steps(), "shrink,move");
+                verify(main.recipeKept);
+                pane.stepAt(1).handle.forceActiveFocus(Qt.TabFocusReason);
+                keyClick(Qt.Key_Delete);
+                tryVerify(() => steps() === "shrink");
+                tryVerify(() => pane.stepAt(0).handle.activeFocus);
+
+                // 8. A step that fails ends the run and says which and why; what was
+                // done stays done and one Undo takes it back.
+                main.recipeChange(0, Object.assign({}, main.recipeSteps[0], { longest: 1280 }));
+                choose();
+                tryCompare(pane.files, "length", 4);
+                // the files stay what they were while the picture is taken from under them
+                main._recipeFor = main.recipeFiles;
+                Backend.operation("trash", { path: home + "/P/c.png" }, () => {});
+                tryVerify(() => list(home + "/P") === "a.jpg,b.jpg,notes.txt", 5000);
+                pane.enter();
+                tryVerify(() => part("recipeRun").enabled);
+                keyClick(Qt.Key_Return);
+                said("Step 1 stopped");
+                verify(main.noticeIsError && main.noticeUndo);
+                compare(list(home + "/P"), "a 1280.jpg,a.jpg,b 1280.jpg,b.jpg,notes.txt");
+                keyClick(Qt.Key_Escape);
+                main.activeListing.forceActiveFocus();
+                main.undo();
+                tryVerify(() => list(home + "/P") === "a.jpg,b.jpg,notes.txt", 15000, main.notice);
+                verify(!main.noticeIsError);
+
+                // 9. A kept recipe that holds a step nobody understands says so, and
+                // opens at its button without running.
+                const odd = Kept.recipes.find(item => item.name === "Odd");
+                choose();
+                main.openRecipe(odd);
+                tryVerify(() => part("recipeDropped").visible);
+                compare(main.recipeDropped, 1);
+                compare(steps(), "shrink,trash");
+                tryVerify(() => part("recipeRun").activeFocus);
+                compare(list(home + "/P"), "a.jpg,b.jpg,notes.txt");
+                // Escape puts away what is open, then the drawer
+                keyClick(Qt.Key_Escape);
+                tryCompare(main, "drawer", "");
+                tryVerify(() => !main.recipePane);
+
+                // 10. It does not run in the Trash.
+                main.navigate(Protocol.trashLocation);
+                tryCompare(main, "atTrash", true);
+                main.openRecipes();
+                wait(200);
+                compare(main.drawer, "");
+                verify(main.noticeIsError && main.notice.indexOf("Trash") >= 0);
+
+                console.info("Recipe passed");
+                Qt.quit();
+            }
+        }
+    }
+}
