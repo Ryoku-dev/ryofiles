@@ -43,16 +43,21 @@ function free(list, kind, name, besides) {
     for (let n = 2; ; n++) if (taken.indexOf((base + " " + n).toLowerCase()) < 0) return base + " " + n;
 }
 
+// What is written must be read back whole: a file over the limit is read as nothing.
+function fits(list) { return text(list).length <= largest; }
+
 // null when there is no room for one more
 function add(list, kind, name, data, now) {
     if (kinds.indexOf(kind) < 0 || of(list, kind).length >= most) return null;
     const item = { id: next(list), kind: kind, name: free(list, kind, name), at: now || 0, data: data };
-    return { list: list.concat([item]), item: item };
+    const out = list.concat([item]);
+    return fits(out) ? { list: out, item: item } : null;
 }
-// change: { name, data }, either or both
+// change: { name, data }, either or both. The same list when it would not fit.
 function change(list, id, change) {
-    return list.map(item => item.id !== id ? item : Object.assign({}, item,
+    const out = list.map(item => item.id !== id ? item : Object.assign({}, item,
         change.data ? { data: change.data } : {}, tidy(change.name) ? { name: free(list, item.kind, change.name, id) } : {}));
+    return fits(out) ? out : list;
 }
 function drop(list, id) { return list.filter(item => item.id !== id); }
 // what was dropped, back at its place
@@ -79,4 +84,4 @@ var stepSigns = { rename: "edit", shrink: "image", copy: "folder", move: "go", z
 function sign(search) { return kindSigns[search && (search.type || (search.filters && search.filters.type))] || "description"; }
 
 if (typeof module !== "undefined" && module.exports)
-    module.exports = { kinds, most, longest, tidy, parse, text, of, find, free, add, change, drop, put, meant, stepSigns, sign };
+    module.exports = { kinds, most, longest, tidy, parse, text, fits, of, find, free, add, change, drop, put, meant, stepSigns, sign };

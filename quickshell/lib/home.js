@@ -82,4 +82,12 @@ function hung(pictures, width, height, ratio) {
     return [];
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { shelf, tiles, hung, gap, head, line };
+// Of the folders and the kept searches that share the tile of folders, how many of
+// each show in room places: folders first, the searches in what is left, and two
+// of them at least, so that they are never lost behind a long list of folders.
+function fit(folders, searches, room) {
+    const found = Math.min(searches, Math.max(Math.min(2, searches), room - folders));
+    return { folders: Math.max(0, Math.min(folders, room - found)), searches: found };
+}
+
+if (typeof module !== "undefined" && module.exports) module.exports = { shelf, tiles, hung, gap, head, line, fit };

@@ -141,3 +141,82 @@ const Session = require("./session.js");
 }
 
 console.log("ok session");
+
+{
+    // a kept search looks in a place of its own, for as long as the search lasts
+    const tab = (extra) => Object.assign({ id: 1, path: "/home/a", searchText: "cats", searchActive: true }, extra);
+    const placed = Session.parse(Session.serialize({ activeTabId: 1, tabs: [tab({ searchPlace: { scope: "everywhere", root: "/home/a/Pictures" } })] }));
+    assert.deepEqual(placed.tabs[0].searchPlace, { scope: "everywhere", root: "/home/a/Pictures" });
+    assert.equal(Session.parse(Session.serialize({ tabs: [tab({ searchPlace: { scope: "here", root: "~/Pictures" } })] }, "/home/a"), "/home/a").tabs[0].searchPlace.root, "/home/a/Pictures");
+    for (const broken of [undefined, null, "x", { root: "relative" }, { scope: "here" }, { root: 4 }, []])
+        assert.equal(Session.parse(Session.serialize({ tabs: [tab({ searchPlace: broken })] })).tabs[0].searchPlace, null);
+    // with the search gone there is no place
+    assert.equal(Session.parse(Session.serialize({ tabs: [tab({ searchActive: false, searchPlace: { scope: "here", root: "/home/a" } })] })).tabs[0].searchPlace, null);
+    assert.equal(Session.parse(Session.serialize({ tabs: [tab({ searchPlace: { scope: "mars", root: "/x" } })] })).tabs[0].searchPlace.scope, "here");
+}
+
+{
+    // the workspace that is open is remembered, and a wrong id is none
+    const tabs = [{ id: 1, path: "/home/a" }];
+    assert.equal(Session.parse(Session.serialize({ tabs: tabs, workspace: 7 })).workspace, 7);
+    for (const bad of [0, -1, 1.5, "7", null, undefined, 2e9]) assert.equal(Session.parse(Session.serialize({ tabs: tabs, workspace: bad })).workspace, 0);
+    assert.equal(Session.parse(JSON.stringify({ version: 1, tabs: tabs })).workspace, 0);
+}
+
+{
+    // a workspace keeps the tabs and not what was chosen in them
+    const history = Array.from({ length: 40 }, (_, i) => "/home/a/d" + i);
+    const state = { activeTabId: 2, tabs: [
+        { id: 1, path: "/home/a/d39", history: history, historyIndex: 39, selectedPaths: ["/home/a/d39/x"], selectionAnchor: "/home/a/d39/x", searchText: "cats", searchActive: true, searchResults: [{ path: "/big" }], files: [{ name: "big" }] },
+        { id: 2, path: "/home/a/Pictures", history: ["/home/a", "/home/a/Pictures"], historyIndex: 1 }] };
+    const data = Session.workspace(state, "/home/a/Music", ["/home/a/x.txt", "/home/a/x.txt", "relative", 5], "/home/a");
+    assert.deepEqual(Object.keys(data), ["session", "beside", "shelf"]);
+    assert.equal(data.session.activeTabId, 2);
+    assert.equal(data.session.workspace, undefined);
+    assert.deepEqual(data.session.tabs.map(tab => tab.path), ["/home/a/d39", "/home/a/Pictures"]);
+    assert.deepEqual(data.session.tabs[0].selectedPaths, []);
+    assert.equal(data.session.tabs[0].searchText, "cats");
+    assert.equal(data.session.tabs[0].history.length, 12);
+    assert.equal(data.session.tabs[0].history[data.session.tabs[0].historyIndex], "/home/a/d39");
+    assert.equal(JSON.stringify(data).includes("/big"), false);
+    assert.equal(data.beside, "/home/a/Music");
+    assert.deepEqual(data.shelf, ["/home/a/x.txt"]);
+    // a way back from the middle keeps a little of what lies ahead
+    const middle = Session.workspace({ tabs: [{ id: 1, path: history[20], history: history, historyIndex: 20 }] }, "", [], "/home/a").session.tabs[0];
+    assert.equal(middle.history[middle.historyIndex], history[20]);
+    assert.ok(middle.history.length === 12 && middle.historyIndex < 11);
+
+    // it comes back through the checks of a session
+    const back = Session.readWorkspace(JSON.parse(JSON.stringify(data)), "/home/a");
+    assert.deepEqual(back.session.tabs.map(tab => tab.path), ["/home/a/d39", "/home/a/Pictures"]);
+    assert.equal(back.session.activeTabId, 2);
+    assert.equal(back.beside, "/home/a/Music");
+    assert.equal(Session.sameWorkspace(data, JSON.parse(JSON.stringify(data)), "/home/a"), true);
+
+    // a file somebody else wrote: what is wrong is left out, and nothing breaks
+    for (const raw of [undefined, null, 4, "x", [], {}, { session: 4 }, { session: { version: 2, tabs: [] } }, { session: { version: 1, tabs: [{ path: "relative" }] } }, { session: { version: 1, tabs: [] } }]) {
+        const read = Session.readWorkspace(raw);
+        assert.equal(read.session, null);
+        assert.equal(read.beside, "");
+        assert.deepEqual(read.shelf, []);
+    }
+    const mixed = Session.readWorkspace({ session: { version: 1, tabs: [{ id: 1, path: "/a" }, { path: 9 }, null, { id: 1, path: "/b" }] }, beside: "nope", shelf: ["/x", "y", { a: 1 }, "/x"] });
+    assert.deepEqual(mixed.session.tabs.map(tab => tab.path), ["/a", "/b"]);
+    assert.notEqual(mixed.session.tabs[0].id, mixed.session.tabs[1].id);
+    assert.equal(mixed.beside, "");
+    assert.deepEqual(mixed.shelf, ["/x"]);
+    assert.equal(Session.readWorkspace({ shelf: new Array(900).fill(0).map((_, i) => "/f" + i) }).shelf.length, 500);
+
+    // the same tabs in the same order, the same second folder and the same shelf: no difference
+    const open = tabs => Session.workspace({ activeTabId: 1, tabs: tabs }, "/home/a/Music", ["/home/a/x.txt"], "/home/a");
+    const two = [{ id: 1, path: "/home/a" }, { id: 2, path: "/home/a/Pictures" }];
+    assert.equal(Session.sameWorkspace(open(two), open(two.map(tab => Object.assign({ selectedPaths: ["/home/a/f"], searchText: "x" }, tab, { id: tab.id + 5 }))), "/home/a"), true);
+    assert.equal(Session.sameWorkspace(open(two), open(two.slice().reverse()), "/home/a"), false);
+    assert.equal(Session.sameWorkspace(open(two), open(two.slice(0, 1)), "/home/a"), false);
+    assert.equal(Session.sameWorkspace(open(two), Session.workspace({ tabs: two }, "", ["/home/a/x.txt"], "/home/a"), "/home/a"), false);
+    assert.equal(Session.sameWorkspace(open(two), Session.workspace({ tabs: two }, "/home/a/Music", [], "/home/a"), "/home/a"), false);
+    assert.equal(Session.sameWorkspace(open(two), Session.workspace({ tabs: two }, "/home/a/Music", ["/home/a/x.txt", "/home/a/y"], "/home/a"), "/home/a"), false);
+    // a broken one differs from any real window
+    assert.equal(Session.sameWorkspace({}, open(two), "/home/a"), false);
+    console.log("ok workspaces");
+}

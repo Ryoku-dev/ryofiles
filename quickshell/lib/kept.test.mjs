@@ -42,3 +42,14 @@ assert.deepEqual(kept.meant(list, " "), []);
 assert.equal(kept.sign({ filters: { type: "video" } }), "movie");
 assert.equal(kept.sign({ type: "image", filters: { type: "any" } }), "image");
 assert.equal(kept.sign({}), "description");
+
+// what would not be read back whole is not written
+{
+    const big = { line: "x".repeat(4000), names: new Array(300).fill("y".repeat(200)) };
+    let list = [];
+    for (let i = 0; i < 40; i++) list = (kept.add(list, "search", "s" + i, big, 0) || { list }).list;
+    assert.ok(kept.fits(list) && list.length < 40 && list.length > 0);
+    assert.equal(kept.add(list, "search", "one more", big, 0), null);
+    assert.equal(kept.change(list, 1, { data: { line: "z".repeat(2 ** 20) } }), list);
+    assert.equal(kept.parse(kept.text(list)).length, list.length);
+}

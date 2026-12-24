@@ -101,6 +101,15 @@ function normalizeSelection(raw, home) {
     return selected;
 }
 
+// A kept search looks in a place of its own, which lives and ends with the
+// search it belongs to: { scope: "here"|"everywhere", root }.
+function normalizePlace(raw, home) {
+    if (!raw || typeof raw !== "object") return null;
+    var root = normalizePath(raw.root, home);
+    if (root.charAt(0) !== "/") return null;
+    return { scope: raw.scope === "everywhere" ? "everywhere" : "here", root: root };
+}
+
 function normalizeTab(raw, id, home) {
     var path = normalizePath(raw.path, home);
     var hist = normalizeHistory(raw.history, path, raw.historyIndex, home);
@@ -119,8 +128,14 @@ function normalizeTab(raw, id, home) {
         selectedPaths: normalizeSelection(raw.selectedPaths, home),
         selectionAnchor: normalizePath(raw.selectionAnchor, home),
         searchActive: searchActive,
-        searchFilters: filters
+        searchFilters: filters,
+        searchPlace: searchActive ? normalizePlace(raw.searchPlace, home) : null
     };
+}
+
+// The id of the workspace that is open, or 0.
+function normalizeWorkspace(value) {
+    return Number.isInteger(value) && value > 0 && value <= 1000000000 ? value : 0;
 }
 
 function parse(text, home) {
@@ -132,6 +147,12 @@ function parse(text, home) {
     } catch (e) {
         return null;
     }
+    return fromDoc(doc, home);
+}
+
+// The same from what was read already, so that a workspace has the checks of a
+// session: { activeTabId, tabs, workspace } or null.
+function fromDoc(doc, home) {
     if (!doc || typeof doc !== "object" || doc.version !== VERSION
         || !Array.isArray(doc.tabs))
         return null;
@@ -154,10 +175,10 @@ function parse(text, home) {
     if (!tabs.length) return null;
     var active = Number.isInteger(doc.activeTabId) && used[doc.activeTabId]
         ? doc.activeTabId : tabs[0].id;
-    return { activeTabId: active, tabs: tabs };
+    return { activeTabId: active, tabs: tabs, workspace: normalizeWorkspace(doc.workspace) };
 }
 
-function serialize(state, home) {
+function snapshot(state, home) {
     var source = state && Array.isArray(state.tabs) ? state.tabs : [];
     var tabs = [];
     var used = {};
@@ -185,19 +206,83 @@ function serialize(state, home) {
             selectedPaths: clean.selectedPaths,
             selectionAnchor: clean.selectionAnchor,
             searchActive: clean.searchActive,
-            searchFilters: clean.searchFilters
+            searchFilters: clean.searchFilters,
+            searchPlace: clean.searchPlace
         });
     }
     var active = state && Number.isInteger(state.activeTabId) && used[state.activeTabId]
         ? state.activeTabId : (tabs.length ? tabs[0].id : 1);
-    return JSON.stringify({ version: VERSION, activeTabId: active, tabs: tabs });
+    return { version: VERSION, activeTabId: active, tabs: tabs, workspace: normalizeWorkspace(state && state.workspace) };
+}
+
+function serialize(state, home) {
+    return JSON.stringify(snapshot(state, home));
+}
+
+// ── a workspace: all the tabs, the second folder and the shelf ──
+// { session, beside, shelf }. The session is what a saved one would hold, with
+// no chosen files and a short way back, so that many of them stay small.
+var MAX_SHELF = 500;
+var WORKSPACE_HISTORY = 12;
+
+function absolute(value, home) {
+    var path = normalizePath(value, home);
+    return path.charAt(0) === "/" ? path : "";
+}
+
+function cleanShelf(raw, home) {
+    var out = [];
+    if (!Array.isArray(raw)) return out;
+    for (var i = 0; i < raw.length && out.length < MAX_SHELF; i++) {
+        var path = absolute(raw[i], home);
+        if (path && out.indexOf(path) < 0) out.push(path);
+    }
+    return out;
+}
+
+function shortWay(tab) {
+    var way = Array.isArray(tab.history) ? tab.history : [], at = Number.isInteger(tab.historyIndex) ? tab.historyIndex : way.length - 1;
+    var from = Math.max(0, Math.min(at - WORKSPACE_HISTORY + 4, way.length - WORKSPACE_HISTORY));
+    return { history: way.slice(from, from + WORKSPACE_HISTORY), historyIndex: at - from };
+}
+
+function workspace(state, beside, shelf, home) {
+    var tabs = (state && Array.isArray(state.tabs) ? state.tabs : []).map(function (tab) {
+        return Object.assign({}, tab, shortWay(tab), { selectedPaths: [], selectionAnchor: "" });
+    });
+    var doc = snapshot({ activeTabId: state && state.activeTabId, tabs: tabs }, home);
+    delete doc.workspace;
+    return { session: doc, beside: absolute(beside, home), shelf: cleanShelf(shelf, home) };
+}
+
+// What a kept workspace holds, or what is left of it: session is null when no
+// tab could be read, beside is "" and shelf [] when they are not there.
+function readWorkspace(raw, home) {
+    var data = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    return {
+        session: fromDoc(data.session, home),
+        beside: absolute(data.beside, home),
+        shelf: cleanShelf(data.shelf, home)
+    };
+}
+
+// The same tabs in the same order, the same second folder and the same shelf.
+function sameWorkspace(a, b, home) {
+    var x = readWorkspace(a, home), y = readWorkspace(b, home);
+    var ways = function (w) { return JSON.stringify([w.session ? w.session.tabs.map(function (tab) { return tab.path; }) : [], w.beside, w.shelf]); };
+    return ways(x) === ways(y);
 }
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         VERSION: VERSION,
         parse: parse,
+        fromDoc: fromDoc,
         serialize: serialize,
+        snapshot: snapshot,
+        workspace: workspace,
+        readWorkspace: readWorkspace,
+        sameWorkspace: sameWorkspace,
         validPath: validPath,
         emptyFilters: emptyFilters
     };

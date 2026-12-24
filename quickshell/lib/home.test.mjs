@@ -56,3 +56,21 @@ assert.ok(Home.shelf(1300, 400, 6).side > 180);
     // asked for at least as large as it is drawn, and not the whole original
     for (const item of Home.hung([big(1), big(2), big(3)], 600, 300, 1.33)) assert.ok(item.size >= 400 && item.size < 4000, item.size);
 }
+
+// kept searches stand after the folders, and two of them always show
+{
+    const fit = Home.fit;
+    assert.deepEqual(fit(5, 0, 12), { folders: 5, searches: 0 });
+    assert.deepEqual(fit(5, 3, 12), { folders: 5, searches: 3 });
+    assert.deepEqual(fit(5, 9, 12), { folders: 5, searches: 7 });
+    assert.deepEqual(fit(12, 4, 12), { folders: 10, searches: 2 });
+    assert.deepEqual(fit(30, 1, 12), { folders: 11, searches: 1 });
+    assert.deepEqual(fit(0, 40, 6), { folders: 0, searches: 6 });
+    assert.deepEqual(fit(3, 2, 1), { folders: 0, searches: 2 });
+    for (let folders = 0; folders < 30; folders += 3) for (let searches = 0; searches < 20; searches += 2) for (let room = 1; room < 30; room += 2) {
+        const got = fit(folders, searches, room);
+        assert.ok(got.searches >= Math.min(2, searches) && got.searches <= searches && got.folders <= folders, `${folders} ${searches} ${room}`);
+        // as many as fit, and no more
+        if (room >= 2) assert.ok(got.folders + got.searches <= room && got.folders + got.searches === Math.min(room, folders + searches), `${folders} ${searches} ${room}`);
+    }
+}
