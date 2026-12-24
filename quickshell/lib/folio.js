@@ -104,7 +104,7 @@ function foot(shape, look) {
 // the other tabs. Together they always fill it. ups is 0 or 1.
 function line(ups, tabs, height, gap) {
     // ponytail: past about 24 tabs the last ones run out of the window
-    const tabHeight = tabs ? clamp((height + gap - (ups ? 72 + gap : 0)) / tabs - gap, 28, ups ? 148 : height) : 0;
+    const tabHeight = tabs ? clamp((height + gap - (ups ? 72 + gap : 0)) / tabs - gap, 28, ups ? 188 : height) : 0;
     const slots = [];
     let y = 0;
     for (let i = 0; i < ups + tabs; i++) {

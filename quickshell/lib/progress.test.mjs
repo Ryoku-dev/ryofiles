@@ -124,6 +124,9 @@ const Progress = require("./progress.js");
     assert.deepEqual(Progress.shown(tasks, 1100), []);
     tasks = Progress.finish(Progress.finish(tasks, 1, true, 1040), 3, false, 1040);
     assert.deepEqual(Progress.shown(tasks, 2000).map(t => t.id), [2, 3]);
+    // one that had only just come goes with its work
+    assert.deepEqual(Progress.shown(Progress.finish(tasks, 2, true, 1900), 2000).map(t => t.id), [3]);
+    assert.deepEqual(Progress.shown(Progress.finish(tasks, 2, true, 2600), 2700).map(t => t.id), [2, 3]);
 }
 
 {

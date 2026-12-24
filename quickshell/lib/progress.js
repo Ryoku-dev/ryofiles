@@ -74,9 +74,10 @@ function prune(tasks, now, keepMs) {
     });
 }
 
-// Work that is over in a moment is told by what it did, not by a bar.
+// Work that is over in a moment is told by what it did, not by a bar. A bar that has
+// only just come does not stay behind either.
 function shown(tasks, now) {
-    return tasks.filter(task => task.failed || (task.finished ? task.finishedAt : now) - task.startedAt >= 500);
+    return tasks.filter(task => task.failed || (task.finished ? task.finishedAt - task.startedAt >= 1500 : now - task.startedAt >= 500));
 }
 
 function ordered(tasks) {
