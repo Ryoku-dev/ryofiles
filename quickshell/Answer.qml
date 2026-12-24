@@ -56,7 +56,8 @@ Item {
     onSaidChanged: if (!said) shown = []
 
     readonly property var kinds: ({ type: I18n.tr("Kind"), place: I18n.tr("Place"), date: I18n.tr("Changed"), min: I18n.tr("Larger than"), max: I18n.tr("Smaller than"), content: "" })
-    readonly property var ideas: [I18n.tr("photos this week"), I18n.tr("documents today"), I18n.tr("videos over 100 MB"), I18n.tr("folders in pictures")]
+    // typed queries: the line reader (lib/ask.js) understands English only
+    readonly property var ideas: ["photos this week", "documents today", "videos over 100 MB", "folders in pictures"]
 
     // ── the way out of the bar and back ──
     property var pose: ({ w: bar.width, h: bar.height, x: middle })

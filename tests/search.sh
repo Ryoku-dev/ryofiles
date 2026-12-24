@@ -6,6 +6,11 @@
 # filters, validation, clear, per-tab state and opening a folder result.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# the find bar's examples are typed queries that only English parses
+if grep -qE 'property var ideas:.*I18n' quickshell/Answer.qml; then
+    echo "search: the find bar's examples must not be translated" >&2
+    exit 1
+fi
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch"/{backend,config,cache,runtime,home/Documents/sub,home/Documents/.hidden,home/Other}
