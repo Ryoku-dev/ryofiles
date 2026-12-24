@@ -4209,6 +4209,8 @@ DesignScope {
                 window._pickFirst = false;
                 searchDebounce.restart();
             }
+            keepable: answer.keepable
+            onKeepFocusWanted: answer.focusKeep()
             onSubmitted: window.showAll()
             onLowered: if (!answer.enterKept()) window.showAll()
             onFirstWanted: {
@@ -4290,7 +4292,7 @@ DesignScope {
         || conflictDialog.visible
     readonly property bool textInputActive: findBar.searchField.activeFocus || textPane.typing || changesPane.typing || renamePane.typing || answer.typing || home.typing
     // the keys of a list in the drawer are not meant for the files beside it
-    readonly property bool drawerHasKeys: archivePane.activeFocus || changesPane.activeFocus || shelfPane.activeFocus || spacePane.activeFocus || answer.hasKeys || home.hasKeys
+    readonly property bool drawerHasKeys: archivePane.activeFocus || changesPane.activeFocus || shelfPane.activeFocus || spacePane.activeFocus || answer.hasKeys || home.hasKeys || keepResults.activeFocus
     readonly property bool fileShortcutsEnabled: !window.actionsBlocked && !window.textInputActive && !window.drawerHasKeys
         && !viewMenu.visible && !fileDetails.columnsOpen
         && !fileMenu.visible

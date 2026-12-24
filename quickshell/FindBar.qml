@@ -99,6 +99,9 @@ Item {
     signal shelfWanted()
     signal kept(var paths)
     signal noticeRead()
+    // Tab goes to the Keep button of the sheet when there is one
+    property bool keepable: false
+    signal keepFocusWanted()
     signal dismissTask(int id)
     signal clearCompleted()
 
@@ -281,6 +284,10 @@ Item {
                     const typed = field.text.replace(/^\/~(?=\/|$)/, "~");
                     root._put("");
                     root.wentTo(typed);
+                }
+                Keys.onTabPressed: event => {
+                    event.accepted = root.keepable;
+                    if (root.keepable) root.keepFocusWanted();
                 }
                 Keys.onReturnPressed: field.go()
                 Keys.onEnterPressed: field.go()

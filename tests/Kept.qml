@@ -349,6 +349,42 @@ ShellRoot {
                 results(3);
                 verify(stage.visible);
 
+                // 16. The keep buttons are reached and pressed by keys alone.
+                go("A");
+                put("notes");
+                const key = findChild(main, "keepSearch");
+                tryVerify(() => main.searchActive && !main.searchPending && key.visible);
+                wait(600);
+                keyClick(Qt.Key_Tab);
+                tryVerify(() => key.activeFocus, 2000, "Tab from the field reaches Keep");
+                keyClick(Qt.Key_Space);
+                tryVerify(() => byName("Notes") !== undefined, 2000, "Space keeps");
+                tryCompare(key, "text", "Kept");
+                verify(key.activeFocus && main.asking, "the sheet stays and the key stays");
+                keyClick(Qt.Key_Return);
+                tryVerify(() => byName("Notes") === undefined, 2000, "Enter forgets");
+                main.undo();
+                tryVerify(() => byName("Notes") !== undefined);
+                keyClick(Qt.Key_Backtab, Qt.ShiftModifier);
+                tryVerify(() => field.activeFocus, 2000, "Shift+Tab goes back to the field");
+                keyClick(Qt.Key_Tab);
+                tryVerify(() => key.activeFocus);
+                keyClick(Qt.Key_Escape);
+                tryVerify(() => field.activeFocus && main.asking, 2000, "Escape goes back to the field");
+
+                // the same in the lid of the results
+                main.showAll();
+                const lid2 = findChild(main, "keepResults");
+                tryVerify(() => main.showsResults && lid2.visible && lid2.enabled);
+                lid2.forceActiveFocus(Qt.TabFocusReason);
+                tryVerify(() => lid2.activeFocus);
+                const open = main.drawer;
+                keyClick(Qt.Key_Space);
+                tryVerify(() => byName("Notes") === undefined, 2000, "Space forgets from the lid");
+                compare(main.drawer, open, "Space did not open a drawer");
+                keyClick(Qt.Key_Space);
+                tryVerify(() => byName("Notes") !== undefined);
+
                 console.log("Kept passed");
                 wait(400);
                 Qt.quit();

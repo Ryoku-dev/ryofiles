@@ -62,9 +62,16 @@ Item {
     // the keys go back into the field
     signal released()
 
-    readonly property bool hasKeys: shelf.activeFocus
+    readonly property bool hasKeys: shelf.activeFocus || keep.activeFocus
     readonly property bool typing: shelf.activeFocus && shelf.typing
-    function stepOut() { return shelf.stepOut(); }
+    // Keep is the one button of the sheet the keys can reach, with Tab from the field
+    readonly property bool keepable: root.visible && keep.visible
+    function focusKeep() { keep.forceActiveFocus(Qt.TabFocusReason); }
+    function stepOut() {
+        if (!keep.activeFocus) return shelf.stepOut();
+        root.released();
+        return true;
+    }
     // a card that was just made, ready for its reader to name it
     function renameKept(id) {
         Qt.callLater(() => shelf.rename(id));
@@ -382,6 +389,7 @@ Item {
                     text: root.keptNow ? I18n.tr("Kept") : I18n.tr("Keep")
                     Accessible.description: root.keptNow ? I18n.tr("Press to forget this search") : I18n.tr("Press to keep this search under a name")
                     onClicked: root.keepWanted()
+                    Keys.onBacktabPressed: root.released()
                 }
                 PaneButton {
                     id: every
