@@ -138,9 +138,12 @@ FocusScope {
     // ── keys ──
     property var openId: null
     // a step just added opens at once when it has settings to make
-    onFreshChanged: {
-        const step = root.steps.find(one => one.id === root.fresh);
-        if (step && ["rename", "shrink", "copy", "move", "zip"].indexOf(step.do) >= 0) root.openId = step.id;
+    property int _opened: -1
+    function _openFresh() {
+        const step = root.fresh > 0 && root.fresh !== root._opened ? root.steps.find(one => one.id === root.fresh) : null;
+        if (!step) return;
+        root._opened = root.fresh;
+        if (["rename", "shrink", "copy", "move", "zip"].indexOf(step.do) >= 0) root.openId = step.id;
     }
     // A kept recipe opens at its button. While the preview still looks into
     // folders the button is not ready; the focus goes to it as soon as it is.
@@ -181,6 +184,7 @@ FocusScope {
     }
     // a step that went or came into being
     onStepsChanged: {
+        root._openFresh();
         if (root.openId !== null && !root.steps.some(step => step.id === root.openId)) root.openId = null;
         if (!root.running) root.lit = false;
         if (root.steps.length < 1) root._adding = false;
@@ -398,7 +402,9 @@ FocusScope {
                         phase: root.phaseOf(index)
                         bump: Math.max(0, 1 - Math.abs(root.sweep - index))
                         held: carriedNow
-                        fresh: root.fresh === one.step.id
+                        // the ones of a starter come one after another
+                        fresh: root.fresh === one.step.id || root.fresh === 0
+                        delay: root.fresh === 0 ? one.index * 0.07 : 0
                         fileCount: Math.max(1, root.files.length)
                         here: root.here
                         home: root.home

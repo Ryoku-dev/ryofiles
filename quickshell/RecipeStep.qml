@@ -29,6 +29,7 @@ FocusScope {
     property bool held: false
     property real dragTop: 0
     property bool fresh: false
+    property real delay: 0
     property int fileCount: 1
     property string here: ""
     property string home: ""
@@ -55,12 +56,12 @@ FocusScope {
     onOpenedChanged: unfolded = opened ? 1 : 0
 
     height: (plateHeight + bodyLoader.height) * (1 - leaving)
-    opacity: 1 - leaving
+    opacity: Math.min(1, root.came * 2.4) * (1 - root.leaving)
     // a new one drops in with a spring; a taken one folds shut and goes
     property real came: 1
-    transform: Translate { y: (1 - root.came) * -22 }
+    transform: Translate { y: (1 - root.came) * -14 }
     Component.onCompleted: {
-        if (root.fresh) Clock.run("recipe-in-" + root.step.id, Clock.big, v => root.came = v);
+        if (root.fresh) Clock.run("recipe-in-" + root.step.id, Clock.big, v => root.came = v, null, root.delay);
         else root.came = 1;
         root.unfolded = root.opened ? 1 : 0;
     }

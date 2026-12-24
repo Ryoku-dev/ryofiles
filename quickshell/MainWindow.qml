@@ -379,6 +379,8 @@ DesignScope {
             return undo ? I18n.tr("Undo Extract") : I18n.tr("Redo Extract");
         if (entry.kind === "compress")
             return undo ? I18n.tr("Undo Compress") : I18n.tr("Redo Compress");
+        if (entry.kind === "recipe")
+            return (undo ? I18n.tr("Undo %1") : I18n.tr("Redo %1")).arg(entry.name || I18n.tr("Recipe"));
         if (entry.kind === "commit")
             return undo ? I18n.tr("Undo Commit") : I18n.tr("Redo Commit");
         if (entry.kind === "branch")
@@ -860,8 +862,10 @@ DesignScope {
         const step = Recipe.fresh(kind, Config.beside || window.workPath);
         if (!step) return;
         const made = window._recipeWithIds([step])[0];
-        window.recipeSteps = window.recipeSteps.concat([made]);
+        // told first, so that its plate knows it is new when it is made
         window.recipeFresh = made.id;
+        window.recipeSteps = window.recipeSteps.concat([made]);
+        Qt.callLater(() => window.recipeFresh = -1);
     }
     function recipeChange(index, step) {
         if (!window.recipeSteps[index]) return;
@@ -881,9 +885,10 @@ DesignScope {
     function recipeStart(key) {
         const one = Recipe.starters(Config.beside ? window.workPath : window.workPath).find(item => item.key === key);
         if (!one) return;
+        window.recipeFresh = 0;
         window.recipeSteps = window._recipeWithIds(one.steps);
         if (window.recipeName === "") window.recipeName = ({ small: I18n.tr("Smaller pictures"), pack: I18n.tr("Pack and tidy"), month: I18n.tr("Sort by month") })[key] || "";
-        window.recipeFresh = -1;
+        Qt.callLater(() => window.recipeFresh = -1);
     }
     function recipeKeep() {
         const data = { steps: Recipe.clean(window.recipeSteps) };
