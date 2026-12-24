@@ -4206,7 +4206,7 @@ DesignScope {
                     onRefresh: window.refreshFolder()
                     onUndo: window.undo()
                     onRedo: window.redo()
-                    onVisibleChanged: if (visible) settingsLoader.loading = true
+                    onVisibleChanged: if (visible) window.warmSettings()
                     onShowShortcuts: window.openSettings(3)
                     onShowSettings: window.openSettings(0)
                     onShowAbout: aboutDialog.open()
@@ -5192,21 +5192,32 @@ DesignScope {
         onPermissionsRequested: (paths, mode) => window.setPermissions(paths, mode)
     }
 
-    // Settings is a whole second window. Opening the menu starts building it,
-    // so it is ready by the time its row is clicked and never slows the launch.
+    // Settings is a whole second window. Opening the menu starts reading its code and
+    // building it, so it is ready by the time its row is clicked and never slows the
+    // launch, where every file that is named here is compiled first.
+    property Component _settings: null
+    function warmSettings() {
+        if (!window._settings) window._settings = Qt.createComponent("SettingsWindow.qml", Component.Asynchronous);
+    }
     LazyLoader {
         id: settingsLoader
-        SettingsWindow {
-            selectedPath: window.selectedPath
-            selectedCount: window.selectedPaths.length
-            updateNoticeFor: window.updateNotice
-            onRefreshRequested: window.refreshListing()
-            onToggleDetailColumn: key => fileDetails.toggleColumn(key)
-            onApplyUpdateRequested: window.acceptUpdate()
-        }
+        component: window._settings && window._settings.status === Component.Ready ? window._settings : null
+        onComponentChanged: if (component) loading = true
+        // a function, which a Binding would not carry
+        onItemChanged: if (item) item.updateNoticeFor = window.updateNotice
     }
     readonly property var settingsWindow: settingsLoader.item
+    Binding { target: window.settingsWindow; property: "selectedPath"; value: window.selectedPath }
+    Binding { target: window.settingsWindow; property: "selectedCount"; value: window.selectedPaths.length }
+    Connections {
+        target: window.settingsWindow
+        function onRefreshRequested() { window.refreshListing(); }
+        function onToggleDetailColumn(key) { fileDetails.toggleColumn(key); }
+        function onApplyUpdateRequested() { window.acceptUpdate(); }
+    }
     function openSettings(tab) {
+        // asked for by its key: there is no menu to wait behind
+        if (!settingsLoader.component) window._settings = Qt.createComponent("SettingsWindow.qml");
         settingsLoader.active = true;
         settingsLoader.item.openTab(tab);
     }

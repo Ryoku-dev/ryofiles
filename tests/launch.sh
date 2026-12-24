@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Launch the shipped shell.qml. The window opens before the app is built, so a
-# fault in that hand-over would leave a blank window no other test looks at.
+# fault in that hand-over would leave a blank window no other test looks at. Nor may
+# the window wait until the whole app is compiled.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
@@ -15,6 +16,12 @@ cp -R quickshell "$scratch/"
 # the shipped file, with a probe added before its last brace
 sed '$d' quickshell/shell.qml > "$scratch/quickshell/shell.qml"
 cat >> "$scratch/quickshell/shell.qml" <<'E'
+    property bool early: false
+    Connections {
+        target: window
+        // the frame that lets the app in
+        function onShownChanged() { early = window.app !== null && window.app.status === Component.Loading; }
+    }
     Timer {
         interval: 100
         repeat: true
@@ -27,6 +34,7 @@ cat >> "$scratch/quickshell/shell.qml" <<'E'
         onTriggered: {
             const main = app(window.contentItem);
             if (!main || !main.shownFiles.length) return;
+            if (!early) { console.log("Launch waited for the app with an empty screen"); Qt.quit(); return; }
             if (main.settingsWindow !== null) { console.log("Launch built Settings"); Qt.quit(); return; }
             if (main.devices.some(device => !device.device)) { console.log("Launch drew a made-up drive"); Qt.quit(); return; }
             console.log("Launch passed");

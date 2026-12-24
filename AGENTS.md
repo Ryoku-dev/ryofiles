@@ -102,7 +102,11 @@ did not follow all of them.
 `Ryoku-dev/ryofiles`, branch `unstable-dev`, holds Clem's `v0.36.1` plus
 Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
 
-- The window shows first. Anything heavy is built when it is first needed, so
+- The window shows first. Its code compiles at every start (0.4 s; Quickshell's own
+  addresses are not cached by Qt), so `shell.qml` begins with `MainWindow` only when
+  the window has all it needs, and `tests/launch.sh` holds that. Each file `MainWindow`
+  names is compiled with it, also inside a `Loader`; the Settings are read when the menu
+  opens (`warmSettings`). Anything heavy is built when it is first needed, so
   bindings that reach into a lazy part must wait for its items to exist.
 - The frame, 2026-12-23: `Sidebar` is the rail of places, `Spine` the long line
   at the left with the other tabs, `PathStrip` the way to the open folder beside

@@ -65,8 +65,11 @@ ShellRoot {
 
         // The window opens on its first frame, in the desktop's own colour, and the
         // app fills it. Its files compile off this thread while that frame is drawn.
-        readonly property Component app: Qt.createComponent("MainWindow.qml", Component.Asynchronous)
+        // That begins when all the rest here is made: a type that is still wanted then
+        // would wait in line behind the whole app, and the window with it.
+        property Component app: null
         property bool shown: false
+        Component.onCompleted: window.app = Qt.createComponent("MainWindow.qml", Component.Asynchronous)
 
         Item {
             id: stage
@@ -79,13 +82,14 @@ ShellRoot {
             }
             Loader {
                 anchors.fill: parent
-                active: window.shown && window.app.status !== Component.Loading
+                active: window.shown && window.app !== null && window.app.status !== Component.Loading
                 sourceComponent: window.app
                 onLoaded: {
                     stage.main = item;
                     item.forceActiveFocus();
                 }
-                Component.onCompleted: if (window.app.status === Component.Error) console.error(window.app.errorString())
+                readonly property bool broken: window.app !== null && window.app.status === Component.Error
+                onBrokenChanged: if (broken) console.error(window.app.errorString())
             }
         }
     }

@@ -6,6 +6,7 @@
 - **Keep a search by name.** Press "Keep" beside "Show all", or in the title of the results, and the search is kept under its words. It comes back from Home, from the sheet or by typing its name and Enter, with live results and the place it looked in. A second press forgets it, with Undo.
 - **Keep your tabs as a workspace.** The sheet offers to keep the open tabs, the second folder and the shelf under the name of the folder. Opening one switches the window and Undo brings back what was open; folders that are gone are left out and counted.
 - **Pause copies, moves, extracts and compresses.** Every running job has a pause button beside stop, and "Pause all" appears when two or more run. A paused job lets other work go on, keeps what it has done, and "Go on" takes it up again. Each row shows how fast it goes and about how long is left, once that is steady, and the numbers no longer jump. Stop always works, also on a paused job.
+- **The window is there at once.** It shows in a fifth of a second instead of half a one, and fills in as before.
 - **The window no longer waits for the disk.** It wrote down where you are on every step, and waited each time until the disk had it: up to a second while something large was being copied. It now writes beside the window and never waits.
 - **An open folder that is taken away** gives way to the nearest one above it, with a word on what is gone. It stayed open with an error over it.
 - **Nothing found here?** "Look in all of Home" stands under the words and searches there, for this once.

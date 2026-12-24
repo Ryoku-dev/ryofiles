@@ -33,7 +33,7 @@ const forbidden = [
     [/XMLHttpRequest/, "an XHR call site"],
     [/\bWebEngine[A-Za-z]*\b|\bWebView\b/, "a web view"],
     [/\b(loadHtml|setHtml)\b/, "HTML injection"],
-    [/Qt\.createQmlObject|Qt\.createComponent(?!\("MainWindow\.qml", Component\.Asynchronous\))/, "runtime QML creation"],
+    [/Qt\.createQmlObject|Qt\.createComponent(?!\("(?:Main|Settings)Window\.qml"[,)])/, "runtime QML creation"],
     [/\bsetSource\s*\(/, "a Loader given a file"]
 ];
 
