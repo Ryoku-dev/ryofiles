@@ -589,6 +589,46 @@ DesignScope {
         window.clearSearch();
     }
 
+    // ── what the reader keeps under a name: searches, workspaces, recipes ──
+    readonly property var keptShown: (window.searchText.trim() === "" ? Kept.list : Kept.meant(window.searchText)).map(Kept.card)
+    // a name begun in the field, by at least two letters, is what Enter opens
+    readonly property int keptMeant: {
+        const line = window.searchText.trim().toLowerCase();
+        const first = line.length < 2 ? null : window.keptShown.find(item => item.name.toLowerCase().startsWith(line));
+        return first ? first.id : -1;
+    }
+    readonly property var keptOffers: [
+        { key: "workspace", kind: "workspace", name: window.tabs.length === 1 ? I18n.tr("Keep this window") : I18n.tr("Keep these %1 tabs").arg(window.tabs.length), hint: I18n.tr("As it is right now") },
+        { key: "recipe", kind: "recipe", name: I18n.tr("New recipe"), hint: I18n.tr("Steps for chosen files"), signs: ["edit", "image", "folder_zip"] }
+    ]
+    function openKept(id) {
+        const item = Kept.find(id);
+        if (!item) return;
+        window.clearSearch();
+        if (item.kind === "search") window.openKeptSearch(item);
+        else if (item.kind === "workspace") window.openWorkspace(item);
+        else window.openRecipe(item);
+    }
+    function editKept(id) {
+        window.clearSearch();
+        window.editRecipe(Kept.find(id));
+    }
+    function forgetKept(id) {
+        const item = Kept.forget(id);
+        if (item) window.setNotice(I18n.tr("Forgot %1").arg(item.name), false, () => Kept.putBack());
+    }
+    function keepNew(key) {
+        window.clearSearch();
+        if (key === "workspace") window.keepWorkspace();
+        else window.editRecipe(null);
+    }
+    function openKeptSearch(item) { console.warn("not built yet"); }
+    function openWorkspace(item) { console.warn("not built yet"); }
+    function keepWorkspace() { console.warn("not built yet"); }
+    function openRecipe(item) { console.warn("not built yet"); }
+    // null begins a new one
+    function editRecipe(item) { console.warn("not built yet"); }
+
     function _applySearch(ownerId, id, result) {
         delete window._searchOwners[id];
         if (window._tabSearchPending[ownerId] !== id) return;
@@ -926,8 +966,11 @@ DesignScope {
         window.chooseLayout(value);
     }
 
-    function setNotice(text, isError) {
+    // takeBack: what Undo does as long as these words stand there
+    property var _takeBack: null
+    function setNotice(text, isError, takeBack) {
         window.notice = text || "";
+        window._takeBack = takeBack || null;
         window.noticeIsError = !!isError;
         // Undo stands beside the words that tell of the work it takes back
         window.noticeUndo = window._recorded && !isError;
@@ -1526,7 +1569,10 @@ DesignScope {
     }
 
     function undo() {
-        window.applyHistory("undo");
+        const back = window._takeBack;
+        if (!back) return window.applyHistory("undo");
+        window.setNotice("", false);
+        back();
     }
 
     function redo() {
@@ -3566,9 +3612,9 @@ DesignScope {
             id: middle
             frame: window.width
             readonly property real centre: frame.place.x + frame.place.width / 2
-            // at Home it lies clear of the corner of its tile
+            // at Home it lies clear of the corner of its tile, but not of its own sheet
             readonly property real clear: 46 + findBar.implicitWidth / 2
-            target: !window.overview || !home.wide ? centre
+            target: !window.overview || !home.wide || window.asking ? centre
                 : I18n.rtl ? Math.min(centre, home.x + home.foot.x + home.foot.width - clear) : Math.max(centre, home.x + home.foot.x + clear)
         }
         Glide { id: panelAt; frame: window.width; target: window.panelShown ? 1000 : 0 }
@@ -3898,6 +3944,15 @@ DesignScope {
             }
             onTuned: findBar.toggleFilterPopup()
             onAllWanted: window.showAll()
+            kept: window.asking ? window.keptShown : []
+            offers: window.keptOffers
+            marked: window.keptMeant
+            onKeptChosen: id => window.openKept(id)
+            onKeptRenamed: (id, name) => Kept.change(id, { name: name })
+            onKeptEdit: id => window.editKept(id)
+            onKeptForget: id => window.forgetKept(id)
+            onOffered: key => window.keepNew(key)
+            onReleased: findBar.focusField(false)
         }
 
         FindBar {
@@ -3920,7 +3975,7 @@ DesignScope {
             canForward: window.historyIndex < window.history.length - 1
             notice: selectionBox.dragging ? I18n.tr("%1 selected").arg(selectionBox.preview.size) : window.notice || (Backend.outdated ? Backend.outdatedText : "")
             noticeIsError: window.notice ? window.noticeIsError : Backend.outdated
-            noticeUndo: window.noticeUndo && window.canUndo
+            noticeUndo: window._takeBack !== null || (window.noticeUndo && window.canUndo)
             carried: window.atTrash ? null : window.clipboard
             canPaste: window.usingBackend
             tasks: Progress.shown(window.tasks, window.nowMs)
@@ -3945,7 +4000,9 @@ DesignScope {
                 searchDebounce.restart();
             }
             onSubmitted: window.showAll()
+            onLowered: if (!answer.enterKept()) window.showAll()
             onFirstWanted: {
+                if (window.keptMeant >= 0) return window.openKept(window.keptMeant);
                 if (searchDebounce.running || !window.searchActive) {
                     searchDebounce.stop();
                     window.commitSearch();
@@ -4021,9 +4078,9 @@ DesignScope {
     readonly property bool dialogVisible: look.open || transferDialog.visible || createDialog.visible
         || operationDialog.visible || propertiesDialog.visible || aboutDialog.visible
         || conflictDialog.visible
-    readonly property bool textInputActive: findBar.searchField.activeFocus || textPane.typing || changesPane.typing || renamePane.typing
+    readonly property bool textInputActive: findBar.searchField.activeFocus || textPane.typing || changesPane.typing || renamePane.typing || answer.typing
     // the keys of a list in the drawer are not meant for the files beside it
-    readonly property bool drawerHasKeys: archivePane.activeFocus || changesPane.activeFocus || shelfPane.activeFocus || spacePane.activeFocus
+    readonly property bool drawerHasKeys: archivePane.activeFocus || changesPane.activeFocus || shelfPane.activeFocus || spacePane.activeFocus || answer.hasKeys
     readonly property bool fileShortcutsEnabled: !window.actionsBlocked && !window.textInputActive && !window.drawerHasKeys
         && !viewMenu.visible && !fileDetails.columnsOpen
         && !fileMenu.visible
@@ -4089,7 +4146,7 @@ DesignScope {
     Shortcut {
         sequence: "Ctrl+Z"
         context: Qt.WindowShortcut
-        enabled: window.canUndo && !window.actionsBlocked && !window.textInputActive
+        enabled: (window.canUndo || window._takeBack !== null) && !window.actionsBlocked && !window.textInputActive
             && !viewMenu.visible && !fileDetails.columnsOpen
             && !fileMenu.visible
         onActivated: window.undo()
@@ -4283,6 +4340,7 @@ DesignScope {
                 findBar.leave();
                 return;
             }
+            if (answer.stepOut()) return;
             if (textPane.shown && textPane.stepOut()) return;
             if (changesPane.shown && changesPane.stepOut()) return;
             if (renamePane.typing) return window.closeDrawer();

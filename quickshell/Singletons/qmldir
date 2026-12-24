@@ -11,3 +11,4 @@ singleton Near Near.qml
 singleton FrameMetrics FrameMetrics.qml
 singleton Ink Ink.qml
 singleton Clock Clock.qml
+singleton Kept Kept.qml

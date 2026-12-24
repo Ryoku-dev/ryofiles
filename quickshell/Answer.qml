@@ -36,6 +36,11 @@ Item {
     property bool truncated: false
     property int skipped: 0
     property string scope: "here"
+    // what was kept under a name and fits the line, and what can be kept now
+    property var kept: []
+    property var offers: []
+    // the kept one Enter opens instead of the first file
+    property int marked: -1
     property alias tuner: filterButton
     signal chosen(var entry)
     signal named(string words)
@@ -43,6 +48,22 @@ Item {
     signal scopeRequested(string scope)
     signal tuned()
     signal allWanted()
+    signal keptChosen(int id)
+    signal keptRenamed(int id, string name)
+    signal keptEdit(int id)
+    signal keptForget(int id)
+    signal offered(string key)
+    // the keys go back into the field
+    signal released()
+
+    readonly property bool hasKeys: shelf.activeFocus
+    readonly property bool typing: shelf.activeFocus && shelf.typing
+    function stepOut() { return shelf.stepOut(); }
+    function enterKept() {
+        if (!shelf.visible) return false;
+        shelf.enter();
+        return true;
+    }
 
     readonly property real wide: Math.min(640, room)
     readonly property int columns: Math.max(1, Math.floor((wide - 44 + 10) / 148))
@@ -165,7 +186,8 @@ Item {
                 inkRole: "fg2"
             }
             Flow {
-                visible: !root.said && !root.goes
+                // enough of the reader's own takes the place of the examples
+                visible: !root.said && !root.goes && root.kept.length < 4
                 width: words.inner
                 spacing: 7
                 Repeater {
@@ -180,6 +202,21 @@ Item {
                         onClicked: root.suggested(modelData)
                     }
                 }
+            }
+            KeptShelf {
+                id: shelf
+                visible: !root.goes && count > 0
+                width: words.inner
+                list: root.kept
+                offers: root.said ? [] : root.offers
+                marked: root.marked
+                came: i => root.came(2 + i)
+                onChosen: id => root.keptChosen(id)
+                onOffered: key => root.offered(key)
+                onRenamed: (id, name) => root.keptRenamed(id, name)
+                onEditWanted: id => root.keptEdit(id)
+                onForgetWanted: id => root.keptForget(id)
+                onReleased: root.released()
             }
             Flow {
                 visible: root.said && !root.goes && root.asked.length + root.filters.length > 0
@@ -234,7 +271,7 @@ Item {
                                 design: Lithic.style.shape === "round" ? "native" : ""
                                 cut: 7
                                 fill: Tone.plate
-                                strokeWidth: hit.index === 0 ? 1.5 : 0
+                                strokeWidth: hit.index === 0 && root.marked < 0 ? 1.5 : 0
                                 strokeColor: Tone.accent
                                 FilePreview {
                                     readonly property bool whole: artKind === "image" || artKind === "video"
@@ -314,7 +351,8 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.said
                     text: root.pending ? I18n.tr("Searching...")
-                        : !root.hits.length ? "" : (root.hits.length === 1 ? I18n.tr("1 found. Enter opens it.") : I18n.tr("%1 found. Enter opens the first.").arg(root.hits.length + (root.truncated ? "+" : "")))
+                        : !root.hits.length ? "" : root.marked >= 0 ? I18n.tr("%1 found").arg(root.hits.length + (root.truncated ? "+" : ""))
+                        : (root.hits.length === 1 ? I18n.tr("1 found. Enter opens it.") : I18n.tr("%1 found. Enter opens the first.").arg(root.hits.length + (root.truncated ? "+" : "")))
                             + (root.skipped > 0 ? "  " + I18n.tr("Skipped %1 large files for content").arg(root.skipped) : "")
                     typeRole: "detail"
                     font.pixelSize: 12

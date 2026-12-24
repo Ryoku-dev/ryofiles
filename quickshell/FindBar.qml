@@ -82,6 +82,8 @@ Item {
     signal queryEdited(string text)
     // the results on the sheet, or the first of them at once
     signal submitted()
+    // Down in an empty field
+    signal lowered()
     signal firstWanted()
     signal closeRequested()
     signal filtersEdited(var filters)
@@ -282,7 +284,8 @@ Item {
                 Keys.onReturnPressed: field.go()
                 Keys.onEnterPressed: field.go()
                 Keys.onDownPressed: event => {
-                    if (!root.goes) root.submitted();
+                    if (field.text === "") root.lowered();
+                    else if (!root.goes) root.submitted();
                     event.accepted = true;
                 }
                 Keys.onEscapePressed: event => {

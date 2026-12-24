@@ -1,0 +1,44 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+const kept = createRequire(import.meta.url)("./kept.js");
+
+let { list, item } = kept.add([], "search", "  Photos \n this week ", { line: "photos this week" }, 5);
+assert.deepEqual(item, { id: 1, kind: "search", name: "Photos this week", at: 5, data: { line: "photos this week" } });
+
+// a name is taken only within its kind, whatever its capitals
+list = kept.add(list, "search", "photos THIS week", {}, 6).list;
+list = kept.add(list, "workspace", "Photos this week", {}, 7).list;
+assert.deepEqual(list.map(item => item.name), ["Photos this week", "photos THIS week 2", "Photos this week"]);
+assert.equal(kept.change(list, 1, { name: "Photos This Week" })[0].name, "Photos This Week");
+assert.equal(kept.change(list, 1, { name: "  " })[0].name, "Photos this week");
+assert.deepEqual(kept.change(list, 1, { data: { line: "x" } })[0].data, { line: "x" });
+
+// dropped and put back, it stands where it stood
+const less = kept.drop(list, 2);
+assert.deepEqual(kept.put(less, list[1], 1), list);
+assert.equal(kept.put(list, list[1], 0), list);
+assert.equal(kept.add(less, "recipe", "Zip", {}, 0).item.id, 4);
+
+// it comes back from the file as it was, and a broken file is nothing
+assert.deepEqual(kept.parse(kept.text(list)), list);
+for (const text of ["", "{", "[]", "null", '{"version":2,"kept":[]}', '{"version":1,"kept":{}}', "x".repeat(2 ** 20 + 1)]) assert.deepEqual(kept.parse(text), []);
+const odd = kept.parse(JSON.stringify({ version: 1, kept: [null, 5, { kind: "virus", name: "a", data: {} }, { kind: "search", name: "", data: {} },
+    { kind: "search", name: "a", data: [] }, { kind: "search", name: "b\u0000c", data: {}, id: 1 }, { kind: "search", name: "d", data: {}, id: 1 }] }));
+assert.deepEqual(odd.map(item => [item.id, item.name]), [[1, "b c"], [2, "d"]]);
+
+// there is an end to it
+let full = [];
+for (let i = 0; i < kept.most; i++) full = kept.add(full, "recipe", "r", {}, 0).list;
+assert.equal(kept.add(full, "recipe", "r", {}, 0), null);
+assert.equal(kept.add(full, "search", "r", {}, 0).list.length, kept.most + 1);
+
+assert.deepEqual(kept.meant(list, "week ph").length, 3);
+assert.deepEqual(kept.meant(list, "hotos"), []);
+assert.deepEqual(kept.meant(list, " "), []);
+
+assert.equal(kept.sign({ filters: { type: "video" } }), "movie");
+assert.equal(kept.sign({ type: "image", filters: { type: "any" } }), "image");
+assert.equal(kept.sign({}), "description");
