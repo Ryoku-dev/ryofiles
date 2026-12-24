@@ -61,7 +61,7 @@ Item {
         const data = item.kind === "search" ? FileSearch.keptSearch(item.data) : item.data, many = value => Array.isArray(value) ? value.length : 0;
         let hint = "", signs = [];
         if (item.kind === "search") {
-            hint = data.scope === "everywhere" || !data.root ? I18n.tr("Search everywhere") : I18n.tr("Search in %1").arg(Files.basename(data.root) || "/");
+            hint = data.scope === "everywhere" || !data.root ? I18n.tr("Search everywhere") : I18n.tr("Search in %1").arg(data.root === Quickshell.env("HOME") ? I18n.tr("Home") : Files.basename(data.root) || "/");
             signs = [Rules.sign(data)];
         } else if (item.kind === "workspace") {
             const tabs = many(data.session && data.session.tabs);

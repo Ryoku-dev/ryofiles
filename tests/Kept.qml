@@ -93,6 +93,8 @@ ShellRoot {
                 compare(kept.data.line, "photo");
                 compare(kept.data.scope, "here");
                 compare(kept.data.root, home + "/A");
+                compare(Kept.card(kept).hint, "Search in A");
+                compare(Kept.card(Object.assign({}, kept, { data: Object.assign({}, kept.data, { root: home }) })).hint, "Search in Home");
                 compare(keep.text, "Kept");
                 verify(keep.signFilled);
                 mouseClick(keep);
