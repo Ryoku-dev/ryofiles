@@ -29,6 +29,7 @@ type activeRequest struct {
 	cancel     context.CancelFunc
 	cancelable bool
 	kind       string
+	gate       *pauseGate // nil for work that cannot pause
 }
 
 // cancelableCommand lists commands whose work checks the request context.
@@ -60,6 +61,7 @@ type requestJob struct {
 	cancel   context.CancelFunc
 	active   *activeRequest
 	priority int
+	seat     *seat // a place of the long pool, for the commands that run there
 }
 
 // server is the state the reader goroutine and the workers share: the active
@@ -67,6 +69,7 @@ type requestJob struct {
 // Keeping it in one place lets serve stay wiring plus the reader loop.
 type server struct {
 	active sync.Map // request id -> *activeRequest
+	seats  chan struct{}
 	thumbs *thumbnailQueue
 	handle func(context.Context, Request) (any, *APIError)
 	reply  func(id int, result any, apiErr *APIError)
@@ -114,6 +117,68 @@ func (s *server) refuseBusy(req Request, entry *activeRequest, cancel context.Ca
 		cancel()
 	}
 	s.reply(req.ID, nil, apiError(errBusy, msgBusy))
+}
+
+// handlePause answers pause and resume, named by cancelId like a cancel. A pause
+// says whether the job is paused now, a resume whether it was and goes on. The
+// job stops at the next check of its loops, not in this call.
+func (s *server) handlePause(req Request) {
+	var gate *pauseGate
+	if value, ok := s.active.Load(req.CancelID); ok {
+		if entry, ok := value.(*activeRequest); ok {
+			gate = entry.gate
+		}
+	}
+	if req.Cmd == commandPause {
+		if gate != nil {
+			gate.set(true)
+		}
+		s.reply(req.ID, PauseResult{Paused: gate != nil}, nil)
+		return
+	}
+	s.reply(req.ID, ResumeResult{Resumed: gate != nil && gate.set(false)}, nil)
+}
+
+// pauseEnds cancels what is paused when the window is gone, as a stop would.
+func (s *server) pauseEnds() {
+	s.active.Range(func(_, value any) bool {
+		if entry, ok := value.(*activeRequest); ok && entry.gate != nil && entry.cancel != nil {
+			if paused, _ := entry.gate.state(); paused {
+				entry.cancel()
+			}
+		}
+		return true
+	})
+}
+
+// dispatch gives the long jobs their seats in the order they came. A job that
+// is paused waits aside for its resume, so it holds neither a seat nor the line.
+func (s *server) dispatch(long <-chan requestJob, workers *sync.WaitGroup) {
+	defer workers.Done()
+	for job := range long {
+		ctx := job.ctx
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		paused := false
+		if gate := pauseOf(ctx); gate != nil {
+			paused, _ = gate.state()
+		}
+		if !paused && !job.seat.take(ctx) {
+			s.dropCancelled(job)
+			continue
+		}
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			defer job.seat.drop()
+			if waitWhilePaused(ctx) != nil {
+				s.dropCancelled(job)
+				return
+			}
+			s.runJob(job)
+		}()
+	}
 }
 
 // handleCancel answers one cancel request. A bulk thumbnail cancel stops every
@@ -168,7 +233,8 @@ func (s *server) startWorkers(jobs, long <-chan requestJob, workers, thumbWorker
 		}
 	}
 	pool(requestWorkers, jobs)
-	pool(longWorkers, long)
+	workers.Add(1)
+	go s.dispatch(long, workers)
 	for i := 0; i < thumbWorkers; i++ {
 		thumbWorkersWG.Add(1)
 		go func() {
@@ -250,6 +316,7 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 		}
 	}
 	s := &server{
+		seats:  make(chan struct{}, longWorkers),
 		thumbs: newThumbnailQueue(thumbnailQueueLimit),
 		handle: wrapped,
 		reply: func(id int, result any, apiErr *APIError) {
@@ -279,6 +346,10 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 			s.handleCancel(req)
 			continue
 		}
+		if req.Cmd == commandPause || req.Cmd == commandResume {
+			s.handlePause(req)
+			continue
+		}
 		// Register cancel before queueing, so a request waiting in the
 		// queue can be stopped too, not only the running ones.
 		jobCtx := context.Background()
@@ -287,6 +358,10 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 		if req.ID > 0 {
 			jobCtx, cancel = context.WithCancel(context.Background())
 			entry = &activeRequest{cancel: cancel, cancelable: cancelableCommand(req.Cmd), kind: req.Cmd}
+			if pausableCommand(req.Cmd) {
+				jobCtx = withPause(jobCtx)
+				entry.gate = pauseOf(jobCtx)
+			}
 			// F2: a reused id must not overwrite a running request's cancel
 			// function. Refuse it instead of losing access to the first job.
 			if _, loaded := s.active.LoadOrStore(req.ID, entry); loaded {
@@ -296,6 +371,12 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 			}
 		}
 		job := requestJob{req: req, ctx: jobCtx, cancel: cancel, active: entry, priority: req.Priority}
+		if longCommand(req.Cmd) {
+			job.seat = &seat{sem: s.seats}
+			if entry != nil && entry.gate != nil {
+				entry.gate.seat = job.seat
+			}
+		}
 		if req.Cmd == commandThumbnail {
 			// A visible request upgrades any queued prefetch for the same
 			// tile, so it never waits behind work that was warming ahead.
@@ -317,6 +398,7 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 			s.refuseBusy(req, entry, cancel)
 		}
 	}
+	s.pauseEnds()
 	close(jobs)
 	close(long)
 	s.thumbs.close()

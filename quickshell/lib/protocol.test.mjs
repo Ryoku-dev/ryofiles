@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { apiVersion, validatePingResult, parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validateArchiveResult, validateSpaceResult, validateCopiesResult, validateAlikeResult, validateGitStatusResult, validateGitDiffResult, validateGitDoneResult, validateGitBranchesResult, validateLookResult, validateEditTextResult, validateSaveTextResult, validateInkTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { apiVersion, validatePingResult, parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validatePauseResult, validateResumeResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validateArchiveResult, validateSpaceResult, validateCopiesResult, validateAlikeResult, validateGitStatusResult, validateGitDiffResult, validateGitDoneResult, validateGitBranchesResult, validateLookResult, validateEditTextResult, validateSaveTextResult, validateInkTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
@@ -28,7 +28,7 @@ check("a new command raises the number", () => {
         if (kind !== "operation") assert.ok(code.includes('"' + kind + '"'), kind + " is known to the backend");
     const handled = go("handler.go").match(/case ("\w+"(?:, "\w+")*|commandThumbnail)/g).join();
     // Changed on purpose? Raise apiVersion on both sides, then write the new pair here.
-    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "4 0f08bfcfa60f");
+    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "5 0f08bfcfa60f");
 });
 
 check("parses a successful reply", () => {
@@ -198,6 +198,23 @@ check("validates cancel results", () => {
     assert.equal(validateCancelResult({}), null);
 });
 
+check("validates pause and resume results", () => {
+    assert.deepEqual(validatePauseResult({ paused: true }), { paused: true });
+    assert.deepEqual(validateResumeResult({ resumed: false }), { resumed: false });
+    for (const bad of [null, {}, { paused: "yes" }, { resumed: 1 }]) {
+        assert.equal(validatePauseResult(bad), null);
+        assert.equal(validateResumeResult(bad), null);
+    }
+    assert.equal(validatorFor(kinds.pause), validatePauseResult);
+    assert.equal(validatorFor(kinds.resume), validateResumeResult);
+});
+
+check("a progress line carries its bytes", () => {
+    const line = parseLine('{"id":0,"event":"progress","request":4,"done":300,"total":1000}');
+    assert.deepEqual([line.request, line.part, line.done, line.total], [4, 0.3, 300, 1000]);
+    assert.equal(parseLine('{"id":0,"event":"progress","request":4,"done":1,"total":0}'), null);
+});
+
 check("validates thumbnail results", () => {
     const thumb = validateThumbnailResult({ path: "/home/clem/clip.mp4", file: "/home/clem/.cache/ryofiles/thumbnails/ab.png" });
     assert.equal(thumb.file.endsWith(".png"), true);
@@ -331,6 +348,8 @@ check("every declared reply kind maps to a validator", () => {
         folderSize: validateFolderSizeResult,
         startPath: validateStartPathResult,
         cancel: validateCancelResult,
+        pause: validatePauseResult,
+        resume: validateResumeResult,
         thumbnail: validateThumbnailResult,
         mediaInfo: validateMediaInfoResult,
         readText: validateReadTextResult,
@@ -467,7 +486,7 @@ for (const bad of [null, {}, { groups: [["/a"]] }, { groups: [["/a", "b"]] }]) a
 
 // How far a long operation is.
 const far = line => parseLine(JSON.stringify(Object.assign({ id: 0, event: "progress" }, line)));
-assert.deepEqual(far({ request: 7, done: 3, total: 4 }), { id: 0, ok: true, event: "progress", request: 7, part: 0.75 });
+assert.deepEqual(far({ request: 7, done: 3, total: 4 }), { id: 0, ok: true, event: "progress", request: 7, part: 0.75, done: 3, total: 4 });
 assert.equal(far({ request: 7, done: 9, total: 4 }).part, 1);
 for (const bad of [{ request: 7, done: 3, total: 0 }, { request: -1, done: 3, total: 4 }, { request: 7, done: 0.5, total: 4 }, {}]) assert.equal(far(bad), null);
 

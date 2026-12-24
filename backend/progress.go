@@ -22,8 +22,8 @@ type progressEvent struct {
 	Total   int64  `json:"total"`
 }
 
-// The bytes one operation has moved, told at most this often.
-const progressPause = 120 * time.Millisecond
+// The bytes one operation has moved, told at most this often. A var for tests.
+var progressPause = 120 * time.Millisecond
 
 type progress struct {
 	total, done, last atomic.Int64

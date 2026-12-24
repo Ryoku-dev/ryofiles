@@ -38,7 +38,7 @@ function parseLine(line) {
         if (value.event === "progress") {
             const whole = number => Number.isSafeInteger(number) && number >= 0;
             return whole(value.request) && whole(value.done) && whole(value.total) && value.total > 0
-                ? { id: 0, ok: true, event: "progress", request: value.request, part: Math.min(1, value.done / value.total) } : null;
+                ? { id: 0, ok: true, event: "progress", request: value.request, part: Math.min(1, value.done / value.total), done: Math.min(value.done, value.total), total: value.total } : null;
         }
         if (value.ok !== false || value.code !== codes.requestTooLarge) return null;
     }
@@ -434,6 +434,18 @@ function validateWatchResult(result) {
     return { path: result.path, watching: result.watching };
 }
 
+// A pause reply says whether the job is paused now; a resume reply whether it
+// was and goes on.
+function validatePauseResult(result) {
+    if (!result || typeof result.paused !== "boolean") return null;
+    return { paused: result.paused };
+}
+
+function validateResumeResult(result) {
+    if (!result || typeof result.resumed !== "boolean") return null;
+    return { resumed: result.resumed };
+}
+
 // A cancel reply must say whether it stopped anything.
 function validateCancelResult(result) {
     if (!result || typeof result.stopped !== "boolean") return null;
@@ -485,7 +497,7 @@ function validateClipboardResult(result) {
 // 4 MiB byte limit without needing a Web API like TextEncoder in QML.
 var maxRequestCodeUnits = 1000000;
 // The same number as apiVersion in backend/model.go: raise both together.
-var apiVersion = 4;
+var apiVersion = 5;
 // Metadata is asked for in small batches, so visible rows never wait for all.
 var statBatchCodeUnits = 16000;
 var codes = { requestTooLarge: "request_too_large", unknownCommand: "unknown_command", changed: "changed", password: "password" };
@@ -544,7 +556,9 @@ var kinds = {
     clearClipboard: "clearClipboard",
     operation: "operation",
     ping: "ping",
-    cancel: "cancel"
+    cancel: "cancel",
+    pause: "pause",
+    resume: "resume"
 };
 
 // What the backend speaks. One from before the number existed sends none.
@@ -562,6 +576,8 @@ function validatorFor(kind) {
     if (kind === kinds.folderSize) return validateFolderSizeResult;
     if (kind === kinds.startPath) return validateStartPathResult;
     if (kind === kinds.cancel) return validateCancelResult;
+    if (kind === kinds.pause) return validatePauseResult;
+    if (kind === kinds.resume) return validateResumeResult;
     if (kind === kinds.thumbnail) return validateThumbnailResult;
     if (kind === kinds.mediaInfo) return validateMediaInfoResult;
     if (kind === kinds.readText) return validateReadTextResult;
@@ -601,6 +617,8 @@ if (typeof module !== "undefined" && module.exports) {
         validateFolderSizeResult: validateFolderSizeResult,
         validateStartPathResult: validateStartPathResult,
         validateCancelResult: validateCancelResult,
+        validatePauseResult: validatePauseResult,
+        validateResumeResult: validateResumeResult,
         validateThumbnailResult: validateThumbnailResult,
         validateMediaInfoResult: validateMediaInfoResult,
         validateReadTextResult: validateReadTextResult,

@@ -468,13 +468,13 @@ func safeLinkTarget(relative, target string) bool {
 	return true
 }
 
-// copyWithContext checks cancellation between reads so a long file copy can
-// stop at a bounded granularity without wrapping the reader.
+// copyWithContext checks cancellation and a pause between reads so a long file
+// copy can stop at a bounded granularity without wrapping the reader.
 func copyWithContext(ctx context.Context, dst io.Writer, src io.Reader) error {
 	buf := make([]byte, copyBufferBytes)
 	far := progressOf(ctx)
 	for {
-		if err := ctx.Err(); err != nil {
+		if err := waitWhilePaused(ctx); err != nil {
 			return err
 		}
 		n, readErr := src.Read(buf)
@@ -536,7 +536,7 @@ func applyDirModes(root *os.Root, dirs []pendingDirMode) {
 // copyPathAt copies one entry into root. The boolean reports whether it
 // created the entry, so copyEntry can remove a failed top-level copy.
 func copyPathAt(ctx context.Context, dirFd int, name string, root *os.Root, relative string, log *copyLog) (bool, error) {
-	if err := ctx.Err(); err != nil {
+	if err := waitWhilePaused(ctx); err != nil {
 		return false, err
 	}
 	var stat unix.Stat_t
@@ -586,7 +586,7 @@ func copyPathAt(ctx context.Context, dirFd int, name string, root *os.Root, rela
 			return true, err
 		}
 		for _, entry := range entries {
-			if err := ctx.Err(); err != nil {
+			if err := waitWhilePaused(ctx); err != nil {
 				dir.Close()
 				return true, err
 			}

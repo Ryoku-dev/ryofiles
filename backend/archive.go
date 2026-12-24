@@ -145,7 +145,7 @@ func unpack(ctx context.Context, tool string, args []string, source, outDir, pas
 			}
 		}
 	}()
-	runErr := runSandbox(command)
+	runErr := runPausable(ctx, command)
 	cause := context.Cause(ctx)
 	stop(nil)
 	<-watched
@@ -630,7 +630,7 @@ func compressEntries(ctx context.Context, paths []string, target, name string) (
 		taken[top] = true
 		err = fs.WalkDir(from.FS(), base, func(file string, entry fs.DirEntry, err error) error {
 			if err == nil {
-				err = ctx.Err()
+				err = waitWhilePaused(ctx)
 			}
 			if err != nil {
 				return err
@@ -682,6 +682,9 @@ func compressEntries(ctx context.Context, paths []string, target, name string) (
 }
 
 func packOne(ctx context.Context, pack packer, item packItem) *APIError {
+	if err := waitWhilePaused(ctx); err != nil {
+		return packError(ctx, err)
+	}
 	link := ""
 	if item.info.Mode()&fs.ModeSymlink != 0 {
 		var err error

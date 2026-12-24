@@ -139,7 +139,7 @@ type MediaInfoResult struct {
 // apiVersion goes up with every command that is added or changes its shape,
 // together with the one in quickshell/lib/protocol.js. A window that meets an
 // older backend can then say so instead of failing piece by piece.
-const apiVersion = 4
+const apiVersion = 5
 
 // PingResult is the reply to ping.
 type PingResult struct {

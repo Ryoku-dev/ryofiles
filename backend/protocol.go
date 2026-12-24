@@ -18,6 +18,8 @@ const maxRequestBytes = 4 << 20
 const (
 	commandThumbnail = "thumbnail"
 	commandCancel    = "cancel"
+	commandPause     = "pause"
+	commandResume    = "resume"
 )
 
 // Request is one line in. Every request carries an id so replies can be
