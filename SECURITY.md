@@ -2150,6 +2150,30 @@ Verified with `TestGitBranches`, `TestLookInto`, `TestAlikeAmong`, `TestOtherDis
 Verified with `kept.test.mjs`, `search.test.mjs`, `session.test.mjs` and
 `tests/kept.sh`.
 
+### 2026-12-24, pausing running work
+
+- `pause` and `resume` name a running or waiting job by the `cancelId` it was
+  sent with, like `cancel`. Only copy, move, extract and compress say yes; any
+  other job answers no and is left alone. A paused job gives up its place in the
+  long pool and waits for one again when it goes on, so paused work never holds
+  up other work.
+- Extract runs `bsdtar` in the sandbox. To stop it, SIGSTOP and SIGCONT go to
+  the process groups led by descendants of the sandbox launcher we started,
+  found by reading `/proc`. The group of the backend itself is never signalled,
+  and nothing is signalled once the launcher has been reaped, so a reused pid
+  cannot be hit. No command or path is built from a name.
+- Stop of a paused job always gets through, ends the stopped tool and removes
+  what was half written. A paused move across disks removes nothing at the
+  source before every copy is done. When the window is gone (stdin ends), paused
+  jobs end as if stopped.
+- A window beside an older backend gets `unknown_command` for its first `pause`
+  and hides the button; no error is shown.
+
+Verified with `TestPauseHoldsACopy`, `TestPausedCopyCancelsClean`,
+`TestPausedMoveAcrossDrivesKeepsTheOriginal`, `TestPauseFreezesTheSandboxedTool`,
+`TestPausedJobEndsWhenTheWindowIsGone`, `protocol.test.mjs`, `tests/pause.sh`
+and `tests/old-backend.sh`.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

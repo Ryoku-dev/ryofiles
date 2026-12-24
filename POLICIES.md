@@ -147,8 +147,13 @@ moment in the app's day, so it gets the strictest rules.
   drives, and unmounts every mounted filesystem on the drive before powering
   it off. Running work in the app blocks eject, and the backend checks the
   drive again before running the pinned `udisksctl` helper.
+- Paused work is still work. A paused copy, move, extract or compress keeps its
+  half-written files and holds no place in the worker pool. Stop always gets
+  through and cleans up; a paused move across disks has removed nothing at the
+  source; closing the backend ends paused jobs like stopped ones. Unmount,
+  eject and updates wait for it like for running work.
 
-Enforcement: `movedev_test.go`, `ob029_test.go`, `edit_test.go`, `archive_test.go`, `git_test.go`,
+Enforcement: `pause_test.go`, `tests/pause.sh`, `movedev_test.go`, `ob029_test.go`, `edit_test.go`, `archive_test.go`, `git_test.go`,
 `tests/file-gestures.sh`, `tests/text-editor.sh`, `tests/archive.sh`, `tests/git.sh`, `tests/shelf.sh`, `tests/kept.sh`,
 `tests/beside.sh`, `names_test.go`, `tests/names.sh`, `space_test.go`, `copies_test.go`, `tests/space.sh`,
 the sandbox isolation test and the race suite.

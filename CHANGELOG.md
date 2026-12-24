@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Pause copies, moves, extracts and compresses.** Every running job has a pause button beside stop, and "Pause all" appears when two or more run. A paused job lets other work go on, keeps what it has done, and "Go on" takes it up again. Each row shows how fast it goes and about how long is left, once that is steady, and the numbers no longer jump. Stop always works, also on a paused job.
 - **In and out of a full folder without a hitch.** A folder shown by date opened in the order of its names and was sorted a moment later, so every file was laid out twice and flew about. It now opens once, in its order. A folder you come back to still has its files and pictures, and a very full one fills in while it opens. The longest pause on the way between Pictures, Wallpapers, Downloads and Home fell from about 90 to about 45 milliseconds, and a folder of thousands of files no longer stops the window for up to a second.
 - **Escape goes back.** It still closes what is open and clears what you chose, one step at a time. With nothing left to put away it goes back to the folder you came from, as far as Home.
 - **The way to the open folder is one quiet line:** Home › Downloads › Papers. The row of small folder tabs that got crowded in deep paths is gone. Every step still takes a click and a drop.
