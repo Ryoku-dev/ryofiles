@@ -97,7 +97,7 @@ did not follow all of them.
   changelog entry, and verify it on a running system before proposing it.
 - Do not push until the maintainer says to.
 
-## Current state of the Ryoku fork, 2026-12-23
+## Current state of the Ryoku fork, 2026-12-24
 
 `Ryoku-dev/ryofiles`, branch `unstable-dev`, holds Clem's `v0.36.1` plus
 Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
@@ -191,6 +191,18 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
   not in the pane. A run is one history entry of kind `recipe` whose parts are the
   entries each step would have made; `_applyRecipe` takes them back last first
   and stops at the first that fails. `backend/shrink.go` makes the smaller picture.
+- What is kept under a name: `Kept` holds searches, workspaces and recipes in
+  `kept.json`, `lib/kept.js` has the rules and reads a damaged file tolerantly.
+  `KeptShelf` with `KeptCard` shows them in the sheet of the bar, `Home` the
+  searches as folders. A workspace opens through `_setWindow` like a session.
+  A pane that takes keys belongs in `drawerHasKeys`: the window's shortcuts for
+  Delete, F2 and Escape come before any `Keys` handler.
+- Pause: `backend/pause.go` has a gate that every loop asks (`waitWhilePaused`) and stops
+  the sandboxed tools as a group. A paused job gives its seat to the next one.
+  `WorkRow` is one job, `OperationProgress` all of them, `lib/progress.js` the
+  speed and the time left.
+- The rail asks for the drives every two seconds: give each list its own rows
+  (`RailGroup`), or all of it is built anew under the pointer.
 - What fills a folder: `backend/space.go` adds up with eight walkers and tells two
   levels, `copies.go` walks the same way and then compares. `lib/space.js` turns
   the answer into fields, `SpacePane` draws them. Going in shows the parent's word
