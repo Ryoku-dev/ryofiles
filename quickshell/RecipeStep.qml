@@ -183,10 +183,10 @@ FocusScope {
         objectName: "recipeStepRemove"
         z: 2
         anchors.right: parent.right
-        anchors.rightMargin: 12
+        anchors.rightMargin: 8
         y: (root.plateHeight - height) / 2
-        width: 28
-        height: 28
+        width: 36
+        height: 36
         focusPolicy: Qt.NoFocus
         glyph: "close"
         accessibleName: I18n.tr("Take the step out")

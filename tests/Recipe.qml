@@ -186,8 +186,18 @@ ShellRoot {
                 tryVerify(() => list(home + "/P") === "a.jpg,b.jpg,notes.txt", 5000);
                 pane.enter();
                 tryVerify(() => part("recipeRun").enabled);
+                // the folder keeps still while it runs, and the bar counts the files
+                const moved = [], shares = [];
+                const still = () => { if (pane.running) moved.push(main.files.map(file => file.name).join()); };
+                const counts = () => { const task = main.tasks.find(task => task.id === main._recipeTask); if (task && pane.running) shares.push(task.part || 0); };
+                main.filesChanged.connect(still);
+                main.tasksChanged.connect(counts);
                 keyClick(Qt.Key_Return);
                 said("Step 1 stopped");
+                main.filesChanged.disconnect(still);
+                main.tasksChanged.disconnect(counts);
+                compare(moved, []);
+                verify(shares.some(share => share > 0 && share < 1) && shares.every((share, i) => i === 0 || share >= shares[i - 1]), shares.join());
                 verify(main.noticeIsError && main.noticeUndo);
                 compare(list(home + "/P"), "a 1280.jpg,a.jpg,b 1280.jpg,b.jpg,notes.txt");
                 main.activeListing.forceActiveFocus();

@@ -99,7 +99,8 @@ ShellRoot {
                 row = shown(c);
                 mouseClick(findChild(row, "pauseTool"));
                 holds(c, "D3");
-                mouseClick(findChild(row, "stopTool"));
+                // the ones that are through have gone from the list by now
+                mouseClick(findChild(shown(c), "stopTool"));
                 tryVerify(() => task(c) === undefined, 10000);
                 tryVerify(() => main.notice.indexOf("Stopped") === 0, 5000, main.notice);
                 wait(600);

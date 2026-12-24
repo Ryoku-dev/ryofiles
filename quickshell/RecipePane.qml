@@ -499,7 +499,7 @@ FocusScope {
                     small: true
                     kind: root._adding ? "tonal" : "quiet"
                     glyph: "add"
-                    enabled: root.steps.length < Recipe.most
+                    enabled: !root.running && root.steps.length < Recipe.most
                     text: root.steps.length < Recipe.most ? I18n.tr("Add a step") : I18n.tr("A recipe holds %1 steps").arg(Recipe.most)
                     Accessible.expanded: root._adding
                     onClicked: root._adding = !root._adding
@@ -617,7 +617,7 @@ FocusScope {
             anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
             horizontalAlignment: Text.AlignLeft
-            text: root.running ? I18n.tr("Step %1 of %2").arg(Math.max(0, root.runStep) + 1).arg(root.steps.length)
+            text: root.running ? I18n.tr("Step %1 of %2").arg(Math.max(0, root.runStep) + 1).arg(root.steps.length) + (root.runPart > 0 ? "  ·  " + Math.floor(root.runPart * 100) + "%" : "")
                 : root.wrong ? I18n.tr("Say which folder first")
                 : root.needsNew ? I18n.tr("Update the Ryofiles backend to make pictures smaller")
                 : root.planned && root.planned.blocked ? I18n.tr("It would stop, see the words above")

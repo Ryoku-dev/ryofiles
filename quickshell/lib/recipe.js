@@ -187,6 +187,7 @@ function flow(draft, files, host, told, finished) {
     function each(list, one, done) {
         _series(list, (item, i, next) => {
             if (host.stopped()) return next({ stopped: true });
+            if (host.part) host.part(i, list.length);
             one(item, i, next);
         }, done);
     }

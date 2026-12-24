@@ -945,7 +945,7 @@ DesignScope {
         if (!pane || !pane.ready || recipeRunner.running || window.undoBusy) return;
         const steps = Recipe.clean(window.recipeSteps);
         window._recipeFor = window.recipeFiles;
-        window._recipeTask = window.startTask("recipe", window.recipeName || I18n.tr("Recipe"), steps.length);
+        window._recipeTask = window.startTask("recipe", window.recipeName || I18n.tr("Recipe"), 1);
         window._taskStops[window._recipeTask] = () => recipeRunner.stop();
         recipeRunner.start(steps, pane.sources.map(file => Object.assign({}, file, { mod: file.mod || 0 })));
     }
@@ -984,8 +984,7 @@ DesignScope {
     }
     RecipeRun {
         id: recipeRunner
-        onDoneChanged: window.tasks = Progress.update(window.tasks, window._recipeTask, task => Object.assign({}, task, { done: recipeRunner.done }))
-        onPartChanged: window.tasks = Progress.share(window.tasks, window._recipeTask, recipeRunner.part)
+        onAllChanged: if (running) window.tasks = Progress.share(window.tasks, window._recipeTask, all)
         onFinished: report => window._recipeEnded(report)
     }
 
@@ -3353,7 +3352,8 @@ DesignScope {
         interval: 150
         repeat: false
         // New files under the hand would end a drag, so they wait for it.
-        onTriggered: selectionBox.tracking || fileDrag.active || dropMenu.visible ? restart() : window.applyLiveRefresh()
+        // What a recipe has half done is not shown, the folder is read when it is through.
+        onTriggered: selectionBox.tracking || fileDrag.active || dropMenu.visible || recipeRunner.running ? restart() : window.applyLiveRefresh()
     }
 
     Timer {
