@@ -54,7 +54,8 @@ than fixed ad hoc.
 ## Files, folders and Trash
 
 - Copy and move conflicts offer Skip, Keep Both (with a chosen or automatic
-  numbered name) and Replace, which moves the existing item to Trash first.
+  numbered name) and Replace, which moves the existing item to Trash first. Files
+  up to 256 MB are read to say whether both are the same.
   Link conflicts still refuse with the existing-name message.
 - Copy and move have no detailed progress dialog with pause and resume. The
   bar at the foot shows running work and can stop it.

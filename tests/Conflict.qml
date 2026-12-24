@@ -17,7 +17,7 @@ ShellRoot {
         }
 
         TestCase {
-            when: main.files.length === 7
+            when: main.files.length === 9
 
             property var conflict
 
@@ -195,6 +195,45 @@ ShellRoot {
                 tryVerify(() => !conflict.visible);
                 waitIdle();
                 verify(main.notice.indexOf("Skipped 1 item") >= 0, main.notice);
+
+                // 13. Both files are shown with what tells them apart.
+                navigateTo(here);
+                main.transferFiles("copy", [here + "/multi-a.txt"], target);
+                tryVerify(() => conflict.visible && conflict.sides.length === 2);
+                compare(conflict.sides.map(side => side.size).join(), "10,7");
+                compare(conflict.more, 0);
+                verify(!deepFind(conflict, "conflictForAll").visible);
+                wait(200);
+                verify(!conflict.alike);
+                conflict.choose("skip");
+                waitIdle();
+                // the same words under the same name
+                main.transferFiles("copy", [here + "/copy.txt"], target);
+                tryVerify(() => conflict.visible && conflict.alike);
+
+                // 14. One answer for all of them, and closing is no answer.
+                conflict.close();
+                waitIdle();
+                const all = ["copy", "multi-a", "multi-b", "more-a", "more-b"].map(name => here + "/" + name + ".txt");
+                main.transferFiles("copy", all, target);
+                tryVerify(() => conflict.visible && conflict.more === 4);
+                mouseClick(deepFind(conflict, "conflictForAll"));
+                verify(conflict.forAll);
+                conflict.close();
+                tryVerify(() => conflict.visible && conflict.more === 3);
+                verify(!conflict.forAll);
+                mouseClick(deepFind(conflict, "conflictForAll"));
+                conflict.choose("skip");
+                waitIdle();
+                verify(!conflict.visible);
+                verify(main.notice.indexOf("Skipped 5 items") >= 0, main.notice);
+                main.transferFiles("copy", all.slice(3), target);
+                tryVerify(() => conflict.visible && conflict.more === 1);
+                conflict.forAll = true;
+                conflict.choose("replace");
+                waitIdle();
+                verify(!conflict.visible);
+                verify(!main.noticeIsError, main.notice);
 
                 console.log("Conflict passed");
                 Qt.quit();

@@ -146,7 +146,7 @@ Item {
             property bool _here: false
             function _settle() {
                 // a call that was put off can find the part gone
-                if (!leaf || !root) return;
+                if (!leaf || typeof root === "undefined") return;
                 const to = leaf.slot;
                 if (!leaf._here) {
                     const above = root.plan[leaf.index - 1];
@@ -157,7 +157,7 @@ Item {
                 const y = leaf.from, h = leaf.tall, o = leaf.seen;
                 if (Math.abs(y - to.y) < 0.5 && Math.abs(h - to.height) < 0.5) { Clock.stop(leaf._go); leaf.from = to.y; leaf.tall = to.height; return; }
                 Clock.run(leaf._go, Clock.big, v => {
-                    if (!leaf || !root) return;
+                    if (!leaf || typeof root === "undefined") return;
                     leaf.from = y + (to.y - y) * v;
                     leaf.tall = Math.max(0, h + (to.height - h) * v);
                     leaf.seen = Math.min(1, o + (1 - o) * v * 2.5);

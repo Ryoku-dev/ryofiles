@@ -119,6 +119,9 @@ moment in the app's day, so it gets the strictest rules.
 - Many new names are all given or none is. Each one is shown before, a name that
   is taken or wanted twice holds back the button, and the disk is asked again when
   it happens. If it changed halfway, the names already given are taken back.
+- When a name is taken the reader sees both files before anything is written, and
+  the answer is Skip, Keep Both or Replace. One answer for all of them counts only
+  when a button gave it: closing the question skips that one file.
 - Two files are called the same when size and time agree. What cannot be read
   counts as different, and folders both sides have are left without a word.
 - Two files are called copies only when every byte was read and is the same.

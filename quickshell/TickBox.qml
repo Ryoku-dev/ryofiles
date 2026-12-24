@@ -30,7 +30,8 @@ T.AbstractButton {
             anchors.centerIn: parent
             width: 17
             height: 17
-            cut: 5
+            // a small corner in the round designs, or it reads as a round button
+            cut: Tone.engraved ? 5 : 2
             fill: root.ticked !== "none" ? Tone.main : root.hovered ? Lithic.alpha(root.ink, 0.16) : "transparent"
             strokeWidth: root.ticked === "none" ? 1.5 : 0
             strokeColor: root.ink

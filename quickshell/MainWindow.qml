@@ -989,10 +989,10 @@ DesignScope {
         window.selectionAnchor = "";
     }
 
-    function askConflict(fields, command, onChoice, failure = "", initialName = "") {
+    function askConflict(fields, command, onChoice, failure = "", initialName = "", more = 0) {
         window._conflictQueue.push({
             fields: fields, command: command, onChoice: onChoice,
-            failure: failure || "", initialName: initialName || ""
+            failure: failure || "", initialName: initialName || "", more: more
         });
         window.pumpConflicts();
     }
@@ -1007,15 +1007,15 @@ DesignScope {
             const suggestion = Conflict.suggestName(Files.basename(item.fields.path), names);
             const initial = item.initialName ? item.initialName : suggestion;
             conflictDialog.openFor(item.fields.path, item.fields.target, item.command,
-                initial, item.failure);
+                initial, item.failure, item.more);
         });
     }
 
-    function finishConflict(action, name) {
+    function finishConflict(action, name, forAll) {
         const item = window._conflictActive;
         window._conflictActive = null;
         if (item && item.onChoice)
-            item.onChoice(action, name || "", () => window.pumpConflicts());
+            item.onChoice(action, name || "", () => window.pumpConflicts(), forAll);
         else
             window.pumpConflicts();
     }
@@ -1146,9 +1146,12 @@ DesignScope {
         function resolveConflicts(batchOk) {
             let index = 0;
             let conflictFailed = false;
+            // one answer the reader gave for the rest of them
+            let answer = "";
 
             function handleConflict(fields, initialName = "", failure = "") {
-                window.askConflict(fields, command, (action, name, done) => {
+                const settle = (action, name, done, forAll) => {
+                    if (forAll) answer = action;
                     function advance() {
                         if (tracked) window.advanceTask(taskId, 1);
                     }
@@ -1199,10 +1202,18 @@ DesignScope {
                             done();
                             next();
                         });
-                }, failure, initialName);
+                };
+                if (answer && !failure) settle(answer, "", () => {}, false);
+                else window.askConflict(fields, command, settle, failure, initialName, conflicts.length - index);
             }
 
             function next() {
+                if (answer === "skip" && !stopped) {
+                    const rest = conflicts.length - index;
+                    index += rest;
+                    skipped += rest;
+                    if (tracked && rest) window.advanceTask(taskId, rest);
+                }
                 if (stopped || index >= conflicts.length) {
                     finish(batchOk && !conflictFailed, failedText);
                     return;
@@ -1657,11 +1668,14 @@ DesignScope {
     }
     function transferFiles(command, paths, target, onSuccess) {
         const fieldsList = window.pathFields(paths, { target: target });
+        // two folders of one name say which one it is
+        const same = paths[0].split("/").slice(-2)[0] === window.tabTitle(target);
+        const place = same ? target.split("/").slice(-2).join("/") : window.tabTitle(target);
         const success = command === "link"
             ? (paths.length === 1 ? I18n.tr("Created 1 link") : I18n.tr("Created %1 links").arg(paths.length))
             : paths.length === 1
-                ? I18n.tr(command === "copy" ? "Copied 1 item to %1" : "Moved 1 item to %1").arg(window.tabTitle(target))
-                : I18n.tr(command === "copy" ? "Copied %1 items to %2" : "Moved %1 items to %2").arg(paths.length).arg(window.tabTitle(target));
+                ? I18n.tr(command === "copy" ? "Copied 1 item to %1" : "Moved 1 item to %1").arg(place)
+                : I18n.tr(command === "copy" ? "Copied %1 items to %2" : "Moved %1 items to %2").arg(paths.length).arg(place);
         window.runOperations(command, fieldsList, success, onSuccess);
     }
 
@@ -2663,7 +2677,7 @@ DesignScope {
             // no action of the reader: it stays plain and quiet.
             if (kind === "thumbnail" || kind === "stat" || kind === "mediaInfo" || kind === "readText"
                 || kind === Protocol.kinds.peekFolder || kind === Protocol.kinds.shapes || kind === Protocol.kinds.overview
-                || kind === Protocol.kinds.search || kind === Protocol.kinds.listArchive || kind === Protocol.kinds.lookInto || kind.startsWith("git")
+                || kind === Protocol.kinds.search || kind === Protocol.kinds.listArchive || kind === Protocol.kinds.lookInto || kind === Protocol.kinds.alike || kind.startsWith("git")
                 || kind === Protocol.kinds.watchDir
                 || kind === Protocol.kinds.unwatchDir) return;
             console.warn("ryofiles request failed:", kind, code, message);
@@ -4382,7 +4396,7 @@ DesignScope {
 
     ConflictDialog {
         id: conflictDialog
-        onResolved: (action, name) => window.finishConflict(action, name)
+        onResolved: (action, name, forAll) => window.finishConflict(action, name, forAll)
     }
 
     CreateDialog {

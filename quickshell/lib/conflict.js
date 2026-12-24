@@ -71,10 +71,35 @@ function suggestName(name, taken) {
     return keepBothName(name, 1);
 }
 
+// ── two files side by side ──
+
+// Which of two files is the newer and which the larger one. Some disks keep only
+// every second second, so that much is no difference.
+function marks(file, other) {
+    if (!file || !other) return [];
+    const plain = file.kind !== "dir" && other.kind !== "dir";
+    return (file.modified - other.modified > 2 ? ["newer"] : []).concat(plain && file.size > other.size ? ["larger"] : []);
+}
+
+// Reading both is worth it when they can be the same and it takes a moment only.
+function worthReading(file, other) {
+    const plain = one => one.kind !== "dir" && one.kind !== "link";
+    return plain(file) && plain(other) && file.size === other.size && file.size > 0 && file.size <= 256 * 1024 * 1024;
+}
+
+function moment(seconds) {
+    if (!(seconds > 0)) return "";
+    const date = new Date(seconds * 1000), two = value => String(value).padStart(2, "0");
+    return date.getFullYear() + "-" + two(date.getMonth() + 1) + "-" + two(date.getDate()) + ", " + two(date.getHours()) + ":" + two(date.getMinutes());
+}
+
 if (typeof module !== "undefined" && module.exports)
     module.exports = {
         isConflict: isConflict,
         fieldFor: fieldFor,
         keepBothName: keepBothName,
-        suggestName: suggestName
+        suggestName: suggestName,
+        marks: marks,
+        worthReading: worthReading,
+        moment: moment
     };
