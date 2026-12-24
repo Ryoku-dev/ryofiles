@@ -206,6 +206,10 @@ ShellRoot {
                 verify(placeMenu.y > docsPoint.y && placeMenu.y < docsPoint.y + 16,
                        "sidebar menu must open at the click");
                 compare(placeMenuItems.items.map(item => item.action).join(","), "openInNewTab");
+                // The drives are asked for every two seconds: news from one leaves the places standing.
+                main.devices = main.devices.concat([{ device: "/dev/stick", name: "Stick", path: "/nowhere", removable: true }]);
+                wait(50);
+                verify(findChild(sidebar, "place-~/Documents") === docsRow, "a changed drive built the places anew");
                 // A right-click on another row outside the open menu switches
                 // the menu in one click.
                 mouseClick(picturesRow, 10, picturesRow.height / 2, Qt.RightButton);

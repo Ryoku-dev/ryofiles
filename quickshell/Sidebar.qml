@@ -183,6 +183,56 @@ Item {
         Keys.onMenuPressed: button.contextRequested(width, height / 2)
     }
 
+    // One list of the rail. Each keeps its own rows: a drive whose free space changes
+    // must not build the places anew under the pointer.
+    component RailGroup: Column {
+        id: group
+        property var rows: []
+        visible: rows.length > 0
+        spacing: 6
+        topPadding: 12
+        Repeater {
+            model: group.rows
+            RailButton {
+                id: item
+                required property var modelData
+                readonly property var device: modelData.device || null
+                place: modelData
+                objectName: device ? "deviceRow" : "place-" + modelData.path
+                note: !device ? "" : device.mounted === false ? I18n.tr("not mounted")
+                    : device.free ? I18n.tr("%1 free").arg(device.free) : device.size || ""
+                FileDropArea {
+                    anchors.fill: parent
+                    transfer: sidebar.transfer
+                    folder: item.modelData.path && (!item.device || item.device.mounted !== false)
+                        ? sidebar.resolved(item.modelData.path) : ""
+                }
+                onClicked: {
+                    if (device && device.mounted === false && device.device) sidebar.mountPromptRequested(device);
+                    else if (modelData.path) sidebar.navigate(modelData.path);
+                    else if (modelData.recent) sidebar.recentRequested(modelData.recent);
+                }
+                onContextRequested: (x, y) => {
+                    if (device && sidebar.deviceMenuItems(device).length > 0) {
+                        sidebar.contextMenuOpened();
+                        sidebar.openMenuAt(item, x, y);
+                        sidebar.menuDevice = device;
+                        if (deviceMenu.opened) deviceMenu.placeAtAnchor();
+                        deviceMenu.open();
+                        return;
+                    }
+                    if (!modelData.path) return;
+                    sidebar.contextMenuOpened();
+                    sidebar.openMenuAt(item, x, y);
+                    sidebar.menuPath = modelData.path;
+                    sidebar.menuCustom = !!modelData.custom;
+                    if (placeMenu.opened) placeMenu.placeAtAnchor();
+                    placeMenu.open();
+                }
+            }
+        }
+    }
+
     Flickable {
         id: list
         anchors.top: parent.top
@@ -201,56 +251,9 @@ Item {
             id: icons
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 6
-            Repeater {
-                model: sidebar.groups
-                Column {
-                    id: group
-                    required property var modelData
-                    required property int index
-                    spacing: 6
-                    topPadding: index > 0 ? 12 : 0
-                    Repeater {
-                        model: group.modelData
-                        RailButton {
-                            id: item
-                            required property var modelData
-                            readonly property var device: modelData.device || null
-                            place: modelData
-                            objectName: device ? "deviceRow" : "place-" + modelData.path
-                            note: !device ? "" : device.mounted === false ? I18n.tr("not mounted")
-                                : device.free ? I18n.tr("%1 free").arg(device.free) : device.size || ""
-                            FileDropArea {
-                                anchors.fill: parent
-                                transfer: sidebar.transfer
-                                folder: item.modelData.path && (!item.device || item.device.mounted !== false)
-                                    ? sidebar.resolved(item.modelData.path) : ""
-                            }
-                            onClicked: {
-                                if (device && device.mounted === false && device.device) sidebar.mountPromptRequested(device);
-                                else if (modelData.path) sidebar.navigate(modelData.path);
-                                else if (modelData.recent) sidebar.recentRequested(modelData.recent);
-                            }
-                            onContextRequested: (x, y) => {
-                                if (device && sidebar.deviceMenuItems(device).length > 0) {
-                                    sidebar.contextMenuOpened();
-                                    sidebar.openMenuAt(item, x, y);
-                                    sidebar.menuDevice = device;
-                                    if (deviceMenu.opened) deviceMenu.placeAtAnchor();
-                                    deviceMenu.open();
-                                    return;
-                                }
-                                if (!modelData.path) return;
-                                sidebar.contextMenuOpened();
-                                sidebar.openMenuAt(item, x, y);
-                                sidebar.menuPath = modelData.path;
-                                sidebar.menuCustom = !!modelData.custom;
-                                if (placeMenu.opened) placeMenu.placeAtAnchor();
-                                placeMenu.open();
-                            }
-                        }
-                    }
-                }
-            }
+            RailGroup { rows: sidebar.places; topPadding: 0 }
+            RailGroup { rows: sidebar.pins }
+            RailGroup { rows: sidebar.drives }
         }
     }
 

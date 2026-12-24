@@ -3492,7 +3492,7 @@ DesignScope {
         window.devicesBusy = true;
         Backend.devices(list => {
             window.devicesBusy = false;
-            if (list) window.devices = list;
+            if (list && JSON.stringify(list) !== JSON.stringify(window.devices)) window.devices = list;
         }, () => {
             window.devicesBusy = false;
         });
