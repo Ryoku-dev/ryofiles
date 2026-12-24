@@ -195,7 +195,7 @@ FocusScope {
     // what can be set
     Loader {
         id: bodyLoader
-        x: 64
+        x: I18n.rtl ? 16 : 64
         y: root.plateHeight
         width: root.width - 64 - 16
         clip: true

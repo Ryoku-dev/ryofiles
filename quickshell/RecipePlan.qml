@@ -25,7 +25,7 @@ Column {
     // every file that is there already is one word, not one line
     readonly property var all: {
         const out = [], there = {};
-        for (const note of planned ? planned.notes : []) {
+        for (const note of planned && files.length ? planned.notes : []) {
             if (note.code !== "there") { out.push(note); continue; }
             if (there[note.step]) there[note.step].count++;
             else out.push(there[note.step] = Object.assign({ count: 1 }, note));
@@ -100,6 +100,7 @@ Column {
             opacity: Math.max(0, Math.min(1, root.came * 2 - index * 0.12))
             FilePreview {
                 id: art
+                anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 modelData: line.file
                 iconName: line.file ? Files.iconName(line.file) : ""

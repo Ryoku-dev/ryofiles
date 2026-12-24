@@ -494,7 +494,7 @@ FocusScope {
                                 width: 84
                                 height: 62
                                 hoverEnabled: true
-                                focusPolicy: root._adding ? Qt.TabFocus : Qt.NoFocus
+                                focusPolicy: Qt.TabFocus
                                 Accessible.role: Accessible.Button
                                 Accessible.name: root.kindWord(modelData)
                                 Keys.onReturnPressed: click()
