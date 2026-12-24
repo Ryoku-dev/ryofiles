@@ -197,6 +197,16 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
   searches as folders. A workspace opens through `_setWindow` like a session.
   A pane that takes keys belongs in `drawerHasKeys`: the window's shortcuts for
   Delete, F2 and Escape come before any `Keys` handler.
+- The window never waits for the disk. What it keeps goes through `Singletons/Store.qml`,
+  one write after the other: `session.json`, `kept.json` and `view.json`, the settings
+  (`view.ini` is read once when there is no `view.json` yet, and then left as it was).
+  `Settings` and a `FileView` with `blockWrites` flush the disk on the window's own
+  thread, which is a second or more while gigabytes are written. `tests/disk.sh` counts
+  such waits with a slow disk of its own. `settle()` is for a window that closes.
+- A folder that is gone answers `no_folder`. `_stepUp` then opens the nearest one above
+  it that is still there, and the way back forgets the lost one.
+- While a recipe runs, the folder is not read again until it is through, and its row
+  counts files, not steps (`RecipeRun.all`).
 - Pause: `backend/pause.go` has a gate that every loop asks (`waitWhilePaused`) and stops
   the sandboxed tools as a group. A paused job gives its seat to the next one.
   `WorkRow` is one job, `OperationProgress` all of them, `lib/progress.js` the
@@ -489,7 +499,7 @@ output; dimensions and durations are clamped (`mediaMaxDimension`,
 `ffprobe`, and `nix/package.nix` pins it from `ffmpeg-headless`.
 `quickshell/lib/protocol.js` validates the result, `Backend.qml` adds
 `mediaInfo`, and `MainWindow.qml` ignores `mediaInfo` failures in the global
-error notice. `Config.qml` persists `showPreview` in `ryofiles/view.ini` (off
+error notice. `Config.qml` persists `showPreview` in `ryofiles/view.json` (off
 by default); `ViewMenu.qml` adds Preview pane, `MainWindow.qml` wires Ctrl+I and
 narrows the listing when the pane shows (hidden in compact windows), and
 `SettingsWindow.qml` adds the View > Listing row and shortcut entry.
@@ -657,7 +667,7 @@ Three-dot menu, remembered view state and Settings window, 2026-12-15,
 hand-tested and committed. `ViewMenu.qml` adds a Sort submenu, Show hidden
 files (`Ctrl+H`), Refresh (`F5` / `Ctrl+R`), Keyboard shortcuts (`Ctrl+/`) and
 Settings (`Ctrl+,`). `Config.qml` persists `viewSize`, `sortAscending`,
-`showHidden` and `autoUpdate` in `ryofiles/view.ini`. `SettingsWindow.qml` and
+`showHidden` and `autoUpdate` in `ryofiles/view.json`. `SettingsWindow.qml` and
 `quickshell/settings/` mirror Ryoku Settings (`Hub`): searchable sidebar with
 travelling selection wash and section outline, `CutRect` pane with `RegSheet`,
 `SettingsMasthead` (engraved masthead + tick ruler / non-engraved TopBar),
@@ -756,7 +766,7 @@ navigate, the rest goes through the guarded open, which never runs a
 Custom Places, 2026-12-13, hand-tested and committed. Right-click blank space
 in the file pane to pin the open folder, or right-click a folder to pin that
 folder; a folder already in Places shows the entry disabled, and right-clicking
-a pinned row removes it. Pins live in `ryofiles/view.ini` as an absolute-path
+a pinned row removes it. Pins live in `ryofiles/view.json` as an absolute-path
 list, and `places.js` parses and dedupes them. Pinned rows open through the
 same navigate call as the built-ins, so the backend validates every path, and
 they sit before Trash. Reordering pins stays backlog.
@@ -824,7 +834,7 @@ List layouts, 2026-12-13, hand-tested and committed. The three-dot menu shows th
 preference on a single Layout row. Click it to open the submenu to the left
 (right in RTL) with Grid, List and Details choices. List defaults to two files across
 and also offers one or three. Config saves
-the view and preferred List count in `ryofiles/view.ini` under the config home.
+the view and preferred List count in `ryofiles/view.json` under the config home.
 `viewsize.js` fits the pane without updating that preference. The rest of
 the three-dot menu is still open.
 

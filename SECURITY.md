@@ -1902,7 +1902,7 @@ count and size of what has not changed there for 30 days.
   What fills the disk comes from the existing `folderSize`, one folder at a
   time and at most every ten minutes.
 - Home keeps one new setting on this computer, the last folder and file that
-  were open (`leftOff` in `view.ini`), beside the session that already holds
+  were open (`leftOff` in `view.json`), beside the session that already holds
   them. Nothing is sent anywhere.
 
 What is typed in the find bar is read by plain rules in `lib/ask.js`. It is
@@ -2212,6 +2212,20 @@ and `tests/old-backend.sh`.
 
 Verified with `TestShrink*`, `recipe.test.mjs`, `history.test.mjs`,
 `protocol.test.mjs` and `tests/recipe.sh`.
+
+### 2026-12-24, after the test users
+
+- The name that `copy` and `move` take for an undo may be one a rename would refuse,
+  such as a blank or `a\b.txt`, since the file had it before. It still has to stay in
+  the folder: not empty, not `.` or `..`, no slash, no NUL, at most 255 bytes, and only
+  where nothing is replaced.
+- `no_folder` is a new error code of `listDir` for a folder that does not exist. It says
+  nothing that `not found` did not say. The window then lists the nearest folder above.
+- The settings of the window moved from `view.ini` to `view.json` in the same folder,
+  written whole through a file beside it. The old file is read once and stays.
+
+Verified with `conflict_test.go`, `ob009_test.go`, `tests/live-refresh.sh` and
+`tests/disk.sh`.
 
 ## Still open after the 2026-11-29 pass
 
