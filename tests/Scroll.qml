@@ -118,6 +118,40 @@ ShellRoot {
                 compare(bar.told, -1, "a jump of the app's own says nothing");
             }
 
+            // A folder ordered by date opens once, in that order, however full it
+            // is. Its files keep their places when it is read again, and the sheet
+            // of a folder that is gone back to still has its tiles.
+            function checkSteady() {
+                const many = main.currentPath;
+                Config.setSortAscending(true);
+                Config.layout.sortKey = "modified";
+                tryVerify(() => main.shownFiles[0].name === "z2999.txt");
+                main.navigate(main.homePath);
+                tryVerify(() => main.currentPath === main.homePath && !stage.turning);
+                const orders = [], note = () => { if (main.currentPath === many && main.shownFiles.length === 3000) orders.push(main.shownFiles[0].name); };
+                main.currentPathChanged.connect(note);
+                main.shownFilesChanged.connect(note);
+                main.navigate(many);
+                tryVerify(() => main.currentPath === many && !stage.turning);
+                wait(400);
+                verify(orders.length > 0 && orders.every(name => name === "z2999.txt"), orders.join());
+                const tile = stage.board.itemAtIndex(0), at = tile.x + " " + tile.y;
+                const read = main.lastListingId;
+                main.refreshListing();
+                tryVerify(() => main.lastListingId > read);
+                for (let i = 0; i < 20; i++) { wait(16); compare(tile.x + " " + tile.y, at); }
+                compare(stage.board.itemAtIndex(0), tile);
+                main.navigate(main.homePath);
+                tryVerify(() => main.currentPath === main.homePath && !stage.turning);
+                main.goBack();
+                tryVerify(() => main.currentPath === many && !stage.turning);
+                compare(stage.board.itemAtIndex(0), tile);
+                verify(orders.every(name => name === "z2999.txt"), orders.join());
+                // a jump to the other end fills the sheet
+                stage.board.positionViewAtIndex(2999, GridView.Contain);
+                tryVerify(() => { for (let i = stage.board.firstIndex; i <= stage.board.lastIndex; i++) if (!stage.board._tiles[main.shownFiles[i].path]) return false; return stage.board.lastIndex === 2999; });
+            }
+
             function test_scroll() {
                 stage = findChild(main, "stage");
                 compare(main.files.length, 3000);
@@ -142,6 +176,7 @@ ShellRoot {
                 Config.chooseLayout(Config.tilesLayout);
                 wait(700);
                 checkRail();
+                checkSteady();
                 console.log("Scroll passed");
                 Qt.quit();
             }

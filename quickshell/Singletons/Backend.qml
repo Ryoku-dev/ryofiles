@@ -163,9 +163,10 @@ Singleton {
     }
 
     // Who asks for itself hears of it alone; other listings go to listing().
-    function listDir(path, callback, onFailure) {
+    // dates: every file comes with the time it changed, for an order by it
+    function listDir(path, callback, onFailure, dates) {
         const clean = path || "";
-        return backend._send(Protocol.kinds.listDir, { path: clean }, { path: clean, callback: callback, onFailure: onFailure });
+        return backend._send(Protocol.kinds.listDir, dates ? { path: clean, dates: true } : { path: clean }, { path: clean, callback: callback, onFailure: onFailure });
     }
 
     // Whole disks and partitions are the only rows the sidebar can act on;
@@ -412,7 +413,7 @@ Singleton {
     // Above previewMost it is a whole window full, and counted in its pixels already.
     readonly property int previewMost: 1024
     readonly property int viewMost: 4096
-    function _pixels(size) {
+    function pixels(size) {
         return size > backend.previewMost ? Math.min(backend.viewMost, size)
             : Math.min(backend.previewMost, Math.ceil(size * backend.pixelRatio / 32) * 32);
     }
@@ -484,7 +485,7 @@ Singleton {
         }
         const callbacks = callback ? [callback] : [];
         const id = backend._send(Protocol.kinds.thumbnail,
-            { path: path, size: backend._pixels(size), priority: priority || 0 },
+            { path: path, size: backend.pixels(size), priority: priority || 0 },
             { path: key, callbacks: callbacks, priority: priority || 0 });
         if (backend._pending[id]) backend._thumbIds[key] = id;
         return true;

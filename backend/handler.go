@@ -20,7 +20,7 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 	case "ping":
 		return PingResult{Pong: true, API: apiVersion}, nil
 	case "listDir":
-		return listDir(req.Path)
+		return listDir(req.Path, req.Dates)
 	case "search":
 		return searchFiles(ctx, req)
 	case "stat":

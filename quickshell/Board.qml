@@ -28,13 +28,15 @@ Flickable {
     onSignsChanged: { for (const path in _tiles) _tiles[path].mark = board._sign(_tiles[path].modelData) }
     // 0 tiles, above 0 a list, Config.daysLayout days
     property int layout: 0
-    // knows about files by lookup(path); newFacts tells there is more
+    // knows about files by lookup(path) and dateOf(file); newFacts tells there is more
     property var facts: null
     function statOf(path) { return board.facts ? board.facts.lookup(path) : undefined; }
     property int newFacts: 0
     // search results say where they lie
     property bool places: false
     property real footRoom: 0
+    // the height all files shall fit in; 0: they have the size the reader chose
+    property real fit: 0
     // while the window itself changes size files are put, not moved
     property real windowWidth: 0
     // nothing is asked of the disk for a sheet that is on its way out
@@ -59,13 +61,20 @@ Flickable {
     readonly property var look: {
         const m = Config.viewMetrics;
         const z = m.imageSize / 117, l = 0.7 + 0.3 * z;
-        return {
+        const look = {
             // the months on the scroll bar need the last pixels
             width: board.width - 4, inset: 20, gap: 16, tall: 122 * z, tallest: 158 * z, least: 9.2 * m.labelSize, top: 18,
             name: 6, foot: 8 + m.labelLine + (board.places ? m.captionLine : 0), between: 14, head: 30, after: 2, label: m.labelLine,
             line: Math.round(36 * l), step: Math.round(36 * l) + 1, thumb: [32 * l, 24 * l], across: board.twice ? 2 : 1,
             facts: board.slim ? 0 : board.narrow ? 160 : board.brief ? 260 : 370
         };
+        if (board.fit > 0) {
+            look.tall = Plan.fitting(board.entries.map(board._ratio), look, board.fit);
+            look.tallest = look.tall * 1.2;
+            // what they leave lies above and below them alike
+            look.top += Math.max(0, board.fit - Plan.tiles(board.entries.map(board._ratio), look).height) / 2;
+        }
+        return look;
     }
 
     boundsBehavior: Flickable.StopAtBounds
@@ -75,15 +84,19 @@ Flickable {
     // ── what lies where ──
     property var _tiles: ({})
     property var _at: ({})
-    property var _pool: []
+    // spare tiles, those that drew a folder apart: its art is the most work
+    property var _pool: [[], []]
     property bool _stale: true
+    property bool _laying: false
+    // the files lie under their days, so more facts change nothing
+    property bool _days: false
     property real _lastWidth: 0
     readonly property string _move: Clock.name()
 
     onEntriesChanged: _soon()
     onLookChanged: _soon()
     onLayoutChanged: _soon()
-    onNewFactsChanged: if (dated) _soon(); else if (listed) _tell()
+    onNewFactsChanged: if (listed) _tell(); else if (dated && !board._days) _soon()
     onMarkedChanged: { for (const path in _tiles) _tiles[path].isSelected = marked.has(path); _note(); }
     onCutChanged: { for (const path in _tiles) _tiles[path].carried = cut.has(path) }
     onContentYChanged: { _note(); _follow(); }
@@ -146,8 +159,8 @@ Flickable {
 
         let plan;
         if (board.listed) plan = Plan.lines(ratios, look);
-        else if (board.dated && files.every(file => board.statOf(file.path)))
-            plan = Plan.tiles(ratios, look, Plan.days(files, path => (board.statOf(path) || {}).modified || 0, new Date())
+        else if (board._days = board.dated && !!board.facts && files.every(file => board.facts.dateOf(file) !== undefined))
+            plan = Plan.tiles(ratios, look, Plan.days(files, board.facts.dateOf, new Date())
                 .map(group => { const title = board._title(group); return { title: title, count: group.count, wide: heading.advanceWidth(title) }; }));
         else plan = Plan.tiles(ratios, look);
         if (I18n.rtl) for (const cell of plan.cells) {
@@ -159,6 +172,8 @@ Flickable {
         const at = {};
         files.forEach((file, i) => at[file.path] = i);
         board._at = at;
+        // a shorter sheet moves its own top: the files for that are made below
+        board._laying = true;
         board.plan = plan;
         if (how.fresh) board.contentY = 0;
         else if (anchored !== undefined && at[anchored] !== undefined)
@@ -166,6 +181,7 @@ Flickable {
         const were = how.fresh ? undefined : old.cells[known[held]], will = plan.cells[at[held]];
         if (were && will && Math.abs(were.y - top - will.y + board.contentY) > 1) board._keep(held);
         else board._note();
+        board._laying = false;
 
         const moves = [];
         // Over a list of its keys: Qt's for-in now and then loses its place in an
@@ -173,10 +189,12 @@ Flickable {
         for (const path of Object.keys(board._tiles)) {
             const tile = board._tiles[path];
             const i = at[path];
-            if (i === undefined || how.fresh) { board._leave(path, tile, how.fresh); continue; }
+            if (i === undefined) { board._leave(path, tile, how.fresh); continue; }
+            // a sheet that comes back still has its files, dressed and with their pictures
+            if (how.fresh) board._wake(tile, true);
             board._dress(tile, files[i], i);
             const to = plan.cells[i];
-            if (tile.cell && !resized && !Plan.same(tile.cell, to)) moves.push([tile, tile.cell, to]);
+            if (!how.fresh && tile.cell && !resized && !Plan.same(tile.cell, to)) moves.push([tile, tile.cell, to]);
             else tile.place(to);
         }
         const born = board._fill(how, known);
@@ -221,7 +239,8 @@ Flickable {
 
     function _take(i, cell, seen) {
         const entry = board.entries[i];
-        let tile = board._pool.pop();
+        const kind = entry.kind === "dir" ? 1 : 0;
+        let tile = board._pool[kind].pop() || board._pool[1 - kind].pop();
         if (!tile) {
             tile = maker.createObject(board.contentItem, { transfer: board.transfer, live: Qt.binding(() => board.live) });
             tile.opened.connect(() => board.opened(tile.modelData.path));
@@ -229,6 +248,13 @@ Flickable {
             tile.contextRequested.connect((source, x, y) => board.contextRequested(tile.modelData.path, source, x, y));
             tile.shaped.connect(ratio => board._learn(tile.modelData, ratio));
         }
+        board._wake(tile, seen);
+        board._tiles[entry.path] = tile;
+        board._dress(tile, entry, i);
+        tile.place(cell);
+        return tile;
+    }
+    function _wake(tile, seen) {
         tile.standIn = "";
         tile.priority = seen ? 0 : 1;
         tile.idle = false;
@@ -238,16 +264,13 @@ Flickable {
         tile.z = 0;
         tile.pos.rise = 0;
         tile.words = 1;
-        board._tiles[entry.path] = tile;
-        board._dress(tile, entry, i);
-        tile.place(cell);
-        return tile;
     }
     function _put(tile) {
         tile.idle = true;
         tile.visible = false;
         // ponytail: a pool of one screen; the rest is made anew
-        if (board._pool.length < 200) board._pool.push(tile);
+        const pool = board._pool[tile.preview.isFolder ? 1 : 0];
+        if (pool.length < 100) pool.push(tile);
         else tile.destroy();
     }
     function _leave(path, tile, atOnce) {
@@ -258,33 +281,30 @@ Flickable {
     }
 
     // Make what should be there; what was not known before comes up from below.
-    // The screen comes at once, its surroundings a
-    // few at a time.
+    // As many as a frame has time for come at once, the rest of the screen and
+    // then its surroundings a few at a time, so no folder is too full to open.
+    property int _risen: 0
     function _fill(how, known) {
         const plan = board.plan;
         const top = board.contentY, tall = Math.max(1, board.height);
         const seen = Plan.span(plan.rows, top, top + tall);
         const near = Plan.span(plan.rows, top - tall * 0.6, top + tall * 1.6);
         const born = [];
-        let fresh = 0;
+        if (how) board._risen = 0;
+        const began = Date.now();
         for (let i = seen.first; i <= seen.last; i++) {
             const path = board.entries[i].path;
             const there = board._tiles[path];
-            if (there) { there.priority = 0; continue; }
-            const tile = board._take(i, plan.cells[i], true);
+            const flies = how && how.born && how.born[path] !== undefined;
+            if (there && !(how && how.fresh)) { there.priority = 0; continue; }
+            if (!there && !flies && Date.now() - began > (how ? 7 : 12)) continue;
+            const tile = there || board._take(i, plan.cells[i], true);
             if (!how || known[path] !== undefined || Clock.still) continue;
-            if (how.born && how.born[path]) {
+            if (flies) {
                 tile.standIn = how.born[path].file || "";
                 tile.z = 3;
                 born.push({ tile: tile, path: path, cell: plan.cells[i] });
-                continue;
-            }
-            if (how.quiet) continue;
-            const wait = 0.03 + Math.min(fresh++, 12) * 0.022;
-            tile.opacity = 0;
-            tile.pos.rise = 14;
-            Clock.run(Clock.name(), Clock.small, v => tile.pos.rise = 14 * (1 - v), null, wait);
-            Clock.run(Clock.name(), [1, 26], v => { if (!tile.idle) tile.opacity = v; }, null, wait);
+            } else if (!how.quiet) board._rise(tile);
         }
         for (const path of Object.keys(board._tiles)) {
             const i = board._at[path];
@@ -292,27 +312,42 @@ Flickable {
             if (board._tiles[path].hitArea && board._tiles[path].hitArea.pressed) continue;
             if (i === undefined || i < near.first || i > near.last) { board._put(board._tiles[path]); delete board._tiles[path]; }
         }
-        surroundings.span = near;
+        surroundings.seen = seen;
+        surroundings.near = near;
+        surroundings.rise = !!how;
         surroundings.restart();
         return born;
     }
+    function _rise(tile) {
+        const wait = 0.03 + Math.min(board._risen++, 12) * 0.022;
+        tile.opacity = 0;
+        tile.pos.rise = 14;
+        Clock.run(Clock.name(), Clock.small, v => tile.pos.rise = 14 * (1 - v), null, wait);
+        Clock.run(Clock.name(), [1, 26], v => { if (!tile.idle) tile.opacity = v; }, null, wait);
+    }
     Timer {
         id: surroundings
-        property var span: null
-        interval: 12
+        property var seen: null
+        property var near: null
+        property bool rise: false
+        interval: 6
         onTriggered: {
-            let left = 3;
-            for (let i = span.first; i <= span.last && left; i++) {
-                const entry = board.entries[i];
-                if (!entry || board._tiles[entry.path]) continue;
-                board._take(i, board.plan.cells[i], false);
-                left--;
-            }
-            if (!left) restart();
+            const began = Date.now();
+            const make = (span, first) => {
+                for (let i = span.first; i <= span.last; i++) {
+                    const entry = board.entries[i];
+                    if (!entry || board._tiles[entry.path]) continue;
+                    if (Date.now() - began > 4) return false;
+                    const tile = board._take(i, board.plan.cells[i], first);
+                    if (first && rise && !Clock.still) board._rise(tile);
+                }
+                return true;
+            };
+            if (!make(seen, true) || !make(near, false)) restart();
         }
     }
     function _follow() {
-        if (board._stale) return;
+        if (board._stale || board._laying) return;
         board._fill(null, null);
         board._warm(false);
     }
@@ -392,7 +427,9 @@ Flickable {
     // ── what others ask ──
     function itemAtIndex(index) {
         board.flush();
-        const entry = board.entries[index];
+        const entry = board.entries[index], near = surroundings.seen;
+        // one on screen whose turn has not come yet
+        if (entry && !board._tiles[entry.path] && near && index >= near.first && index <= near.last) board._take(index, board.plan.cells[index], true);
         return entry && board._tiles[entry.path] || null;
     }
     function itemAt(x, y) {

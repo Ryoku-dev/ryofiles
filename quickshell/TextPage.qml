@@ -21,6 +21,8 @@ Item {
     property real scale: 1
     // a small look inside the details panel: no numbers, no scrolling
     property bool small: false
+    // it lies on a tile that is scaled and turned, where fixed pixels are ragged
+    readonly property int drawn: root.small ? Text.QtRendering : Text.NativeRendering
     property real sideInset: small ? 0 : 28
     signal linkOpened(string link)
     // the reader's own words can go in there
@@ -74,7 +76,7 @@ Item {
         font.pixelSize: root.wordSize
         lineHeight: 1.45
         wrapMode: Text.Wrap
-        renderType: Text.NativeRendering
+        renderType: root.drawn
         onLinkActivated: link => { if (!root.small) root.linkOpened(link); }
         onLinkHovered: link => root._link = link
     }
@@ -89,7 +91,7 @@ Item {
         lineHeightMode: Text.FixedHeight
         lineHeight: root.codeLine
         wrapMode: root.small ? Text.NoWrap : Text.Wrap
-        renderType: Text.NativeRendering
+        renderType: root.drawn
     }
 
     ListView {
@@ -190,7 +192,7 @@ Item {
                 font.pixelSize: root.codeSize
                 lineHeightMode: Text.FixedHeight
                 lineHeight: root.codeLine
-                renderType: Text.NativeRendering
+                renderType: root.drawn
             }
             Code {
                 id: words
@@ -271,7 +273,7 @@ Item {
                 font.family: Lithic.font.sans
                 font.pixelSize: root.wordSize
                 lineHeight: 1.45
-                renderType: Text.NativeRendering
+                renderType: root.drawn
             }
             Glyph {
                 visible: entry.task
@@ -435,7 +437,7 @@ Item {
                     color: root.faint
                     font.family: Lithic.font.sans
                     font.pixelSize: Math.round(root.wordSize * 0.9)
-                    renderType: Text.NativeRendering
+                    renderType: root.drawn
                     width: Math.min(implicitWidth, frame.width - root.wordSize * 2)
                     elide: Text.ElideRight
                 }

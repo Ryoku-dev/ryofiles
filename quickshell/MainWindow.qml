@@ -238,6 +238,8 @@ DesignScope {
     property string cursorPath: ""
     // what to do once a folder that was asked for has arrived
     property var arrival: null
+    // the folder that is selected because the reader came out of it
+    property string cameFrom: ""
     readonly property var highlighted: selectionBox.dragging ? selectionBox.preview : new Set(window.selectedPaths)
     // cut files fade until they are pasted
     readonly property var cutPaths: new Set(window.clipboard && window.clipboard.mode === "cut" ? window.clipboard.paths : [])
@@ -317,9 +319,12 @@ DesignScope {
 
     readonly property var openFolder: {
         if (!window.panelShown || window.selectedPaths.length || window.showsResults) return null;
+        return { path: window.currentPath, title: window.folderTitle, counts: window._kinds, count: window.shownFiles.length };
+    }
+    readonly property var _kinds: {
         const counts = {};
         for (const file of window.shownFiles) counts[file.kind] = (counts[file.kind] || 0) + 1;
-        return { path: window.currentPath, title: window.folderTitle, counts: counts, count: window.shownFiles.length };
+        return counts;
     }
     property int previewRefresh: 0
     property string selectionAnchor: ""
@@ -390,6 +395,7 @@ DesignScope {
     }
 
     onSelectedPathsChanged: {
+        if (window.selectedPaths[0] !== window.cameFrom || window.selectedPaths.length > 1) window.cameFrom = "";
         window._syncActiveTab();
         if (fileDrag.active) fileDrag.cancel();
         window.refreshSelectedStats();
@@ -741,7 +747,8 @@ DesignScope {
     function _requestListing(path, tabId) {
         const target = path || window.currentPath;
         const owner = tabId || window.activeTabId;
-        const id = target === Protocol.trashLocation ? Backend.listTrash() : Backend.listDir(target);
+        const id = target === Protocol.trashLocation ? Backend.listTrash()
+            : Backend.listDir(target, null, null, window.daysView || Config.sortKey === "modified");
         window._listingOwners[id] = owner;
         window._tabListingPending[owner] = id;
         return id;
@@ -1797,7 +1804,7 @@ DesignScope {
         const here = window.currentPath;
         if (window.atTrash || here === "/" || here.charAt(0) !== "/") return;
         window.navigate(here.slice(0, here.lastIndexOf("/")) || "/");
-        window.arrival = { select: here };
+        window.arrival = { select: here, out: true };
     }
 
     // To another folder on the way. From below, the one that leads back here
@@ -1806,7 +1813,7 @@ DesignScope {
         const here = window.currentPath;
         window.navigate(path);
         const base = path === "/" ? "" : path;
-        if (here !== path && here.startsWith(base + "/")) window.arrival = { select: base + "/" + here.slice(base.length + 1).split("/")[0] };
+        if (here !== path && here.startsWith(base + "/")) window.arrival = { select: base + "/" + here.slice(base.length + 1).split("/")[0], out: true };
     }
 
     // A folder another program asked for gets its own tab; a file is shown
@@ -2516,7 +2523,7 @@ DesignScope {
         window.historyIndex--;
         const left = window.leftSearch;
         window.arrival = left && left.tab === window.activeTabId && left.at === window.historyIndex
-            ? { query: left.query, filters: left.filters } : { select: window.currentPath };
+            ? { query: left.query, filters: left.filters } : { select: window.currentPath, out: true };
         window._resetSearchState();
         window.searchText = "";
         window._stopLiveRefresh();
@@ -2581,6 +2588,7 @@ DesignScope {
             const wanted = {};
             [].concat(arrival.select || []).forEach(path => wanted[path] = true);
             const found = window.shownFiles.filter(entry => wanted[entry.path]);
+            if (!samePlace && found.length && arrival.out) window.cameFrom = found[0].path;
             if (found.length) window.selectShown(found[0]);
             if (found.length > 1) window.selectedPaths = found.map(entry => entry.path);
             if (arrival.look && found.length) window.lookAt(found[0].path);
@@ -2632,19 +2640,38 @@ DesignScope {
             const owner = window._listingOwners[id];
             delete window._listingOwners[id];
             const ownerId = owner !== undefined ? owner : window.activeTabId;
-            // The first pictures tell their shape before the folder opens, so
-            // no tile moves once it is there. A slow disk is not waited for.
+            // The first pictures tell their shape before the folder opens, and an
+            // order by date or size its facts, so no tile moves once it is there.
+            // A slow disk is not waited for.
             // In another order than by name the first may be any of them.
+            const here = ownerId === window.activeTabId, again = window.currentPath === path;
             const most = Backend.shapesBatch * (window.daysView || Config.sortKey !== "name" || !window.sortAscending ? 8 : 1);
-            const unknown = ownerId !== window.activeTabId || window.currentPath === path || window.detailsView ? []
+            const unknown = !here || again || window.detailsView ? []
                 : entries.filter(entry => entry.kind === "image" && !Backend.shapes[entry.path]).slice(0, most).map(entry => entry.path);
-            let shown = false;
-            const show = () => { if (!shown) window._showListing(ownerId, id, path, entries); shown = true; };
-            if (!unknown.length) return show();
-            let left = Math.ceil(unknown.length / Backend.shapesBatch);
-            for (let i = 0; i < unknown.length; i += Backend.shapesBatch)
-                Backend.pictureShapes(unknown.slice(i, i + Backend.shapesBatch), () => { if (--left === 0) show(); });
+            const facts = {};
+            let shown = false, left = 1;
+            const show = () => {
+                if (shown) return;
+                shown = true;
+                if (here) fileDetails.ahead = facts;
+                window._showListing(ownerId, id, path, entries);
+            };
+            const come = () => { if (--left === 0) show(); };
+            for (const paths of Details.batches(unknown, Backend.shapesBatch, Infinity)) {
+                left++;
+                Backend.pictureShapes(paths, come);
+            }
+            const told = fileDetails.order === "modified" && entries.length > 0 && entries[0].modified !== undefined;
+            if (here && !told && Details.needsStat(fileDetails.order))
+                for (const paths of Details.batches(entries.map(entry => entry.path), 1024, 16 * Protocol.statBatchCodeUnits - 128)) {
+                    left++;
+                    Backend.stat(paths, rows => { for (const row of rows) if (row) facts[row.path] = row; come(); }, come);
+                }
+            come();
+            if (shown) return;
             patience.over = show;
+            // nobody waits for a folder that is open already
+            patience.interval = again ? 1500 : 150;
             patience.restart();
         }
         function onDirChanged(path, names, listing, content) {
@@ -3232,9 +3259,10 @@ DesignScope {
 
             Home {
                 id: home
-                // it keeps its place while a sheet grows out of it
-                Binding { target: home; when: window.overview && !stage.fromHome; restoreMode: Binding.RestoreNone; property: "x"; value: frame.place.x }
-                Binding { target: home; when: window.overview && !stage.fromHome; restoreMode: Binding.RestoreNone; property: "width"; value: frame.place.width }
+                // It keeps its place while a sheet grows out of it. Nothing stands
+                // beside it, so it has one width and is not built anew on the way back.
+                Binding { target: home; when: window.overview && !stage.fromHome; restoreMode: Binding.RestoreNone; property: "x"; value: I18n.rtl ? 0 : frame.start }
+                Binding { target: home; when: window.overview && !stage.fromHome; restoreMode: Binding.RestoreNone; property: "width"; value: Math.max(60, frame.width - frame.start) }
                 height: frame.place.height
                 root: window.homePath
                 entries: window.overview ? window.files : []
@@ -3380,8 +3408,8 @@ DesignScope {
                     visible: window.detailsView
                     opacity: stage.head
                     entries: window.detailsView || window.daysView || Config.currentLayout === Config.listLayout || Config.sortKey !== "name" ? window.filteredFiles : []
-                    // a list shows facts and days are made of them
-                    factsWanted: !window.detailsView && !window.overview && Config.currentLayout !== Config.tilesLayout
+                    // a list shows the facts of its files
+                    factsWanted: !window.overview && Config.currentLayout === Config.listLayout
                     factsFrom: stage.board.firstIndex
                     factsCount: Math.max(0, stage.board.lastIndex - stage.board.firstIndex + 1)
                     order: window.daysView ? "modified" : Config.sortKey
@@ -3418,15 +3446,14 @@ DesignScope {
             }
         }
 
-        // ── the way to it, behind the sheet ──
+        // ── the way to it, beside the sheet's tab ──
         PathStrip {
             id: pathStrip
             readonly property real from: frame.start + FrameMetrics.tabWidth(window.width) + window.lid + 2
             readonly property real to: frame.width - tools.width - 14
             x: I18n.rtl ? frame.width - to : from
-            y: 9
             width: Math.max(0, to - from)
-            height: window.lid - y
+            height: window.lid
             visible: opacity > 0
             enabled: !window.overview
             opacity: stage.beside
@@ -4238,6 +4265,8 @@ DesignScope {
     Shortcut {
         sequence: "Escape"
         context: Qt.WindowShortcut
+        // held a moment too long, it must not run back through the folders
+        autoRepeat: false
         enabled: !viewMenu.visible && !fileDetails.columnsOpen
             && !dropMenu.visible && !dialogVisible && !createMenu.visible
             && !findBar.filterPopupVisible
@@ -4261,7 +4290,7 @@ DesignScope {
                 fileListPane.forceActiveFocus();
                 return;
             }
-            // one step at a time: what is open goes first, the selection last
+            // one step at a time: what is open goes first, then the selection
             if (fileMenu.visible) {
                 fileMenu.visible = false;
                 return;
@@ -4270,7 +4299,13 @@ DesignScope {
                 window.closeDrawer();
                 return;
             }
-            window.clearSelection();
+            // nothing left to put away: the way back, as far as Home
+            const chosen = window.selectedPaths.length > 0 && !(window.cameFrom && window.historyIndex > 0);
+            if (chosen || window.typedName) {
+                window.typedName = "";
+                window.clearSelection();
+            } else if (window.searchActive || window.searchBarOpen) window.clearSearch();
+            else if (window.currentPath !== window.homePath) window.goBack();
         }
     }
 

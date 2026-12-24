@@ -68,6 +68,9 @@ func TestViewKeepsThePixelsItIsAskedFor(t *testing.T) {
 	if _, got = renderedSize(t, small, 2048); got != image.Pt(300, 200) {
 		t.Errorf("a small picture was blown up to %v", got)
 	}
+	if _, got = renderedSize(t, small, 512); got != image.Pt(300, 200) {
+		t.Errorf("a small picture was blown up to %v for its tile", got)
+	}
 	tile, got := renderedSize(t, large, 512)
 	if got.X != 512 {
 		t.Errorf("a tile of 512 pixels is %v", got)

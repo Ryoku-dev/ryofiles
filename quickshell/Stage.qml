@@ -92,7 +92,8 @@ Item {
     Side { id: second; front: !stage._first }
 
     // the drawing of the folder a sheet folds into, over its last stretch
-    FolderArt { id: lid; visible: opacity > 0; opacity: 0; width: 138; height: 113; z: 4; transformOrigin: Item.TopLeft }
+    // it shrinks by scale: a new size would cut its outline and load its fonts in every frame
+    FolderArt { id: lid; visible: opacity > 0; opacity: 0; width: 138; height: 113; z: 4; transform: Scale { id: lidSize } }
 
     // Home comes and goes in place of its files as well
     onOverviewChanged: {
@@ -282,8 +283,8 @@ Item {
             if (paper) paper.pose = Object.assign({}, paper.rest, { o: Math.max(0, Math.min(1, v * 2.6 - 0.1)) });
             lid.x = pose.x;
             lid.y = pose.y;
-            lid.width = pose.w;
-            lid.height = pose.h;
+            lidSize.xScale = pose.w / lid.width;
+            lidSize.yScale = pose.h / lid.height;
             lid.opacity = shut ? 0 : Math.max(0, Math.min(1, (v - 0.62) / 0.2));
             folder.opacity = shut ? 1 : 0;
             old.pose = Object.assign({}, pose, { o: Math.max(0, Math.min(1, (0.96 - v) / 0.1)) });

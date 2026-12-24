@@ -61,4 +61,25 @@ function tiles(width, height, what) {
         today: [0, below, width, 250], shelf: all, lines: lines, line: line, tall: below + 250 };
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { shelf, tiles, gap, head, line };
+// What the tile of the last folder shows: up to three files that are sharp at
+// the size they get, the first and widest first. pictures: [{ path, kind, width,
+// height }] in the order wanted, 0 for one that is sharp at any size. ratio:
+// pixels of the screen for one of the window. Each comes back with the size to
+// ask for, in pixels.
+function hung(pictures, width, height, ratio) {
+    for (let n = Math.min(3, pictures.length); n > 0; n--) {
+        const room = (width - gap * (n - 1)) * ratio, tall = height * ratio, all = n === 1 ? 1 : 0.6 + n;
+        const blown = (picture, wide) => picture.width > 0 ? Math.max(wide / picture.width, tall / picture.height) : 0;
+        const first = pictures.find(picture => blown(picture, room * (n === 1 ? 1 : 1.6 / all)) <= 1.25);
+        if (!first) continue;
+        const list = [first].concat(pictures.filter(picture => picture !== first && blown(picture, room / all) <= 1.25)).slice(0, n);
+        if (list.length < n) continue;
+        // the one under the pointer gets wider
+        const most = n === 1 ? room : room * 2.6 / (2.6 + 0.8 * (n - 1));
+        return list.map(picture => ({ path: picture.path, kind: picture.kind,
+            size: picture.width > 0 ? Math.ceil(Math.max(picture.width, picture.height) * Math.min(1, blown(picture, most)) / 64) * 64 : 1024 }));
+    }
+    return [];
+}
+
+if (typeof module !== "undefined" && module.exports) module.exports = { shelf, tiles, hung, gap, head, line };

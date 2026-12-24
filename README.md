@@ -277,7 +277,7 @@ when changing code instead of launching from the app menu.
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo the last supported action |
 | Ctrl+/ | Keyboard shortcuts |
 | Ctrl+, | Settings |
-| Escape | Dismiss, clear selection, or close Settings |
+| Escape | Close what is open, clear the selection, then go back as far as Home |
 | In Settings: Ctrl+K / / | Focus Settings search |
 | In Settings: Ctrl+Tab / Ctrl+Shift+Tab | Next / previous Settings page |
 

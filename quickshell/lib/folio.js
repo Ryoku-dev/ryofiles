@@ -115,8 +115,8 @@ function line(ups, tabs, height, gap) {
     return slots;
 }
 
-// Where the parts of a path stand, side by side and each a little under the one
-// before it. When there is no room, first the folders after the open one go,
+// Where the parts of a path stand, one after another; each may lie a little
+// under the one before it (lap). When there is no room, first the folders after the open one go,
 // then those between the root and the open one fold into one part, then the root
 // too, and at last the open one gets shorter.
 // widths: one for each folder. returns { slots: [{ step, x, width }], folded }

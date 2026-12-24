@@ -157,8 +157,8 @@ ShellRoot {
                 tryVerify(() => main.overview && !stage.turning);
                 tryCompare(home, "opacity", 1);
                 tryVerify(() => home.last.path === root + "/Pictures" && home.last.file === root + "/Pictures/c.txt");
-                compare(home.last.prints[0].path, home.last.file, "the file it names is the one it shows");
-                compare(home.last.prints[0].kind, "text");
+                compare(home.last.pictures[0].path, home.last.file, "the file it names is the one it shows");
+                compare(home.last.pictures[0].kind, "text");
 
                 // 6. In and out quickly, and nothing is left halfway.
                 for (const path of [root + "/Pictures", root + "/Pictures/deep", root, root + "/Documents"]) {
@@ -183,6 +183,31 @@ ShellRoot {
                 tryVerify(() => findChild(main, "showAll").visible);
                 wait(700);
                 verify(covered(findChild(main, "searchScope").parent, []).length >= 3);
+
+                // 8. Home keeps its width while folders come and go: another one would
+                // build all of it anew.
+                main.clearSearch();
+                main.navigate(root);
+                tryVerify(() => main.overview && !stage.turning);
+                at(root + "/Pictures");
+                const widths = [], note = () => widths.push(home.width);
+                home.widthChanged.connect(note);
+                main.navigate(root);
+                tryVerify(() => main.overview && !stage.turning && home.opacity === 1);
+                compare(widths, []);
+
+                // 9. Pictures too small for the tile are not blown up in it: the folder
+                // shows its files as they lie there.
+                at(root + "/Documents/logos");
+                main.navigate(root);
+                const few = findChild(home, "home-files");
+                tryVerify(() => main.overview && !stage.turning && few.visible && few.entries.length === 4);
+                const print = item => item._cover !== undefined ? item : Array.from(item.children).reduce((found, child) => found || print(child), null);
+                tryVerify(() => few.itemAtIndex(0) !== null && print(few.itemAtIndex(0)) !== null && print(few.itemAtIndex(0)).ready);
+                verify(print(few.itemAtIndex(0))._w <= 24 * 1.5 + 0.1, "drawn " + print(few.itemAtIndex(0))._w + " wide");
+                // and a press goes to that file
+                mouseClick(few.itemAtIndex(1));
+                tryCompare(main, "currentPath", root + "/Documents/logos");
                 console.log("Home passed");
                 Qt.quit();
             }

@@ -66,9 +66,10 @@ Item {
     readonly property bool hovered: pointer.containsMouse || pointer.dropping
     readonly property real faded: modelData ? Files.contentOpacity(modelData.hidden) : 1
 
-    // tall: how high the art of a tile is, for one that lies small in a list
+    // tall: how high every art is drawn. place() scales it to its cell, so a tile
+    // that is used again for another file has no outline to cut and no font to load.
     function settle(cell, tall) {
-        tile.artHeight = Math.max(8, tile.row ? tall : cell.ah);
+        tile.artHeight = Math.max(8, tall);
         tile.artWidth = Math.max(8, tile.artHeight * cell.aw / Math.max(1, cell.ah));
         tile.nameRoom = Math.max(8, cell.nw);
         tile.lines = Math.round(cell.nh / Config.viewMetrics.labelLine);

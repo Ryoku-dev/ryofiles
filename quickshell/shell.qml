@@ -9,6 +9,8 @@
 // itself. Removing the flag drops the palette to black, so it stays, guarded
 // by lib/trusted-qml.test.mjs.
 //@ pragma Env QML_XHR_ALLOW_FILE_READ=1
+// words on turned tiles have no coloured edges
+//@ pragma Env QSG_DISTANCEFIELD_ANTIALIASING=gray
 //@ pragma AppId ryofiles
 
 import QtQuick

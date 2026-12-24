@@ -22,10 +22,6 @@ func thumbnailImage(src image.Image, size, orientation int) image.Image {
 		return image.NewNRGBA(image.Rect(0, 0, 1, 1))
 	}
 	dw, dh := fitThumbnail(w, h, size)
-	if size > thumbnailMaxSize && max(w, h) <= size {
-		// a view shows the picture itself; blowing it up is the window's choice
-		dw, dh = w, h
-	}
 	var scaled image.Image
 	if dw == w && dh == h {
 		scaled = src
@@ -37,9 +33,12 @@ func thumbnailImage(src image.Image, size, orientation int) image.Image {
 	return orientImage(scaled, orientation)
 }
 
-// fitThumbnail fits w by h into a size box. It matches the old ffmpeg filter
-// and upscales small images, so an icon still fills its tile.
+// fitThumbnail fits w by h into a size box. A smaller picture stays as it is:
+// blown up it is only blur, and the window could not tell it from a sharp one.
 func fitThumbnail(w, h, size int) (int, int) {
+	if max(w, h) <= size {
+		return w, h
+	}
 	if w >= h {
 		dh := (h*size + w/2) / w
 		if dh < 1 {

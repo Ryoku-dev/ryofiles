@@ -37,7 +37,9 @@ assert.deepEqual(named.rows.map(row => named.cells[row.first].nh), named.rows.ma
 assert.equal(named.rows[0].height, named.cells[0].ah + look.foot + look.label);
 assert.equal(named.rows[1].y, named.rows[0].y + named.rows[0].height + look.between);
 assert.equal(Board.shortened("pre-commit.sample", 90, 1, 8), "pre-commit.sample", "one line is cut by the label itself");
-assert.equal(Board.shortened("pre-commit.sample", 90, 2, 8), "pre-commit.sample");
+assert.equal(Board.shortened("pre-commit.sample", 90, 2, 8), "pre-commit\u200b.sample");
+assert.equal(Board.shortened("ryomanager-128.png", 90, 2, 8), "ryomanager-\u200b128.png");
+assert.equal(Board.shortened("abcdefghijklmn", 90, 2, 8), "abcdefghijklmn");
 const cut = Board.shortened("a very long name of a holiday picture 0412.jpg", 90, 2, 8);
 assert.ok(cut.length <= 20 && cut.startsWith("a very l") && cut.endsWith("0412.jpg"), cut);
 
@@ -113,7 +115,14 @@ assert.equal(Board.day(at(2026, 11, 2), now).kind, "month");
 assert.equal(Board.day(at(2025, 11, 2), now).kind, "year");
 assert.equal(Board.day(0, now).kind, "unknown");
 const times = { a: at(2026, 11, 23, 9), b: at(2026, 11, 23, 8), c: at(2026, 10, 4), d: at(2026, 10, 2) };
-assert.deepEqual(Board.days(["a", "b", "c", "d"].map(path => ({ path })), path => times[path], now).map(group => group.count), [2, 2]);
+assert.deepEqual(Board.days(["a", "b", "c", "d"].map(path => ({ path })), file => times[file.path], now).map(group => group.count), [2, 2]);
+// the short way over the days is the same as asking about every file
+for (const turn of [1, -1]) {
+    const dates = Array.from({ length: 3000 }, (_, i) => i % 50 ? now / 1000 - (i * i) % 45000000 : 0).concat(now / 1000 + 90000).sort((a, b) => turn * (a - b));
+    const each = [];
+    for (const when of dates) { const key = Board.day(when, now).key; if (each.at(-1)?.[0] !== key) each.push([key, 0]); each.at(-1)[1]++; }
+    assert.deepEqual(Board.days(dates, when => when, now).map(group => [group.key, group.count]), each);
+}
 
 // a picture's own shape, but never a sliver
 assert.equal(Board.ratio(0, 0, "dir"), 1.22);
@@ -124,4 +133,16 @@ assert.equal(Board.ratio(300, 200, "image"), 1.5);
 assert.ok(Math.abs(Board.spring(1, 17, Board.seconds(1, 17)) - 1) < 0.01);
 assert.ok(Math.abs(Board.spring(0.8, 21, Board.seconds(0.8, 21)) - 1) < 0.01);
 assert.ok([...Array(50)].some((_, i) => Board.spring(0.62, 27, i / 100) > 1.01));
+
+// all files in the height there is: few are large, many become whole rows
+{
+    const look = { width: 700, inset: 14, top: 6, gap: 14, least: 74, tall: 117, tallest: 140, foot: 46, between: 14, head: 40, after: 20, bottom: 0 };
+    const few = Board.fitting(Array(3).fill(1.2), look, 360), some = Board.fitting(Array(8).fill(1.2), look, 360);
+    assert.ok(few > some, `${few} ${some}`);
+    for (const [count, tall] of [[3, few], [8, some]])
+        assert.ok(Board.tiles(Array(count).fill(1.2), { ...look, tall, tallest: tall * 1.2 }).height <= 360, `${count} files leave the height`);
+    const many = Board.tiles(Array(200).fill(1.2), { ...look, tall: Board.fitting(Array(200).fill(1.2), look, 360), tallest: 999 });
+    const whole = many.rows.filter(row => row.y + row.height <= 360);
+    assert.ok(whole.length >= 2 && whole[whole.length - 1].y + whole[whole.length - 1].height > 360 * 0.75, "the rows leave a hole");
+}
 console.log("board ok");

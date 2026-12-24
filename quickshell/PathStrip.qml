@@ -1,13 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Ryofiles contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The way to the open folder, as tabs of folders that stand behind its sheet.
-// Each one opens on a click and takes what is dropped on it. The folders the
-// reader just came up from stay at the end, fainter, so nothing moves on the
-// way up. What does not fit folds into one part that lists it.
+// The way to the open folder, on one quiet line beside its tab. Each folder
+// opens on a click and takes what is dropped on it. Those the reader just came
+// up from stay at the end, fainter, so nothing moves on the way up. What does
+// not fit folds into one part that lists it.
 import QtQuick
 import QtQuick.Controls as Controls
-import QtQuick.Shapes
 import QtQuick.Templates as T
 import Lithic
 import Ryoku.Ui.Singletons
@@ -27,14 +26,13 @@ Item {
     signal opened(string path)
     signal edited()
 
-    readonly property bool cut: Lithic.style.shape !== "round"
-    readonly property real run: cut ? height * 0.62 : height * 0.5
-    // a name, the slope at its end and the part of it under the tab before
-    readonly property real pad: 30 + run * 0.5
-    readonly property var plan: Folio.strip(root.steps.map(step => Math.min(150, fontOf.advanceWidth(step.title)) + root.pad),
-        root.current, root.width, root.run - 3, 44)
+    // a name has this much beside it, then the sign that leads to the next
+    readonly property real pad: 9
+    readonly property real lead: 16
+    readonly property var plan: Folio.strip(root.steps.map(step => Math.min(200, Math.ceil(fontOf.advanceWidth(step.title)) + 1) + 2 * root.pad + root.lead),
+        root.current, root.width + root.lead, 0, 26 + root.lead)
 
-    FontMetrics { id: fontOf; font.family: Lithic.font.sans; font.pixelSize: 13; font.weight: Font.DemiBold }
+    FontMetrics { id: fontOf; font.family: Lithic.font.sans; font.pixelSize: 14; font.weight: Font.DemiBold }
 
     // The parts stay while the way changes; only what is new is built.
     ListModel { id: parts }
@@ -60,7 +58,6 @@ Item {
             x: I18n.rtl ? root.width - slot.x - slot.width : slot.x
             width: slot.width
             height: root.height
-            z: here ? 100 : past ? 40 - index : index
             hoverEnabled: true
             focusPolicy: Qt.TabFocus
             Accessible.role: Accessible.Button
@@ -68,50 +65,54 @@ Item {
             onClicked: here ? root.edited() : step ? root.climbed(step.path) : more.show()
             HoverHandler { cursorShape: Qt.PointingHandCursor }
 
-            // it comes up from behind the sheet, and a little further under the pointer
-            property real up: 0
-            Component.onCompleted: up = 1
-            Behavior on up { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
-            property real raised: !here && (hovered || visualFocus || drop.containsDrag) ? 1 : 0
-            Behavior on raised { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutBack } }
-            readonly property color ink: here || raised > 0 ? Lithic.fg : past ? Lithic.fg3 : Lithic.fg2
+            // a new one comes out of the folder before it
+            property real come: 0
+            Component.onCompleted: come = 1
+            Behavior on come { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
+            opacity: come
+            transform: Translate { x: (I18n.rtl ? 12 : -12) * (1 - leaf.come) }
+            readonly property bool lit: hovered || visualFocus || drop.containsDrag
 
             background: Item {
-                clip: true
-                Shape {
-                    y: (leaf.here ? 0 : 5 - 4 * leaf.raised) + (1 - leaf.up) * leaf.height
-                    width: leaf.width
-                    height: leaf.height
-                    preferredRendererType: Shape.CurveRenderer
-                    transform: Scale { origin.x: leaf.width / 2; xScale: I18n.rtl ? -1 : 1 }
-                    ShapePath {
-                        fillColor: leaf.here ? Tone.pane : Lithic.mix(Tone.side, Tone.pane, drop.containsDrag ? 1 : leaf.raised > 0 ? 0.85 : leaf.past ? 0.3 : 0.55)
-                        strokeColor: drop.containsDrag ? Tone.accent : Tone.paneStroke
-                        strokeWidth: drop.containsDrag ? 2 : 1.1
-                        joinStyle: ShapePath.RoundJoin
-                        PathSvg {
-                            path: Folio.outline([[0.6, 0.6], [Math.max(2, leaf.width - root.run), 0.6], [leaf.width - 0.6, leaf.height + 8, 0], [0.6, leaf.height + 8, 0]],
-                                { cut: root.cut, corner: root.cut ? 7 : 9 })
-                        }
-                    }
+                CutRect {
+                    x: I18n.rtl ? root.lead : 0
+                    width: parent.width - root.lead
+                    height: 30
+                    anchors.verticalCenter: parent.verticalCenter
+                    part: "row"
+                    fill: drop.containsDrag ? Lithic.alpha(Tone.accent, 0.22) : Tone.warmed
+                    opacity: leaf.lit ? 1 : 0
+                    scale: leaf.down ? 0.96 : 1
+                    Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                    Behavior on scale { NumberAnimation { duration: Tone.quick } }
+                    FocusRing { anchors.fill: parent; anchors.margins: -outset; keyboardFocusVisible: leaf.visualFocus; part: "row" }
+                }
+                Glyph {
+                    visible: leaf.index < parts.count - 1
+                    x: I18n.rtl ? 1 : parent.width - width - 1
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: I18n.rtl ? "chevron_left" : "chevron_right"
+                    size: 14
+                    ink: Lithic.fg3
+                    opacity: leaf.past || leaf.here ? 0.5 : 1
+                    Behavior on opacity { NumberAnimation { duration: Tone.move } }
                 }
             }
             contentItem: Item {
                 Label {
-                    x: I18n.rtl ? parent.width - width - 14 : 14
-                    y: (parent.height - height) / 2 + (leaf.here ? 0 : 2.5 - 3 * leaf.raised) + (1 - leaf.up) * leaf.height
-                    width: Math.max(0, leaf.width - root.pad + 4)
-                    horizontalAlignment: Text.AlignLeft
+                    x: I18n.rtl ? parent.width - width - root.pad : root.pad
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.max(0, leaf.width - 2 * root.pad - root.lead)
+                    horizontalAlignment: leaf.step ? Text.AlignLeft : Text.AlignHCenter
                     text: leaf.step ? leaf.step.title : "…"
                     typeRole: "detail"
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
-                    ink: leaf.ink
+                    font.pixelSize: 14
+                    font.weight: leaf.here ? Font.DemiBold : Font.Normal
+                    ink: leaf.lit || leaf.here ? Lithic.fg : leaf.past ? Lithic.fg3 : Lithic.fg2
+                    Behavior on ink { ColorAnimation { duration: Tone.quick } }
                     elide: Text.ElideMiddle
                 }
             }
-            // inside its own leaf: the next one lies over its edge
-            FocusRing { anchors.fill: parent; anchors.margins: 4; anchors.rightMargin: root.run; keyboardFocusVisible: leaf.visualFocus; part: "row" }
 
             Tooltip {
                 parent: root.stage

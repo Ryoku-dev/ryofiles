@@ -19,12 +19,17 @@ QtObject {
     property string sortKey: Config.sortKey
     signal unavailable(string message)
 
+    // facts by path that were read before the folder opened, so it opens in its
+    // order and no file moves once it is there
+    property var ahead: ({})
     property var stats: ({})
     property int revision: 0
     property int cursor: 0
     property int received: 0
     property bool busy: false
-    readonly property bool sorting: Details.needsStat(sortKey) && received < entries.length
+    // a listing may bring the dates of its files along, and then nothing is waited for
+    readonly property bool dated: entries.length > 0 && entries.every(entry => entry.modified !== undefined)
+    readonly property bool sorting: Details.needsStat(sortKey) && !(sortKey === "modified" && dated) && received < entries.length
     readonly property var ordered: Details.sort(entries, sorting ? "name" : sortKey, ascending, stats)
 
     function lookup(path) {
@@ -32,10 +37,27 @@ QtObject {
         return stats[path];
     }
 
+    // when a file changed, or undefined as long as nobody knows
+    function dateOf(entry) {
+        if (entry.modified !== undefined) return entry.modified;
+        const stat = lookup(entry.path);
+        return stat ? stat.modified || 0 : undefined;
+    }
+
     onEntriesChanged: {
-        stats = {};
+        const known = {};
+        let count = 0, error = "";
+        for (const entry of entries) {
+            const stat = ahead[entry.path];
+            if (!stat) continue;
+            known[entry.path] = stat;
+            count++;
+            if (stat.error) error = stat.error;
+        }
+        stats = known;
         cursor = 0;
-        received = 0;
+        received = count;
+        if (error) Qt.callLater(root.unavailable, error);
         schedule();
     }
     onOrderedChanged: {

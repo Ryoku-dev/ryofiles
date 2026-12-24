@@ -148,7 +148,8 @@ func removeLegacyCache(root string) {
 // different path and must load the new pixels. Non-default sizes add a
 // suffix, so a 288 px tile never reuses a 128 px PNG.
 func thumbnailKey(path string, size int, mtimeNano int64) string {
-	sum := md5.Sum([]byte(fmt.Sprintf("%s-%d", fileURI(path), mtimeNano)))
+	// "own": those made before kept small pictures blown up
+	sum := md5.Sum([]byte(fmt.Sprintf("%s-%d-own", fileURI(path), mtimeNano)))
 	key := hex.EncodeToString(sum[:])
 	if size == thumbnailSize {
 		return key
@@ -534,11 +535,10 @@ func sandboxArgs(decoder string, size, lowres int) (args []string, produced stri
 	if lowres > 0 {
 		args = append(args, "-lowres", strconv.Itoa(lowres))
 	}
-	scale := fmt.Sprintf("scale=%d:%d", size, size)
+	// no larger than the picture is
+	scale := fmt.Sprintf("scale=w='min(%d,iw)':h='min(%d,ih)'", size, size)
 	quick := []string{}
 	if size > thumbnailMaxSize {
-		// the picture itself, and no larger than it is
-		scale = fmt.Sprintf("scale=w='min(%d,iw)':h='min(%d,ih)'", size, size)
 		quick = []string{"-compression_level", "1"}
 	}
 	args = append(args, "-i", "/in", "-threads", "1", "-filter_threads", "1",

@@ -42,3 +42,17 @@ for (const [width, height] of [[300, 500], [560, 700], [700, 540], [830, 1080], 
 // few folders are drawn large, and many still find a place
 assert.ok(Home.shelf(1300, 400, 6).side > 180);
 { const many = Home.shelf(1300, 400, 24); assert.ok(many.across * many.down >= 24); }
+
+// what the last folder shows is never blown up
+{
+    const big = n => ({ path: "/big" + n, kind: "image", width: 4000, height: 3000 });
+    const logo = n => ({ path: "/logo" + n, kind: "image", width: 96, height: 60 });
+    const text = { path: "/text", kind: "text", width: 0, height: 0 };
+    const paths = list => list.map(item => item.path).join();
+    assert.equal(paths(Home.hung([logo(1), big(1), logo(2), big(2), text], 600, 300, 1.33)), "/big1,/big2,/text");
+    assert.equal(paths(Home.hung([logo(1), big(1)], 600, 300, 1.33)), "/big1");
+    assert.equal(paths(Home.hung([logo(1), logo(2), logo(3)], 600, 300, 1.33)), "");
+    assert.equal(paths(Home.hung([], 600, 300, 1.33)), "");
+    // asked for at least as large as it is drawn, and not the whole original
+    for (const item of Home.hung([big(1), big(2), big(3)], 600, 300, 1.33)) assert.ok(item.size >= 400 && item.size < 4000, item.size);
+}

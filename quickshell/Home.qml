@@ -16,7 +16,6 @@ import "lib/folio.js" as Folio
 import "lib/home.js" as Plan
 import "lib/places.js" as Places
 import "lib/search.js" as FileSearch
-import "lib/urls.js" as Urls
 
 Item {
     id: home
@@ -54,7 +53,7 @@ Item {
     onLiveChanged: if (live) refresh()
 
     // ── what they say ──
-    property var last: ({})          // { path, title, at, file, count, prints }
+    property var last: ({})          // { path, title, at, file, count, files, pictures }
     property var disk: null          // { total, free }
     property var parts: []           // [{ name, path, size, files }]
     property var old: null           // { count, size, largest: [{ path, kind, size }] }
@@ -76,8 +75,9 @@ Item {
         home._askLast(now);
         Backend.overview(home.downloads, got => {
             if (!now() || !got) return;
-            home.disk = { total: got.total, free: got.free };
-            home.old = got.old;
+            // the last few megabytes come and go all the time
+            home._keep("disk", { total: got.total, free: Math.round(got.free / 5e7) * 5e7 });
+            home._keep("old", got.old);
         });
         const fields = FileSearch.request("", { type: "file", date: "7d" }, false, Date.now());
         Backend.search(home.root, fields, got => {
@@ -114,21 +114,27 @@ Item {
         Backend.cover(path, cover => {
             if (!now()) return;
             if (!cover) return home.last = {};
-            const next = { path: path, title: Places.label(path), at: left.path ? left.at || 0 : 0, known: !!left.path, file: there ? left.file : "",
-                count: cover.peek.count, more: cover.peek.more, prints: cover.prints };
-            // the file it names is the one it shows largest
-            if (there && left.kind) next.prints = [{ path: left.file, kind: left.kind, file: "" }]
-                .concat(cover.prints.filter(print => print.path !== left.file)).slice(0, Math.max(3, cover.prints.length))
-                .map(print => cover.prints.find(known => known.path === print.path) || print);
-            home._keep("last", next);
-            // the small ones stand in until the right size is made
-            cover.prints.filter(print => print.file).forEach(print => Backend.thumbnail(print.path, 512, 0, file => {
-                if (!file || home.last.path !== path) return;
-                home.sharper = Object.assign({}, home.sharper, { [print.path]: file });
-            }));
+            const show = (files, pictures) => {
+                // the file it names comes first
+                const first = there ? pictures.findIndex(file => file.path === left.file) : -1;
+                if (first > 0) pictures.unshift(pictures.splice(first, 1)[0]);
+                if (now()) home._keep("last", { path: path, title: Places.label(path), at: left.path ? left.at || 0 : 0, known: !!left.path, file: there ? left.file : "",
+                    count: cover.peek.count, more: cover.peek.more, files: files, pictures: pictures });
+            };
+            // reading all of a huge folder for a look at it would hold the window up
+            if (cover.peek.more || cover.peek.count > 3000) return show([], cover.prints.filter(print => print.kind !== "dir" && print.kind !== "image"));
+            Backend.listDir(path, (at, entries) => {
+                const files = Files.decorate(entries).filter(file => !file.hidden);
+                const kinds = ["image", "video", "document", "text"];
+                const some = kinds.reduce((all, kind) => all.concat(files.filter(file => file.kind === kind).slice(0, kind === "image" ? Backend.shapesBatch : 6)), []);
+                const seen = files.find(file => file.path === left.file);
+                if (there && seen && some.indexOf(seen) < 0) some.unshift(seen);
+                Backend.pictureShapes(some.filter(file => file.kind === "image").map(file => file.path), () => show(files.slice(0, 40),
+                    some.map(file => { const shape = file.kind === "image" ? Backend.shapes[file.path] : null; return { path: file.path, kind: file.kind, width: shape ? shape.width : 0, height: shape ? shape.height : 0, unread: file.kind === "image" && !(shape && shape.width > 0) }; })
+                        .filter(picture => !picture.unread)));
+            }, () => show([], []));
         });
     }
-    property var sharper: ({})
     // counts the covers that came, for the folders on the shelf
     property int news: 0
     Connections {
@@ -169,6 +175,11 @@ Item {
         return list.concat([{ name: list.length ? I18n.tr("Rest") : I18n.tr("In use"), path: "", size: rest, ink: Lithic.mix(Tone.pane, Lithic.fg, 0.52) }]);
     }
 
+    function _enter(path) {
+        const file = (home.last.files || []).find(file => file.path === path);
+        if (file) file.kind === "dir" ? home.opened(path) : home.shown(path);
+    }
+
     // the folder on a tile, for a sheet that grows out of it
     function folder(path) {
         for (let i = 0; i < shelf.count; i++) {
@@ -193,7 +204,7 @@ Item {
 
     // ── where they lie ──
     readonly property bool wide: plan.wide
-    readonly property var plan: Plan.tiles(home.width, home.height, { folders: home.kept.length, parts: home.bars.length, bay: home.depth, tidy: home.old !== null && !home.old.count, bare: !(home.last.prints || []).some(print => print.kind !== "dir") })
+    readonly property var plan: Plan.tiles(home.width, home.height, { folders: home.kept.length, parts: home.bars.length, bay: home.depth, tidy: home.old !== null && !home.old.count, bare: !(home.last.count > 0) })
 
     // the tile the bar and the view switch lie on
     readonly property rect foot: Qt.rect(keptTile.x, keptTile.y - scroll.contentY, keptTile.width, keptTile.height)
@@ -279,7 +290,10 @@ Item {
                 width: parent.width - 28
                 height: parent.height - 122
                 spacing: 8
-                readonly property var prints: (home.last.prints || []).filter(print => print.kind !== "dir")
+                readonly property var _hung: Plan.hung(home.last.pictures || [], width, height, Backend.pixelRatio)
+                // a new list would build them anew at every step of a resize
+                on_HungChanged: if (JSON.stringify(_hung) !== JSON.stringify(prints)) prints = _hung
+                property var prints: []
                 property int over: -1
                 HoverHandler { onHoveredChanged: if (!hovered) strip.over = -1 }
                 Repeater {
@@ -295,24 +309,14 @@ Item {
                         readonly property real all: { let sum = 0; for (let i = 0; i < flex.count; i++) { const it = flex.itemAt(i); sum += it ? it.share : 1; } return sum; }
                         width: (strip.width - strip.spacing * (flex.count - 1)) * share / Math.max(0.1, all)
                         height: strip.height
-                        Loader {
-                            active: frame.modelData.file !== ""
+                        FilePreview {
                             anchors.fill: parent
-                            sourceComponent: Print {
-                                corner: 9
-                                backing: Tone.plate
-                                source: Urls.fileUrl(home.sharper[frame.modelData.path] || frame.modelData.file)
-                            }
-                        }
-                        Loader {
-                            active: frame.modelData.file === ""
-                            anchors.fill: parent
-                            sourceComponent: FilePreview {
-                                rich: true
-                                corner: 9
-                                imageSize: 128
-                                modelData: ({ path: frame.modelData.path, kind: frame.modelData.kind, name: Files.basename(frame.modelData.path) })
-                            }
+                            rich: true
+                            corner: 9
+                            imageSize: 128
+                            // above previewMost a size counts in the picture's pixels already
+                            pictureSize: frame.modelData.size > Backend.previewMost ? frame.modelData.size : Math.round(frame.modelData.size / Backend.pixelRatio)
+                            modelData: ({ path: frame.modelData.path, kind: frame.modelData.kind, name: Files.basename(frame.modelData.path) })
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -324,15 +328,29 @@ Item {
                     }
                 }
             }
-            FolderArt {
-                visible: strip.prints.length === 0 && !!home.last.path
-                anchors.centerIn: strip
-                height: Math.min(150, strip.height)
-                width: height * 1.22
-                readonly property var cover: { void home.news; return Backend.covers[home.last.path] || null; }
-                peek: cover ? cover.peek : home.last.count !== undefined ? { count: home.last.count, more: home.last.more } : null
-                prints: cover ? cover.prints : []
-                glyph: Places.mark(home.last.path || "", home.root) || "folder"
+            // nothing in it is sharp at that size: its files as they lie there
+            Item {
+                x: 4
+                y: 40
+                width: parent.width - 8
+                // whole rows only
+                height: { const rows = few.plan.rows.filter(row => row.y + row.height <= left.height - 72 - y); const last = rows[rows.length - 1]; return last ? last.y + last.height : 0; }
+                clip: true
+                visible: strip.prints.length === 0
+                Board {
+                    id: few
+                    objectName: "home-files"
+                    width: parent.width
+                    height: Math.max(1, left.height - 112)
+                    fit: height
+                    interactive: false
+                    transfer: home.transfer
+                    windowWidth: home.width
+                    live: home.live
+                    entries: strip.prints.length ? [] : home.last.files || []
+                    onPicked: path => home._enter(path)
+                    onOpened: path => home._enter(path)
+                }
             }
             Column {
                 anchors.left: parent.left
@@ -578,7 +596,7 @@ Item {
                                 height: unused.tall
                                 y: -3 * lifted
                                 imageSize: Math.round(Math.min(width, height))
-                                pictureSize: unused.beside ? 128 : 256
+                                pictureSize: Math.ceil(Math.max(width, height) * 1.4 / 64) * 64
                                 nearViewport: home.live
                                 lifted: stale.hovered ? 1 : 0
                                 Behavior on lifted { NumberAnimation { duration: Tone.move; easing.type: Easing.OutBack } }

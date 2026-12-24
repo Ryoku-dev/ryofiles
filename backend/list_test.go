@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestListDir(t *testing.T) {
@@ -22,7 +23,7 @@ func TestListDir(t *testing.T) {
 		}
 	}
 
-	result, apiErr := listDir(dir)
+	result, apiErr := listDir(dir, false)
 	if apiErr != nil {
 		t.Fatal(apiErr)
 	}
@@ -64,7 +65,7 @@ func TestListDirReportsLinksWithTargetHint(t *testing.T) {
 		}
 	}
 
-	result, apiErr := listDir(dir)
+	result, apiErr := listDir(dir, false)
 	if apiErr != nil {
 		t.Fatal(apiErr)
 	}
@@ -92,7 +93,34 @@ func TestListDirReportsLinksWithTargetHint(t *testing.T) {
 }
 
 func TestListDirMissingPath(t *testing.T) {
-	if _, err := listDir(filepath.Join(t.TempDir(), "missing")); err == nil {
+	if _, err := listDir(filepath.Join(t.TempDir(), "missing"), false); err == nil {
 		t.Fatal("expected an error for a missing directory")
+	}
+}
+
+func TestListDirBringsDatesWhenAsked(t *testing.T) {
+	dir := t.TempDir()
+	when := time.Unix(1700000000, 0)
+	if err := os.WriteFile(filepath.Join(dir, "a"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(filepath.Join(dir, "a"), when, when); err != nil {
+		t.Fatal(err)
+	}
+	// a link has its own date, as in stat, and one that leads nowhere too
+	if err := os.Symlink("nowhere", filepath.Join(dir, "b")); err != nil {
+		t.Fatal(err)
+	}
+	plain, _ := listDir(dir, false)
+	if plain.Dated || plain.Entries[0].Modified != 0 {
+		t.Fatalf("dates without asking: %+v", plain)
+	}
+	dated, apiErr := listDir(dir, true)
+	if apiErr != nil || !dated.Dated || dated.Entries[0].Modified != when.Unix() || dated.Entries[1].Modified <= when.Unix() {
+		t.Fatalf("dated = %+v, %v", dated, apiErr)
+	}
+	stats, _ := statPaths([]string{dated.Entries[1].Path})
+	if stats.Stats[0].Modified != dated.Entries[1].Modified {
+		t.Fatal("a listing and a stat disagree on a link")
 	}
 }

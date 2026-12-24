@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **In and out of a full folder without a hitch.** A folder shown by date opened in the order of its names and was sorted a moment later, so every file was laid out twice and flew about. It now opens once, in its order. A folder you come back to still has its files and pictures, and a very full one fills in while it opens. The longest pause on the way between Pictures, Wallpapers, Downloads and Home fell from about 90 to about 45 milliseconds, and a folder of thousands of files no longer stops the window for up to a second.
+- **Escape goes back.** It still closes what is open and clears what you chose, one step at a time. With nothing left to put away it goes back to the folder you came from, as far as Home.
+- **The way to the open folder is one quiet line:** Home › Downloads › Papers. The row of small folder tabs that got crowded in deep paths is gone. Every step still takes a click and a drop.
+- **No more blurry pictures.** A small picture is never blown up: it stands sharp in the middle of its tile. "Left off" on Home shows only what is sharp at that size, and the files of the folder as cards when nothing is.
+- **Words and signs on tiles are smooth** where a page or a folder lies a little turned or larger than usual, and a long name breaks at a dash or before its ending.
+
 - **A drawer at the right instead of the whole window.** Space or a double click opens a text, a picture or a page beside your files. It goes along as you choose other files, its edge can be dragged to any width, and a button makes it fill the window. In a small window it lies over the files.
 - **Write in your text files.** Press Enter or click into the words. Code keeps its colours and line numbers, a new line keeps its indent, Tab moves the chosen lines, Ctrl+F finds, Ctrl+Z goes back and Ctrl+S saves. Markdown changes between the page and its text.
 - **Words you have not saved are never lost.** Another file, the close button and closing the window all ask first. If another program changed the file in the meantime, you choose whose words stay.

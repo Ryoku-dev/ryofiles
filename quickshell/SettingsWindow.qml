@@ -105,7 +105,7 @@ FloatingWindow {
             { id: "sc-find-text", label: I18n.tr("Find in the text, while writing"), keys: "Ctrl+F", kw: "search edit editor" },
             { id: "sc-preview", label: I18n.tr("Show or hide the details panel"), keys: "Ctrl+I", kw: "info inspector metadata exif dimensions duration" },
             { id: "sc-all", label: I18n.tr("Select all visible items"), keys: "Ctrl+A", kw: "selection" },
-            { id: "sc-clear", label: I18n.tr("Dismiss, clear selection, or close Settings"), keys: "Escape", kw: "cancel deselect" },
+            { id: "sc-clear", label: I18n.tr("Close what is open, clear the selection, then go back"), keys: "Escape", kw: "cancel deselect dismiss previous" },
             { id: "sc-shortcuts", label: I18n.tr("Open Keyboard shortcuts"), keys: "Ctrl+/", kw: "help keys" },
             { id: "sc-settings", label: I18n.tr("Open Settings"), keys: "Ctrl+,", kw: "preferences" }
         ]

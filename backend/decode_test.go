@@ -378,6 +378,8 @@ func TestFitThumbnail(t *testing.T) {
 		{32, 32, 32, 32, 32},
 		{1, 1000, 128, 1, 128},
 		{8, 8, 4, 4, 4},
+		{100, 60, 480, 100, 60},
+		{480, 20, 480, 480, 20},
 	}
 	for _, tc := range cases {
 		dw, dh := fitThumbnail(tc.w, tc.h, tc.size)

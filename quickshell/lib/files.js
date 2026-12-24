@@ -130,6 +130,7 @@ function decorate(entries) {
             detail: detailOf(entry.kind, entry.name),
             hidden: String(entry.name || "").indexOf(".") === 0
         });
+        if (entry.modified !== undefined) rows[i].modified = entry.modified;
     }
     return rows;
 }

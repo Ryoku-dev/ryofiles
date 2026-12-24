@@ -35,12 +35,15 @@ type Entry struct {
 	LinkKind     Kind   `json:"linkKind,omitempty"`
 	OriginalPath string `json:"originalPath,omitempty"`
 	Relative     string `json:"relative,omitempty"`
+	Modified     int64  `json:"modified,omitempty"`
 }
 
-// ListResult is the reply to listDir.
+// ListResult is the reply to listDir. Dated means every entry has Modified, in
+// Unix seconds; it is 0 for one that could not be read.
 type ListResult struct {
 	Path    string  `json:"path"`
 	Entries []Entry `json:"entries"`
+	Dated   bool    `json:"dated,omitempty"`
 }
 
 // SearchResult is the reply to search. Truncated means the result cap or the

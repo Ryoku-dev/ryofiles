@@ -15,6 +15,15 @@ printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"
 for name in a b c d e f g h n{10..39}; do printf 'words\n' > "$home/Pictures/$name.txt"; done
 for name in inside one two three four; do printf 'inside\n' > "$home/Pictures/deep/$name.txt"; done
 printf 'report\n' > "$home/Documents/report.txt"
+mkdir "$home/Documents/logos"
+python3 - "$home/Documents/logos" << 'EOF'
+import struct, sys, zlib
+part = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+for name in "abcd":
+    rows = b"".join(b"\0" + bytes([200, 60, 90]) * 24 for _ in range(24))
+    with open(f"{sys.argv[1]}/{name}.png", "wb") as file:
+        file.write(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", 24, 24, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b""))
+EOF
 
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Home.qml; } > "$scratch/quickshell/shell.qml"

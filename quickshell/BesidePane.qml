@@ -109,7 +109,7 @@ FocusScope {
             root.files = [];
             root.read = true;
             root.problem = message;
-        });
+        }, facts.sortKey === "modified");
     }
     onShownChanged: if (shown) root.load()
     onRowsChanged: {

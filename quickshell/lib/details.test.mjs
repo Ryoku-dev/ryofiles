@@ -78,3 +78,35 @@ assert.deepEqual(Details.sort(numbered, "name", true, null).map(row => row.name)
     ["2 b", "10 a", "file 02", "file 2", "file 10"]);
 assert.equal(Details.needsStat("type"), false);
 assert.equal(Details.needsStat("size"), true);
+
+// requests stay under the count and the length the backend takes, and lose no path
+{
+    const paths = Array.from({ length: 1200 }, (_, i) => "/a/" + "x".repeat(i % 90) + "\"é" + i);
+    const parts = Details.batches(paths, 500, 20000);
+    assert.deepEqual(parts.flat(), paths);
+    assert.ok(parts.every(part => part.length <= 500 && JSON.stringify(part).length <= 20002));
+    assert.deepEqual(Details.batches([], 500, 20000), []);
+    assert.equal(Details.batches(["/" + "y".repeat(30000)], 500, 20000).length, 1);
+}
+
+// a listing that brings its dates needs no others, and the same date goes by name
+{
+    const dated = [["b", 5], ["a", 5], ["c", 9], ["d", 1]].map(([name, modified]) => ({ name, path: "/" + name, detail: "", modified }));
+    assert.equal(names(Details.sort(dated, "modified", true, {})), "dabc");
+    assert.equal(names(Details.sort(dated, "modified", false, {})), "cbad");
+}
+
+// any list comes out as it should, equal things keep their order, and one that
+// is in order takes one look at each
+{
+    let seed = 7, asked = 0;
+    const next = most => (seed = seed * 48271 % 2147483647) % most;
+    const compare = (a, b) => { asked++; return a[0] - b[0]; };
+    for (const size of [0, 1, 2, 3, 100, 1001]) for (const kinds of [2, 40, 1e6]) {
+        const list = Array.from({ length: size }, (_, i) => [next(kinds), i]);
+        assert.deepEqual(Details.inOrder(list, compare), list.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]));
+    }
+    asked = 0;
+    Details.inOrder(Array.from({ length: 1000 }, (_, i) => [i]), compare);
+    assert.equal(asked, 999);
+}

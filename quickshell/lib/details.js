@@ -96,16 +96,52 @@ function needsStat(key) {
     return key !== "name" && key !== "type";
 }
 
+// Paths in requests the backend takes: so many in each, and so many letters.
+function batches(paths, most, room) {
+    const out = [];
+    let left = 0;
+    for (const path of paths) {
+        const length = JSON.stringify(path).length + 1;
+        if (!out.length || out[out.length - 1].length >= most || length > left) { out.push([]); left = room; }
+        out[out.length - 1].push(path);
+        left -= length;
+    }
+    return out;
+}
+
+const digits = /\d+/g;
+
+// The list in order; what compares equal keeps its place. Qt's own sort takes a
+// second for some lists that are nearly in order, such as files of a few dates.
+// This one joins the stretches that are in order already, two and two.
+function inOrder(list, compare) {
+    let runs = [];
+    list.forEach((item, i) => { if (i && compare(list[i - 1], item) <= 0) runs[runs.length - 1].push(item); else runs.push([item]); });
+    while (runs.length > 1) {
+        const joined = [];
+        for (let r = 0; r < runs.length; r += 2) {
+            const left = runs[r], right = runs[r + 1] || [], out = [];
+            let a = 0, b = 0;
+            while (a < left.length && b < right.length) out.push(compare(left[a], right[b]) <= 0 ? left[a++] : right[b++]);
+            joined.push(out.concat(left.slice(a), right.slice(b)));
+        }
+        runs = joined;
+    }
+    return runs[0] || [];
+}
+
 // "file 2" comes before "file 10": numbers are padded in a key made once per
 // name. The key travels with its row, because Qt's Map searches from the start
-// on every get and made 10,000 files take seconds.
+// on every get and made 10,000 files take seconds. A listing may bring the
+// dates along, and then they are taken from there.
 function sort(rows, key, ascending, stats) {
     const direction = ascending ? 1 : -1;
     const byName = (a, b) => a.key.localeCompare(b.key) || a.row.name.localeCompare(b.row.name);
     const order = key === "name" ? (a, b) => direction * byName(a, b) : (a, b) => {
         if (key === "type")
             return direction * (a.row.detail.localeCompare(b.row.detail) || byName(a, b));
-        const left = stats[a.row.path], right = stats[b.row.path];
+        const dated = key === "modified" && a.row.modified !== undefined;
+        const left = dated ? a.row : stats[a.row.path], right = dated ? b.row : stats[b.row.path];
         const badA = !left || !!left.error, badB = !right || !!right.error;
         if (badA !== badB) return badA ? 1 : -1;
         if (badA) return byName(a, b);
@@ -123,10 +159,9 @@ function sort(rows, key, ascending, stats) {
         }
         return direction * (delta || byName(a, b));
     };
-    return rows.map(row => ({ row: row, key: row.name.replace(/\d+/g, run => run.padStart(12, "0")) }))
-        .sort(order).map(item => item.row);
+    return inOrder(rows.map(row => ({ row: row, key: row.name.replace(digits, run => run.padStart(12, "0")) })), order).map(item => item.row);
 }
 
 if (typeof module !== "undefined" && module.exports) {
-    module.exports = { defaults, columns, readWidths, layout, resize, move, needsStat, sort };
+    module.exports = { defaults, columns, readWidths, layout, resize, move, needsStat, batches, inOrder, sort };
 }

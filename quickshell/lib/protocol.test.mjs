@@ -77,6 +77,10 @@ check("validates entries", () => {
     assert.equal(list.entries[1].kind, "link");
     assert.equal(list.entries[1].linkKind, "dir");
     assert.equal(list.entries[2].originalPath, "/home/clem/Documents/old.txt");
+    assert.equal(list.entries[0].modified, undefined);
+    // a listing with dates has one for every file, 0 where none could be read
+    const dated = validateListResult({ path: "/", dated: true, entries: [{ name: "a", path: "/a", kind: "text", modified: 1700000000 }, { name: "b", path: "/b", kind: "text" }] });
+    assert.deepEqual(dated.entries.map(entry => entry.modified), [1700000000, 0]);
 });
 
 check("rejects malformed entries", () => {

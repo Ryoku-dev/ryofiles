@@ -73,6 +73,8 @@ function validateListResult(result) {
             linkKind: typeof entry.linkKind === "string" ? entry.linkKind : "",
             originalPath: typeof entry.originalPath === "string" ? entry.originalPath : ""
         });
+        // only a listing that was asked for the dates has them, and then for all
+        if (result.dated === true) entries[i].modified = Number(entry.modified) || 0;
     }
     return { path: typeof result.path === "string" ? result.path : "", entries: entries };
 }

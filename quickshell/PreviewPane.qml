@@ -280,6 +280,8 @@ Item {
                     readonly property string file: pane.previewFile || (pane.hasPreview ? pane.standIn : "")
                     source: file !== "" ? Urls.fileUrl(file) : ""
                     corner: 8
+                    asked: pane.previewFile !== "" ? Backend.pixels(pane.previewSize) : 0
+                    backing: small ? Tone.plate : "transparent"
                     visible: ready
                     opacity: pane.awaited ? 0 : 1
                     // a wide picture that is taller than its place stands in the middle of it

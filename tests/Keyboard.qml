@@ -42,6 +42,17 @@ ShellRoot {
                 const sorted = Details.sort(many, "name", true, null);
                 verify(Date.now() - start < 1000, "sorted in " + (Date.now() - start) + " ms");
                 compare(sorted[10].name, "file-10.md");
+                // files of a few dates, some not known yet: Qt's own sort needed
+                // twenty times as long for them as for any others
+                const time = known => {
+                    const stats = {}, rows = Array.from({ length: 6000 }, (_, i) => ({ name: String(i).padStart(5, "0"), path: "/some/where/" + i, detail: "" }));
+                    rows.slice(0, known).forEach((row, i) => stats[row.path] = { modified: 1700000000 + Math.floor(i / 2500), kind: "text", size: i });
+                    const from = Date.now();
+                    Details.sort(rows, "modified", false, stats);
+                    return Date.now() - from;
+                };
+                const usual = time(6000), odd = time(5000);
+                verify(odd < 6 * usual + 60, odd + " ms, and " + usual + " ms for others");
                 console.log("Sort speed passed");
             }
 
@@ -160,6 +171,42 @@ ShellRoot {
                 main.goBack();
                 tryCompare(main, "currentPath", root);
                 chosen("alpha");
+                keyClick(Qt.Key_Up, Qt.AltModifier);
+                tryCompare(main, "currentPath", main.homePath);
+                chosen("Documents");
+                // Escape puts away what was chosen, then goes back as far as Home
+                main.navigate(root);
+                tryCompare(main, "currentPath", root);
+                main.navigate(root + "/alpha");
+                tryVerify(() => main.currentPath === root + "/alpha" && main.shownFiles.length === 1);
+                findChild(main, "fileListPane").forceActiveFocus();
+                keyClick(Qt.Key_End);
+                chosen("inside.txt");
+                keyClick(Qt.Key_Escape);
+                compare(main.selectedPaths, []);
+                compare(main.currentPath, root + "/alpha");
+                keyClick(Qt.Key_Escape);
+                tryCompare(main, "currentPath", root);
+                chosen("alpha");
+                keyClick(Qt.Key_End);
+                chosen("notes.txt");
+                keyClick(Qt.Key_Escape);
+                compare(main.selectedPaths, []);
+                compare(main.currentPath, root);
+                // the folder it came out of was not chosen by the reader
+                main.navigate(root + "/alpha");
+                tryCompare(main, "currentPath", root + "/alpha");
+                keyClick(Qt.Key_Escape);
+                tryCompare(main, "currentPath", root);
+                chosen("alpha");
+                keyClick(Qt.Key_Escape);
+                tryCompare(main, "currentPath", main.homePath);
+                keyClick(Qt.Key_Escape);
+                keyClick(Qt.Key_Escape);
+                wait(150);
+                compare(main.currentPath, main.homePath);
+                main.navigate(root);
+                tryCompare(main, "currentPath", root);
                 keyClick(Qt.Key_Up, Qt.AltModifier);
                 tryCompare(main, "currentPath", main.homePath);
                 chosen("Documents");

@@ -30,10 +30,16 @@ function _extra(ratios, look, height, first) {
 }
 
 // What is written of a name in so much room: whole, or without its middle, since
-// its end often tells it from the next one. letter is how wide a sign is.
+// its end often tells it from the next one. letter is how wide a sign is. Two
+// lines part at a dash or before the ending if both have room for their half.
 function shortened(name, width, lines, letter) {
-    const most = Math.max(4, Math.floor(width / letter)) * lines - (lines > 1 ? 2 : 0);
-    if (lines < 2 || name.length <= most) return name;
+    const row = Math.max(4, Math.floor(width / letter)), most = row * lines - (lines > 1 ? 2 : 0);
+    if (lines < 2) return name;
+    if (name.length <= most) {
+        for (let at = Math.min(row, name.length - 1); at > 0 && name.length - at <= row; at--)
+            if (/[-_]/.test(name[at - 1]) || at === name.lastIndexOf(".")) return name.slice(0, at) + "\u200b" + name.slice(at);
+        return name;
+    }
     const end = Math.min(Math.floor(most / 2), 12);
     return name.slice(0, most - end - 1) + "…" + name.slice(-end);
 }
@@ -121,6 +127,17 @@ function tiles(ratios, look, groups) {
     return out;
 }
 
+// How tall the art is when all files shall lie in so much height, as large as
+// that lets them be. Too many for it stand in as many whole rows as go.
+function fitting(ratios, look, room) {
+    const most = 240, least = 96;
+    const with_ = tall => Object.assign({}, look, { tall: tall, tallest: tall * 1.2 });
+    for (let tall = most; tall >= least; tall -= 8) if (tiles(ratios, with_(tall)).height <= room) return tall;
+    const line = look.foot + look.between, rows = Math.max(1, Math.floor((room - look.top) / (least + line)));
+    // a row that fills the width may be a little taller than this
+    return Math.max(least * 0.8, ((room - look.top) / rows - line) / 1.12);
+}
+
 // One file to a line: its art small, its name, and room for the facts. A wide
 // sheet has two files to a line, and is read across like the tiles.
 // look adds: { line, step, thumb: [width, height], facts, label, across }
@@ -200,13 +217,28 @@ function day(modified, now) {
     return { key: key, when: date, kind: kind };
 }
 
-// Neighbours that share a day become one group. files are in order already.
+// Neighbours that share a day become one group. files are in order already, so
+// most lie between the same two midnights as the one before.
 function days(files, modifiedOf, now) {
     const out = [];
+    const midnight = back => new Date(now.getFullYear(), now.getMonth(), now.getDate() - back) / 1000;
+    let from = 1, to = 0;
     for (const file of files) {
-        const at = day(modifiedOf(file.path), now);
+        const when = modifiedOf(file);
+        if (when >= from && when < to) { out[out.length - 1].count++; continue; }
+        const at = day(when, now);
         if (!out.length || out[out.length - 1].key !== at.key) out.push({ key: at.key, when: at.when, kind: at.kind, count: 0 });
         out[out.length - 1].count++;
+        const date = at.when;
+        if (!date) { from = 1; to = 0; }
+        else if (at.kind === "today") { from = midnight(0); to = Infinity; }
+        else if (at.kind === "month" || at.kind === "year") {
+            from = new Date(date.getFullYear(), date.getMonth(), 1) / 1000;
+            to = Math.min(new Date(date.getFullYear(), date.getMonth() + 1, 1) / 1000, midnight(6));
+        } else {
+            from = new Date(date.getFullYear(), date.getMonth(), date.getDate()) / 1000;
+            to = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1) / 1000;
+        }
     }
     return out;
 }
@@ -237,4 +269,4 @@ function spring(z, w, t) {
 function seconds(z, w) { return (z >= 1 ? 9.2 : 6.9 / z) / w; }
 
 if (typeof module !== "undefined" && module.exports)
-    module.exports = { shapeOf, ratio, shortened, tiles, lines, span, step, day, days, blend, same, mix, spring, seconds };
+    module.exports = { shapeOf, ratio, shortened, tiles, fitting, lines, span, step, day, days, blend, same, mix, spring, seconds };

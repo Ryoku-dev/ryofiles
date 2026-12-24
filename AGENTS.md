@@ -106,7 +106,7 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
   bindings that reach into a lazy part must wait for its items to exist.
 - The frame, 2026-12-23: `Sidebar` is the rail of places, `Spine` the long line
   at the left with the other tabs, `PathStrip` the way to the open folder beside
-  its tab, one step for each folder and each a place to drop, `FindBar` the one bar at the
+  its tab, one line with a step for each folder and each a place to drop, `FindBar` the one bar at the
   foot and `Answer` the sheet it grows into. `lib/ask.js` reads what is typed.
   `lib/folio.js` holds every outline. The owner wants no panels, meters or
   lists at the left. The right-click menu lies over the bar on purpose.
@@ -117,7 +117,19 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
 - All motion runs on `Clock`: `Clock.run(name, spring, step)`. It ends at once
   with reduced motion. Never animate a file with its own `Behavior` on x or y.
 - `Print` fills an outline with a picture. Its `fillTransform` counts in screen
-  pixels, so it multiplies by `Backend.pixelRatio`.
+  pixels, so it multiplies by `Backend.pixelRatio`. Give it `asked`, the pixels
+  asked for: the backend never enlarges, so a smaller answer is a small picture
+  and is drawn at its own size.
+- A folder opens once, in its order. `onListing` waits a moment for the shapes of
+  pictures and for what the order needs; `listDir` brings the dates along when it
+  is asked to (`dates`, `entry.modified`). `Board._fill` and its `surroundings`
+  timer make tiles for a few milliseconds a frame, and a sheet that comes back
+  keeps its own. A tile has one art size and is scaled to its row: a new size
+  cuts every outline anew and loads its fonts. Words in it are `QtRendering`.
+- The engine's `Array.sort` takes a second for some lists of thousands that are
+  nearly in order. Sort a folder with `Details.inOrder`.
+- Measure a pause as the longest gap between two frames (`FrameAnimation`), not as
+  the time of a frame: a blocked window draws none.
 - `outsideClickArea` in `MainWindow` decides a double click, because the panel
   moves the files after the first one. `tests/home.sh` covers it.
 - `FilePreview` draws a file in every view; `rich` is the tile. A picture asks

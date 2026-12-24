@@ -15,6 +15,7 @@ Item {
     required property FileDrag transfer
     required property Item scrollTrack
     required property var entries
+    property var ahead: ({})
     required property var highlighted
     required property var cutPaths
     property var signs: ({})
@@ -26,6 +27,7 @@ Item {
     property int factsCount: 0
     readonly property int newFacts: metadata.revision
     function lookup(path) { return metadata.stats[path]; }
+    function dateOf(entry) { return metadata.dateOf(entry); }
     property real footRoom: 0
     signal reverseOrder()
     signal picked(string path, int modifiers)
@@ -88,6 +90,7 @@ Item {
     DetailsModel {
         id: metadata
         entries: details.entries
+        ahead: details.ahead
         sortKey: details.order
         firstRow: details.factsWanted ? details.factsFrom : details.firstRow
         visibleRows: details.factsWanted ? details.factsCount : Math.max(0, Math.ceil(list.height / details.rowHeight))

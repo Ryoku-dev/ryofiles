@@ -53,22 +53,25 @@ T.ScrollBar {
         if (!telling || order !== "modified" || !facts) return false;
         let first = Infinity, last = 0;
         for (const file of files) {
-            const when = (facts.lookup(file.path) || {}).modified || 0;
+            const when = facts.dateOf(file) || 0;
             if (when > 0) { first = Math.min(first, when); last = Math.max(last, when); }
         }
         return last - first < 2 * 366 * 86400;
     }
+    readonly property var _months: Array.from({ length: 12 }, (_, i) => Qt.locale().standaloneMonthName(i, Locale.ShortFormat).slice(0, 3))
+    readonly property var _signs: letters.active ? files.map(sign) : []
     function sign(file) {
         if (order === "name") return Rail.letter(file.name);
-        const stat = order === "modified" && facts ? facts.lookup(file.path) : undefined;
-        return stat && stat.modified > 0 ? monthly ? Qt.locale().standaloneMonthName(new Date(stat.modified * 1000).getMonth(), Locale.ShortFormat).slice(0, 3)
-            : String(new Date(stat.modified * 1000).getFullYear() % 100).padStart(2, "0") : "";
+        const when = order === "modified" && facts ? facts.dateOf(file) : 0;
+        if (!(when > 0)) return "";
+        const date = new Date(when * 1000);
+        return monthly ? _months[date.getMonth()] : String(date.getFullYear() % 100).padStart(2, "0");
     }
     // what is at a place, in the words of the order the files stand in
     function words(file) {
         if (order === "name") return Files.fileName(file);
         if (order === "type") return I18n.tr(file.detail || "");
-        const stat = facts ? facts.lookup(file.path) : undefined;
+        const stat = facts ? order === "modified" ? { modified: facts.dateOf(file) } : facts.lookup(file.path) : undefined;
         if (!stat || stat.error) return "";
         if (order === "size") return file.kind === "dir" ? I18n.tr("Folders") : Files.formatSize(stat.size);
         if (order !== "modified") return stat[order] || "";
@@ -138,7 +141,7 @@ T.ScrollBar {
         height: bar.availableHeight
         sourceComponent: Item {
             Repeater {
-                model: bar.placeOf ? Rail.marks(bar.files.map(bar.sign), i => ((Math.min(1, bar.placeOf(i) / Math.max(1, bar.view.contentHeight - bar.view.height))) * (1 - bar.visualSize) + bar.visualSize / 2) - 5 / Math.max(1, letters.height), letters.height, 14) : []
+                model: bar.placeOf ? Rail.marks(bar._signs, i => ((Math.min(1, bar.placeOf(i) / Math.max(1, bar.view.contentHeight - bar.view.height))) * (1 - bar.visualSize) + bar.visualSize / 2) - 5 / Math.max(1, letters.height), letters.height, 14) : []
                 Label {
                     required property var modelData
                     readonly property bool here: bar.told >= 0 && bar.sign(bar.files[bar.told]) === modelData.text

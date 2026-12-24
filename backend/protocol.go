@@ -26,6 +26,7 @@ type Request struct {
 	ID             int      `json:"id"`
 	Cmd            string   `json:"cmd"`
 	Path           string   `json:"path,omitempty"`
+	Dates          bool     `json:"dates,omitempty"`
 	Paths          []string `json:"paths,omitempty"`
 	Names          []string `json:"names,omitempty"`
 	Mode           string   `json:"mode,omitempty"`

@@ -80,6 +80,7 @@ Item {
                     asynchronous: true
                     corner: 4 * art.u
                     backing: Tone.plate
+                    asked: Backend.pixels(128)
                     opacity: ready ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: Tone.quick } }
                 }
@@ -114,6 +115,7 @@ Item {
                         y: 5 * art.u
                         name: Files.glyphFor(card.modelData.kind)
                         size: Math.max(8, Math.round(15 * art.u))
+                        renderType: Text.QtRendering
                         ink: card.prose ? Tone.paperFaint : Lithic.fg2
                     }
                     Label {
@@ -123,6 +125,7 @@ Item {
                         y: 7 * art.u
                         typeRole: "monoSm"
                         font.pixelSize: Math.max(7, Math.round(9 * art.u))
+                        renderType: Text.QtRendering
                         ink: card.prose ? Tone.paperFaint : Lithic.fg3
                         text: card.modelData.kind === "dir" ? "" : Files.ending(card.name).toLowerCase()
                     }
@@ -147,6 +150,7 @@ Item {
             y: Math.round(art.height - height - 10 * art.u)
             name: art.glyph
             size: Math.max(9, Math.round(20 * art.u))
+            renderType: Text.QtRendering
             ink: Lithic.fg3
         }
         Label {
@@ -158,6 +162,7 @@ Item {
             anchors.bottomMargin: 8 * art.u
             typeRole: "monoSm"
             font.pixelSize: Math.max(8, Math.round(11 * art.u))
+            renderType: Text.QtRendering
             inkRole: "fg3"
             text: art.whole > 0 ? art.whole : !art.peek ? "" : art.peek.count === 0 ? I18n.tr("empty") : art.peek.count + (art.peek.more ? "+" : "")
         }

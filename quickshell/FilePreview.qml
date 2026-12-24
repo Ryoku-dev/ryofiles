@@ -171,6 +171,9 @@ Item {
         source: preview.needsGenerated ? Urls.fileUrl(preview.previewFile || preview._until) : ""
         corner: preview.corner
         backing: Tone.plate
+        asked: preview.previewFile !== "" ? Backend.pixels(preview.pictureSize) : 0
+        // a page begins at its top
+        hold: preview.baseKind === "document" ? 0 : 0.5
         zoom: 1 + 0.045 * preview.zoom
         opacity: ready ? 1 : 0
         visible: opacity > 0
@@ -312,6 +315,7 @@ Item {
                 anchors.verticalCenterOffset: end.visible ? -end.height * 0.6 : 0
                 name: Files.glyphFor(preview.baseKind)
                 size: Math.round(leaf.height * (preview.rich ? 0.3 : 0.62))
+                renderType: Text.QtRendering
                 ink: leaf.prose ? Tone.paperFaint : Lithic.fg3
             }
             Label {
@@ -319,6 +323,7 @@ Item {
                 visible: preview.rich && leaf.page === null && !paper.awaited && preview.artKind !== "audio" && text !== ""
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: parent.height * 0.9 - height
+                renderType: Text.QtRendering
                 typeRole: "monoSm"
                 ink: leaf.prose ? Tone.paperFaint : Lithic.fg3
                 text: preview.modelData ? Files.ending(preview.modelData.name).toLowerCase() : ""
