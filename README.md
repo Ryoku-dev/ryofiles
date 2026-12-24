@@ -82,6 +82,8 @@ project to try and to pick apart, not a daily driver.
 | A corrupt image can hang or escape the previewer | Signatures are checked first, output is read without following links, and a failed preview never replaces the listing |
 | The app may have network code you did not notice | The Go backend has no network code at all |
 | Delete is final and overwrites are easy | Trash comes first, overwrite is refused by default, and destructive actions confirm |
+| A search is typed again every time | Keep it under a name, and open it again from Home or the sheet with live results |
+| Your tabs are lost when the window closes | Keep the tabs, the second folder and the shelf as a workspace, and open it with one click |
 | The window looks like a separate program | It uses Ryoku's own modules and design tokens, so it reads as part of the desktop |
 
 ## Install

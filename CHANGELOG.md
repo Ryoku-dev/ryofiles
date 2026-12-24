@@ -114,6 +114,8 @@
 - **Ryofiles opens at once.** The window appears right away and fills with your files a moment later. Settings, the drawer for narrow windows and the preview pane are built when you first need them.
 - **The status line counts what you see.** It says how many items are hidden, and "1 item" for one.
 - **Folders refresh during a long download.** Constant changes used to hold the refresh back until they stopped.
+- **Keep a search by name.** Press "Keep" beside "Show all", or in the title of the results, and the search is kept under its words. It comes back from Home, from the sheet or by typing its name and Enter, with live results and the place it looked in. A second press forgets it, with Undo.
+- **Keep your tabs as a workspace.** The sheet offers to keep the open tabs, the second folder and the shelf under the name of the folder. Opening one switches the window and Undo brings back what was open; folders that are gone are left out and counted.
 
 ## 0.36.1 pre-alpha (2026-12-16)
 

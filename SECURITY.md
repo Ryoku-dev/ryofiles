@@ -2132,6 +2132,24 @@ Verified with `TestSpace*`, `TestCopies*`, `protocol.test.mjs` and
 Verified with `TestGitBranches`, `TestLookInto`, `TestAlikeAmong`, `TestOtherDisks`,
 `tests/git.sh`, `tests/archive.sh` and `tests/beside.sh`.
 
+### 2026-12-24, kept searches and workspaces
+
+- `kept.json` beside the settings holds what the reader keeps under a name: at
+  most 1 MiB, at most 60 of a kind. It is read as far as it goes: a broken file,
+  a wrong shape or a name that is not text is nothing, never an error and never
+  a command. Kept words are shown as text only.
+- A kept search is read back through one tolerant function: the line, the names
+  and the filters are cut to fixed lengths, a folder has to be an absolute path,
+  and a scope that is not known is "here". Its folder is asked with `stat` before
+  it is used, and when it is gone the window says so and does nothing else.
+- A kept workspace is read back through the same path checks as the session file
+  and the shelf (absolute, no NUL, at most 500 paths). Folders that are gone are
+  left out and counted, never made, and the open window is not touched when none
+  is left. Opening one runs no search and no command; no backend command is new.
+
+Verified with `kept.test.mjs`, `search.test.mjs`, `session.test.mjs` and
+`tests/kept.sh`.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);
