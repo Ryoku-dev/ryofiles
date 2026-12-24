@@ -24,6 +24,13 @@ ShellRoot {
             printErrors: false
         }
 
+        FileView {
+            id: saved
+            path: (Quickshell.env("XDG_CONFIG_HOME")) + "/ryofiles/session.json"
+            blockLoading: true
+            printErrors: false
+        }
+
         TestCase {
             when: main.usingBackend && main.shownFiles.length === 2
 
@@ -298,6 +305,7 @@ ShellRoot {
                 // 13. The window remembers which one is open, in the session file as well.
                 main.saveSession();
                 tryVerify(() => main.workspaceId === byName("Mixed").id);
+                tryVerify(() => { saved.reload(); return JSON.parse(saved.text()).workspace === byName("Mixed").id; }, 5000, "the session file names the open workspace");
 
                 // 14. Another window's changes show here, and a broken file is nothing, not an error.
                 const count = Kept.list.length;
