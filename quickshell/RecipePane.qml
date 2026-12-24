@@ -145,6 +145,12 @@ FocusScope {
         else if (rep.count > 0) rep.itemAt(0).focusPlate();
         else head.forceActiveFocus(Qt.TabFocusReason);
     }
+    function stepAt(index) { return rep.itemAt(index); }
+    // the plate at this place, or the one before it when it was the last
+    function focusStep(index) {
+        const next = rep.itemAt(Math.min(index, rep.count - 1));
+        if (next) next.focusPlate(); else addButton.forceActiveFocus(Qt.TabFocusReason);
+    }
     function enterEdit() {
         if (rep.count > 0) rep.itemAt(0).focusPlate();
         else if (begin.count > 0) begin.itemAt(0).forceActiveFocus(Qt.TabFocusReason);
@@ -394,20 +400,21 @@ FocusScope {
                         }
                         onChanged: step => root.changeWanted(one.index, step)
                         onRemoveWanted: {
-                            const at = one.index;
+                            // this plate is gone when the window has answered
+                            const at = one.index, focus = root.focusStep;
                             delete chain.heights[one.step.id];
                             root.removeWanted(at);
-                            Qt.callLater(() => { const next = rep.itemAt(Math.min(at, rep.count - 1)); if (next) next.focusPlate(); else addButton.forceActiveFocus(Qt.TabFocusReason); });
+                            Qt.callLater(focus, at);
                         }
                         onNudged: by => {
                             const to = one.index + by;
                             if (to < 0 || to >= root.steps.length) return;
                             chain.settle();
                             root.moveWanted(one.index, to);
-                            Qt.callLater(() => { const here = rep.itemAt(to); if (here) here.focusPlate(); });
+                            Qt.callLater(root.focusStep, to);
                         }
                         onFocusWanted: by => {
-                            const next = rep.itemAt(one.index + by);
+                            const next = root.stepAt(one.index + by);
                             if (next) { next.focusPlate(); scroll.reveal(next); }
                             else if (by > 0) addButton.forceActiveFocus(Qt.TabFocusReason);
                         }
@@ -514,6 +521,7 @@ FocusScope {
             RecipePlan {
                 width: parent.width
                 planned: root.planned
+                idle: root.steps.length === 0
                 files: root.files
                 visibleNow: root.shown
                 came: root.came

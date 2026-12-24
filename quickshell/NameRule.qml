@@ -22,7 +22,9 @@ Column {
     // the reader changed it
     signal edited()
     signal accepted()
+    // says nothing about itself before it was given its first words
     property bool _loading: false
+    property bool _live: false
 
     spacing: 10
 
@@ -36,13 +38,14 @@ Column {
         letters.currentIndex = Math.max(0, ["", "lower", "upper", "title"].indexOf(set.letters || ""));
         start.value = set.start === undefined ? 1 : set.start;
         root._loading = false;
+        root._live = true;
     }
     // the first word typed takes the place of the old names
     function enter() {
         pattern.forceActiveFocus(Qt.OtherFocusReason);
         pattern.selectAll();
     }
-    onRuleChanged: if (!root._loading) root.edited()
+    onRuleChanged: if (root._live && !root._loading) root.edited()
 
     TextField {
         id: pattern

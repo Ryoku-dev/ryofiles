@@ -20,9 +20,20 @@ Column {
     property bool visibleNow: true
     property real came: 1
     readonly property int most: 5
-    readonly property var rows: planned ? planned.rows : []
-    readonly property var notes: planned ? planned.notes.filter(note => note.code !== "made" || planned.notes.length < 6).slice(0, 6) : []
-    readonly property int silent: planned ? Math.max(0, planned.notes.length - notes.length) : 0
+    property bool idle: false
+    readonly property var rows: planned && !idle ? planned.rows : []
+    // every file that is there already is one word, not one line
+    readonly property var all: {
+        const out = [], there = {};
+        for (const note of planned ? planned.notes : []) {
+            if (note.code !== "there") { out.push(note); continue; }
+            if (there[note.step]) there[note.step].count++;
+            else out.push(there[note.step] = Object.assign({ count: 1 }, note));
+        }
+        return out;
+    }
+    readonly property var notes: all.filter(note => note.code !== "made" || all.length < 6).slice(0, 6)
+    readonly property int silent: Math.max(0, all.length - notes.length)
 
     spacing: 6
 
@@ -47,7 +58,7 @@ Column {
         case "passes": return note.count === 1 ? I18n.tr("1 file is not for step %1 and goes by").arg(at) : I18n.tr("%1 files are not for step %2 and go by").arg(note.count).arg(at);
         case "no-archive": return I18n.tr("Step %1 finds no archive to unpack").arg(at);
         case "taken": return I18n.tr("%1 is taken there, so it becomes %2").arg(note.from).arg(note.to);
-        case "there": return I18n.tr("%1 is in that folder already").arg(note.name);
+        case "there": return note.count === 1 ? I18n.tr("%1 is in that folder already").arg(note.name) : I18n.tr("%1 files are in that folder already").arg(note.count);
         case "undated": return note.count === 1 ? I18n.tr("1 file has no date and goes straight in") : I18n.tr("%1 files have no date and go straight in").arg(note.count);
         case "rename-clash": return I18n.tr("The new names of step %1 do not fit").arg(at);
         case "rename-same": return I18n.tr("Step %1 changes no name").arg(at);
@@ -69,11 +80,11 @@ Column {
     Label {
         objectName: "recipeNothing"
         width: parent.width
-        visible: root.files.length === 0
+        visible: root.files.length === 0 || root.idle
         horizontalAlignment: Text.AlignLeft
         wrapMode: Text.Wrap
         elide: Text.ElideNone
-        text: I18n.tr("Choose the files it is for, and what happens to them shows here")
+        text: root.files.length === 0 ? I18n.tr("Choose the files it is for, and what happens to them shows here") : I18n.tr("Add a step, and what happens to the files shows here")
         typeRole: "caption"
         inkRole: "fg3"
     }

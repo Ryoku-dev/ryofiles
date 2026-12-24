@@ -315,8 +315,8 @@ FocusScope {
                 Label { text: I18n.tr("Put them"); typeRole: "caption"; inkRole: "fg2"; horizontalAlignment: Text.AlignLeft; width: parent.width }
                 Segmented {
                     objectName: "recipeUnder"
-                    width: Math.min(parent.width, 360)
-                    model: [I18n.tr("Straight in"), I18n.tr("In a folder per month"), I18n.tr("In a folder per year")]
+                    width: parent.width
+                    model: [I18n.tr("Straight in"), I18n.tr("Folder per month"), I18n.tr("Folder per year")]
                     currentIndex: Math.max(0, Recipe.unders.indexOf(root.step.under))
                     accessibleName: I18n.tr("Folders inside")
                     onActivated: index => root.changed(Object.assign({}, root.step, { under: Recipe.unders[index] }))
