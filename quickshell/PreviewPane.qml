@@ -52,6 +52,7 @@ Item {
     signal acted(string kind)
     signal looked()
     signal pointed(string path)
+    signal entered(string path)
 
     // the first lines of a text file
     property var page: null
@@ -111,10 +112,11 @@ Item {
             const when = Files.when(pane.stat.modified, new Date());
             out.push({ label: "Modified", value: I18n.tr(when.day) + (when.time ? ", " + when.time : ""), kind: "mono" });
             if (folder && pane.folderSize && !pane.folderSize.error) {
+                const files = pane.folderSize.files, inner = pane.folderSize.folders;
                 out.push({
                     label: "Contains",
-                    value: I18n.tr("%1 files, %2 folders")
-                        .arg(pane.folderSize.files).arg(pane.folderSize.folders),
+                    value: (files === 1 ? I18n.tr("1 file") : I18n.tr("%1 files").arg(files))
+                        + (inner === 0 ? "" : ", " + (inner === 1 ? I18n.tr("1 folder") : I18n.tr("%1 folders").arg(inner))),
                     kind: "mono"
                 });
             }
@@ -434,7 +436,8 @@ Item {
                         : pane.atTrash ? [[I18n.tr("Restore"), "restore"], [I18n.tr("Delete"), "deleteTrashItem"]]
                         : (pane.archive ? [[I18n.tr("Extract"), "extract"]] : []).concat(pane.single && pane.selectedCount < 2 ? [[I18n.tr("Open"), "open"]] : [])
                             .concat([[I18n.tr("Copy"), "copy"], [I18n.tr("Cut"), "cut"], [I18n.tr("Rename"), "rename"], [I18n.tr("Shelf"), "shelve"]])
-                            .concat(pane.selectedCount > 1 ? [[I18n.tr("Compress"), "compress"], [I18n.tr("Recipes"), "recipes"]] : pane.folder ? [[I18n.tr("What fills it"), "space"]] : [])
+                            .concat(pane.selectedCount > 1 ? [[I18n.tr("Compress"), "compress"]] : [])
+                            .concat(pane.folder && pane.selectedCount < 2 ? [[I18n.tr("What fills it"), "space"]] : [[I18n.tr("Recipes"), "recipes"]])
                             .concat([[I18n.tr("Trash"), "trash"]])
                     PaneButton {
                         required property var modelData
@@ -470,7 +473,11 @@ Item {
                         focusPolicy: Qt.TabFocus
                         opacity: pane._came(6 + index)
                         Accessible.name: Files.basename(modelData.path)
-                        onClicked: pane.pointed(modelData.path)
+                        onClicked: {
+                            again.path = modelData.path;
+                            again.restart();
+                            pane.pointed(modelData.path);
+                        }
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         background: CutRect { cut: 6; fill: fresh.hovered ? Tone.warmed : "transparent"; FocusRing { anchors.fill: parent; anchors.margins: -outset; keyboardFocusVisible: fresh.visualFocus; part: "row" } }
                         contentItem: Item {
@@ -504,5 +511,18 @@ Item {
                 }
             }
         }
+    }
+
+    // The first press on a file of that list turns the panel to it, and the second one
+    // of a double click must not land on a button that has just come there.
+    MouseArea {
+        anchors.fill: parent
+        z: 5
+        visible: again.running
+        onPressed: {
+            again.stop();
+            pane.entered(again.path);
+        }
+        Timer { id: again; property string path: ""; interval: Application.styleHints.mouseDoubleClickInterval }
     }
 }

@@ -152,7 +152,7 @@ ShellRoot {
                 tryVerify(() => main.selectedStats && main.selectedStats.kind === "dir");
                 tryVerify(() => main.selectedFolderSize && !main.selectedFolderSize.error);
                 compare(rowValue("Type"), "Folder");
-                verify(rowValue("Contains").indexOf("1 files") >= 0, rowValue("Contains"));
+                compare(rowValue("Contains"), "1 file");
 
                 // 6. Multiple selection shows the count instead of one item.
                 main.selectedPaths = [photo, note];

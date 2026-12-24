@@ -3362,7 +3362,7 @@ DesignScope {
         running: true
         onTriggered: {
             window.nowMs = Date.now();
-            window.setTasks(Progress.prune(window.tasks, window.nowMs, 3000));
+            window.setTasks(Progress.prune(window.tasks, window.nowMs, 1000));
             if (window.updatePending && !window.updateBusy) {
                 window.updatePending = false;
                 Updater.apply();
@@ -3890,6 +3890,8 @@ DesignScope {
                 depth: findBar.line + FrameMetrics.bayRoom
                 onOpened: path => { outsideClickArea.spend(); window.navigate(path); }
                 onShown: path => { outsideClickArea.spend(); window.showFile(path); }
+                chosen: fileMenu.visible ? fileMenu.filePath : ""
+                onMenuWanted: (path, from, x, y) => { if (window.findEntry(path)) window.showContextMenu(path, from, x, y); }
                 onMapped: path => window.openSpace(path)
                 onSearchOpened: id => window.openKept(id)
                 onSearchRenamed: (id, name) => Kept.change(id, { name: name })
@@ -4059,6 +4061,21 @@ DesignScope {
                         window.dropNotice();
                         window.selectedPaths = paths;
                         window.selectionAnchor = paths.length ? paths[0] : "";
+                    }
+                }
+                // Nothing found here: further up, or on the whole disk, for this search
+                // alone. It stands under the words that say so.
+                PaneButton {
+                    objectName: "lookFurther"
+                    readonly property bool inHome: window.askedIn.startsWith(window.homePath + "/")
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: 190
+                    visible: window.showsResults && window.shownFiles.length === 0 && !window.searchPending && !window.noticeIsError && window.shownScope === "here" && !window.asked.root
+                    text: inHome ? I18n.tr("Look in all of Home") : I18n.tr("Look everywhere")
+                    onClicked: {
+                        window.searchPlace = { scope: inHome ? "here" : "everywhere", root: inHome ? window.homePath : window.askedIn };
+                        window.commitSearch();
+                        fileListPane.forceActiveFocus();
                     }
                 }
             }
@@ -4275,6 +4292,7 @@ DesignScope {
                 onLooked: wide ? window.lookLarge(window.selectedPath) : window.lookAt(window.selectedPath)
                 onCloseWanted: window.closeDrawer()
                 onPointed: path => { const entry = window.shownFiles.find(file => file.path === path); if (entry) window.selectShown(entry); }
+                onEntered: path => window.activateEntry(path)
             }
 
             TextPane {

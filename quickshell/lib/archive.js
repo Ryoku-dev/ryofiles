@@ -43,9 +43,10 @@ function steps(at) {
     return names.map((name, i) => ({ name: name, path: names.slice(0, i + 1).join("/") }));
 }
 
-// A name for a new archive: a zip unless the reader asked for the other kind.
+// A name for a new archive: a zip unless the reader asked for the other kind. The field
+// has only the name chosen, so ".tar.gz" typed there comes with the old end behind it.
 function named(text) {
-    const name = String(text).trim();
+    const name = String(text).trim().replace(/(\.tar\.gz)\.zip$/, "$1");
     return name === "" || /\.(zip|tar\.gz)$/.test(name) ? name : name + ".zip";
 }
 

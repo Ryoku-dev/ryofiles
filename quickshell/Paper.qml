@@ -38,8 +38,11 @@ Sheet {
     readonly property alias board: board
     readonly property real _named: 20 + words.implicitWidth + (closable ? 34 : 0) + 26
     readonly property real _wide: place.width * 0.56
-    // the count goes before the name is cut short
-    readonly property bool counted: count !== "" && _named + 12 + number.implicitWidth <= tabWidth
+    // The count goes before the name is cut short, and what is hidden goes before
+    // the count.
+    readonly property real _spare: tabWidth - _named - 12
+    readonly property string told: whole.advanceWidth <= _spare ? count : first.advanceWidth <= _spare ? first.text : ""
+    readonly property bool counted: told !== ""
     readonly property real tabWidth: Math.min(_wide, FrameMetrics.tabWidth(board.windowWidth))
     readonly property var rest: ({ x: place.x, y: place.y, w: place.width, h: place.height, k: 1, o: shown ? 1 : 0, tab: tabWidth, bay: 1 })
     property var pose: ({ x: 0, y: 0, w: 100, h: 100, k: 1, o: 0, tab: 0, bay: 0 })
@@ -149,6 +152,8 @@ Sheet {
             }
             // the name's whole length, for a tab that is as long as it
             TextMetrics { id: words; font: name.font; text: paper.title; readonly property real implicitWidth: advanceWidth }
+            TextMetrics { id: whole; font: number.font; text: paper.count }
+            TextMetrics { id: first; font: number.font; text: paper.count.split("    ")[0] }
             Label {
                 id: number
                 objectName: "folderCount"
@@ -157,7 +162,7 @@ Sheet {
                 anchors.leftMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.verticalCenterOffset: 1
-                text: paper.count
+                text: paper.told
                 typeRole: "monoSm"
                 font.pixelSize: 11
                 inkRole: "fg3"

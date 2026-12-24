@@ -103,8 +103,8 @@ ShellRoot {
                     keyClick(start);
                     tryVerify(() => words.activeFocus && words.text === start);
                     keyClick(Qt.Key_Escape);
-                    tryVerify(() => !words.activeFocus && words.text === "");
-                    findChild(main, "fileListPane").forceActiveFocus();
+                    // and the keys are the files' again
+                    tryVerify(() => findChild(main, "fileListPane").activeFocus && words.text === "");
                 }
                 // with "~" after it that is still the home folder
                 keyClick("/");

@@ -300,6 +300,24 @@ ShellRoot {
                 main.clearSearch();
                 tryVerify(() => !main.searchActive);
 
+                // 10d. Nothing found in this folder: one press looks further up, for this
+                // search alone.
+                main.navigate(root + "/sub");
+                tryCompare(main, "currentPath", root + "/sub");
+                commitQuery("report-other");
+                waitSearch(0);
+                const further = () => findChild(main, "lookFurther");
+                tryVerify(() => further().visible && further().text.includes("Home"));
+                wait(400);
+                mouseClick(further());
+                tryVerify(() => main.searchActive && !main.searchPending && main.searchResults.length === 1, 5000,
+                    main.searchRoot + " " + main.searchResults.map(file => file.path) + " " + main.notice);
+                verify(!further().visible && main.searchScope === "here");
+                main.clearSearch();
+                compare(main.askedIn, root + "/sub");
+                main.navigate(root);
+                tryCompare(main, "currentPath", root);
+
                 // 11. Opening a folder result leaves search and opens that folder.
                 openFilter();
                 filterPopup.clearFilters();

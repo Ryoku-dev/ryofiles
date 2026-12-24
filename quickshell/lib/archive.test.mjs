@@ -24,6 +24,7 @@ assert.deepEqual(A.steps(""), []);
 
 assert.equal(A.named(" x "), "x.zip");
 assert.equal(A.named("x.tar.gz"), "x.tar.gz");
+assert.equal(A.named("x.tar.gz.zip"), "x.tar.gz");
 assert.equal(A.named(""), "");
 assert.equal(A.suggest(["/h/a.txt"], "/h", []), "a.zip");
 assert.equal(A.suggest(["/h/.env"], "/h", []), ".env.zip");

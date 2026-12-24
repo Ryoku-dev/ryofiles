@@ -61,6 +61,15 @@ ShellRoot {
                 tryCompare(main.Window.window, "active", true);
                 wait(400);
 
+                // The tab says how many files there are, also when the hidden ones do
+                // not fit in beside them.
+                const sheet = findChild(main, "stage").front, told = findChild(sheet, "folderCount");
+                compare(told.text, "4 items    1 hidden");
+                sheet.count = "4 items    a good many more are hidden";
+                compare(told.text, "4 items");
+                verify(told.visible);
+                sheet.count = main.statusText;
+
                 // 1. Everything in the open folder, the hidden too, and the fields are
                 // as large as their share.
                 keyClick(Qt.Key_M, Qt.ControlModifier);

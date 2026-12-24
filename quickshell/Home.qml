@@ -36,6 +36,9 @@ Item {
     // while a folder grows out of it
     property real fading: 1
     signal opened(string path)
+    signal menuWanted(string path, Item from, real x, real y)
+    // the folder whose menu is open
+    property string chosen: ""
     // a file, in the folder it lies in
     signal shown(string path)
     // what fills a folder, or the whole disk, as a map
@@ -778,6 +781,8 @@ Item {
                         focusPolicy: Qt.TabFocus
                         Accessible.name: modelData.name
                         onClicked: home.opened(modelData.path)
+                        TapHandler { acceptedButtons: Qt.RightButton; onTapped: point => home.menuWanted(place.modelData.path, place, point.position.x, point.position.y) }
+                        Keys.onMenuPressed: home.menuWanted(modelData.path, place, width / 2, height / 2)
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         readonly property alias art: drawn
                         visible: index < home.fitted.folders
@@ -793,7 +798,7 @@ Item {
                             scale: place.down ? 0.97 : 1
                             Behavior on scale { NumberAnimation { duration: Tone.quick } }
                             open: place.lift
-                            chosen: drop.containsDrag
+                            chosen: drop.containsDrag || home.chosen === place.modelData.path
                             readonly property var cover: { void home.news; return Backend.covers[place.modelData.path] || null; }
                             peek: cover ? cover.peek : null
                             prints: cover ? cover.prints : []

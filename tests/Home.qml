@@ -177,6 +177,17 @@ ShellRoot {
                 tryVerify(() => findChild(main, "paneLatest").list.length > 3);
                 wait(700);
                 verify(covered(pane, []).length > 8);
+                // two quick presses on a name there open it, whatever button the first
+                // one brought under the pointer
+                const deep = findChild(main, "paneLatest"), first = deep.list[0].path, line = deep.children.find(child => child.modelData && child.modelData.path === first);
+                const point = line.mapToItem(main, 60, line.height / 2);
+                mouseClick(main, point.x, point.y);
+                mouseClick(main, point.x, point.y);
+                compare(main.selectedPaths.join(), first);
+                tryCompare(main, "drawer", "read");
+                main.closeDrawer();
+                main.clearSelection();
+                wait(600);
                 main.openSearchBar(true);
                 tryVerify(() => findChild(main, "searchField").activeFocus);
                 keyClick("o");
@@ -189,6 +200,14 @@ ShellRoot {
                 main.clearSearch();
                 main.navigate(root);
                 tryVerify(() => main.overview && !stage.turning);
+                // its folders have the menu they have everywhere
+                const menu = findChild(main, "fileMenu"), there = home.folder(root + "/Documents");
+                mouseClick(there, there.width / 2, there.height * 0.7, Qt.RightButton);
+                tryVerify(() => menu.visible && menu.filePath === root + "/Documents" && menu.isFolder);
+                verify(there.chosen);
+                keyClick(Qt.Key_Escape);
+                tryVerify(() => !menu.visible && !there.chosen && main.overview);
+                main.clearSelection();
                 at(root + "/Pictures");
                 const widths = [], note = () => widths.push(home.width);
                 home.widthChanged.connect(note);
