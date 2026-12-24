@@ -196,10 +196,10 @@ Item {
 
     // The keys go through the folders here, and on to the searches kept after them.
     // way: as Board.step takes it
-    function _tile(i) { return i < home.shown.folders ? shelf.itemAt(i) : finds.itemAt(i - home.shown.folders); }
+    function _tile(i) { return i < home.fitted.folders ? shelf.itemAt(i) : finds.itemAt(i - home.fitted.folders); }
     function step(way) {
         let at = -1;
-        const most = home.shown.folders + home.shown.searches;
+        const most = home.fitted.folders + home.fitted.searches;
         for (let i = 0; i < most; i++) if (home._tile(i) && home._tile(i).activeFocus) at = i;
         const by = { left: I18n.rtl ? 1 : -1, right: I18n.rtl ? -1 : 1, up: -keptTile.across, down: keptTile.across }[way];
         const to = way === "home" || at < 0 ? 0 : way === "end" ? most - 1 : by === undefined || at + by < 0 || at + by >= most ? at : at + by;
@@ -218,7 +218,7 @@ Item {
     // ── what shares the tile of folders ──
     // the searches that were kept; none of them is run here
     readonly property var searches: Kept.searches
-    readonly property var shown: Plan.fit(home.kept.length, home.searches.length, keptTile.across * keptTile.down)
+    readonly property var fitted: Plan.fit(home.kept.length, home.searches.length, keptTile.across * keptTile.down)
 
     // ── where they lie ──
     readonly property bool wide: plan.wide
@@ -780,7 +780,7 @@ Item {
                         onClicked: home.opened(modelData.path)
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         readonly property alias art: drawn
-                        visible: index < home.shown.folders
+                        visible: index < home.fitted.folders
                         width: keptTile.side
                         height: width * 0.82 + 28
                         property real lift: hovered || visualFocus || drop.containsDrag ? 1 : 0
@@ -817,7 +817,7 @@ Item {
                 }
                 Repeater {
                     id: finds
-                    model: home.searches.slice(0, home.shown.searches)
+                    model: home.searches.slice(0, home.fitted.searches)
                     KeptTile {
                         required property var modelData
                         width: keptTile.side
