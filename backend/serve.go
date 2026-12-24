@@ -38,7 +38,7 @@ type activeRequest struct {
 func cancelableCommand(cmd string) bool {
 	switch cmd {
 	case commandThumbnail, "mediaInfo", "readText", "shapes", "search", "trash", "emptyTrash", "deleteTrashItem", "restoreTrashItem", "copy", "move", "open",
-		"listArchive", "lookInto", "space", "copies", "alike", "extract", "compress", "gitStatus", "gitBranches", "gitDiff", "gitAdd", "gitDrop", "gitCommit":
+		"listArchive", "lookInto", "space", "copies", "alike", "extract", "compress", "shrink", "gitStatus", "gitBranches", "gitDiff", "gitAdd", "gitDrop", "gitCommit":
 		return true
 	default:
 		return false
@@ -48,7 +48,7 @@ func cancelableCommand(cmd string) bool {
 // longCommand lists the commands that can run for as long as the data is big.
 func longCommand(cmd string) bool {
 	switch cmd {
-	case "copy", "move", "listArchive", "lookInto", "space", "copies", "alike", "extract", "compress", "gitAdd", "gitDrop", "gitCommit", "gitSwitch", "gitBranch", "folderSize", "search", "trash", "emptyTrash", "deleteTrashItem", "restoreTrashItem":
+	case "copy", "move", "listArchive", "lookInto", "space", "copies", "alike", "extract", "compress", "shrink", "gitAdd", "gitDrop", "gitCommit", "gitSwitch", "gitBranch", "folderSize", "search", "trash", "emptyTrash", "deleteTrashItem", "restoreTrashItem":
 		return true
 	default:
 		return false

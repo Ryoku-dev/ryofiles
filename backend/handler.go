@@ -70,6 +70,8 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return gitBranches(ctx, req.Path)
 	case "gitSwitch", "gitBranch":
 		return gitSwitch(ctx, req.Path, req.Name, req.Cmd == "gitBranch", req.Mode)
+	case "shrink":
+		return shrinkPicture(ctx, req.Path, req.Longest, req.Quality)
 	case "link":
 		return linkEntry(req.Path, req.Target)
 	case "move":

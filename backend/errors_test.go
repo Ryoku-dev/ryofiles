@@ -132,6 +132,9 @@ func TestErrorMessageContract(t *testing.T) {
 		msgGitMoved:             "Something else was committed since",
 		msgGitSent:              "This commit is on a server already, so it stays",
 		msgPackUnreadable:       "One of the files cannot be read, so nothing was packed",
+		msgShrinkOptions:        "Choose a size from 16 to 8192 pixels and a quality from 40 to 95",
+		msgShrinkLarge:          "This picture is too large to make smaller here",
+		msgShrinkKind:           "Only JPEG, PNG, GIF, BMP and WebP pictures can be made smaller",
 	}
 	for got, want := range messages {
 		if got != want {

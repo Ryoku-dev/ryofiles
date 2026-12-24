@@ -2174,6 +2174,34 @@ Verified with `TestPauseHoldsACopy`, `TestPausedCopyCancelsClean`,
 `TestPausedJobEndsWhenTheWindowIsGone`, `protocol.test.mjs`, `tests/pause.sh`
 and `tests/old-backend.sh`.
 
+### 2026-12-24, recipes and pictures made smaller
+
+- A recipe is a few steps kept in `kept.json`, a file anybody may write. It is
+  read back by `recipe.js`, which drops a step that is not understood, a path
+  without a leading `/` or with `..`, a name with a slash or a control sign and
+  a number outside its limits. There is no step that runs a program. Every step
+  is an operation the window had already: rename, copy, move, compress, extract,
+  trash and a new one, `shrink`. A recipe asks for `keep-both` when a name is
+  taken, never `replace`, moves only on one disk and ends at the first step that
+  fails. What it did is one entry in the history, and one Undo runs it backwards.
+- `shrink` (apiVersion 5) takes `path`, `longest` (16 to 8192) and `quality`
+  (40 to 95) and makes a smaller copy beside the picture, never over anything. The
+  picture is opened without following a link and has to be a plain file of at most
+  64 MiB and 64 megapixels, of a type its magic bytes agree with. A still that fits
+  the preview caps (2 megapixels, 1 for JPEG) is decoded in process by Go's own
+  decoders; any other goes to the same ffmpeg sandbox the previews use, asked for
+  the size it is to get and never more than 4096, and what comes back is a PNG that
+  Go checks and decodes in full. If the sandbox cannot start the picture is refused,
+  never decoded without it. The copy holds only pixels, no EXIF, place or colour
+  profile. It is written under a hidden random name in the same folder, synced, and
+  put in place with a rename that cannot replace; a stop or a failure removes it.
+  It has the access and the date of the first picture, as a copy has.
+- New words on the wire, all fixed: a size or a quality out of range, a picture that
+  is too large, and a type that cannot be made smaller.
+
+Verified with `TestShrink*`, `recipe.test.mjs`, `history.test.mjs`,
+`protocol.test.mjs` and `tests/recipe.sh`.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

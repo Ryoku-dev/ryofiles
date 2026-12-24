@@ -53,6 +53,8 @@ type Request struct {
 	Text           string   `json:"text,omitempty"`
 	Stamp          string   `json:"stamp,omitempty"`
 	From           int      `json:"from,omitempty"`
+	Longest        int      `json:"longest,omitempty"`
+	Quality        int      `json:"quality,omitempty"`
 }
 
 // Response is one line out. Result stays raw so a new command never has to
