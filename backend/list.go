@@ -26,7 +26,7 @@ func listDir(path string, dates bool) (ListResult, *APIError) {
 
 	entries, err := os.ReadDir(clean)
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-		return ListResult{}, apiError(errReadFailed, msgNoSuchFolder)
+		return ListResult{}, apiError(errNoFolder, msgNoSuchFolder)
 	}
 	if err != nil {
 		return ListResult{}, apiError(errReadFailed, msgCouldNotOpenFolder)

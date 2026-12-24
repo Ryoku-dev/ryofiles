@@ -117,6 +117,34 @@ ShellRoot {
                 tryCompare(main, "currentPath", "trash:");
                 tryVerify(() => main.watchedPath === "");
 
+                // 7. A folder that is taken away while it is open gives way to the
+                // nearest one above it, and Back does not lead into it again.
+                main.navigate(sub);
+                tryCompare(main, "currentPath", sub);
+                runOperation("createFolder", { path: sub, name: "deep" });
+                main.navigate(sub + "/deep");
+                tryVerify(() => main.currentPath === sub + "/deep" && main.watchedPath === main.currentPath);
+                wait(250);
+                runOperation("trash", { path: sub + "/deep" });
+                tryCompare(main, "currentPath", sub, 5000);
+                compare(main.history.slice(-2).join(), "trash:," + sub);
+                // and with what it lies in
+                runOperation("createFolder", { path: sub, name: "deep" });
+                main.navigate(sub + "/deep");
+                tryVerify(() => main.currentPath === sub + "/deep");
+                runOperation("trash", { path: sub });
+                main.refreshListing();
+                tryCompare(main, "currentPath", root, 5000);
+                tryVerify(() => names().includes("alpha.txt"));
+                verify(main.notice.includes("deep") && !main.noticeIsError, main.notice);
+                compare(main.pathSteps[main.pathSteps.length - 1].path, root);
+                compare(main.history[main.historyIndex], root);
+                // a place that was typed wrong leaves the open one alone
+                main.navigate(root + "/nothing/here");
+                tryVerify(() => main.noticeIsError);
+                compare(main.currentPath, root);
+                compare(main.history[main.historyIndex], root);
+
                 console.log("LiveRefresh passed");
                 Qt.quit();
             }

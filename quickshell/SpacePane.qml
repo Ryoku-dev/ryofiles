@@ -71,7 +71,12 @@ FocusScope {
             root.told = told;
             if (first) arrive.restart();
             Backend.overview(path, got => { if (path === root.path) root._used = got.total - got.free; });
-        }, message => { if (path === root.path) root.problem = message; });
+        }, message => {
+            if (path !== root.path) return;
+            // what was counted before is not there to be shown any more
+            root.told = null;
+            root.problem = message;
+        });
     }
     function go(path) {
         if (path === root.path) return;

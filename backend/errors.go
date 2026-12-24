@@ -14,6 +14,7 @@ const (
 	errBadDecoder         = "bad_decoder"
 	errBadPath            = "bad_path"
 	errReadFailed         = "read_failed"
+	errNoFolder           = "no_folder"
 	errExists             = "exists"
 	errOperation          = "operation_failed"
 	errUnknownCommand     = "unknown_command"

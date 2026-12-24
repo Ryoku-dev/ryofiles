@@ -16,7 +16,7 @@ func TestFailedReadsReturnSafeMessages(t *testing.T) {
 	missing := filepath.Join(home, "SECRET_MISSING_FOLDER")
 
 	_, apiErr := listDir(missing, false)
-	if apiErr == nil || apiErr.Code != errReadFailed {
+	if apiErr == nil || apiErr.Code != errNoFolder {
 		t.Fatalf("listDir error = %+v", apiErr)
 	}
 	if apiErr.Message != msgNoSuchFolder {

@@ -1148,10 +1148,33 @@ DesignScope {
         const target = path || window.currentPath;
         const owner = tabId || window.activeTabId;
         const id = target === Protocol.trashLocation ? Backend.listTrash()
-            : Backend.listDir(target, null, null, window.daysView || Config.sortKey === "modified");
+            : Backend.listDir(target, null, (message, code) => window._unlisted = {
+                path: target, gone: code === Protocol.codes.noFolder,
+                late: owner !== window.activeTabId || window._tabListingPending[owner] !== id
+            }, window.daysView || Config.sortKey === "modified");
         window._listingOwners[id] = owner;
         window._tabListingPending[owner] = id;
         return id;
+    }
+    // the listing that failed last, for onFailed
+    property var _unlisted: null
+    // The open folder was taken away, by an undo or by another program: the nearest
+    // one above it that is still there opens in its place, also in the way back.
+    property string _above: ""
+    property string _gone: ""
+    function _stepUp(gone) {
+        if (!window._above) window._gone = gone;
+        const above = Files.dirname(gone), at = window.historyIndex, history = window.history.slice();
+        // an empty mount point is no place to be
+        window._above = history[at] = /^\/(run\/)?media(\/[^/]*)?$/.test(above) ? window.homePath : above;
+        if (history[at - 1] === window._above) {
+            history.splice(at, 1);
+            window.historyIndex = at - 1;
+        }
+        window.history = history;
+        window.arrival = null;
+        window.trail = "";
+        window.refreshListing(window._above);
     }
 
     function tabTitle(path) {
@@ -1171,7 +1194,7 @@ DesignScope {
                 continue;
             }
             next.push(Object.assign({}, tab, {
-                title: window.tabTitle(window.currentPath),
+                title: window.placeTitle(window.currentPath),
                 path: window.currentPath,
                 history: window.history.slice(),
                 historyIndex: window.historyIndex,
@@ -1244,7 +1267,7 @@ DesignScope {
         window._syncActiveTab();
         const id = window.nextTabId++;
         const tab = {
-            id: id, title: window.tabTitle(dest), path: dest,
+            id: id, title: window.placeTitle(dest), path: dest,
             history: [dest], historyIndex: 0, files: seed,
             searchText: "", searchBarOpen: false, selectedPaths: [], selectionAnchor: "",
             searchActive: false, searchResults: [], searchRoot: "",
@@ -3134,7 +3157,7 @@ DesignScope {
         if (ownerId !== window.activeTabId) {
             window.tabs = window.tabs.map(tab => tab.id === ownerId
                 ? Object.assign({}, tab, {
-                    path: path, title: window.tabTitle(path), files: decorated
+                    path: path, title: window.placeTitle(path), files: decorated
                 })
                 : tab);
             if (window.creationRefresh && window.creationRefresh.id === id)
@@ -3159,7 +3182,10 @@ DesignScope {
         // earlier failure cannot stick at the bottom of the pane. A
         // listing older than the protected refresh must not clear it.
         // What was done stays told, with its Undo, until the reader goes on.
-        if ((window.noticeIsError && !window._holdError || !samePlace) && (window.partialRefresh < 0 || id > window.partialRefresh))
+        const stepped = path === window._above;
+        window._above = "";
+        if (stepped && (!window.notice || window.noticeIsError)) window.setNotice(I18n.tr("%1 is no longer there").arg(Files.basename(window._gone)), false);
+        else if ((window.noticeIsError && !window._holdError || !samePlace && !stepped) && (window.partialRefresh < 0 || id > window.partialRefresh))
             window.setNotice("", false);
         if (!samePlace) window.clearSelection();
         if (window.arrival) {
@@ -3300,8 +3326,13 @@ DesignScope {
                 }
                 return;
             }
+            const at = window.historyIndex, failed = window._unlisted;
+            if (kind === Protocol.kinds.listDir && failed) {
+                window._unlisted = null;
+                if (failed.late) return;
+                if (failed.gone && failed.path !== "/" && failed.path === window.history[at] && (failed.path === window.currentPath || failed.path === window._above)) return window._stepUp(failed.path);
+            }
             // the folder never opened, so Back and Forward must not hold it
-            const at = window.historyIndex;
             if (kind === Protocol.kinds.listDir) window.unread = window.history[at] === window.currentPath;
             if (kind === Protocol.kinds.listDir && window.history[at] !== window.currentPath && window.history.length > 1) {
                 window.history = window.history.filter((path, index) => index !== at);
@@ -3421,7 +3452,7 @@ DesignScope {
     function _restoredTab(raw) {
         return {
             id: raw.id,
-            title: window.tabTitle(raw.path),
+            title: window.placeTitle(raw.path),
             path: raw.path,
             history: raw.history.slice(),
             historyIndex: raw.historyIndex,
