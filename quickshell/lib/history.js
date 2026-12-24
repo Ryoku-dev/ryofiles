@@ -6,10 +6,14 @@
 // undo or redo command runs.
 var MAX_ENTRIES = 50;
 
-var KINDS = ["rename", "move", "trash", "restore", "copy", "link", "create", "permissions", "extract", "compress", "commit", "branch"];
+var KINDS = ["rename", "move", "trash", "restore", "copy", "link", "create", "permissions", "extract", "compress", "commit", "branch", "shrink", "recipe"];
 
 // what these made says how in its fields
-var MADE = ["extract", "compress", "commit", "branch"];
+var MADE = ["extract", "compress", "commit", "branch", "shrink"];
+
+// A recipe is the parts of its steps, each one the entry that step would have made
+// by itself. Git is no part of one, nor is a recipe.
+function inRecipe(kind) { return kind !== "recipe" && kind !== "commit" && kind !== "branch"; }
 
 function make() {
     return { undo: [], redo: [] };
@@ -54,6 +58,14 @@ function normalizeItem(kind, item) {
 function normalizeEntry(entry) {
     if (!entry || KINDS.indexOf(entry.kind) < 0) return null;
     if (!entry.items || typeof entry.items.length !== "number") return null;
+    if (entry.kind === "recipe") {
+        var made = [];
+        for (var p = 0; p < entry.items.length; p++) {
+            var part = entry.items[p] && inRecipe(entry.items[p].kind) ? normalizeEntry(entry.items[p]) : null;
+            if (part) made.push(part);
+        }
+        return made.length ? { kind: "recipe", name: typeof entry.name === "string" ? entry.name : "", items: made } : null;
+    }
     var clean = [];
     for (var i = 0; i < entry.items.length; i++) {
         if (validItem(entry.kind, entry.items[i]))
@@ -115,6 +127,13 @@ function stepsFor(entry, direction) {
     var kind = normalized.kind;
     // git does and undoes these, not a file operation
     if (kind === "commit" || kind === "branch") return null;
+    // the last thing done is the first to be taken back
+    if (kind === "recipe") {
+        var order = isUndo ? normalized.items.slice().reverse() : normalized.items;
+        return { kind: kind, command: "recipe", name: normalized.name, parts: order.map(function (part) {
+            return { part: part, plan: stepsFor(part, direction) };
+        }) };
+    }
     var steps = [];
     var command = kind;
 
@@ -151,7 +170,7 @@ function stepsFor(entry, direction) {
         return { kind: kind, command: command, steps: steps };
     }
 
-    if (kind === "extract" || kind === "compress") {
+    if (kind === "extract" || kind === "compress" || kind === "shrink") {
         command = isUndo ? "trash" : kind;
         for (var m = 0; m < normalized.items.length; m++) {
             var made = normalized.items[m];
@@ -274,6 +293,31 @@ function applyResult(state, direction, succeededItems) {
         : { undo: nextTarget, redo: nextSource };
 }
 
+// A recipe that was taken back or done again as far as it got. done and left are
+// parts as they stand in the entry, oldest first: what went through, and what is
+// still to go. Taking back leaves the earlier parts where they were, doing again
+// the later ones.
+function applyRecipe(state, direction, done, left) {
+    var base = state || make();
+    var isUndo = direction === "undo";
+    if (!isUndo && direction !== "redo") return base;
+    var source = isUndo ? base.undo : base.redo;
+    var target = isUndo ? base.redo : base.undo;
+    if (!source || !source.length) return base;
+
+    var entry = source[source.length - 1];
+    var nextSource = source.slice(0, source.length - 1);
+    var nextTarget = target ? target.slice() : [];
+    var rest = normalizeEntry({ kind: "recipe", name: entry.name, items: left });
+    var went = normalizeEntry({ kind: "recipe", name: entry.name, items: done });
+    if (rest) nextSource.push(rest);
+    if (went) nextTarget.push(went);
+    if (nextTarget.length > MAX_ENTRIES) nextTarget = nextTarget.slice(nextTarget.length - MAX_ENTRIES);
+    return isUndo
+        ? { undo: nextSource, redo: nextTarget }
+        : { undo: nextTarget, redo: nextSource };
+}
+
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         MAX_ENTRIES: MAX_ENTRIES,
@@ -284,6 +328,7 @@ if (typeof module !== "undefined" && module.exports) {
         peekUndo: peekUndo,
         peekRedo: peekRedo,
         stepsFor: stepsFor,
-        applyResult: applyResult
+        applyResult: applyResult,
+        applyRecipe: applyRecipe
     };
 }

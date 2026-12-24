@@ -253,4 +253,56 @@ assert.equal(full.undo[0].items[0].from, "/d/10");
     assert.equal(History.canUndo(History.push(History.make(), { kind: "commit", items: [{ from: "/repo", to: "abc" }] })), false);
     assert.deepEqual(History.applyResult(state, "undo", entry.items).redo, [entry]);
 }
+
+// A recipe is one entry that holds the entries of its steps. Taking it back runs them
+// the other way round, the last first.
+{
+    const parts = [
+        { kind: "create", items: [{ path: "/q/2026-12", command: "createFolder" }] },
+        { kind: "shrink", items: [{ from: "/p/a.jpg", to: "/p/a 1920.jpg", fields: { path: "/p/a.jpg", longest: 1920, quality: 82 } }] },
+        { kind: "move", items: [{ from: "/p/a 1920.jpg", to: "/q/2026-12/a 1920.jpg" }] },
+        { kind: "trash", items: [{ from: "/p/a.jpg", to: "/trash/a.jpg" }] }
+    ];
+    const entry = { kind: "recipe", name: "Web", items: parts };
+    let state = History.push(History.make(), entry);
+    assert.deepEqual(History.peekUndo(state), entry);
+    const undo = History.stepsFor(entry, "undo");
+    assert.deepEqual(undo.parts.map(one => [one.part.kind, one.plan.command]), [["trash", "restoreTrashItem"], ["move", "move"], ["shrink", "trash"], ["create", "trash"]]);
+    assert.deepEqual(undo.parts[2].plan.steps[0].fields, { path: "/p/a 1920.jpg" });
+    assert.deepEqual(undo.parts[1].plan.steps[0].fields, { path: "/q/2026-12/a 1920.jpg", target: "/p", noCrossDevice: true });
+    const redo = History.stepsFor(entry, "redo");
+    assert.deepEqual(redo.parts.map(one => [one.part.kind, one.plan.command]), [["create", "createFolder"], ["shrink", "shrink"], ["move", "move"], ["trash", "trash"]]);
+    assert.deepEqual(redo.parts[1].plan.steps[0].fields, { path: "/p/a.jpg", longest: 1920, quality: 82 });
+    assert.deepEqual(redo.parts[0].plan.steps[0].fields, { path: "/q", name: "2026-12" });
+
+    // all of it taken back: it moves to the other side whole
+    let after = History.applyRecipe(state, "undo", parts, []);
+    assert.equal(after.undo.length, 0);
+    assert.deepEqual(History.peekRedo(after), entry);
+    assert.deepEqual(History.peekUndo(History.applyRecipe(after, "redo", parts, [])), entry);
+
+    // it stopped after two: the first two stay to be taken back, the others can be done again
+    after = History.applyRecipe(state, "undo", parts.slice(2), parts.slice(0, 2));
+    assert.deepEqual(History.peekUndo(after).items.map(part => part.kind), ["create", "shrink"]);
+    assert.deepEqual(History.peekRedo(after).items.map(part => part.kind), ["move", "trash"]);
+    assert.equal(History.peekUndo(after).name, "Web");
+    // nothing went through: it stays where it was
+    after = History.applyRecipe(state, "undo", [], parts);
+    assert.deepEqual(History.peekUndo(after), entry);
+    assert.equal(History.canRedo(after), false);
+
+    // a recipe is no part of a recipe, nor is git, and a part that is nothing is dropped
+    assert.equal(History.push(History.make(), { kind: "recipe", items: [{ kind: "recipe", items: parts }] }).undo.length, 0);
+    assert.equal(History.push(History.make(), { kind: "recipe", items: [{ kind: "commit", items: [{ from: "/r", to: "a", fields: {} }] }, { kind: "move", items: [] }] }).undo.length, 0);
+    assert.deepEqual(History.peekUndo(History.push(History.make(), { kind: "recipe", items: [{ kind: "move", items: [] }, parts[2]] })).items, [parts[2]]);
+    assert.equal(History.peekUndo(History.push(History.make(), { kind: "recipe", items: [parts[2]] })).name, "");
+}
+
+// What a picture made smaller left is a new file: taking it back puts that into the Trash.
+{
+    const entry = { kind: "shrink", items: [{ from: "/p/a.jpg", to: "/p/a 1920.jpg", fields: { path: "/p/a.jpg", longest: 1920, quality: 82 } }] };
+    assert.equal(History.stepsFor(entry, "undo").command, "trash");
+    assert.equal(History.stepsFor(entry, "redo").command, "shrink");
+    assert.equal(History.canUndo(History.push(History.make(), { kind: "shrink", items: [{ from: "/p/a.jpg", to: "/p/b.jpg" }] })), false);
+}
 console.log("ok history");
