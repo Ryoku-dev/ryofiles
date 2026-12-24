@@ -88,19 +88,19 @@ FocusScope {
                 root._lists = Object.assign({}, root._lists, { [folder]: entries.map(entry => entry.name) });
             }, () => { root._lists = Object.assign({}, root._lists, { [folder]: null }); });
         });
+        // the days, a batch at a time, until every file has one
         if (plan.waiting && !root._asked["\u0000dates"]) {
             root._asked["\u0000dates"] = true;
             const wanted = root.files.map(file => file.path).filter(path => root._dates[path] === undefined).slice(0, 2000);
-            Backend.stat(wanted, stats => {
-                const next = Object.assign({}, root._dates);
-                stats.forEach(stat => { next[stat.path] = stat.error ? 0 : stat.modified; });
-                wanted.forEach(path => { if (next[path] === undefined) next[path] = 0; });
-                root._dates = next;
-            }, () => {
+            if (!wanted.length) return;
+            const known = (stats, failed) => {
                 const next = Object.assign({}, root._dates);
                 wanted.forEach(path => { next[path] = 0; });
+                if (!failed) stats.forEach(stat => { if (!stat.error) next[stat.path] = stat.modified; });
                 root._dates = next;
-            });
+                root._asked["\u0000dates"] = false;
+            };
+            Backend.stat(wanted, stats => known(stats, false), () => known([], true));
         }
     }
     onFilesChanged: root._asked["\u0000dates"] = false

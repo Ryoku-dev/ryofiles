@@ -145,6 +145,17 @@ ShellRoot {
                 keyClick(Qt.Key_Up, Qt.AltModifier);
                 compare(steps(), "shrink,move");
                 verify(main.recipeKept);
+                // by the hand: the plate is taken by its sign and let go lower down
+                const grip = pane.stepAt(0).handle;
+                mousePress(grip, 120, 26);
+                mouseMove(grip, 120, 40, 20);
+                mouseMove(grip, 120, 80, 20);
+                mouseMove(grip, 120, 110, 20);
+                mouseRelease(grip, 120, 110);
+                tryVerify(() => steps() === "move,shrink");
+                pane.stepAt(0).handle.forceActiveFocus(Qt.TabFocusReason);
+                keyClick(Qt.Key_Down, Qt.AltModifier);
+                tryVerify(() => steps() === "shrink,move");
                 pane.stepAt(1).handle.forceActiveFocus(Qt.TabFocusReason);
                 keyClick(Qt.Key_Delete);
                 tryVerify(() => steps() === "shrink");
@@ -154,7 +165,7 @@ ShellRoot {
                 // done stays done and one Undo takes it back.
                 main.recipeChange(0, Object.assign({}, main.recipeSteps[0], { longest: 1280 }));
                 choose();
-                tryCompare(pane.files, "length", 4);
+                tryVerify(() => pane.files.length === 4);
                 // the files stay what they were while the picture is taken from under them
                 main._recipeFor = main.recipeFiles;
                 Backend.operation("trash", { path: home + "/P/c.png" }, () => {});
@@ -165,11 +176,22 @@ ShellRoot {
                 said("Step 1 stopped");
                 verify(main.noticeIsError && main.noticeUndo);
                 compare(list(home + "/P"), "a 1280.jpg,a.jpg,b 1280.jpg,b.jpg,notes.txt");
-                keyClick(Qt.Key_Escape);
                 main.activeListing.forceActiveFocus();
                 main.undo();
                 tryVerify(() => list(home + "/P") === "a.jpg,b.jpg,notes.txt", 15000, main.notice);
                 verify(!main.noticeIsError);
+
+                // A stop ends it where it is, whatever was done can still be taken back.
+                choose();
+                tryVerify(() => pane.files.length === 3);
+                pane.enter();
+                tryVerify(() => part("recipeRun").enabled);
+                keyClick(Qt.Key_Return);
+                part("recipeRun").clicked();
+                tryVerify(() => !pane.running, 20000);
+                verify(!main.noticeIsError);
+                main.undo();
+                tryVerify(() => list(home + "/P") === "a.jpg,b.jpg,notes.txt", 15000, main.notice);
 
                 // 9. A kept recipe that holds a step nobody understands says so, and
                 // opens at its button without running.

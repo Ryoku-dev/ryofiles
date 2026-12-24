@@ -64,8 +64,10 @@ QtObject {
                 root._on = false;
                 root.step = -1;
                 root.done = result.ok ? steps.length : Math.max(0, result.failed);
-                root.ended = result.ok ? "done" : result.stopped ? "stopped" : "failed";
-                root.finished({ ok: result.ok, stopped: !!result.stopped, failed: result.failed, message: result.message || "",
+                // a request that was told to stop answers with an error of its own
+                const stopped = !result.ok && (!!result.stopped || root._stop);
+                root.ended = result.ok ? "done" : stopped ? "stopped" : "failed";
+                root.finished({ ok: result.ok, stopped: stopped, failed: result.failed, message: result.message || "",
                     parts: Recipe.parts(told), finals: result.state.items.map(item => item.path), count: total });
             });
         return true;
