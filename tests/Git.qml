@@ -146,12 +146,18 @@ ShellRoot {
                 tryCompare(pane, "branching", false);
                 verify(pane.shown);
 
-                // 8. Words that were begun wait in their own repository.
+                // 8. What another program writes in the open folder shows by itself.
+                Quickshell.execDetached(["sh", "-c", "echo more > \"$0\"", home + "/cards/late.txt"]);
+                tryVerify(() => names().includes("late.txt:new:none"), 5000, names());
+                Quickshell.execDetached(["rm", home + "/cards/late.txt"]);
+                tryVerify(() => !names().includes("late.txt"), 5000, names());
+
+                // 9. Words that were begun wait in their own repository.
                 main.navigate(home + "/cards/src");
                 tryCompare(findChild(pane, "commitWords"), "text", "Begun");
                 verify(pane.shown && pane.repo.said === "");
 
-                // 9. Outside of a repository there is no chip and no drawer.
+                // 10. Outside of a repository there is no chip and no drawer.
                 main.navigate(home);
                 tryCompare(main, "drawer", "");
                 tryCompare(chip, "visible", false);

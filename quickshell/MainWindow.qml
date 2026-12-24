@@ -687,6 +687,7 @@ DesignScope {
     // Operations refresh whichever view is showing: the folder listing or the
     // active recursive search.
     function refreshCurrentView(keepSelection = false) {
+        repository.refresh();
         if (window.searchActive) {
             window.runSearch(window.searchText, window.searchFilters, keepSelection);
             return -1;
@@ -2648,6 +2649,7 @@ DesignScope {
         }
         function onDirChanged(path, names, listing, content) {
             if (path !== window.watchedPath) return;
+            repository.changed();
             const base = path === "/" ? "/" : path + "/";
             if (content && names && names.length > 0) {
                 for (let i = 0; i < names.length; i++) {

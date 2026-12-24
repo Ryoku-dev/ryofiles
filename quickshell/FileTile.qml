@@ -181,7 +181,9 @@ Item {
                 property bool stays: false
                 active: tile.mark !== "" || stays
                 onLoaded: stays = true
-                x: I18n.rtl ? -5 : pos.width - width + 5
+                // on a line it goes by the sign, which is as wide for every file
+                readonly property real reach: tile.row && tile.wordless ? pos.width / 2 + 13 : pos.width + 5
+                x: I18n.rtl ? pos.width - reach : reach - width
                 y: tile.row ? pos.height - height + 4 : -5
                 sourceComponent: GitSign {
                     objectName: "gitSign"

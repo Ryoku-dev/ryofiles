@@ -39,6 +39,10 @@ Item {
     onPathChanged: root.said = ""
     function refresh() { if (root.folder !== "") soon.restart(); }
     Timer { id: soon; interval: 90; onTriggered: root._ask() }
+    // Files are written while the folder is open, perhaps by a build without a
+    // pause: ask now and then, and never while an answer is on its way.
+    function changed() { if (root.folder !== "" && !later.running) later.start(); }
+    Timer { id: later; interval: 400; onTriggered: root._asked ? restart() : root._ask() }
     Connections {
         target: Backend
         function onGitChanged() { root.refresh(); }
@@ -51,11 +55,12 @@ Item {
         if (root.busy) return;
         Backend.cancel(root._asked);
         root._asked = Backend.gitStatus(folder, status => {
+            root._asked = 0;
             if (folder !== root.folder) return;
             root._eager = ({});
             root.status = status.root === "" ? null : status;
             root.tick++;
-        }, () => { if (folder === root.folder) root.status = null; });
+        }, () => { root._asked = 0; if (folder === root.folder) root.status = null; });
     }
     Component.onDestruction: Backend.cancel(root._asked)
 

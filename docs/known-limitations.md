@@ -92,7 +92,9 @@ than fixed ad hoc.
 - Git: no push, fetch, merge, deleting a branch or throwing changes away. Whole
   files are committed, not parts of one. A repository of another user is left
   alone. Files kept with git-lfs or another filter can show as changed when
-  they are not, because the filter does not run for a look. The list holds
+  they are not, because the filter does not run for a look. What another program
+  writes deeper in the repository shows when the window gets the keyboard, or
+  with F5. The list holds
   2000 files, and a repository git needs more than 8 seconds for is not asked
   again.
 - What fills a folder: other disks mounted in there are left out, and said so. It adds up everything before it shows a number. A file with
