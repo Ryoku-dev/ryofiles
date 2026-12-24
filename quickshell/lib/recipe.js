@@ -24,6 +24,13 @@ function folder(value) {
     const parts = value.split("/").filter(part => part !== "");
     return parts.some(part => part === "." || part === "..") ? "" : "/" + parts.join("/");
 }
+// Where a step puts things: a whole path, "." for the folder each file lies in,
+// or "./Name" for a folder beside it, so that a kept recipe works in any folder.
+function target(value) {
+    if (value === ".") return value;
+    if (typeof value === "string" && value.slice(0, 2) === "./") return value.length > 2 && nameOf(value.slice(2)) ? value : "";
+    return folder(value);
+}
 // A name for one file: no slash, no control sign.
 function nameOf(value) { return _text(value, 200) && value.indexOf("/") < 0 && value.trim() === value && value !== "." && value !== ".."; }
 
@@ -54,7 +61,7 @@ function step(raw) {
         break;
     case "copy":
     case "move": {
-        const to = raw.to === undefined ? _fail : folder(raw.to) || _fail;
+        const to = raw.to === undefined ? _fail : target(raw.to) || _fail;
         out = { do: raw.do, to: to, under: _field(raw, "under", "", value => unders.indexOf(value) >= 0) };
         break;
     }
@@ -71,8 +78,8 @@ function step(raw) {
     return Object.keys(out).some(key => out[key] === _fail) ? null : out;
 }
 
-// A new step of this kind with the usual settings; here is the folder it works in.
-function fresh(kind, here) { return step({ do: kind, to: folder(here) || "/" }); }
+// A new step of this kind with the usual settings; where is the folder it puts things into.
+function fresh(kind, where) { return step({ do: kind, to: target(where) || "." }); }
 
 // What a kept recipe holds: { steps, dropped }. A step that is not understood
 // is dropped and counted, so the pane can say so; the rest still works.
@@ -227,17 +234,21 @@ function flow(draft, files, host, told, finished) {
         const move = one.do === "move", out = state.items.slice();
         const wanted = [];
         let undated = 0;
+        const folders = [], need = where => { if (folders.indexOf(where) < 0) folders.push(where); };
         for (const item of state.items) {
-            let where = one.to;
+            const base = one.to === "." ? item.folder : one.to.charAt(0) === "." ? _join(item.folder, one.to.slice(2)) : one.to;
+            let where = base;
             if (one.under !== "") {
-                if (item.mod > 0) where = _join(one.to, stamp(item.mod, one.under)); else undated++;
+                if (item.mod > 0) where = _join(base, stamp(item.mod, one.under)); else undated++;
             }
-            if (move && where === item.folder) note(at, "there", { name: item.name }); else wanted.push({ item: item, where: where });
+            if (move && where === item.folder) note(at, "there", { name: item.name });
+            else {
+                if (base !== item.folder) need(base);
+                if (where !== item.folder) need(where);
+                wanted.push({ item: item, where: where });
+            }
         }
         if (undated) note(at, "undated", { count: undated });
-        const folders = [];
-        if (wanted.length) folders.push(one.to);
-        wanted.forEach(row => { if (row.where !== one.to && folders.indexOf(row.where) < 0) folders.push(row.where); });
         everyFolder(at, folders, failure => {
             if (failure) return done(failure);
             each(wanted, (row, i, next) => {
@@ -450,16 +461,16 @@ function parts(done) {
     return out.map(part => ({ kind: part.kind, items: part.items }));
 }
 
-// The starting three for a reader who has kept none. here: the open folder.
-function starters(here) {
+// The starting three for a reader who has kept none. small: the name of the folder for smaller pictures.
+function starters(small) {
     return [
-        { key: "small", steps: [{ do: "shrink", longest: 1920, quality: 82 }, { do: "move", to: folder(here + "/Small") || "/", under: "" }] },
+        { key: "small", steps: [{ do: "shrink", longest: 1920, quality: 82 }, { do: "move", to: target("./" + small) || ".", under: "" }] },
         { key: "pack", steps: [{ do: "zip", name: "" }, { do: "trash" }] },
-        { key: "month", steps: [{ do: "move", to: folder(here) || "/", under: "month" }] }
+        { key: "month", steps: [{ do: "move", to: ".", under: "month" }] }
     ];
 }
 
 if (typeof module !== "undefined" && module.exports)
     module.exports = { most: most, kinds: kinds, sizes: sizes, range: range, unders: unders, letters: letters, step: step, read: read, clean: clean, same: same,
-        fresh: fresh, folder: folder, nameOf: nameOf, usesDates: usesDates, shrinkable: shrinkable, stamp: stamp, archiveStem: archiveStem, zipName: zipName,
+        fresh: fresh, folder: folder, target: target, nameOf: nameOf, usesDates: usesDates, shrinkable: shrinkable, stamp: stamp, archiveStem: archiveStem, zipName: zipName,
         flow: flow, plan: plan, execute: execute, parts: parts, starters: starters };

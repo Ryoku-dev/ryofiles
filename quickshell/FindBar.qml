@@ -150,11 +150,8 @@ Item {
 
     // ── its size ──
     readonly property int line: 34
-    // a round plate bends in at its corners: the rows keep clear of the arc, 8 below its top
-    readonly property real hug: {
-        const corner = Lithic.partCorner("search", root.width, root.height);
-        return corner > 8 ? corner - Math.sqrt(Math.max(0, corner * corner - (corner - 8) * (corner - 8))) : 0;
-    }
+    // however tall it grows, its corners stay those of the slim line
+    readonly property real corner: Lithic.partCorner("search", root.width, root.line)
     readonly property real more: (work.visible && !root.asking ? work.height + 18 : 0)
     readonly property real wide: Math.min(root.room, root.asking || field.activeFocus ? 596 : root.open ? 460 : root.tasks.length ? 420
         : (root.telling ? Math.max(380, tale.implicitWidth + (undo.visible ? undo.width + 8 : 0) + 160) : 380) + (tray.visible ? tray.width : 0)
@@ -194,6 +191,7 @@ Item {
         id: plate
         anchors.fill: parent
         part: "search"
+        cut: root.corner
         fill: Lithic.mix(Tone.side, Lithic.fg, (Lithic.dark ? 0.12 : 0.07) + (root.asking ? 0.08 : touch.hovered ? 0.015 : 0))
         ChiselColorBehavior on fill { duration: Lithic.style.motion.hoverIn }
         // it never lets a press through to the files behind
@@ -212,8 +210,6 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.margins: 10
-            anchors.leftMargin: Math.max(10, root.hug)
-            anchors.rightMargin: Math.max(10, root.hug)
             anchors.bottom: row.top
             height: implicitHeight
             tasks: root.tasks
@@ -442,6 +438,7 @@ Item {
         readonly property bool known: root.shelf.holds(root.transfer.paths)
         anchors.fill: parent
         part: "search"
+        cut: root.corner
         fill: Lithic.mix(plate.fill, Tone.accent, over.containsDrag ? 0.34 : 0.13)
         strokeWidth: 1.5
         strokeColor: over.containsDrag ? Tone.accent : Lithic.alpha(Tone.accent, 0.5)

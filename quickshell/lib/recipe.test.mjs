@@ -25,7 +25,8 @@ assert.deepEqual(recipe.read({ steps: [{ do: "rename" }] }).steps[0], { do: "ren
 // a new step is whole, and a copy starts in the folder asked for
 for (const kind of recipe.kinds) assert.equal(recipe.fresh(kind, "/a/b").do, kind);
 assert.deepEqual(recipe.fresh("copy", "/a/b/"), { do: "copy", to: "/a/b", under: "" });
-assert.deepEqual(recipe.fresh("move", "nonsense"), { do: "move", to: "/", under: "" });
+assert.deepEqual(recipe.fresh("move", "nonsense"), { do: "move", to: ".", under: "" });
+assert.equal(recipe.fresh("move", "./New folder").to, "./New folder");
 assert.equal(recipe.fresh("run", "/a"), null);
 
 // a step that is not understood is dropped, the others stay, and it is counted
@@ -56,6 +57,8 @@ assert.deepEqual(recipe.read(kept.parse(kept.text(list))[0].data).steps, recipe.
 assert.equal(recipe.folder("/a/b/"), "/a/b");
 assert.equal(recipe.folder("/"), "/");
 assert.equal(recipe.folder("a"), "");
+// beside the files is one name, never a way out of their folder
+assert.deepEqual([".", "./Small", "/a//b/", "./", "./.", "./..", "./a/b", "../a", "./ a", "a", 5].map(recipe.target), [".", "./Small", "/a/b", "", "", "", "", "", "", "", ""]);
 assert.equal(recipe.folder("/a\n"), "");
 assert.ok(recipe.shrinkable("A.JPG") && recipe.shrinkable("a.b.webp") && !recipe.shrinkable("a.avif") && !recipe.shrinkable("jpg") && !recipe.shrinkable("a.svg"));
 assert.ok(recipe.usesDates([{ do: "move", to: "/a", under: "month" }]) && recipe.usesDates([{ do: "rename", pattern: "{date}" }]) && !recipe.usesDates([{ do: "trash" }]));
@@ -344,8 +347,18 @@ assert.equal(recipe.stamp(stamp(2026, 12, 3), "year"), "2026");
 }
 
 // the three to begin with all read back whole
-for (const one of recipe.starters("/home/me/Pictures")) assert.equal(recipe.read({ steps: one.steps }).dropped, 0, one.key);
-assert.equal(recipe.starters("/home/me/Pictures")[0].steps[1].to, "/home/me/Pictures/Small");
-assert.equal(recipe.starters("/")[0].steps[1].to, "/Small");
+for (const one of recipe.starters("Small")) assert.equal(recipe.read({ steps: one.steps }).dropped, 0, one.key);
+assert.equal(recipe.starters("Small")[0].steps[1].to, "./Small");
+
+// beside the files means the folder of each of them, in whichever folder the recipe runs
+{
+    const host = disk({ "/a/1.txt": "text", "/b/2.txt": "text", "/b/Small": "dir" });
+    const shown = plan([{ do: "move", to: "./Small", under: "" }], files(["/a/1.txt", "text", 1], ["/b/2.txt", "text", 1]), host);
+    assert.deepEqual(shown.rows.map(row => row.folder), ["/a/Small", "/b/Small"]);
+    assert.deepEqual(shown.notes.filter(note => note.code === "made").map(note => note.folder), ["/a/Small"]);
+    const month = plan([{ do: "move", to: ".", under: "month" }], files(["/a/1.txt", "text", 1e9]), host);
+    assert.deepEqual([month.rows[0].folder, month.notes.length], ["/a/2001-09", 1]);
+    assert.deepEqual(plan([{ do: "move", to: ".", under: "" }], files(["/a/1.txt", "text", 1]), host).notes.map(note => note.code), ["there"]);
+}
 
 console.log("ok recipe");

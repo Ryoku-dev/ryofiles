@@ -77,9 +77,9 @@ FocusScope {
         visible: !root.last
         x: I18n.rtl ? root.width - 16 - plate.width / 2 - 0.5 : 16 + plate.width / 2 - 0.5
         y: plate.y + plate.height + 1
-        width: 1
+        width: 1.5
         height: root.height - y + 1
-        color: root.phase === "done" ? Tone.accent : Tone.guide
+        color: root.phase === "done" ? Tone.accent : Tone.guideLit
         Behavior on color { ColorAnimation { duration: Tone.move } }
     }
 

@@ -115,16 +115,28 @@ FocusScope {
 
     // ── the words for each step ──
     function place(path) { return path === root.home ? I18n.tr("Home") : Places.label(path); }
+    function placed(move, to, under) {
+        if (to === "." && under !== "") return under === "month" ? (move ? I18n.tr("Move into a folder per month") : I18n.tr("Copy into a folder per month"))
+            : move ? I18n.tr("Move into a folder per year") : I18n.tr("Copy into a folder per year");
+        if (to === ".") return move ? I18n.tr("Leave them where they are") : I18n.tr("Copy beside them");
+        const name = to.charAt(0) === "." ? to.slice(2) : root.place(to);
+        if (under === "month") return (move ? I18n.tr("Move into %1, a folder per month") : I18n.tr("Copy into %1, a folder per month")).arg(name);
+        if (under === "year") return (move ? I18n.tr("Move into %1, a folder per year") : I18n.tr("Copy into %1, a folder per year")).arg(name);
+        if (to.charAt(0) === ".") return (move ? I18n.tr("Move into %1, beside them") : I18n.tr("Copy into %1, beside them")).arg(name);
+        return (move ? I18n.tr("Move into %1") : I18n.tr("Copy into %1")).arg(name);
+    }
     function sentence(step) {
         switch (step.do) {
-        case "rename": return step.find !== "" ? I18n.tr("Rename: change %1 to %2").arg(step.find).arg(step.into) : I18n.tr("Rename as %1").arg(step.pattern);
+        case "rename":
+            if (step.find !== "" && step.into === "") return I18n.tr("Rename: take out %1").arg(step.find);
+            if (step.find !== "") return I18n.tr("Rename: change %1 to %2").arg(step.find).arg(step.into || "\u2205");
+            if (step.pattern.trim() === "{name}") return step.letters ? I18n.tr("Rename: change the letters") : I18n.tr("Rename: say how");
+            return I18n.tr("Rename as %1").arg(step.pattern.replace(/\{name\}/g, "\u2039" + I18n.tr("Name") + "\u203a")
+                .replace(/\{date\}/g, "\u2039" + I18n.tr("Date") + "\u203a").replace(/\{n\}/g, "\u2039" + I18n.tr("Number") + "\u203a"));
         case "shrink": return I18n.tr("Make smaller: at most %1 px").arg(step.longest);
         case "copy":
-            return step.under === "month" ? I18n.tr("Copy into %1, a folder per month").arg(root.place(step.to))
-                : step.under === "year" ? I18n.tr("Copy into %1, a folder per year").arg(root.place(step.to)) : I18n.tr("Copy into %1").arg(root.place(step.to));
         case "move":
-            return step.under === "month" ? I18n.tr("Move into %1, a folder per month").arg(root.place(step.to))
-                : step.under === "year" ? I18n.tr("Move into %1, a folder per year").arg(root.place(step.to)) : I18n.tr("Move into %1").arg(root.place(step.to));
+            return root.placed(step.do === "move", step.to, step.under);
         case "zip": return step.name === "" ? I18n.tr("Pack into a zip") : I18n.tr("Pack into %1").arg(step.name);
         case "extract": return I18n.tr("Unpack the archives");
         }

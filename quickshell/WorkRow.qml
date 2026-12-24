@@ -76,35 +76,48 @@ Rectangle {
         acceptedButtons: Qt.NoButton
     }
 
+    // The row is its own meter: it fills from the side the words begin at, goes
+    // grey while it is held, and lights up for a moment when it goes on.
+    readonly property color plane: Lithic.mix(Tone.side, Lithic.fg, Lithic.dark ? 0.19 : 0.13)
+    readonly property real corner: Lithic.partCorner("card", width, height)
     CutRect {
         anchors.fill: parent
-        cut: Tone.rowCut
-        fill: Tone.card
-        strokeWidth: 1
-        strokeColor: Tone.cardStroke
+        part: "card"
+        fill: rowHover.containsMouse ? Lithic.mix(row.plane, Lithic.fg, 0.04) : row.plane
+        Behavior on fill { ColorAnimation { duration: Tone.quick } }
     }
-
     CutRect {
-        anchors.fill: parent
-        cut: Tone.rowCut
-        fill: Tone.hover
-        opacity: rowHover.containsMouse ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+        id: filled
+        objectName: "workMeter"
+        readonly property real free: row.width - width
+        // its far corners come when it gets to those of the row
+        readonly property real far: Math.max(0, row.corner - free)
+        anchors.left: parent.left
+        height: parent.height
+        width: Math.max(row.fillRatio === 0 ? 0 : row.corner * 2, row.width * (row.fillRatio < 0 ? 0.35 : Math.min(1, row.fillRatio)))
+        Behavior on width { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
+        visible: width > 0
+        design: Lithic.style.shape === "round" ? "native" : ""
+        cutTopLeft: I18n.rtl ? far : row.corner
+        cutBottomLeft: I18n.rtl ? far : row.corner
+        cutTopRight: I18n.rtl ? row.corner : far
+        cutBottomRight: I18n.rtl ? row.corner : far
+        readonly property color busy: Lithic.mix(Tone.chosenFill, row.task.failed ? Lithic.jasper : Tone.accent, row.task.failed ? 0.4 : 0.08 + 0.4 * Math.max(0, row.lift))
+        fill: Lithic.mix(busy, Lithic.mix(row.plane, Lithic.fg, 0.14), Math.max(0, Math.min(1, row.quiet)))
     }
 
     Row {
         id: tools
         anchors.right: parent.right
-        anchors.rightMargin: 4
-        anchors.top: parent.top
-        anchors.topMargin: 3
+        anchors.rightMargin: 6
+        anchors.verticalCenter: parent.verticalCenter
         spacing: 2
 
         PaneTool {
             id: pauseButton
             objectName: "pauseTool"
-            width: 26
-            height: 26
+            width: 28
+            height: 28
             visible: row.canPause && Progress.pausable(row.task)
             glyph: row.held ? "play_arrow" : "pause"
             accessibleName: row.held ? I18n.tr("Go on") : I18n.tr("Pause")
@@ -114,8 +127,8 @@ Rectangle {
         PaneTool {
             id: stopButton
             objectName: "stopTool"
-            width: 26
-            height: 26
+            width: 28
+            height: 28
             glyph: "close"
             tint: row.task.failed ? Lithic.jasper : "transparent"
             accessibleName: row.task.finished ? I18n.tr("Close work item") : I18n.tr("Stop")
@@ -126,16 +139,17 @@ Rectangle {
     Label {
         id: name
         anchors.left: parent.left
-        anchors.leftMargin: Tone.navInset
+        anchors.leftMargin: 12
         anchors.right: tools.left
         anchors.rightMargin: 6
-        anchors.top: parent.top
-        anchors.topMargin: 4
+        anchors.bottom: parent.verticalCenter
         height: 18
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
         text: row.task.label
         typeRole: "detail"
+        font.pixelSize: 13
+        font.weight: Font.Medium
         inkRole: row.task.failed ? "jasper" : "fg"
     }
 
@@ -143,43 +157,17 @@ Rectangle {
         id: detail
         objectName: "workStatus"
         anchors.left: parent.left
-        anchors.leftMargin: Tone.navInset
-        anchors.right: parent.right
-        anchors.rightMargin: Tone.navInset
-        anchors.top: name.bottom
+        anchors.leftMargin: 12
+        anchors.right: tools.left
+        anchors.rightMargin: 6
+        anchors.top: parent.verticalCenter
         height: 16
         verticalAlignment: Text.AlignVCenter
         text: row.status
         typeRole: "caption"
-        inkRole: "fg3"
+        font.pixelSize: 11
+        inkRole: "fg2"
+        elide: Text.ElideRight
         numeric: true
-    }
-
-    // The meter: it rests in a calmer colour when held, and goes on with a small push.
-    Item {
-        id: track
-        objectName: "workMeter"
-        anchors.left: parent.left
-        anchors.leftMargin: Tone.navInset
-        anchors.right: parent.right
-        anchors.rightMargin: Tone.navInset
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 2
-        height: 7
-
-        Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            height: 3
-            color: Tone.line
-        }
-        Rectangle {
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.width * (row.fillRatio < 0 ? 0.35 : row.fillRatio)
-            height: 3 + 3 * Math.max(0, row.lift)
-            color: row.task.failed ? Lithic.jasper : Lithic.mix(Tone.accent, Lithic.fg3, 0.7 * Math.max(0, row.quiet))
-        }
     }
 }

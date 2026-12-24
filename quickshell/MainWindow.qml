@@ -859,7 +859,7 @@ DesignScope {
     }
     function recipeAdd(kind) {
         if (window.recipeSteps.length >= Recipe.most) return;
-        const step = Recipe.fresh(kind, Config.beside || window.workPath);
+        const step = Recipe.fresh(kind, Config.beside || "./" + I18n.tr("New folder"));
         if (!step) return;
         const made = window._recipeWithIds([step])[0];
         // told first, so that its plate knows it is new when it is made
@@ -883,7 +883,7 @@ DesignScope {
         window.recipeSteps = next;
     }
     function recipeStart(key) {
-        const one = Recipe.starters(Config.beside ? window.workPath : window.workPath).find(item => item.key === key);
+        const one = Recipe.starters(I18n.tr("Small")).find(item => item.key === key);
         if (!one) return;
         window.recipeFresh = 0;
         window.recipeSteps = window._recipeWithIds(one.steps);
@@ -3796,9 +3796,9 @@ DesignScope {
                 onOpened: path => { outsideClickArea.spend(); window.navigate(path); }
                 onShown: path => { outsideClickArea.spend(); window.showFile(path); }
                 onMapped: path => window.openSpace(path)
-            onSearchOpened: id => window.openKept(id)
-            onSearchRenamed: (id, name) => Kept.change(id, { name: name })
-            onSearchForgotten: id => window.forgetKept(id)
+                onSearchOpened: id => window.openKept(id)
+                onSearchRenamed: (id, name) => Kept.change(id, { name: name })
+                onSearchForgotten: id => window.forgetKept(id)
             }
 
             Stage {

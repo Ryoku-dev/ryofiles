@@ -28,9 +28,9 @@ Item {
 
     readonly property bool hasCompleted: root.tasks.some(task => task.finished)
     readonly property int rowHeight: Progress.rowHeight
-    readonly property int rowSpacing: 2
+    readonly property int rowSpacing: 4
     readonly property int bottomPadding: 2
-    readonly property int toggleHeight: 26
+    readonly property int toggleHeight: 30
     readonly property var pauses: Progress.pauses(root.tasks)
     // one press for all of them, once two can be held
     readonly property bool pauseAllShown: root.canPause && root.pauses.count >= 2
@@ -122,9 +122,9 @@ Item {
             id: pauseAllButton
             objectName: "pauseAll"
             anchors.left: parent.left
-            anchors.leftMargin: 4
+            anchors.leftMargin: 0
             anchors.verticalCenter: parent.verticalCenter
-            tall: 22
+            tall: 24
             visible: root.pauseAllShown
             text: root.pauses.paused < root.pauses.count ? I18n.tr("Pause all") : I18n.tr("Go on with all")
             onClicked: root.pauseAll(root.pauses.paused < root.pauses.count)
