@@ -12,3 +12,4 @@ singleton FrameMetrics FrameMetrics.qml
 singleton Ink Ink.qml
 singleton Clock Clock.qml
 singleton Kept Kept.qml
+Store 1.0 Store.qml

@@ -421,6 +421,7 @@ updater helper does, and the Go backend keeps its no-network rule.
 - `tests/tabs.sh`, `tests/search.sh` and `tests/live-refresh.sh` cover folder tabs, recursive search and live refresh
 - `tests/session.sh` covers cold boot on the home folder and tabs restoring across launches
 - `tests/file-creation.sh` checks creation, collisions and cancellation in a disposable home
+- `tests/disk.sh` checks that the window never waits for a busy disk (needs a C compiler)
 - `tests/device-mount.sh` checks device mounting and safe eject with fake pinned helpers
 - `reuse lint` checks the repository's copyright and license metadata with the [REUSE tool](https://reuse.software/)
 - `tests/licensing.sh` checks the packaged notices and the offline About dialog in a disposable home

@@ -3512,20 +3512,17 @@ DesignScope {
         window._syncActiveTab();
         window._savingSession = false;
         sessionSaveTimer.stop();
-        sessionFile.setText(Session.serialize({
+        sessionFile.keep(Session.serialize({
             activeTabId: window.activeTabId,
             tabs: window.tabs,
             workspace: window.workspaceId
         }, window.homePath));
     }
 
-    FileView {
-        id: sessionFile
-        path: window.sessionPath
-        blockLoading: true
-        blockWrites: true
-        atomicWrites: true
-        printErrors: false
+    Store { id: sessionFile; path: window.sessionPath }
+    function _settle() {
+        window.saveSession();
+        for (const kept of [sessionFile, Config, Kept]) kept.settle();
     }
 
     Timer {
@@ -3538,7 +3535,7 @@ DesignScope {
     Connections {
         target: window.appWindow
         function onClosing(close) {
-            window.saveSession();
+            window._settle();
         }
     }
 
@@ -3548,7 +3545,7 @@ DesignScope {
         window.refreshDevices();
     }
     Component.onDestruction: {
-        window.saveSession();
+        window._settle();
         Backend.cancelThumbnails();
     }
     Timer {

@@ -85,14 +85,12 @@ Item {
         root.list = list;
         if (root._foreign) aside.setText(root._foreign);
         root._foreign = "";
-        file.setText(Rules.text(list));
+        file.keep(Rules.text(list));
     }
-    FileView {
+    function settle() { file.settle(); }
+    Store {
         id: file
         path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/ryofiles/kept.json"
-        blockLoading: true
-        atomicWrites: true
-        printErrors: false
         watchChanges: true
         onFileChanged: reload()
         onLoaded: {

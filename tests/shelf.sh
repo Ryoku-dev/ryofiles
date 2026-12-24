@@ -28,4 +28,4 @@ grep -q 'Shelf passed' "$scratch/log"
 if grep -E 'TypeError|ReferenceError|Binding loop' "$scratch/log"; then exit 1; fi
 [[ $(cd "$at" && find . -name '*.txt' -not -path './.local/*' | LC_ALL=C sort | tr '\n' ' ') == "./A/one.txt ./A/stays.txt ./B/b.txt ./C/b.txt ./C/c.txt " ]]
 # it is still there after the window is closed
-grep -q '^shelf=.*/home/B/b.txt' "$scratch/config/ryofiles/view.ini"
+grep -q '"shelf":"[^}]*/home/B/b.txt' "$scratch/config/ryofiles/view.json"

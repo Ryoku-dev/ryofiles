@@ -30,4 +30,4 @@ env -i PATH="$PATH" HOME="$at" LANG=C.UTF-8 \
 
 grep -q 'Beside passed' "$scratch/log"
 if grep -E 'TypeError|ReferenceError|Binding loop' "$scratch/log"; then exit 1; fi
-grep -q '^beside=.*/home/A$' "$scratch/config/ryofiles/view.ini"
+grep -q '"beside":"[^"]*/home/A"' "$scratch/config/ryofiles/view.json"

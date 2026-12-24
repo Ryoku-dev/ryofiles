@@ -4,6 +4,7 @@
 pragma Singleton
 import QtQuick
 import QtCore
+import Quickshell
 import Lithic
 import "../lib/viewsize.js" as ViewSize
 import "../lib/places.js" as Places
@@ -31,9 +32,9 @@ QtObject {
     readonly property string sidebarIconColours: layout.sidebarIconColours === "category"
         ? "category" : "wallpaper"
 
-    readonly property Settings layout: Settings {
-        location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation)
-            + "/ryofiles/view.ini"
+    id: config
+
+    readonly property QtObject layout: QtObject {
         property bool gridView: true
         property bool detailsView: false
         property bool daysView: false
@@ -57,6 +58,45 @@ QtObject {
         property string trusted: "[]"
         property string shelf: "[]"
         property string beside: ""
+    }
+
+    // Kept in view.json. Qt's own Settings waits for the disk in the thread that draws,
+    // up to a second at a time, so it only reads what an older Ryofiles left in view.ini.
+    readonly property string _folder: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/ryofiles/"
+    readonly property var _names: Object.keys(layout).filter(name => name !== "objectName" && typeof layout[name] !== "function")
+    readonly property Store _store: Store { path: config._folder + "view.json" }
+    readonly property Timer _soon: Timer { interval: 300; onTriggered: config._save() }
+    readonly property Component _older: Component { Settings { location: "file://" + encodeURI(config._folder) + "view.ini" } }
+    function _save() {
+        const all = {};
+        for (const name of config._names) all[name] = layout[name];
+        config._store.keep(JSON.stringify(all));
+    }
+    // before the window goes
+    function settle() {
+        if (config._soon.running) {
+            config._soon.stop();
+            config._save();
+        }
+        config._store.settle();
+    }
+    Component.onCompleted: {
+        let saved = null;
+        try {
+            saved = JSON.parse(config._store.text());
+        } catch (error) {
+            const older = config._older.createObject(config);
+            saved = {};
+            for (const name of config._names) {
+                const value = older.value(name), kind = typeof layout[name];
+                if (value !== undefined && value !== null) saved[name] = kind === "boolean" ? String(value) === "true" : kind === "number" ? Number(value) : String(value);
+            }
+            older.destroy();
+        }
+        for (const name of config._names) {
+            if (saved && typeof saved[name] === typeof layout[name] && saved[name] === saved[name]) layout[name] = saved[name];
+            layout[name + "Changed"].connect(config._soon.restart);
+        }
     }
     readonly property var pinnedPlaces: Places.parse(layout.customPlaces)
     // the ways to look at a folder

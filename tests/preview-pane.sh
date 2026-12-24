@@ -47,5 +47,5 @@ env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
     timeout 45 "${RYOKU_QS:-qs}" -p "$scratch/quickshell" 2>&1 | tee "$scratch/log"
 
 grep -q 'Preview passed' "$scratch/log"
-grep -q '^showDetails=true' "$scratch/config/ryofiles/view.ini"
+grep -q '"showDetails":true' "$scratch/config/ryofiles/view.json"
 [[ $(ls "$scratch/cache/ryofiles/thumbnails/normal/"*.png | wc -l) -ge 1 ]]
