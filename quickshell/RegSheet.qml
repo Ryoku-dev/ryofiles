@@ -43,7 +43,8 @@ Canvas {
         }
         c.fillStyle = Lithic.alpha(root.ink, root.dark ? 0.32 : 0.36);
         var m = root.margin;
-        [[m, m], [root.width - m, m], [m, root.height - m], [root.width - m, root.height - m]].forEach(function (p) {
+        // the close button stands in the top right corner
+        [[m, m], [m, root.height - m], [root.width - m, root.height - m]].forEach(function (p) {
             c.fillRect(p[0] - 6, p[1], 13, 1);
             c.fillRect(p[0], p[1] - 6, 1, 13);
         });
