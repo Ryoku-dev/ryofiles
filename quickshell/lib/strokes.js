@@ -37,7 +37,9 @@ var signs = {
     edit: "M5 19l1-4.500L16 4.500l3.500 3.500L9.500 18zM13.500 7l3.500 3.500",
     keep: "M7 4h10v16l-5-4l-5 4z",
     audio_file: "M9 18V6l10-2v12M9 18a2.500 2.500 0 1 1-5 0a2.500 2.500 0 0 1 5 0zM19 16a2.500 2.500 0 1 1-5 0a2.500 2.500 0 0 1 5 0z",
-    folder_zip: "M4 6h6l2 2.500h8V19H4zM15 9v2M15 13v2"
+    folder_zip: "M4 6h6l2 2.500h8V19H4zM15 9v2M15 13v2",
+    content_copy: "M9 8h11v12H9zM6 16H4V4h11v2",
+    unarchive: "M4 6h6l2 2.500h8V19H4zM12 17v-5M9.500 14.500l2.500-2.500l2.500 2.500"
 };
 function sign(name) { return Object.prototype.hasOwnProperty.call(signs, name) ? signs[name] : ""; }
 

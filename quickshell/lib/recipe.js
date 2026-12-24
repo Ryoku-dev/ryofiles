@@ -71,6 +71,9 @@ function step(raw) {
     return Object.keys(out).some(key => out[key] === _fail) ? null : out;
 }
 
+// A new step of this kind with the usual settings; here is the folder it works in.
+function fresh(kind, here) { return step({ do: kind, to: folder(here) || "/" }); }
+
 // What a kept recipe holds: { steps, dropped }. A step that is not understood
 // is dropped and counted, so the pane can say so; the rest still works.
 function read(data) {
@@ -458,5 +461,5 @@ function starters(here) {
 
 if (typeof module !== "undefined" && module.exports)
     module.exports = { most: most, kinds: kinds, sizes: sizes, range: range, unders: unders, letters: letters, step: step, read: read, clean: clean, same: same,
-        folder: folder, nameOf: nameOf, usesDates: usesDates, shrinkable: shrinkable, stamp: stamp, archiveStem: archiveStem, zipName: zipName,
+        fresh: fresh, folder: folder, nameOf: nameOf, usesDates: usesDates, shrinkable: shrinkable, stamp: stamp, archiveStem: archiveStem, zipName: zipName,
         flow: flow, plan: plan, execute: execute, parts: parts, starters: starters };

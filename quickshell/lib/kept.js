@@ -80,7 +80,7 @@ function meant(list, line) {
 
 // The sign of what a kept search looks for, and of each step of a recipe.
 var kindSigns = { image: "image", video: "movie", audio: "music_note", dir: "folder", archive: "folder_zip" };
-var stepSigns = { rename: "edit", shrink: "image", copy: "folder", move: "go", zip: "folder_zip", extract: "folder_zip", trash: "delete" };
+var stepSigns = { rename: "edit", shrink: "image", copy: "content_copy", move: "go", zip: "folder_zip", extract: "unarchive", trash: "delete" };
 function sign(search) { return kindSigns[search && (search.type || (search.filters && search.filters.type))] || "description"; }
 
 if (typeof module !== "undefined" && module.exports)

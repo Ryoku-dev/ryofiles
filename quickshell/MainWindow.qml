@@ -33,6 +33,7 @@ import "lib/places.js" as Places
 import "lib/prefetch.js" as Prefetch
 import "lib/reader.js" as Reader
 import "lib/session.js" as Session
+import "lib/recipe.js" as Recipe
 
 DesignScope {
     id: window
@@ -789,9 +790,161 @@ DesignScope {
         window._setWindow({ tabs: made, active: first.id, beside: missing.indexOf(data.beside) >= 0 ? "" : data.beside, shelf: data.shelf, workspace: item.id });
         window.setNotice(I18n.tr("%1 is open").arg(item.name) + (lost > 0 ? "    " + tell : ""), false, () => window._setWindow(was));
     }
-    function openRecipe(item) { console.warn("not built yet"); }
+    // ── recipes: steps for chosen files, kept under a name ──
+    // the draft the drawer shows; each step has an id of its own for the drawer
+    property var recipeSteps: []
+    property string recipeName: ""
+    property int recipeKeptId: 0
+    property int recipeDropped: 0
+    property int recipeFresh: -1
+    property int _recipeIds: 0
+    property int _recipeTask: 0
+    // files chosen in the second folder, or the ones a run holds on to
+    property var _recipeFor: null
+    property bool _recipeHold: false
+    readonly property var recipePane: recipeLoader.item
+    readonly property var recipeFiles: {
+        if (window.drawer !== "recipe") return [];
+        if (window._recipeFor) return window._recipeFor;
+        const chosen = {};
+        window.selectedPaths.forEach(path => chosen[path] = true);
+        return window.shownFiles.filter(file => chosen[file.path]);
+    }
+    readonly property bool recipeKept: {
+        const item = window.recipeKeptId ? Kept.find(window.recipeKeptId) : null;
+        return !!item && (window.recipeName === "" || window.recipeName === item.name) && Recipe.same(window.recipeSteps, item.data.steps || []);
+    }
+    onDrawerChanged: {
+        if (window.drawer === "recipe") window._recipeHold = true;
+        else if (window._recipeHold) recipeHold.restart();
+    }
+    Timer { id: recipeHold; interval: 420; onTriggered: window._recipeHold = false }
+
+    function _recipeWithIds(steps) { return steps.map(step => Object.assign({}, step, { id: ++window._recipeIds })); }
+    function _recipeShow(focus) {
+        if (!window.usingBackend) return false;
+        if (window.atTrash) { window.setNotice(I18n.tr("Recipes do not run in the Trash"), true); return false; }
+        if (window.drawer !== "recipe") window._recipeFor = window.atBeside ? besidePane.rows.filter(file => besidePane.chosen.includes(file.path)) : null;
+        window.openDrawer("recipe");
+        if (window.drawer === "recipe") Qt.callLater(() => { if (window.recipePane) focus(window.recipePane); });
+        return true;
+    }
+    function _recipeLoad(item) {
+        const read = item ? Recipe.read(item.data) : { steps: [], dropped: 0 };
+        window.recipeSteps = window._recipeWithIds(read.steps);
+        window.recipeName = item ? item.name : "";
+        window.recipeKeptId = item ? item.id : 0;
+        window.recipeDropped = read.dropped;
+        window.recipeFresh = -1;
+    }
+    // a kept one shows its steps closed and its preview, ready to run
+    function openRecipe(item) {
+        if (recipeRunner.running) return;
+        if (window.drawer !== "recipe" || window.recipeKeptId !== (item ? item.id : 0)) window._recipeLoad(item);
+        window._recipeShow(pane => pane.enter());
+    }
     // null begins a new one
-    function editRecipe(item) { console.warn("not built yet"); }
+    function editRecipe(item) {
+        if (recipeRunner.running) return;
+        window._recipeLoad(item);
+        window._recipeShow(pane => pane.enterEdit());
+    }
+    // from the menu of the chosen files: what is being built goes on
+    function openRecipes() {
+        if (recipeRunner.running) return;
+        if (window.drawer !== "recipe" && window.recipeSteps.length === 0 && window.recipeKeptId === 0) window._recipeLoad(null);
+        window._recipeShow(pane => pane.enterEdit());
+    }
+    function recipeAdd(kind) {
+        if (window.recipeSteps.length >= Recipe.most) return;
+        const step = Recipe.fresh(kind, Config.beside || window.workPath);
+        if (!step) return;
+        const made = window._recipeWithIds([step])[0];
+        window.recipeSteps = window.recipeSteps.concat([made]);
+        window.recipeFresh = made.id;
+    }
+    function recipeChange(index, step) {
+        if (!window.recipeSteps[index]) return;
+        const next = window.recipeSteps.slice();
+        next[index] = Object.assign({}, step, { id: window.recipeSteps[index].id });
+        window.recipeSteps = next;
+    }
+    function recipeRemove(index) {
+        window.recipeSteps = window.recipeSteps.filter((step, at) => at !== index);
+    }
+    function recipeMove(from, to) {
+        if (from === to || !window.recipeSteps[from] || !window.recipeSteps[to]) return;
+        const next = window.recipeSteps.slice();
+        next.splice(to, 0, next.splice(from, 1)[0]);
+        window.recipeSteps = next;
+    }
+    function recipeStart(key) {
+        const one = Recipe.starters(Config.beside ? window.workPath : window.workPath).find(item => item.key === key);
+        if (!one) return;
+        window.recipeSteps = window._recipeWithIds(one.steps);
+        if (window.recipeName === "") window.recipeName = ({ small: I18n.tr("Smaller pictures"), pack: I18n.tr("Pack and tidy"), month: I18n.tr("Sort by month") })[key] || "";
+        window.recipeFresh = -1;
+    }
+    function recipeKeep() {
+        const data = { steps: Recipe.clean(window.recipeSteps) };
+        if (!data.steps.length) return;
+        const name = window.recipeName.trim() || I18n.tr("Recipe");
+        let item = window.recipeKeptId ? Kept.find(window.recipeKeptId) : null;
+        if (item) Kept.change(item.id, { name: name, data: data });
+        else item = Kept.add("recipe", name, data);
+        if (!item) return window.setNotice(I18n.tr("There is no room for another recipe"), true);
+        window.recipeKeptId = item.id;
+        window.recipeName = Kept.find(item.id).name;
+        window.setNotice(I18n.tr("Kept %1").arg(window.recipeName), false);
+    }
+
+    // run it: one step after the other, the way the window does each by itself
+    function runRecipe() {
+        const pane = window.recipePane;
+        if (!pane || !pane.ready || recipeRunner.running || window.undoBusy) return;
+        const steps = Recipe.clean(window.recipeSteps);
+        window._recipeFor = window.recipeFiles;
+        window._recipeTask = window.startTask("recipe", window.recipeName || I18n.tr("Recipe"), steps.length);
+        window._taskStops[window._recipeTask] = () => recipeRunner.stop();
+        recipeRunner.start(steps, pane.sources.map(file => Object.assign({}, file, { mod: file.mod || 0 })));
+    }
+    function _recipeEnded(report) {
+        const id = window._recipeTask, name = window.recipeName || I18n.tr("Recipe");
+        delete window._taskStops[id];
+        window._recipeFor = null;
+        if (report.stopped) window.dismissTask(id); else window.finishTask(id, report.ok);
+        if (report.parts.length) {
+            window.record({ kind: "recipe", name: name, items: report.parts });
+            window._recipeTold(report.parts);
+        }
+        besidePane.load();
+        window.clearSelection();
+        const listing = window.refreshCurrentView();
+        if (!window.searchActive && report.finals.length) window.arrival = { select: report.finals };
+        if (report.ok) {
+            window.setNotice(report.count === 1 ? I18n.tr("%1: 1 file done").arg(name) : I18n.tr("%1: %2 files done").arg(name).arg(report.count), false);
+        } else {
+            const at = window.recipeSteps[report.failed] ? report.failed + 1 : 0;
+            window.setNotice(report.stopped ? I18n.tr("Stopped at step %1").arg(at) : I18n.tr("Step %1 stopped: %2").arg(at).arg(report.message || I18n.tr("Operation failed")), !report.stopped);
+            // what was done can still be taken back
+            window.noticeUndo = report.parts.length > 0;
+            if (report.parts.length && listing) window.partialRefresh = listing;
+        }
+    }
+    // the shelf and the clipboard hear of what moved, as they do for each step alone
+    function _recipeTold(parts) {
+        for (const part of parts) {
+            if (part.kind === "rename" || part.kind === "move") shelf.follow(part.items.map(item => ({ from: item.from, to: item.to })));
+            if (part.kind === "rename" || part.kind === "move") window.pruneCarried(part.items.map(item => item.from));
+            else if (part.kind === "trash") window.pruneClipboard(part.items.map(item => item.from));
+        }
+    }
+    RecipeRun {
+        id: recipeRunner
+        onDoneChanged: window.tasks = Progress.update(window.tasks, window._recipeTask, task => Object.assign({}, task, { done: recipeRunner.done }))
+        onPartChanged: window.tasks = Progress.share(window.tasks, window._recipeTask, recipeRunner.part)
+        onFinished: report => window._recipeEnded(report)
+    }
 
     function _applySearch(ownerId, id, result) {
         delete window._searchOwners[id];
@@ -1216,6 +1369,7 @@ DesignScope {
         if (command === "setPermissions") return I18n.tr("Changing permissions");
         if (command === "extract") return I18n.tr("Extracting");
         if (command === "compress") return I18n.tr("Compressing");
+        if (command === "shrink") return I18n.tr("Making smaller");
         if (command === "createFile" || command === "createFolder" || command === "createDocument")
             return I18n.tr("Creating");
         return I18n.tr("Working");
@@ -1575,12 +1729,46 @@ DesignScope {
         Qt.callLater(() => window._recorded = false);
     }
 
+    // What one undone or redone step leaves for the history: the items that
+    // went through. The shelf and the clipboard hear of what moved.
+    function _stepDone(plan, direction, step, result, pruned) {
+        let items;
+        if (step.items) {
+            items = step.items.slice();
+        } else if (step.record) {
+            const record = Object.assign({}, step.record);
+            // made again, it may have got another free name
+            if (step.record.fields && plan.command === plan.kind && typeof result === "string" && result) record.to = result;
+            items = [record];
+        } else {
+            let itemFrom = step.from;
+            let itemTo = step.to;
+            if (plan.command === "trash" && typeof result === "string" && result) {
+                // A fresh trash action creates a new Trash path, so
+                // keep the endpoint current for the next undo/redo.
+                if (plan.kind === "trash" && direction === "redo") itemTo = result;
+                else if (plan.kind === "restore" && direction === "undo") itemFrom = result;
+            }
+            items = [{ from: itemFrom, to: itemTo }];
+        }
+        if (plan.kind === "rename") shelf.follow(step.renamed || [{ from: step.source, to: step.dest }]);
+        if (step.renamed) {
+            window.pruneCarried(step.fields.paths);
+        } else if (step.prune !== undefined) {
+            if (step.prune) pruned.push(step.prune);
+        } else {
+            pruned.push(step.source);
+        }
+        return items;
+    }
+
     function applyHistory(direction) {
         if (window.undoBusy) return;
         const entry = direction === "undo"
             ? History.peekUndo(window.operationHistory)
             : History.peekRedo(window.operationHistory);
         if (entry && (entry.kind === "commit" || entry.kind === "branch")) return window._applyGit(direction, entry.kind, entry.items[0]);
+        if (entry && entry.kind === "recipe") return window._applyRecipe(direction, entry);
         const plan = History.stepsFor(entry, direction);
         if (!plan || !plan.steps.length) return;
 
@@ -1596,32 +1784,7 @@ DesignScope {
             (step, callback) => Backend.operation(command, step.fields, (ok, code, message, result) => {
                 if (ok) {
                     completed++;
-                    if (step.items) {
-                        succeeded.push(...step.items);
-                    } else if (step.record) {
-                        const record = Object.assign({}, step.record);
-                        // made again, it may have got another free name
-                        if (step.record.fields && command === plan.kind && typeof result === "string" && result) record.to = result;
-                        succeeded.push(record);
-                    } else {
-                        let itemFrom = step.from;
-                        let itemTo = step.to;
-                        if (command === "trash" && typeof result === "string" && result) {
-                            // A fresh trash action creates a new Trash path, so
-                            // keep the endpoint current for the next undo/redo.
-                            if (plan.kind === "trash" && direction === "redo") itemTo = result;
-                            else if (plan.kind === "restore" && direction === "undo") itemFrom = result;
-                        }
-                        succeeded.push({ from: itemFrom, to: itemTo });
-                    }
-                    if (plan.kind === "rename") shelf.follow(step.renamed || [{ from: step.source, to: step.dest }]);
-                    if (step.renamed) {
-                        window.pruneCarried(step.fields.paths);
-                    } else if (step.prune !== undefined) {
-                        if (step.prune) pruned.push(step.prune);
-                    } else {
-                        pruned.push(step.source);
-                    }
+                    succeeded.push(...window._stepDone(plan, direction, step, result, pruned));
                 }
                 if (tracked) window.advanceTask(taskId, 1);
                 callback(ok, code, message);
@@ -1724,6 +1887,59 @@ DesignScope {
         if (kind === "branch") repository.go(item.from, name, false, () => over([item], I18n.tr("Now on %1").arg(name)), fail);
         else if (direction === "undo") repository.uncommit(item.from, item.to, () => over([item], I18n.tr("Took the commit back")), fail);
         else repository.recommit(item.from, item.fields.text, commit => over([Object.assign({}, item, { to: commit })], I18n.tr("Committed again")), fail);
+    }
+
+    // A recipe is taken back, or done again, part by part, the last part first
+    // when taken back. The first part that fails stops the rest; what went
+    // through stays told, and what did not stays to be done.
+    function _applyRecipe(direction, entry) {
+        const plan = History.stepsFor(entry, direction);
+        if (!plan || !plan.parts.length) return;
+        const undo = direction === "undo", name = plan.name || I18n.tr("Recipe");
+        const forward = undo ? plan.parts.slice().reverse() : plan.parts;
+        const outcome = forward.map(one => ({ done: [], left: one.part.items.slice() }));
+        const pruned = [];
+        let failed = "", slot = 0;
+        window.undoBusy = true;
+        const taskId = window.startTask("recipe", undo ? I18n.tr("Taking back %1").arg(name) : I18n.tr("Doing %1 again").arg(name), plan.parts.length);
+        const over = () => {
+            window.undoBusy = false;
+            window.finishTask(taskId, !failed);
+            const done = [], left = [];
+            forward.forEach((one, at) => {
+                if (outcome[at].done.length) done.push({ kind: one.part.kind, items: outcome[at].done });
+                if (outcome[at].left.length) left.push({ kind: one.part.kind, items: outcome[at].left });
+            });
+            window.operationHistory = History.applyRecipe(window.operationHistory, direction, done, left);
+            window._lateHistory.splice(0).forEach(window.record);
+            if (pruned.length) window.pruneClipboard(pruned);
+            if (!failed) return window.finishOperation(true, "", undo ? I18n.tr("Took back %1").arg(name) : I18n.tr("Did %1 again").arg(name));
+            besidePane.load();
+            const listing = window.refreshCurrentView(true);
+            window.setNotice((undo ? I18n.tr("Stopped taking back %1: %2") : I18n.tr("Stopped doing %1 again: %2")).arg(name).arg(failed), true);
+            if (listing) window.partialRefresh = listing;
+        };
+        const next = () => {
+            if (failed || slot >= plan.parts.length) return over();
+            const one = plan.parts[slot++], mine = outcome[undo ? plan.parts.length - slot : slot - 1];
+            const steps = one.plan.steps;
+            let at = 0;
+            const send = () => {
+                if (at >= steps.length) { window.advanceTask(taskId, 1); return next(); }
+                const step = steps[at++];
+                const took = items => { mine.done.push(...items); mine.left = step.items ? [] : mine.left.slice(1); send(); };
+                const go = () => Backend.operation(one.plan.command, step.fields, (ok, code, message, result) => {
+                    // a folder that is there again is what was asked for
+                    if (!ok && !(code === "exists" && one.plan.kind === "create" && !undo)) { failed = message || I18n.tr("Operation failed"); return over(); }
+                    took(ok ? window._stepDone(one.plan, direction, step, result, pruned) : [step.record]);
+                });
+                // a folder the recipe made is only taken back while nothing else is in it
+                if (one.plan.kind === "create" && undo) Backend.listDir(step.fields.path, (path, entries) => entries.length ? took([step.record]) : go(), () => took([step.record]));
+                else go();
+            };
+            send();
+        };
+        next();
     }
 
     // ── the repository of the open folder ──
@@ -2507,6 +2723,10 @@ DesignScope {
                 ? I18n.tr("Restored 1 item")
                 : I18n.tr("Restored %1 items").arg(paths.length);
             window.runOperations("restoreTrashItem", window.pathFields(paths), success, null);
+            return;
+        }
+        if (kind === "recipes") {
+            if (paths.length) window.openRecipes();
             return;
         }
         window.pendingPaths = paths;
@@ -3927,7 +4147,7 @@ DesignScope {
                 id: previewPane
                 objectName: "previewPane"
                 anchors.fill: parent
-                opacity: textPane.shown || archivePane.shown || changesPane.shown || shelfPane.shown || besidePane.shown || renamePane.shown || spacePane.shown ? 0 : 1
+                opacity: textPane.shown || archivePane.shown || changesPane.shown || shelfPane.shown || besidePane.shown || renamePane.shown || spacePane.shown || (window.recipePane && window.recipePane.shown) ? 0 : 1
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: Tone.quick } }
                 wide: window.drawer === "read"
@@ -4115,6 +4335,52 @@ DesignScope {
                 takenIn: window.namesIn
                 onCloseWanted: window.closeDrawer()
                 onRenameWanted: (paths, names) => window.renameAll(paths, names)
+            }
+
+            Loader {
+                id: recipeLoader
+                width: textPane.width
+                x: textPane.x
+                height: parent.height
+                // nothing of it costs anything while it is closed
+                active: window.drawer === "recipe" || window._recipeHold
+                sourceComponent: RecipePane {
+                    shown: window.drawer === "recipe"
+                    opacity: shown ? 1 : 0
+                    visible: opacity > 0
+                    enabled: shown
+                    Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+                    files: window.recipeFiles
+                    steps: window.recipeSteps
+                    title: window.recipeName
+                    kept: window.recipeKept
+                    dropped: window.recipeDropped
+                    fresh: window.recipeFresh
+                    here: window.workPath
+                    home: window.homePath
+                    beside: Config.beside
+                    pinned: Config.pinnedPlaces
+                    expandable: !window.drawerOver
+                    expanded: window.drawerExpanded
+                    allowed: window.usingBackend && !window.atTrash
+                    outdated: Backend.outdated
+                    running: recipeRunner.running
+                    runStep: recipeRunner.step
+                    runDone: recipeRunner.done
+                    runPart: recipeRunner.part
+                    ended: recipeRunner.ended
+                    onCloseWanted: window.closeDrawer()
+                    onExpandWanted: window.drawerExpanded = !window.drawerExpanded
+                    onNameWanted: name => window.recipeName = name
+                    onAddWanted: kind => window.recipeAdd(kind)
+                    onChangeWanted: (index, step) => window.recipeChange(index, step)
+                    onRemoveWanted: index => window.recipeRemove(index)
+                    onMoveWanted: (from, to) => window.recipeMove(from, to)
+                    onStarterWanted: key => window.recipeStart(key)
+                    onRunWanted: window.runRecipe()
+                    onStopWanted: recipeRunner.stop()
+                    onKeepWanted: window.recipeKeep()
+                }
             }
 
             SpacePane {
@@ -4364,9 +4630,10 @@ DesignScope {
     readonly property bool dialogVisible: look.open || transferDialog.visible || createDialog.visible
         || operationDialog.visible || propertiesDialog.visible || aboutDialog.visible
         || conflictDialog.visible
-    readonly property bool textInputActive: findBar.searchField.activeFocus || textPane.typing || changesPane.typing || renamePane.typing || answer.typing || home.typing
+    readonly property bool textInputActive: findBar.searchField.activeFocus || textPane.typing || changesPane.typing || renamePane.typing || answer.typing || home.typing || !!(window.recipePane && window.recipePane.typing)
     // the keys of a list in the drawer are not meant for the files beside it
     readonly property bool drawerHasKeys: archivePane.activeFocus || changesPane.activeFocus || shelfPane.activeFocus || spacePane.activeFocus || answer.hasKeys || home.hasKeys || keepResults.activeFocus || findBar.workHasKeys
+        || !!(window.recipePane && window.recipePane.activeFocus)
     readonly property bool fileShortcutsEnabled: !window.actionsBlocked && !window.textInputActive && !window.drawerHasKeys
         && !viewMenu.visible && !fileDetails.columnsOpen
         && !fileMenu.visible
@@ -4629,6 +4896,7 @@ DesignScope {
             if (answer.stepOut() || home.stepOut()) return;
             if (textPane.shown && textPane.stepOut()) return;
             if (changesPane.shown && changesPane.stepOut()) return;
+            if (window.recipePane && window.recipePane.shown && window.recipePane.stepOut()) return;
             if (renamePane.typing) return window.closeDrawer();
             if (window.textInputActive) {
                 fileListPane.forceActiveFocus();

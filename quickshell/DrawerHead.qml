@@ -24,13 +24,34 @@ Item {
     property bool marked: false
     property bool expandable: false
     property bool expanded: false
+    // the name can be changed where it stands; an empty one shows the hint
+    property bool editable: false
+    property string hint: ""
+    property bool changing: false
     default property alias tools: extra.data
     signal backWanted()
     signal titleWanted()
     signal expandWanted()
     signal closeWanted()
+    signal renamed(string name)
 
     implicitHeight: 54
+
+    function rename() {
+        if (!root.editable) return;
+        field.text = root.title;
+        root.changing = true;
+        field.forceActiveFocus();
+        field.selectAll();
+    }
+    // keep says whether the word is taken
+    function leaveName(keep) {
+        if (!root.changing) return;
+        const said = field.text.trim(), held = field.activeFocus;
+        root.changing = false;
+        if (held) root.forceActiveFocus(Qt.TabFocusReason);
+        if (keep && said !== root.title) root.renamed(said);
+    }
 
     Sign {
         id: mark
@@ -86,10 +107,47 @@ Item {
                 anchors.left: parent.left
                 width: Math.min(implicitWidth, parent.width - (root.marked ? 14 : 0) - (root.opens ? 20 : 0))
                 horizontalAlignment: Text.AlignLeft
-                text: root.title
+                visible: !root.changing
+                text: root.title !== "" || !root.editable ? root.title : root.hint
                 typeRole: "row"
                 font.weight: Font.DemiBold
+                inkRole: root.title === "" && root.editable ? "fg3" : "fg"
                 elide: Text.ElideMiddle
+                HoverHandler { id: nameHover; enabled: root.editable; cursorShape: Qt.IBeamCursor }
+                TapHandler { enabled: root.editable; onTapped: root.rename() }
+            }
+            TextInput {
+                id: field
+                objectName: "drawerName"
+                anchors.left: parent.left
+                width: parent.width
+                height: name.height
+                visible: root.changing
+                clip: true
+                verticalAlignment: TextInput.AlignVCenter
+                maximumLength: 80
+                color: Lithic.fg
+                selectionColor: Lithic.sel
+                selectedTextColor: Lithic.onSel
+                selectByMouse: true
+                font.family: Lithic.font.sans
+                font.pixelSize: name.font.pixelSize
+                font.weight: Font.DemiBold
+                Accessible.name: I18n.tr("Name")
+                Keys.onReturnPressed: root.leaveName(true)
+                Keys.onEnterPressed: root.leaveName(true)
+                Keys.onEscapePressed: root.leaveName(false)
+                onActiveFocusChanged: if (!activeFocus) root.leaveName(true)
+            }
+            // what can be changed has its line under it, in the accent while it is
+            Rectangle {
+                anchors.top: name.bottom
+                anchors.topMargin: 1
+                width: root.changing ? parent.width : Math.min(name.width, parent.width)
+                height: root.changing ? 1.5 : 1
+                color: root.changing ? Tone.accent : Tone.line
+                opacity: root.editable && (root.changing || nameHover.hovered || root.title === "") ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Tone.quick } }
             }
             Rectangle {
                 x: I18n.rtl ? name.x - 13 : name.x + name.width + 6

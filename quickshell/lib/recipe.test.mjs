@@ -22,6 +22,12 @@ assert.equal(read.steps[3].to, "/a/c/d", "a path is tidied");
 assert.deepEqual(recipe.read({ steps: [{ do: "shrink" }] }).steps, [{ do: "shrink", longest: 1920, quality: 82 }], "what is missing is the usual");
 assert.deepEqual(recipe.read({ steps: [{ do: "rename" }] }).steps[0], { do: "rename", pattern: "{name}", find: "", into: "", exact: false, letters: "", start: 1 });
 
+// a new step is whole, and a copy starts in the folder asked for
+for (const kind of recipe.kinds) assert.equal(recipe.fresh(kind, "/a/b").do, kind);
+assert.deepEqual(recipe.fresh("copy", "/a/b/"), { do: "copy", to: "/a/b", under: "" });
+assert.deepEqual(recipe.fresh("move", "nonsense"), { do: "move", to: "/", under: "" });
+assert.equal(recipe.fresh("run", "/a"), null);
+
 // a step that is not understood is dropped, the others stay, and it is counted
 const broken = [{ do: "format" }, null, 5, "trash", [], { do: "shrink", longest: 15 }, { do: "shrink", longest: 8193 }, { do: "shrink", longest: 1920.5 },
     { do: "shrink", longest: "1920" }, { do: "shrink", quality: 39 }, { do: "shrink", quality: 96 }, { do: "move" }, { do: "move", to: "relative/dir" },
