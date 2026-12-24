@@ -149,7 +149,7 @@ moment in the app's day, so it gets the strictest rules.
   drive again before running the pinned `udisksctl` helper.
 
 Enforcement: `movedev_test.go`, `ob029_test.go`, `edit_test.go`, `archive_test.go`, `git_test.go`,
-`tests/file-gestures.sh`, `tests/text-editor.sh`, `tests/archive.sh`, `tests/git.sh`, `tests/shelf.sh`,
+`tests/file-gestures.sh`, `tests/text-editor.sh`, `tests/archive.sh`, `tests/git.sh`, `tests/shelf.sh`, `tests/kept.sh`,
 `tests/beside.sh`, `names_test.go`, `tests/names.sh`, `space_test.go`, `copies_test.go`, `tests/space.sh`,
 the sandbox isolation test and the race suite.
 

@@ -684,7 +684,7 @@ DesignScope {
             window.runSearch(data.line, data.filters, false);
             window.showAll();
         };
-        const gone = () => window.setNotice(I18n.tr("The folder of this search is not there any more"), true);
+        const gone = () => window._cannotOpen(I18n.tr("The folder of this search is not there any more"));
         if (data.scope === "everywhere" || !data.root) return run();
         Backend.stat([data.root], stats => stats[0] && !stats[0].error && (stats[0].kind === "dir" || stats[0].targetKind === "dir") ? run() : gone(), run);
     }
@@ -767,7 +767,7 @@ DesignScope {
 
     function openWorkspace(item) {
         const data = Session.readWorkspace(item.data, window.homePath);
-        const none = () => window.setNotice(I18n.tr("Nothing in this workspace can be opened"), true);
+        const none = () => window._cannotOpen(I18n.tr("Nothing in this workspace can be opened"));
         if (!data.session) return none();
         textPane.leave(() => {
             const paths = data.session.tabs.map(tab => tab.path).concat(data.beside ? [data.beside] : [])
@@ -782,7 +782,7 @@ DesignScope {
         const tabs = data.session.tabs.filter(tab => missing.indexOf(tab.path) < 0);
         const lost = data.session.tabs.length - tabs.length + (data.beside && missing.indexOf(data.beside) >= 0 ? 1 : 0);
         const tell = lost === 1 ? I18n.tr("1 folder is not there any more") : I18n.tr("%1 folders are not there any more").arg(lost);
-        if (!tabs.length) return window.setNotice(data.session.tabs.length === 1 ? I18n.tr("The folder of this workspace is not there any more") : I18n.tr("None of the folders of this workspace are there any more"), true);
+        if (!tabs.length) return window._cannotOpen(data.session.tabs.length === 1 ? I18n.tr("The folder of this workspace is not there any more") : I18n.tr("None of the folders of this workspace are there any more"));
         const was = window._windowNow();
         const made = tabs.map(raw => Object.assign(window._restoredTab(raw), { id: window.nextTabId++ }));
         const first = made[Math.max(0, tabs.findIndex(raw => raw.id === data.session.activeTabId))];
@@ -1142,12 +1142,19 @@ DesignScope {
         window.notice = text || "";
         window._takeBack = takeBack || null;
         window.noticeIsError = !!isError;
+        window._holdError = false;
         // Undo stands beside the words that tell of the work it takes back
         window.noticeUndo = window._recorded && !isError;
         window._recorded = false;
     }
     property bool noticeUndo: false
     property bool _recorded: false
+    // a word about what could not be opened stays when the folder in view is listed again
+    property bool _holdError: false
+    function _cannotOpen(text) {
+        window.setNotice(text, true);
+        window._holdError = true;
+    }
 
     function startTask(kind, label, total) {
         const id = window.nextTaskId++;
@@ -2795,7 +2802,7 @@ DesignScope {
         // earlier failure cannot stick at the bottom of the pane. A
         // listing older than the protected refresh must not clear it.
         // What was done stays told, with its Undo, until the reader goes on.
-        if ((window.noticeIsError || !samePlace) && (window.partialRefresh < 0 || id > window.partialRefresh))
+        if ((window.noticeIsError && !window._holdError || !samePlace) && (window.partialRefresh < 0 || id > window.partialRefresh))
             window.setNotice("", false);
         if (!samePlace) window.clearSelection();
         if (window.arrival) {
