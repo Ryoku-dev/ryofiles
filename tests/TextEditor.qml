@@ -121,6 +121,41 @@ ShellRoot {
                 keyClick(Qt.Key_S, Qt.ControlModifier);
                 saved();
                 tryVerify(() => text.page.lines.length === 4);
+                // The buttons say what is shown, also for the next file.
+                const looks = findChild(text, "lookSource");
+                const press = index => mouseClick(looks, looks.width * (index + 0.5) / 2, looks.height / 2);
+                press(0);
+                verify(!text.writing);
+                press(1);
+                verify(text.writing);
+                open("main.go");
+                open("notes.md");
+                verify(!text.writing);
+                compare(looks.currentIndex, 0);
+                // Words typed on the page go into the note, behind what was pressed,
+                // and never to the files beside it.
+                const leaf = findChild(text, "textPage");
+                mouseClick(leaf, 40, leaf.contentHeight - leaf.originY - 4 + leaf.topMargin);
+                verify(text.typing && !text.writing);
+                type("ab");
+                compare(editor.words, "# Notes\n\nSome words.\nMoreab\n");
+                compare(main.selectedPaths.join(), here + "notes.md");
+                compare(main.typedName, "");
+                verify(text.writing && text.typing);
+                // the menu of the text
+                mouseClick(field, 30, 8, Qt.RightButton);
+                const menu = findChild(text, "textMenu");
+                tryVerify(() => menu.opened);
+                verify(text.typing);
+                const items = findChild(menu.contentItem, "textMenuItems");
+                items.triggered(items.items.findIndex(item => item.does === "selectAll"));
+                tryVerify(() => !menu.visible && text.typing);
+                compare(field.selectedText.length, editor.words.length);
+                text.answer("discard");
+                compare(text.dirty, false);
+                keyClick(Qt.Key_Escape);
+                verify(!text.typing);
+                editor.focusText();
 
                 // 5. Escape goes out a step at a time.
                 keyClick(Qt.Key_F, Qt.ControlModifier);

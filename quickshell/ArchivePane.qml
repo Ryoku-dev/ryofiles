@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Ryofiles contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A look into an archive before anything of it is on the disk. Folders in it
-// open here; what is chosen, or all of it, is taken out beside the archive.
+// A look into an archive before anything of it is on the disk. Folders and
+// files in it open here; what is chosen, or all of it, is taken out beside it.
 import QtQuick
 import QtQuick.Templates as T
 import Lithic
@@ -24,6 +24,8 @@ FocusScope {
     signal opened(string path)
     signal exited()
     signal extractWanted(string path, string only)
+    // { path, size } of a file that is only to be read
+    signal lookWanted(var file)
 
     readonly property string path: root.entry ? root.entry.path : ""
     property var list: null
@@ -152,7 +154,7 @@ FocusScope {
             focusPolicy: Qt.TabFocus
             Accessible.name: modelData.name
             onClicked: root.chosen = modelData.path
-            onDoubleClicked: if (folder) root.go(modelData.path); else root.take(modelData.path)
+            onDoubleClicked: folder ? root.go(modelData.path) : root.lookWanted(modelData)
             onActiveFocusChanged: if (activeFocus) view.currentIndex = index
             Keys.onUpPressed: root._step(-1)
             Keys.onDownPressed: root._step(1)
@@ -163,7 +165,8 @@ FocusScope {
                 root.go(root.at.slice(0, Math.max(0, root.at.lastIndexOf("/"))));
                 Qt.callLater(root.enter);
             }
-            Keys.onReturnPressed: folder ? root.go(modelData.path) : root.take(modelData.path)
+            Keys.onReturnPressed: folder ? root.go(modelData.path) : root.lookWanted(modelData)
+            Keys.onSpacePressed: folder ? root.go(modelData.path) : root.lookWanted(modelData)
             background: Item {
                 CutRect {
                     id: plate

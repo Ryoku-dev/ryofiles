@@ -155,6 +155,12 @@ function validateArchiveResult(result) {
         entries: result.entries.map(entry => ({ name: entry.name, kind: entry.kind, size: Math.max(0, entry.size) })) };
 }
 
+// One file of an archive, where it can be read.
+function validateLookResult(result) {
+    if (!result || typeof result.path !== "string" || result.path.charAt(0) !== "/" || typeof result.name !== "string" || result.name === "" || typeof result.kind !== "string") return null;
+    return { path: result.path, name: result.name, kind: result.kind };
+}
+
 // What fills a folder. The largest parts come first; count is how many there are.
 function validateSpaceResult(result) {
     const whole = value => Number.isSafeInteger(value) && value >= 0;
@@ -180,6 +186,13 @@ function validateCopiesResult(result) {
             && group.files.every(file => file && typeof file.path === "string" && file.path.charAt(0) === "/" && typeof file.kind === "string"))) return null;
     return { path: result.path, spare: result.spare, groups: result.groups.map(group => ({ size: group.size,
         files: group.files.map(file => _spaceFile(Object.assign({}, file, { size: group.size }))) })) };
+}
+
+// Which of the files that were asked about are the same byte for byte.
+function validateAlikeResult(result) {
+    if (!result || !Array.isArray(result.groups) || !result.groups.every(group => Array.isArray(group) && group.length > 1
+        && group.every(path => typeof path === "string" && path.charAt(0) === "/"))) return null;
+    return { groups: result.groups.map(group => group.slice()) };
 }
 
 // What a repository says about its files. An empty root is no repository.
@@ -208,6 +221,12 @@ function validateGitDiffResult(result) {
             && Array.isArray(line.pieces) && line.pieces.every(piece => typeof piece === "string" && piece.length > 1))) return null;
     return { name: result.name, added: result.added || 0, removed: result.removed || 0, binary: result.binary === true, partial: result.partial === true,
         lines: result.lines.map(line => ({ sign: line.sign, old: line.old || 0, now: line.new || 0, pieces: line.pieces })) };
+}
+
+// The branches of a repository, the last used first.
+function validateGitBranchesResult(result) {
+    if (!result || !Array.isArray(result.branches) || !result.branches.every(one => one && typeof one.name === "string" && one.name !== "")) return null;
+    return { branches: result.branches.map(one => ({ name: one.name, when: Number(one.when) || 0, words: typeof one.words === "string" ? one.words : "", remote: one.remote === true })) };
 }
 
 // Programs that wait for the reader's word mean nothing was done.
@@ -464,7 +483,7 @@ function validateClipboardResult(result) {
 // 4 MiB byte limit without needing a Web API like TextEncoder in QML.
 var maxRequestCodeUnits = 1000000;
 // The same number as apiVersion in backend/model.go: raise both together.
-var apiVersion = 3;
+var apiVersion = 4;
 // Metadata is asked for in small batches, so visible rows never wait for all.
 var statBatchCodeUnits = 16000;
 var codes = { requestTooLarge: "request_too_large", unknownCommand: "unknown_command", changed: "changed", password: "password" };
@@ -495,14 +514,19 @@ var kinds = {
     mediaInfo: "mediaInfo",
     readText: "readText",
     listArchive: "listArchive",
+    lookInto: "lookInto",
     space: "space",
     copies: "copies",
+    alike: "alike",
     gitStatus: "gitStatus",
     gitDiff: "gitDiff",
     gitAdd: "gitAdd",
     gitDrop: "gitDrop",
     gitCommit: "gitCommit",
     gitUncommit: "gitUncommit",
+    gitBranches: "gitBranches",
+    gitSwitch: "gitSwitch",
+    gitBranch: "gitBranch",
     editText: "editText",
     saveText: "saveText",
     inkText: "inkText",
@@ -540,11 +564,14 @@ function validatorFor(kind) {
     if (kind === kinds.mediaInfo) return validateMediaInfoResult;
     if (kind === kinds.readText) return validateReadTextResult;
     if (kind === kinds.listArchive) return validateArchiveResult;
+    if (kind === kinds.lookInto) return validateLookResult;
     if (kind === kinds.space) return validateSpaceResult;
     if (kind === kinds.copies) return validateCopiesResult;
+    if (kind === kinds.alike) return validateAlikeResult;
     if (kind === kinds.gitStatus) return validateGitStatusResult;
     if (kind === kinds.gitDiff) return validateGitDiffResult;
-    if ([kinds.gitAdd, kinds.gitDrop, kinds.gitCommit, kinds.gitUncommit].includes(kind)) return validateGitDoneResult;
+    if (kind === kinds.gitBranches) return validateGitBranchesResult;
+    if ([kinds.gitAdd, kinds.gitDrop, kinds.gitCommit, kinds.gitUncommit, kinds.gitSwitch, kinds.gitBranch].includes(kind)) return validateGitDoneResult;
     if (kind === kinds.editText) return validateEditTextResult;
     if (kind === kinds.saveText) return validateSaveTextResult;
     if (kind === kinds.inkText) return validateInkTextResult;
@@ -578,9 +605,12 @@ if (typeof module !== "undefined" && module.exports) {
         validateArchiveResult: validateArchiveResult,
         validateSpaceResult: validateSpaceResult,
         validateCopiesResult: validateCopiesResult,
+        validateAlikeResult: validateAlikeResult,
         validateGitStatusResult: validateGitStatusResult,
         validateGitDiffResult: validateGitDiffResult,
         validateGitDoneResult: validateGitDoneResult,
+        validateGitBranchesResult: validateGitBranchesResult,
+        validateLookResult: validateLookResult,
         validateEditTextResult: validateEditTextResult,
         validateSaveTextResult: validateSaveTextResult,
         validateInkTextResult: validateInkTextResult,

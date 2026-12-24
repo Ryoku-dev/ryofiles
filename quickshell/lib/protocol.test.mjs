@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { apiVersion, validatePingResult, parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validateArchiveResult, validateSpaceResult, validateCopiesResult, validateGitStatusResult, validateGitDiffResult, validateGitDoneResult, validateEditTextResult, validateSaveTextResult, validateInkTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { apiVersion, validatePingResult, parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validateArchiveResult, validateSpaceResult, validateCopiesResult, validateAlikeResult, validateGitStatusResult, validateGitDiffResult, validateGitDoneResult, validateGitBranchesResult, validateLookResult, validateEditTextResult, validateSaveTextResult, validateInkTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
@@ -28,7 +28,7 @@ check("a new command raises the number", () => {
         if (kind !== "operation") assert.ok(code.includes('"' + kind + '"'), kind + " is known to the backend");
     const handled = go("handler.go").match(/case ("\w+"(?:, "\w+")*|commandThumbnail)/g).join();
     // Changed on purpose? Raise apiVersion on both sides, then write the new pair here.
-    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "3 f580623733d3");
+    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "4 0f08bfcfa60f");
 });
 
 check("parses a successful reply", () => {
@@ -311,6 +311,14 @@ check("validates shapes and an overview", () => {
         assert.equal(validateOverviewResult(bad), null);
 });
 
+check("validates branches and a look into an archive", () => {
+    assert.deepEqual(validateGitBranchesResult({ branches: [{ name: "a", when: 5, words: "x", more: 1 }, { name: "b", remote: true }] }),
+        { branches: [{ name: "a", when: 5, words: "x", remote: false }, { name: "b", when: 0, words: "", remote: true }] });
+    for (const bad of [null, {}, { branches: [null] }, { branches: [{ name: "" }] }]) assert.equal(validateGitBranchesResult(bad), null);
+    assert.deepEqual(validateLookResult({ path: "/c/a.txt", name: "a.txt", kind: "text", more: 1 }), { path: "/c/a.txt", name: "a.txt", kind: "text" });
+    for (const bad of [null, {}, { path: "a", name: "a", kind: "text" }, { path: "/a", name: "", kind: "text" }, { path: "/a", name: "a" }]) assert.equal(validateLookResult(bad), null);
+});
+
 check("every declared reply kind maps to a validator", () => {
     const validators = {
         listDir: validateListResult,
@@ -325,12 +333,17 @@ check("every declared reply kind maps to a validator", () => {
         listArchive: validateArchiveResult,
         space: validateSpaceResult,
         copies: validateCopiesResult,
+        alike: validateAlikeResult,
         gitStatus: validateGitStatusResult,
         gitDiff: validateGitDiffResult,
         gitAdd: validateGitDoneResult,
         gitDrop: validateGitDoneResult,
         gitCommit: validateGitDoneResult,
         gitUncommit: validateGitDoneResult,
+        gitSwitch: validateGitDoneResult,
+        gitBranch: validateGitDoneResult,
+        gitBranches: validateGitBranchesResult,
+        lookInto: validateLookResult,
         editText: validateEditTextResult,
         saveText: validateSaveTextResult,
         inkText: validateInkTextResult,
@@ -445,6 +458,8 @@ const twice = { path: "/a", spare: 7, groups: [{ size: 7, files: [{ path: "/a/x"
 assert.deepEqual(validateCopiesResult(twice).groups[0].files[1], { path: "/a/y", name: "y", kind: "file", size: 7, modified: 2 });
 assert.equal(validateCopiesResult(Object.assign({}, twice, { groups: [{ size: 7, files: twice.groups[0].files.slice(1) }] })), null);
 assert.equal(validateCopiesResult(Object.assign({}, twice, { spare: -1 })), null);
+assert.deepEqual(validateAlikeResult({ groups: [["/a", "/b"]] }), { groups: [["/a", "/b"]] });
+for (const bad of [null, {}, { groups: [["/a"]] }, { groups: [["/a", "b"]] }]) assert.equal(validateAlikeResult(bad), null);
 
 // How far a long operation is.
 const far = line => parseLine(JSON.stringify(Object.assign({ id: 0, event: "progress" }, line)));

@@ -46,6 +46,23 @@ Singleton {
         }
     }
 
+    // Quickshell ends its processes at once. What was taken out of an archive to
+    // be read has to go first, so then the backend may close by itself.
+    property bool _looked: false
+    function quit() {
+        if (!backend._looked || !process.running) {
+            Qt.quit();
+            return;
+        }
+        quitTimer.start();
+        process.stdinEnabled = false;
+    }
+    Timer {
+        id: quitTimer
+        interval: 500
+        onTriggered: Qt.quit()
+    }
+
     // Any checkout runs the binary beside quickshell; a deployed app finds it
     // on PATH. Both the old Ryoku app dir and a standalone checkout end here.
     readonly property string _binary: Quickshell.shellDir.endsWith("/quickshell")
@@ -79,6 +96,10 @@ Singleton {
         }
         onExited: (exitCode, exitStatus) => {
             backend._started = false;
+            if (quitTimer.running) {
+                Qt.quit();
+                return;
+            }
             if (backend._renewing) {
                 backend._renewing = false;
                 backend._queue = Object.values(backend._pending).map(pending => pending.line);
@@ -247,6 +268,13 @@ Singleton {
         return backend._send(Protocol.kinds.listArchive, { path: path }, { callback: callback, onFailure: onFailure });
     }
 
+    // One file of an archive, put where it can be read and not changed.
+    function lookInto(path, name, password, callback, onFailure) {
+        backend._looked = true;
+        return backend._send(Protocol.kinds.lookInto, Object.assign({ path: path, name: name }, password ? { text: password } : {}),
+            { callback: callback, onFailure: onFailure });
+    }
+
     // What fills a folder, and which files in it are the same. The second one
     // reads them, so onPart hears how far it is.
     function space(path, callback, onFailure) {
@@ -256,12 +284,20 @@ Singleton {
         return backend._send(Protocol.kinds.copies, { path: path }, { callback: callback, onFailure: onFailure, onPart: onPart });
     }
 
-    // A folder's repository, what changed in one of its files, and the four
-    // things that write. Each of those can answer with programs that wait for
+    // Which of these files are the same byte for byte, under any name.
+    function alike(paths, callback, onFailure) {
+        return backend._send(Protocol.kinds.alike, { paths: paths }, { callback: callback, onFailure: onFailure });
+    }
+
+    // A folder's repository, its branches, what changed in one of its files,
+    // and the things that write. Each of those can answer with programs that wait for
     // the reader's word; trusted says it was given.
     signal gitChanged()
     function gitStatus(path, callback, onFailure) {
         return backend._send(Protocol.kinds.gitStatus, { path: path }, { callback: callback, onFailure: onFailure });
+    }
+    function gitBranches(path, callback, onFailure) {
+        return backend._send(Protocol.kinds.gitBranches, { path: path }, { callback: callback, onFailure: onFailure });
     }
     function gitDiff(path, names, fresh, callback, onFailure) {
         return backend._send(Protocol.kinds.gitDiff, Object.assign({ path: path, paths: names }, fresh ? { mode: "new" } : {}),

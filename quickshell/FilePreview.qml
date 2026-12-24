@@ -307,7 +307,7 @@ Item {
                 }
             }
             Glyph {
-                visible: leaf.page === null && !paper.awaited && preview.artKind !== "audio" && !(preview.rich && preview.artKind === "archive" && end.text)
+                visible: leaf.page === null && !paper.awaited && preview.artKind !== "audio"
                 anchors.centerIn: parent
                 anchors.verticalCenterOffset: end.visible ? -end.height * 0.6 : 0
                 name: Files.glyphFor(preview.baseKind)
@@ -318,7 +318,7 @@ Item {
                 id: end
                 visible: preview.rich && leaf.page === null && !paper.awaited && preview.artKind !== "audio" && text !== ""
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: preview.artKind === "archive" ? (parent.height - height) / 2 : parent.height * 0.9 - height
+                y: parent.height * 0.9 - height
                 typeRole: "monoSm"
                 ink: leaf.prose ? Tone.paperFaint : Lithic.fg3
                 text: preview.modelData ? Files.ending(preview.modelData.name).toLowerCase() : ""

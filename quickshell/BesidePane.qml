@@ -194,16 +194,27 @@ FocusScope {
     Binding on verdict {
         when: !root.comparing || !twins.sorting
         restoreMode: Binding.RestoreNone
-        value: !root.comparing || !root.shown || root.same || !root.read ? null : Beside.compare(root.kept, root.others, path => twins.lookup(path))
+        value: !root.comparing || !root.shown || root.same || !root.read ? null : Beside.compare(root.kept, root.others, path => twins.lookup(path), root._alike)
     }
+    // what size and time leave open is read, and nothing is called missing before
+    property var _alike: []
+    property int _reading: 0
+    readonly property var _unsure: !root.comparing || !root.shown || root.same || !root.read || twins.sorting ? [] : Beside.unsure(root.kept, root.others, path => twins.lookup(path))
+    on_UnsureChanged: {
+        Backend.cancel(root._reading);
+        root._reading = 0;
+        if (!root._unsure.length) { if (!twins.sorting) root._alike = []; return; }
+        root._reading = Backend.alike(root._unsure, result => { root._reading = 0; root._alike = result.groups; }, () => root._reading = 0);
+    }
+    Component.onDestruction: Backend.cancel(root._reading)
     readonly property string judged: !verdict ? ""
         : [[verdict.onlyHere.length, I18n.tr("%1 only here")], [verdict.onlyThere.length, I18n.tr("%1 only there")],
-            [verdict.differ, verdict.differ === 1 ? I18n.tr("%1 differs") : I18n.tr("%1 differ")]]
+            [verdict.differ, verdict.differ === 1 ? I18n.tr("%1 differs") : I18n.tr("%1 differ")], [verdict.renamed, I18n.tr("%1 under another name")]]
             .filter(part => part[0]).map(part => part[1].arg(part[0])).join(", ") || I18n.tr("Both have the same files")
     // it asks for the facts of every file it is given, whatever is on screen
     DetailsModel {
         id: twins
-        entries: root.comparing && root.shown && !root.same ? Beside.twins(root.kept, root.others) : []
+        entries: root.comparing && root.shown && !root.same ? Beside.asked(root.kept, root.others) : []
         sortKey: "modified"
         ascending: true
         firstRow: 0
@@ -275,7 +286,7 @@ FocusScope {
             anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
             horizontalAlignment: Text.AlignLeft
-            text: root.judged
+            text: root._reading ? I18n.tr("Reading files that look alike") : root.judged
             typeRole: "caption"
             inkRole: "fg2"
             wrapMode: Text.Wrap
@@ -289,7 +300,7 @@ FocusScope {
             anchors.rightMargin: 14
             anchors.verticalCenter: parent.verticalCenter
             tall: 28
-            visible: words.lacking.length > 0
+            visible: words.lacking.length > 0 && !root._reading
             text: I18n.tr("Choose the missing")
             onClicked: {
                 if (root.verdict.onlyThere.length) root.missingWanted(root.verdict.onlyThere);
@@ -393,20 +404,21 @@ FocusScope {
             x: I18n.rtl ? parent.width - width - 14 : 14
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
-            PaneButton {
-                objectName: "besideMove"
-                main: true
-                enabled: root.canPut
-                opacity: enabled ? 1 : 0.5
-                text: I18n.tr("Move")
-                onClicked: root._put("move")
-            }
+            // the one that takes nothing away comes first
             PaneButton {
                 objectName: "besideCopy"
+                main: true
                 enabled: root.canPut
                 opacity: enabled ? 1 : 0.5
                 text: I18n.tr("Copy")
                 onClicked: root._put("copy")
+            }
+            PaneButton {
+                objectName: "besideMove"
+                enabled: root.canPut
+                opacity: enabled ? 1 : 0.5
+                text: I18n.tr("Move")
+                onClicked: root._put("move")
             }
         }
         Glyph {

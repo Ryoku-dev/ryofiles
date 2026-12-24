@@ -57,7 +57,7 @@ ShellRoot {
         implicitWidth: 1280
         implicitHeight: 800
         minimumSize: Qt.size(480, 560)
-        onClosed: Qt.quit()
+        onClosed: Backend.quit()
 
         color: Tone.side
 

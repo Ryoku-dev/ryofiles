@@ -104,6 +104,16 @@ Item {
             else done(at, reply.commit);
         });
     }
+    // The branches, asked for whenever they are looked at.
+    property var branches: []
+    function askBranches() {
+        const at = root.path;
+        Backend.gitBranches(at, reply => { if (at === root.path) root.branches = reply.branches; }, message => root.troubled(message));
+    }
+    // To another branch, or a new one that begins here.
+    function go(at, name, begin, done, fail) {
+        root._write(begin ? "gitBranch" : "gitSwitch", at, { name: name }, reply => reply.said === "" ? done() : fail(reply.said), fail);
+    }
     function uncommit(at, commit, done, fail) {
         root._write("gitUncommit", at, { name: commit }, reply => reply.said === "" ? done() : fail(reply.said), fail);
     }

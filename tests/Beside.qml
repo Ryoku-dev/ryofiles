@@ -155,6 +155,13 @@ ShellRoot {
                 press("besideMissing");
                 compare(main.selectedPaths.map(path => path.slice(home.length)).sort().join(), "/A/Sub,/A/a.txt,/A/b.txt");
                 verify(pane.canPut && !pane.out);
+                // one with another name and another time is known by its content
+                Backend.operation("copy", { path: home + "/A/a.txt", target: home + "/B" },
+                    () => Backend.operation("rename", { path: home + "/B/a.txt", name: "renamed.txt" }, () => {}));
+                tryVerify(() => pane.verdict !== null && pane.verdict.renamed === 1, 5000, JSON.stringify(pane.verdict));
+                verify(!pane.verdict.onlyHere.includes(home + "/A/a.txt") && tile("a.txt").mark === "moved" && tile("a.txt").carried);
+                Backend.operation("trash", { path: home + "/B/renamed.txt" }, () => {});
+                tryVerify(() => pane.rows.length === 6 && pane.verdict.renamed === 0);
                 press("besideCompare");
                 tryVerify(() => !tile("same.txt").carried && tile("a.txt").mark === "");
 

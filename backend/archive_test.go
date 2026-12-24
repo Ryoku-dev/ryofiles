@@ -396,3 +396,58 @@ func TestCopyTells(t *testing.T) {
 		t.Fatal(apiErr, far.done.Load())
 	}
 }
+
+// A look at one file writes nothing beside the archive, and is gone with the window.
+func TestLookInto(t *testing.T) {
+	needUnpacker(t)
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	dir := packTree(t)
+	if err := os.Symlink("/etc/hostname", filepath.Join(dir, "box", "out")); err != nil {
+		t.Fatal(err)
+	}
+	made, apiErr := compressEntries(t.Context(), []string{filepath.Join(dir, "box")}, dir, "box.tar.gz")
+	if apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	before := tree(t, dir)
+	for range 2 {
+		entry, apiErr := lookInto(t.Context(), made, "box/sub dir/b [1]*.txt", "")
+		if apiErr != nil || entry.Name != "b [1]*.txt" || entry.Kind != KindText || !strings.HasPrefix(entry.Path, cache) {
+			t.Fatal(entry, apiErr)
+		}
+		info, err := os.Stat(entry.Path)
+		if words, _ := os.ReadFile(entry.Path); err != nil || info.Mode().Perm() != 0o400 || string(words) != "bee" {
+			t.Fatal(info, err)
+		}
+	}
+	// somebody empties the cache, and the next look still works
+	all := filepath.Join(cache, "ryofiles", "looks")
+	if err := os.RemoveAll(all); err != nil {
+		t.Fatal(err)
+	}
+	if entry, apiErr := lookInto(t.Context(), made, "box/sub dir/b [1]*.txt", ""); apiErr != nil {
+		t.Fatal(entry, apiErr)
+	}
+	// what a killed window left goes, what an open one has stays
+	if err := os.MkdirAll(filepath.Join(all, "left", "1"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	clearOldLooks()
+	if rest, _ := os.ReadDir(all); len(rest) != 1 || rest[0].Name() == "left" {
+		t.Fatal(rest)
+	}
+	// a link would show a file of the reader's, not one of the archive
+	for _, name := range []string{"box/out", "box/sub dir", "box/none", "../one.txt", ""} {
+		if entry, apiErr := lookInto(t.Context(), made, name, ""); apiErr == nil {
+			t.Fatal(name, entry)
+		}
+	}
+	if after := tree(t, dir); after != before {
+		t.Fatalf("%s\nis not\n%s", after, before)
+	}
+	dropLooks()
+	if left := tree(t, all); left != "" {
+		t.Fatal(left)
+	}
+}

@@ -81,3 +81,39 @@ func TestCopiesIn(t *testing.T) {
 		t.Errorf("stopped: %v", apiErr)
 	}
 }
+
+func TestAlikeAmong(t *testing.T) {
+	dir := t.TempDir()
+	put := func(name string, data []byte) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	long := bytes.Repeat([]byte("one"), 70000)
+	almost := append(slices.Clone(long[:len(long)-1]), '!')
+	a, b, c := put("IMG_1.jpg", long), put("Lisbon 1.jpg", long), put("almost.jpg", almost)
+	d, e := put("note.txt", []byte("small")), put("note 2.txt", []byte("small"))
+	link := filepath.Join(dir, "link.jpg")
+	if err := os.Symlink(a, link); err != nil {
+		t.Fatal(err)
+	}
+	got, apiErr := alikeAmong(context.Background(), []string{c, b, d, link, a, e, b, filepath.Join(dir, "none"), dir})
+	if apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	if len(got.Groups) != 2 || !slices.Equal(got.Groups[0], []string{b, a}) || !slices.Equal(got.Groups[1], []string{d, e}) {
+		t.Errorf("groups = %v", got.Groups)
+	}
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	if _, apiErr = alikeAmong(stopped, []string{a, b}); apiErr == nil || apiErr.Code != errCancelled {
+		t.Errorf("stopped: %v", apiErr)
+	}
+	for _, bad := range [][]string{nil, make([]string, alikeMost+1)} {
+		if _, apiErr = alikeAmong(context.Background(), bad); apiErr == nil {
+			t.Errorf("%d paths were read", len(bad))
+		}
+	}
+}

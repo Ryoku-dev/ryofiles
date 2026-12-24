@@ -4,6 +4,7 @@
 // The top line of a drawer: what it shows, what can be done with it, and the
 // way out. Buttons of its own stand before the ones every drawer has.
 import QtQuick
+import QtQuick.Templates as T
 import Lithic
 import Ryoku.Ui.Singletons
 import "Singletons"
@@ -12,6 +13,11 @@ Item {
     id: root
 
     property string glyph: ""
+    // it leads back to what the drawer showed before
+    property bool returns: false
+    // its name can be pressed for more
+    property bool opens: false
+    property bool opened: false
     property string title: ""
     property string caption: ""
     // a mark after the name: these words are not on the disk yet
@@ -19,6 +25,8 @@ Item {
     property bool expandable: false
     property bool expanded: false
     default property alias tools: extra.data
+    signal backWanted()
+    signal titleWanted()
     signal expandWanted()
     signal closeWanted()
 
@@ -32,8 +40,39 @@ Item {
         name: root.glyph
         size: 20
         ink: Lithic.fg2
+        visible: !root.returns
+    }
+    PaneTool {
+        objectName: "drawerBack"
+        visible: root.returns
+        anchors.centerIn: mark
+        glyph: I18n.rtl ? "arrow_forward" : "arrow_back"
+        accessibleName: I18n.tr("Back")
+        onClicked: root.backWanted()
+    }
+    T.AbstractButton {
+        id: press
+        objectName: "drawerTitle"
+        visible: root.opens
+        x: I18n.rtl ? words.x + words.width - width + 8 : words.x - 8
+        anchors.verticalCenter: parent.verticalCenter
+        width: name.width + 38
+        height: 42
+        hoverEnabled: true
+        focusPolicy: Qt.TabFocus
+        Accessible.name: root.title
+        Keys.onReturnPressed: click()
+        onClicked: root.titleWanted()
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        background: CutRect {
+            part: "row"
+            fill: press.hovered || root.opened ? Tone.warmed : "transparent"
+            Behavior on fill { ColorAnimation { duration: Tone.quick } }
+            FocusRing { anchors.fill: parent; anchors.margins: -outset; keyboardFocusVisible: press.visualFocus; part: "row" }
+        }
     }
     Column {
+        id: words
         anchors.left: mark.right
         anchors.leftMargin: 12
         anchors.right: buttons.left
@@ -45,7 +84,7 @@ Item {
             Label {
                 id: name
                 anchors.left: parent.left
-                width: Math.min(implicitWidth, parent.width - (root.marked ? 14 : 0))
+                width: Math.min(implicitWidth, parent.width - (root.marked ? 14 : 0) - (root.opens ? 20 : 0))
                 horizontalAlignment: Text.AlignLeft
                 text: root.title
                 typeRole: "row"
@@ -62,6 +101,16 @@ Item {
                 scale: root.marked ? 1 : 0
                 visible: scale > 0
                 Behavior on scale { NumberAnimation { duration: Tone.move; easing.type: Easing.OutBack } }
+            }
+            Glyph {
+                visible: root.opens
+                x: I18n.rtl ? name.x - width - 2 : name.x + name.width + 2
+                anchors.verticalCenter: name.verticalCenter
+                name: "expand_more"
+                size: 18
+                ink: press.hovered || root.opened ? Lithic.fg : Lithic.fg3
+                rotation: root.opened ? 180 : 0
+                Behavior on rotation { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
             }
         }
         Label {

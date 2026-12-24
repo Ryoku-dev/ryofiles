@@ -27,13 +27,20 @@ FocusScope {
     signal opened(string path)
     signal exited()
     signal committed(string root, string commit, string words, int count)
+    signal switched(string root, string from, string to)
 
     readonly property var rows: root.repo.rows
     readonly property int count: rows.length
     readonly property int pickedCount: root.repo.picked.length
     property string chosen: ""
     readonly property var row: root.rows.find(row => row.name === root.chosen) || null
-    readonly property bool typing: words.activeFocus
+    readonly property bool typing: words.activeFocus || branches.typing
+    // the branches lie over the files
+    property bool branching: false
+    function showBranches(on) {
+        root.branching = on;
+        if (!on && root.shown) list.forceActiveFocus();
+    }
     readonly property bool dirty: words.text.trim() !== ""
 
     function choose(name) {
@@ -43,7 +50,7 @@ FocusScope {
     onRowsChanged: if (root.chosen !== "" && !root.row) root.choose("")
     onFollowsChanged: if (root.shown && root.rows.some(row => row.name === root.follows)) root.choose(root.follows)
     onShownChanged: {
-        if (!shown) return;
+        if (!shown) { root.branching = false; return; }
         if (root.rows.some(row => row.name === root.follows)) root.choose(root.follows);
         arrive.restart();
     }
@@ -93,6 +100,7 @@ FocusScope {
     }
     // one step out; false when there is none left in here
     function stepOut() {
+        if (root.branching) { root.showBranches(false); return true; }
         if (words.activeFocus) { list.forceActiveFocus(); return true; }
         if (root.chosen !== "" && !root.expanded) { root.choose(""); return true; }
         return false;
@@ -136,18 +144,43 @@ FocusScope {
             if (status && status.behind > 0) facts.push(status.behind === 1 ? I18n.tr("1 commit to fetch") : I18n.tr("%1 commits to fetch").arg(status.behind));
             return facts.join("  ·  ");
         }
+        opens: true
+        opened: root.branching
+        onTitleWanted: root.showBranches(!root.branching)
         expandable: true
         expanded: root.expanded
         onExpandWanted: root.expandWanted()
         onCloseWanted: root.closeWanted()
     }
 
+    BranchList {
+        id: branches
+        repo: root.repo
+        shown: root.branching && root.shown
+        y: head.height
+        z: 2
+        width: root.expanded ? Math.min(560, parent.width) : parent.width
+        anchors.horizontalCenter: parent.horizontalCenter
+        height: parent.height - y
+        opacity: shown ? 1 : 0
+        visible: opacity > 0
+        enabled: shown
+        Behavior on opacity { NumberAnimation { duration: Tone.quick } }
+        onCloseWanted: root.showBranches(false)
+        onWanted: (name, begin) => {
+            const at = root.repo.path, from = root.repo.status.detached ? "" : root.repo.branch;
+            root.repo.go(at, name, begin, () => { root.showBranches(false); root.switched(at, from, name); }, said => branches.said = I18n.tr(said));
+        }
+    }
+
     // ── the files ──
     Item {
         id: side
+        opacity: 1 - branches.opacity
+        visible: opacity > 0
         anchors.top: head.bottom
         anchors.bottom: parent.bottom
-        width: root.expanded ? Math.min(420, parent.width * 0.4) : parent.width
+        width: root.expanded && root.count > 0 ? Math.min(420, parent.width * 0.4) : parent.width
         x: I18n.rtl ? parent.width - width : 0
 
         Item {
@@ -275,7 +308,9 @@ FocusScope {
                         anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
                         horizontalAlignment: Text.AlignLeft
-                        text: line.modelData.from ? I18n.tr("was %1").arg(line.modelData.from) : line.modelData.folder
+                        // changed again after it was ticked, or ticked in part elsewhere
+                        text: line.modelData.picked === "part" ? I18n.tr("Changed since. Tick it again.")
+                            : line.modelData.from ? I18n.tr("was %1").arg(line.modelData.from) : line.modelData.folder
                         textFormat: Text.PlainText
                         typeRole: "caption"
                         ink: line.chosen ? Lithic.alpha(Tone.selectInk, 0.75) : Lithic.fg3
@@ -314,55 +349,12 @@ FocusScope {
             visible: root.count > 0
             Rectangle { x: 12; width: parent.width - 24; height: 1; color: Tone.line }
 
-            // a check of the repository said no: in its own words
-            Item {
+            Refusal {
                 id: refusal
-                objectName: "refusal"
                 width: parent.width
-                height: up * (said.height + 26)
-                property real up: root.repo.said !== "" ? 1 : 0
-                Behavior on up { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
-                visible: up > 0
-                clip: true
-                CutRect {
-                    x: 12
-                    y: 12
-                    width: parent.width - 24
-                    height: said.height + 14
-                    part: "card"
-                    fill: Lithic.mix(Tone.pane, Lithic.jasper, 0.14)
-                    Flickable {
-                        id: said
-                        x: 12
-                        y: 7
-                        width: parent.width - 48
-                        height: Math.min(150, saidText.height)
-                        contentHeight: saidText.height
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        PadScroll {}
-                        Column {
-                            id: saidText
-                            property string last: ""
-                            readonly property string now: root.repo.said
-                            onNowChanged: if (now !== "") last = now
-                            width: parent.width
-                            spacing: 4
-                            Label { width: parent.width; horizontalAlignment: Text.AlignLeft; text: I18n.tr("Not committed. The repository answered:"); typeRole: "detail"; font.weight: Font.DemiBold; wrapMode: Text.Wrap }
-                            Text {
-                                width: parent.width
-                                text: saidText.last
-                                textFormat: Text.PlainText
-                                color: Lithic.fg2
-                                font.family: Lithic.font.mono
-                                font.pixelSize: 11
-                                wrapMode: Text.Wrap
-                                renderType: Text.NativeRendering
-                            }
-                        }
-                    }
-                    PaneTool { width: 28; height: 28; x: I18n.rtl ? 5 : parent.width - 33; y: 5; glyph: "close"; accessibleName: I18n.tr("Close"); onClicked: root.repo.said = "" }
-                }
+                title: I18n.tr("Not committed. The repository answered:")
+                words: root.repo.said
+                onClosed: root.repo.said = ""
             }
             CutRect {
                 id: sheet
@@ -458,7 +450,8 @@ FocusScope {
         id: beside
         objectName: "changesDiff"
         readonly property bool open: root.row !== null
-        visible: open || root.expanded && root.count > 0
+        visible: (open || root.expanded && root.count > 0) && opacity > 0
+        opacity: 1 - branches.opacity
         x: root.expanded && !I18n.rtl ? side.width : 0
         y: root.expanded ? head.height : side.y + list.y + list.height
         width: root.expanded ? parent.width - side.width : parent.width

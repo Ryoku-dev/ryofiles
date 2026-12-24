@@ -304,3 +304,87 @@ func TestGitRunsNothingUnasked(t *testing.T) {
 		t.Fatal(done, err)
 	}
 }
+
+func TestGitBranches(t *testing.T) {
+	root, run := gitWorld(t)
+	ctx := t.Context()
+	names := func() string {
+		result, err := gitBranches(ctx, root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, one := range result.Branches {
+			name := one.Name
+			if one.Remote {
+				name += "!"
+			}
+			if one.When == 0 || one.Words == "" {
+				t.Fatal(one)
+			}
+			out = append(out, name)
+		}
+		// all of them are of one second
+		slices.Sort(out)
+		return strings.Join(out, " ")
+	}
+	run("update-ref", "refs/remotes/origin/main", "HEAD")
+	run("update-ref", "refs/remotes/origin/team/far", "HEAD")
+	run("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	run("remote", "add", "origin", "https://example.org/x")
+	run("config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+	if got := names(); got != "main team/far!" {
+		t.Fatal(got)
+	}
+
+	// work that is not committed goes along
+	put(t, root, "a.go", "package mine\n")
+	if done, err := gitSwitch(ctx, root, "try/this", true, ""); err != nil || done.Said != "" {
+		t.Fatal(done, err)
+	}
+	if status, rows := seen(t, root); status.Branch != "try/this" || rows != "a.go /changed" {
+		t.Fatal(status)
+	}
+	run("commit", "-qam", "Mine")
+	if done, err := gitSwitch(ctx, root, "team/far", false, ""); err != nil || done.Said != "" {
+		t.Fatal(done, err)
+	}
+	if status, _ := seen(t, root); status.Branch != "team/far" || !status.Upstream || names() != "main team/far try/this" {
+		t.Fatal(status, names())
+	}
+	// what would be lost keeps git where it is, and it says why
+	put(t, root, "a.go", "package other\n")
+	done, err := gitSwitch(ctx, root, "try/this", false, "")
+	if status, _ := seen(t, root); err != nil || status.Branch != "team/far" || !strings.Contains(done.Said, "a.go") {
+		t.Fatal(done, err)
+	}
+	if text, _ := os.ReadFile(filepath.Join(root, "a.go")); string(text) != "package other\n" {
+		t.Fatal(string(text))
+	}
+	for _, name := range []string{"", "-", "-f", "--detach", "HEAD", "@{-1}", "a b", "a..b", "x.lock", "a\x00b"} {
+		for _, begin := range []bool{true, false} {
+			if _, err := gitSwitch(ctx, root, name, begin, modeTrust); err == nil || err.Message != msgGitBranch {
+				t.Fatalf("%q was taken: %v", name, err)
+			}
+		}
+	}
+
+	// a repository with programs for this asks first
+	for _, key := range []string{"filter.x.smudge", "include.path"} {
+		run("config", key, "x")
+		if done, err := gitSwitch(ctx, root, "main", false, ""); err != nil || !slices.Equal(done.Programs, []string{key}) {
+			t.Fatal(done, err)
+		}
+		run("config", "--unset", key)
+	}
+	put(t, root, ".git/hooks/post-checkout", "#!/bin/sh\ntouch ran\n")
+	if err := os.Chmod(filepath.Join(root, ".git/hooks/post-checkout"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if done, err := gitSwitch(ctx, root, "new", true, ""); err != nil || !slices.Equal(done.Programs, []string{"post-checkout"}) {
+		t.Fatal(done, err)
+	}
+	if status, _ := seen(t, root); status.Branch != "team/far" {
+		t.Fatal(status)
+	}
+}

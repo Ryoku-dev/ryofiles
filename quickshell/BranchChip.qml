@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The branch the open folder is on, and how many files of its repository
-// changed. It is there only in a repository; a click opens what changed.
+// changed. It is there only in a repository; a click opens what changed, the
+// other button the branches.
 import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Window
@@ -35,7 +36,9 @@ T.AbstractButton {
     Accessible.role: Accessible.Button
     Accessible.name: hint.text
     Keys.onReturnPressed: click()
+    signal branchesWanted()
     HoverHandler { cursorShape: Qt.PointingHandCursor }
+    TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.branchesWanted() }
     scale: down ? 0.96 : 1
     Behavior on scale { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutBack } }
     background: CutRect {

@@ -42,6 +42,26 @@ function plainText(lines) {
     return lines.map(plainLine).join("\n");
 }
 
+// Where the words of an item end in the file's own text. A page has none of the
+// signs its text is written with, so the pieces are looked for in their order;
+// one that is written another way is passed over.
+function placeOf(items, index, text) {
+    let at = 0;
+    for (let i = 0; i <= index && i < items.length; i++) {
+        const item = items[i];
+        const lines = Array.isArray(item) ? [item] : [item.pieces || []].concat(item.lines || [], ...(item.rows || []));
+        for (const line of lines) for (const piece of line) {
+            const words = (piece[0] === "l" ? piece.slice(piece.indexOf("\n") + 1) : piece.slice(1)).trim();
+            if (words === "") continue;
+            // a paragraph can be written on several lines
+            const found = new RegExp(words.split(/\s+/).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\s>]+"))
+                .exec(text.slice(at, at + words.length * 2 + 4000));
+            if (found) at += found.index + found[0].length;
+        }
+    }
+    return at;
+}
+
 // Only a web address opens from a page. Anything else a link names (a file, a
 // command, a script) stays words.
 function webAddress(link) {
@@ -88,7 +108,7 @@ if (typeof module !== "undefined" && module.exports) {
         codeLine: codeLine,
         plainLine: plainLine,
         plainText: plainText,
-        webAddress: webAddress,
+        webAddress: webAddress, placeOf: placeOf,
         words: words,
         mayRead: mayRead
     };

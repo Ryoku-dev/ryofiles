@@ -117,6 +117,32 @@ func TestSpaceOf(t *testing.T) {
 	}
 }
 
+// Btrfs gives the home folders a place of their own on the same disk.
+func TestOtherDisks(t *testing.T) {
+	mounts := parseMounts([]byte(`35 2 0:32 /@ / rw - btrfs /dev/a rw
+58 35 0:32 /@snapshots /.snapshots rw - btrfs /dev/a rw
+59 35 0:32 /@home /home rw - btrfs /dev/a rw
+60 35 0:32 /@home/x/Films /srv/films rw - btrfs /dev/a rw
+61 35 0:32 / /mnt/all rw - btrfs /dev/a rw
+62 35 0:32 /@home /mnt/again rw - btrfs /dev/a rw
+63 35 0:32 /@/opt /mnt/opt rw - btrfs /dev/a rw
+64 35 0:40 / /tmp rw - tmpfs tmpfs rw
+65 35 8:1 / /boot rw - vfat /dev/b rw
+`))
+	got := []string{}
+	for point := range otherDisks(mounts, "/") {
+		got = append(got, point)
+	}
+	slices.Sort(got)
+	if want := []string{"/", "/.snapshots", "/boot", "/mnt/again", "/mnt/all", "/mnt/opt", "/srv/films", "/tmp"}; !slices.Equal(got, want) {
+		t.Errorf("from the top: %v", got)
+	}
+	// from within the home folders their own place is where the walk begins
+	if other := otherDisks(mounts, "/home/x"); !other["/tmp"] || !other["/srv/films"] {
+		t.Errorf("from a home: %v", other)
+	}
+}
+
 // Many folders at once, for the race detector, and only the largest are told.
 func TestSpaceOfManyFolders(t *testing.T) {
 	dir := t.TempDir()

@@ -20,6 +20,8 @@ printf 'package cards\n\nfunc a() {}\n' > "$at/cards/src/deck.go"
 printf 'old\n' > "$at/cards/old.txt"
 printf 'one\n' > "$at/strict/a.txt"
 for name in cards strict; do g $name init -q; g $name add -A; g $name commit -qm First; done
+# another branch wrote in a file that is changed here
+g cards switch -qc other; printf 'package other\n' > "$at/cards/src/deck.go"; g cards commit -qam Other; g cards switch -q main
 printf '# Cards\n\nfor three\n' > "$at/cards/README.md"
 printf 'package cards\n\n\tfunc b() {}\n' > "$at/cards/src/deck.go"
 rm "$at/cards/old.txt"

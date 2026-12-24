@@ -740,10 +740,11 @@ FloatingWindow {
                                                 onResetRequested: Config.chooseLayout(Config.tilesLayout)
 
                                                 Segmented {
+                                                    id: viewModes
                                                     objectName: "settingsViewMode"
                                                     readonly property var layouts: [Config.tilesLayout, Config.listLayout, Config.daysLayout, Config.detailsLayout]
                                                     model: [I18n.tr("Tiles"), I18n.tr("List"), I18n.tr("By day"), I18n.tr("Details")]
-                                                    currentIndex: layouts.indexOf(Config.currentLayout)
+                                                    Binding on currentIndex { value: viewModes.layouts.indexOf(Config.currentLayout) }
                                                     onActivated: index => Config.chooseLayout(layouts[index])
                                                 }
                                             }
@@ -835,7 +836,7 @@ FloatingWindow {
                                                 Segmented {
                                                     objectName: "settingsSortOrder"
                                                     model: [I18n.tr("A to Z"), I18n.tr("Z to A")]
-                                                    currentIndex: Config.sortAscending ? 0 : 1
+                                                    Binding on currentIndex { value: Config.sortAscending ? 0 : 1 }
                                                     onActivated: index => Config.setSortAscending(index === 0)
                                                 }
                                             }
@@ -992,7 +993,7 @@ FloatingWindow {
                                                 Segmented {
                                                     objectName: "settingsSidebarIcons"
                                                     model: [I18n.tr("Wallpaper"), I18n.tr("Category")]
-                                                    currentIndex: Config.sidebarIconColours === "category" ? 1 : 0
+                                                    Binding on currentIndex { value: Config.sidebarIconColours === "category" ? 1 : 0 }
                                                     onActivated: index => Config.setSidebarIconColours(index === 0 ? "wallpaper" : "category")
                                                 }
                                             }

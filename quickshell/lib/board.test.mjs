@@ -31,6 +31,16 @@ for (const width of [220, 480, 900, 1700, 3000]) {
 assert.equal(Board.tiles([1.5, 1.5], look).cells[0].ah, look.tall, "two files are not stretched");
 assert.equal(Board.tiles([], look).rows.length, 0);
 
+// a long name gets a second line, and its whole row the room for it
+const named = Board.tiles(shapes, { ...look, names: shapes.map((_, i) => i === 1 ? 400 : 40) });
+assert.deepEqual(named.rows.map(row => named.cells[row.first].nh), named.rows.map((_, i) => i ? 20 : 40));
+assert.equal(named.rows[0].height, named.cells[0].ah + look.foot + look.label);
+assert.equal(named.rows[1].y, named.rows[0].y + named.rows[0].height + look.between);
+assert.equal(Board.shortened("pre-commit.sample", 90, 1, 8), "pre-commit.sample", "one line is cut by the label itself");
+assert.equal(Board.shortened("pre-commit.sample", 90, 2, 8), "pre-commit.sample");
+const cut = Board.shortened("a very long name of a holiday picture 0412.jpg", 90, 2, 8);
+assert.ok(cut.length <= 20 && cut.startsWith("a very l") && cut.endsWith("0412.jpg"), cut);
+
 // days: a group that needs the width has its own rows under its heading
 const grouped = Board.tiles(shapes, look, [{ title: "a", count: 3 }, { title: "b", count: 13 }]);
 assert.deepEqual(grouped.heads.map(head => head.first), [0, 3]);

@@ -49,4 +49,13 @@ const Places = require("./places.js");
     for (const path of ["/home/clem/a/Pictures", "/home/clem/constructor", "/Pictures"]) assert.equal(Places.mark(path, "/home/clem"), "");
 }
 
+{
+    const home = "/home/clem";
+    assert.deepEqual(Places.typed("Code/shop", home + "/Music", home), [home + "/Music/Code/shop", home + "/Code/shop", "/Code/shop"]);
+    assert.deepEqual(Places.typed("/Code/shop", home, home), ["/Code/shop", home + "/Code/shop"]);
+    assert.deepEqual(Places.typed("~/Code/", "/x", home), [home + "/Code"]);
+    assert.deepEqual(Places.typed("../", home + "/Music", home)[0], home);
+    assert.deepEqual(Places.typed("/", home, home)[0], "/");
+}
+
 console.log("ok places");

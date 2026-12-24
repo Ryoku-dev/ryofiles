@@ -103,6 +103,18 @@ ShellRoot {
                 tryCompare(main, "currentPath", main.homePath);
                 main.navigate(root);
                 tryCompare(main, "currentPath", root);
+                // a path without a beginning starts here, and a file is shown
+                // where it lies
+                for (const [typed, folder] of [["/alpha", root + "/alpha"], ["/alpha/inside.txt", root + "/alpha"], ["/notes.txt", root]]) {
+                    keyClick("/");
+                    tryVerify(() => words.activeFocus);
+                    words.text = typed;
+                    keyClick(Qt.Key_Return);
+                    tryCompare(main, "currentPath", folder);
+                    if (typed.endsWith(".txt")) chosen(typed.split("/").pop());
+                    main.navigate(root);
+                    tryCompare(main, "currentPath", root);
+                }
                 // Where the keys are has a ring, and Enter is for that and not
                 // for the chosen file.
                 keyClick(Qt.Key_End);

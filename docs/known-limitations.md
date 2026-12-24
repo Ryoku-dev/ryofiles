@@ -80,20 +80,21 @@ than fixed ad hoc.
 - Archives: a zip can be opened with its password, a locked 7z or rar cannot.
   Names in an old archive that are not UTF-8 are left out of the look inside,
   and Compress makes no locked archives. The look inside lists 5000 entries.
+  A file in there opens to read up to 256 MB; an archive inside an archive has to
+  be extracted first.
 - The shelf holds 500 items, one shelf for all windows. A folder on it takes
   what lies in it along. Files from another app cannot be dropped on it.
-- Two folders: comparing reads names, sizes and times, not the words in a file,
-  and does not go into folders. The second one shows tiles or a list, follows
+- Two folders: comparing reads names, sizes and times. Only a file the other side
+  has under another name is read. It does not go into folders. The second one shows tiles or a list, follows
   the order of the first, and has no search and no Trash. Holding a file at its
   edge does not move it along yet.
-- Git: no push, fetch, branch change, merge or throwing changes away. Whole
+- Git: no push, fetch, merge, deleting a branch or throwing changes away. Whole
   files are committed, not parts of one. A repository of another user is left
   alone. Files kept with git-lfs or another filter can show as changed when
   they are not, because the filter does not run for a look. The list holds
   2000 files, and a repository git needs more than 8 seconds for is not asked
   again.
-- What fills a folder: other disks and btrfs subvolumes mounted in there are left
-  out, and said so. It adds up everything before it shows a number. A file with
+- What fills a folder: other disks mounted in there are left out, and said so. It adds up everything before it shows a number. A file with
   several names counts once, and files that share their data on btrfs count each
   in full.
 - Copies: only files of 1 MiB and more, and none in hidden folders or those that

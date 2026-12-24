@@ -57,6 +57,16 @@ ShellRoot {
                 tryCompare(pane, "at", "site/img");
                 compare(pane.rows.map(row => row.name).join(), "a 1.txt,b.txt");
 
+                // A file in it is read without a trace beside the archive.
+                const reader = findChild(main, "textPane");
+                tryCompare(pane, "came", 1);
+                mouseDoubleClickSequence(row("b.txt"), 60, 10);
+                tryVerify(() => reader.shown && reader.opacity === 1 && !pane.shown, 5000, main.notice);
+                verify(reader.within.path === here + "site.zip" && !reader.path.startsWith(here) && !reader.file.writable);
+                verify(!has("b.txt") && !main.canUndo);
+                mouseClick(findChild(reader, "drawerBack"));
+                tryVerify(() => pane.shown && pane.opacity === 1 && pane.at === "site/img");
+
                 // 2. One thing comes out beside the archive, and Undo takes it back.
                 tryCompare(pane, "came", 1);
                 mouseClick(row("b.txt"), 60, 10);
@@ -79,7 +89,18 @@ ShellRoot {
                 main.undo();
                 tryVerify(() => !has("site (2)") && has("site"));
 
-                // 4. A lock asks for its password, and again after a wrong one.
+                // 4. A lock asks for its password, also for a look, which takes nothing out.
+                open("locked.zip");
+                mouseDoubleClickSequence(row("secret.txt"), 60, 10);
+                field();
+                for (const letter of "sesame") keyClick(letter);
+                keyClick(Qt.Key_Return);
+                tryVerify(() => reader.shown, 5000, main.notice);
+                verify(!has("secret.txt"));
+                tryCompare(dialog, "visible", false);
+                keyClick(Qt.Key_Escape);
+                tryVerify(() => pane.shown && reader.within === null);
+                // And again after a wrong one.
                 main.extract(here + "locked.zip");
                 let input = field();
                 compare(input.echoMode, TextInput.Password);
@@ -115,7 +136,7 @@ ShellRoot {
                 compare(pane.rows.map(row => row.name).join(), "site,words.txt");
                 tryVerify(() => !main.tasks.some(task => !task.finished));
                 console.log("Archive passed");
-                Qt.quit();
+                Backend.quit();
             }
         }
     }

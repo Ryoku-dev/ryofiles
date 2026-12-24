@@ -48,4 +48,7 @@ const early = space.inside(told, "Films");
 assert.deepEqual([early.path, early.size, early.parts.length, early.early], ["/home/Films", 700, 2, true]);
 assert.equal(space.inside(told, "c.zip"), null);
 assert.equal(space.inside({ ...told, path: "/" }, "Films").path, "/Films");
+assert.equal(space.purpose("/home/me", ".cache"), "Programs can make it again");
+assert.equal(space.purpose("/", "usr"), "Programs and the system");
+for (const [path, name] of [["/home/me", "usr"], ["/", ".cache"], ["/", "constructor"], ["/home/me", "Films"]]) assert.equal(space.purpose(path, name), "");
 console.log("ok space map");

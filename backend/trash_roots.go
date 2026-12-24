@@ -22,11 +22,15 @@ const trashLocation = "trash:"
 // fixture instead of the live kernel mount table.
 var mountinfoPath = "/proc/self/mountinfo"
 
-// parseMountPoints reads mount point paths out of mountinfo content. Field 5
-// is the mount point; the kernel octal-escapes spaces, tabs, newlines and
-// backslashes in it, which is undone here.
-func parseMountPoints(data []byte) []string {
-	var points []string
+// mountEntry is one mount: the disk it is from, which part of that disk, and
+// where it hangs.
+type mountEntry struct{ device, root, point string }
+
+// parseMounts reads mountinfo content. Fields 3 to 5 are the device, the root
+// inside it and the mount point; the kernel octal-escapes spaces, tabs,
+// newlines and backslashes in the paths, which is undone here.
+func parseMounts(data []byte) []mountEntry {
+	var mounts []mountEntry
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	for scanner.Scan() {
 		fields := strings.Split(scanner.Text(), " ")
@@ -35,8 +39,16 @@ func parseMountPoints(data []byte) []string {
 		}
 		point := unescapeMountPoint(fields[4])
 		if filepath.IsAbs(point) {
-			points = append(points, point)
+			mounts = append(mounts, mountEntry{device: fields[2], root: unescapeMountPoint(fields[3]), point: point})
 		}
+	}
+	return mounts
+}
+
+func parseMountPoints(data []byte) []string {
+	var points []string
+	for _, mount := range parseMounts(data) {
+		points = append(points, mount.point)
 	}
 	return points
 }

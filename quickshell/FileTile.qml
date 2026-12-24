@@ -10,6 +10,7 @@ import Quickshell
 import Lithic
 import Ryoku.Ui.Singletons
 import "Singletons"
+import "lib/board.js" as Plan
 import "lib/files.js" as Files
 
 Item {
@@ -34,6 +35,10 @@ Item {
     property var known: [0, 0, 0]
     // a line under the name says where a search result lies
     property bool places: false
+    // how wide a sign of the name is, for one that needs two lines
+    property real letter: 8
+    property int lines: 1
+    property real nameRoom: 100
     property int pictureSize: 200
     property int priority: 0
     property alias standIn: preview.standIn
@@ -50,6 +55,14 @@ Item {
     signal contextRequested(var source, real x, real y)
     signal shaped(real ratio)
 
+    // A page or a folder drawn as small as a line says nothing, so it is a sign
+    // there. turned is how far a change between a tile and a line has come.
+    readonly property bool wordless: modelData !== null && (!preview.needsGenerated || preview.failed)
+    property real turned: 1
+    onRowChanged: if (!idle) turn.restart()
+    NumberAnimation { id: turn; target: tile; property: "turned"; from: 0; to: 1; duration: Tone.move; easing.type: Easing.OutCubic }
+    readonly property real signed: !wordless ? 0 : row ? turned : 1 - turned
+
     readonly property bool hovered: pointer.containsMouse || pointer.dropping
     readonly property real faded: modelData ? Files.contentOpacity(modelData.hidden) : 1
 
@@ -57,7 +70,8 @@ Item {
     function settle(cell, tall) {
         tile.artHeight = Math.max(8, tile.row ? tall : cell.ah);
         tile.artWidth = Math.max(8, tile.artHeight * cell.aw / Math.max(1, cell.ah));
-        label.width = Math.max(8, cell.nw);
+        tile.nameRoom = Math.max(8, cell.nw);
+        tile.lines = Math.round(cell.nh / Config.viewMetrics.labelLine);
     }
     function place(cell) {
         tile.cell = cell;
@@ -147,10 +161,20 @@ Item {
                 chosen: tile.isSelected
                 nearViewport: !tile.idle
                 priority: tile.priority
-                opacity: tile.faded * (tile.carried ? 0.34 : 1)
+                opacity: tile.faded * (tile.carried ? 0.34 : 1) * (1 - tile.signed)
                 onShaped: ratio => tile.shaped(ratio)
                 // a half faded folder must not show its pictures through the flap
                 layer.enabled: preview.isFolder && (opacity < 1 || tile.opacity < 1)
+            }
+            Loader {
+                active: tile.signed > 0
+                anchors.centerIn: parent
+                opacity: tile.signed * tile.faded * (tile.carried ? 0.34 : 1)
+                sourceComponent: Glyph {
+                    name: preview.isFolder ? "folder" : Files.glyphFor(preview.baseKind)
+                    size: Math.round(20 * Config.viewMetrics.labelSize / 14)
+                    ink: tile.isSelected && !Tone.engraved ? Tone.rowOnInk : preview.isFolder ? Tone.accent : Lithic.fg2
+                }
             }
             Loader {
                 // it stays until its sign has gone
@@ -174,12 +198,15 @@ Item {
 
     Label {
         id: label
-        height: Config.viewMetrics.labelLine
-        verticalAlignment: Text.AlignVCenter
-        maximumLineCount: 1
-        elide: Text.ElideMiddle
+        width: tile.nameRoom
+        height: Config.viewMetrics.labelLine * tile.lines
+        verticalAlignment: tile.lines > 1 ? Text.AlignTop : Text.AlignVCenter
+        maximumLineCount: tile.lines
+        lineHeight: Config.viewMetrics.labelLine
+        wrapMode: tile.lines > 1 ? Text.WrapAtWordBoundaryOrAnywhere : Text.NoWrap
+        elide: tile.lines > 1 ? Text.ElideRight : Text.ElideMiddle
         textFormat: Text.PlainText
-        text: !tile.modelData ? "" : tile.row ? Files.rowName(tile.modelData) : Files.fileName(tile.modelData)
+        text: !tile.modelData ? "" : tile.row ? Files.rowName(tile.modelData) : Plan.shortened(Files.fileName(tile.modelData), tile.nameRoom, tile.lines, tile.letter)
         typeRole: "row"
         font.pixelSize: Config.viewMetrics.labelSize + (tile.row ? 1 : 0)
         font.weight: tile.isSelected ? Font.DemiBold : Font.Normal

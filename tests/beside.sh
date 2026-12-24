@@ -15,6 +15,7 @@ printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"
 # it stood there when the window was closed
 printf '[General]\nbeside=%s\n' "$at/B" > "$scratch/config/ryofiles/view.ini"
 for name in A/a A/b A/same A/twin B/c B/d B/same B/twin; do printf '%s\n' "$name" | cut -c3- > "$at/$name.txt"; done
+printf 'twix\n' > "$at/B/twin.txt"
 touch -d '2026-05-01 10:00' "$at"/{A,B}/same.txt "$at/A/twin.txt"
 
 cp -R quickshell "$scratch/"

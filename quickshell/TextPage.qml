@@ -23,6 +23,9 @@ Item {
     property bool small: false
     property real sideInset: small ? 0 : 28
     signal linkOpened(string link)
+    // the reader's own words can go in there
+    property bool changeable: false
+    signal pressed(int index, int times)
     // the reader wants to see what is covered
     signal revealed()
     readonly property bool covered: root.page !== null && root.page.form === "secret"
@@ -108,6 +111,14 @@ Item {
 
         Ui.WheelScroll { acceptedDevices: PointerDevice.Mouse }
         PadScroll {}
+        HoverHandler { cursorShape: root._link !== "" ? Qt.PointingHandCursor : root.changeable ? Qt.IBeamCursor : Qt.ArrowCursor }
+        TapHandler {
+            onTapped: point => {
+                if (root._link !== "" || root.covered) return;
+                const at = list.indexAt(1, point.position.y);
+                root.pressed(at < 0 && point.position.y > 0 ? root.items.length - 1 : at, tapCount);
+            }
+        }
     }
 
     Code {

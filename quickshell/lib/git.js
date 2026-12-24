@@ -64,6 +64,21 @@ function rows(entries) {
     }).sort((a, b) => (b.state === "clash") - (a.state === "clash") || (a.name < b.name ? -1 : 1));
 }
 
+// The rows of the branch list: the open one first, then the last used, and at
+// the end a new one when what was typed is no branch yet.
+function branches(all, status, typed) {
+    const words = String(typed || "").trim(), here = status && !status.detached ? status.branch : "";
+    const low = words.toLowerCase();
+    const own = all.some(one => one.name === here) || here === "" ? all : [{ name: here, when: 0, words: "", remote: false }].concat(all);
+    const out = own.filter(one => one.name.toLowerCase().includes(low))
+        .map(one => Object.assign({ here: one.name === here && !one.remote, begin: false }, one))
+        .sort((a, b) => b.here - a.here || a.remote - b.remote);
+    // git takes no blanks in a name
+    const name = words.replace(/\s+/g, "-");
+    if (name !== "" && !own.some(one => one.name === name)) out.push({ name: name, when: 0, words: "", remote: false, here: false, begin: true });
+    return out;
+}
+
 // The names git needs to put a file in or take it out: a moved one has two.
 function names(row) { return row.from ? [row.name, row.from] : [row.name]; }
 
@@ -95,5 +110,5 @@ function edits(lines) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-    module.exports = { signs: signs, state: state, place: place, marks: marks, markOf: markOf, rows: rows, names: names, edits: edits };
+    module.exports = { signs: signs, state: state, place: place, marks: marks, markOf: markOf, rows: rows, branches: branches, names: names, edits: edits };
 }

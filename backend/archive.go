@@ -20,6 +20,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -359,6 +360,108 @@ func extractArchive(ctx context.Context, archive, target, only, password string)
 		name, err = land(folder, stage, root, folder, stem)
 	}
 	return filepath.Join(folder, name), classifyLanding(err)
+}
+
+// ── one file of an archive, to look at ──
+
+// looks is where this backend keeps them, until the window closes. The folder
+// stays locked while the backend runs, so the next one can tell what a killed
+// one left behind.
+var looks struct {
+	sync.Mutex
+	folder *os.File
+}
+
+func looksHome() (string, *APIError) {
+	cache, apiErr := thumbnailCacheDir()
+	return filepath.Join(filepath.Dir(cache), "looks"), apiErr
+}
+
+// lockLooks opens a folder of looks, or gives nothing while another backend has it.
+func lockLooks(path string) *os.File {
+	folder, err := os.OpenFile(path, os.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil
+	}
+	if unix.Flock(int(folder.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
+		_ = folder.Close()
+		return nil
+	}
+	return folder
+}
+
+func clearOldLooks() {
+	all, apiErr := looksHome()
+	if apiErr != nil {
+		return
+	}
+	old, _ := os.ReadDir(all)
+	for _, one := range old {
+		if left := lockLooks(filepath.Join(all, one.Name())); left != nil {
+			_ = os.RemoveAll(left.Name())
+			_ = left.Close()
+		}
+	}
+}
+
+func lookFolder() (string, *APIError) {
+	looks.Lock()
+	defer looks.Unlock()
+	all, apiErr := looksHome()
+	if apiErr != nil {
+		return "", apiErr
+	}
+	// again, for somebody may have emptied the cache meanwhile
+	for range 3 {
+		if looks.folder != nil {
+			if place, err := os.MkdirTemp(looks.folder.Name(), ""); err == nil {
+				return place, nil
+			}
+			_ = looks.folder.Close()
+			looks.folder = nil
+		}
+		if os.MkdirAll(all, 0o700) != nil {
+			break
+		}
+		if folder, err := os.MkdirTemp(all, ""); err == nil {
+			looks.folder = lockLooks(folder)
+		}
+	}
+	return "", apiError(errNoCache, msgNoCache)
+}
+
+func dropLooks() {
+	looks.Lock()
+	defer looks.Unlock()
+	if looks.folder != nil {
+		_ = os.RemoveAll(looks.folder.Name())
+		_ = looks.folder.Close()
+		looks.folder = nil
+	}
+}
+
+// lookInto takes one file out of an archive to be read and nothing more. It
+// lies in the cache, and nobody can write in it.
+func lookInto(ctx context.Context, archive, only, password string) (Entry, *APIError) {
+	if only == "" {
+		return Entry{}, apiError(errBadName, msgBadName)
+	}
+	place, apiErr := lookFolder()
+	if apiErr != nil {
+		return Entry{}, apiErr
+	}
+	file, apiErr := extractArchive(ctx, archive, place, only, password)
+	if apiErr == nil {
+		if info, err := os.Lstat(file); err != nil || !info.Mode().IsRegular() || os.Chmod(file, 0o400) != nil {
+			apiErr = apiError(errUnsafeFile, msgArchiveLook)
+		}
+	}
+	if apiErr != nil {
+		_ = os.RemoveAll(place)
+		return Entry{}, apiErr
+	}
+	name := filepath.Base(file)
+	return Entry{Name: name, Path: file, Kind: kindOfName(name)}, nil
 }
 
 func classifyLanding(err error) *APIError {

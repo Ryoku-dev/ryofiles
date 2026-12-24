@@ -400,11 +400,12 @@ Item {
                         }
                         Label {
                             id: valueLabel
-                            anchors.left: keyLabel.right
-                            anchors.leftMargin: LithicTokens.space.s3
+                            // in two columns a value stands by its own label
+                            anchors.left: pane.wide ? parent.left : keyLabel.right
+                            anchors.leftMargin: pane.wide ? Math.max(96, keyLabel.implicitWidth + 12) : LithicTokens.space.s3
                             anchors.right: parent.right
                             y: 5
-                            horizontalAlignment: Text.AlignRight
+                            horizontalAlignment: pane.wide ? Text.AlignLeft : Text.AlignRight
                             text: fact.modelData.value
                             typeRole: fact.modelData.kind === "mono" ? "monoSm" : "detail"
                             font.pixelSize: fact.modelData.kind === "mono" ? 11 : 13
@@ -429,8 +430,9 @@ Item {
                 Repeater {
                     model: pane.place ? [[I18n.tr("New folder"), "createFolder"], [I18n.tr("New file"), "createFile"], [I18n.tr("What fills it"), "space"]]
                         : pane.atTrash ? [[I18n.tr("Restore"), "restore"], [I18n.tr("Delete"), "deleteTrashItem"]]
-                        : (pane.archive ? [[I18n.tr("Extract"), "extract"]] : []).concat([[I18n.tr("Carry"), "cut"]])
-                            .concat(pane.single && pane.selectedCount < 2 ? [[I18n.tr("Open"), "open"], [I18n.tr("Copy"), "copy"], [I18n.tr("Rename"), "rename"], [I18n.tr("Shelf"), "shelve"]].concat(pane.entry.kind === "dir" ? [[I18n.tr("What fills it"), "space"]] : []) : [[I18n.tr("Copy"), "copy"], [I18n.tr("Rename"), "rename"], [I18n.tr("Shelf"), "shelve"], [I18n.tr("Compress"), "compress"]])
+                        : (pane.archive ? [[I18n.tr("Extract"), "extract"]] : []).concat(pane.single && pane.selectedCount < 2 ? [[I18n.tr("Open"), "open"]] : [])
+                            .concat([[I18n.tr("Copy"), "copy"], [I18n.tr("Cut"), "cut"], [I18n.tr("Rename"), "rename"], [I18n.tr("Shelf"), "shelve"]])
+                            .concat(pane.selectedCount > 1 ? [[I18n.tr("Compress"), "compress"]] : pane.folder ? [[I18n.tr("What fills it"), "space"]] : [])
                             .concat([[I18n.tr("Trash"), "trash"]])
                     PaneButton {
                         required property var modelData

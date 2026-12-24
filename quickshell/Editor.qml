@@ -25,13 +25,14 @@ FocusScope {
     // the words as they are on the disk
     property string saved: ""
     readonly property bool dirty: root.words !== root.saved
-    readonly property bool typing: edit.activeFocus
+    readonly property bool typing: edit.activeFocus || menu.visible
     readonly property int line: Lines.lineAt(root._starts, edit.cursorPosition)
     readonly property int column: edit.cursorPosition - root._starts[root.line]
     readonly property int lines: root._starts.length
 
     signal exited()
     signal saveWanted()
+    signal findWanted()
 
     // ── the text ──
     property string words: ""
@@ -148,6 +149,12 @@ FocusScope {
     }
 
     function focusText() { edit.forceActiveFocus(); }
+    function writeAt(place, words) {
+        edit.cursorPosition = Math.min(place, edit.length);
+        root.focusText();
+        if (words !== "" && !root.readOnly) edit.insert(edit.cursorPosition, words);
+        root._reveal();
+    }
     // a press on the page this stands in for, in this item's pixels
     function placeAt(x, y) { const p = edit.mapFromItem(root, x, y); edit.cursorPosition = edit.positionAt(p.x, p.y); }
     function selection() { return edit.selectedText.replace(/\u2029/g, "\n"); }
@@ -285,6 +292,45 @@ FocusScope {
             Keys.onPressed: event => root._key(event)
             cursorDelegate: Item {}
             HoverHandler { cursorShape: Qt.IBeamCursor }
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: point => {
+                    const at = edit.positionAt(point.position.x, point.position.y);
+                    if (at < edit.selectionStart || at > edit.selectionEnd) edit.cursorPosition = at;
+                    root.focusText();
+                    spot.x = edit.x + point.position.x;
+                    spot.y = edit.y + point.position.y;
+                    menu.open();
+                }
+            }
+        }
+        Item { id: spot }
+        Popover {
+            id: menu
+            objectName: "textMenu"
+            anchorItem: spot
+            onClosed: root.focusText()
+            Menu {
+                objectName: "textMenuItems"
+                readonly property bool some: edit.selectedText !== ""
+                items: [
+                    { label: I18n.tr("Cut"), shortcut: "Ctrl+X", does: "cut", disabled: !some || root.readOnly },
+                    { label: I18n.tr("Copy"), shortcut: "Ctrl+C", does: "copy", disabled: !some },
+                    { label: I18n.tr("Paste"), shortcut: "Ctrl+V", does: "paste", disabled: !edit.canPaste },
+                    { divider: true },
+                    { label: I18n.tr("Undo"), shortcut: "Ctrl+Z", does: "undo", disabled: !edit.canUndo },
+                    { label: I18n.tr("Redo"), shortcut: "Ctrl+Shift+Z", does: "redo", disabled: !edit.canRedo },
+                    { divider: true },
+                    { label: I18n.tr("Select All"), shortcut: "Ctrl+A", does: "selectAll" },
+                    { label: I18n.tr("Find"), shortcut: "Ctrl+F", does: "" }
+                ]
+                onTriggered: index => {
+                    const does = items[index].does;
+                    menu.close();
+                    if (does) edit[does]();
+                    else root.findWanted();
+                }
+            }
         }
 
         Item {

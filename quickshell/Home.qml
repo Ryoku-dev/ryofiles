@@ -38,8 +38,8 @@ Item {
     signal opened(string path)
     // a file, in the folder it lies in
     signal shown(string path)
-    // what fills the home folder, as a map
-    signal mapped()
+    // what fills a folder, or the whole disk, as a map
+    signal mapped(string path)
 
     opacity: Math.max(0, Math.min(1, fading))
 
@@ -406,7 +406,7 @@ Item {
                 y: 9
                 glyph: "dashboard"
                 accessibleName: I18n.tr("What fills it")
-                onClicked: home.mapped()
+                onClicked: home.mapped(home.root)
             }
             Column {
                 visible: home.disk !== null
@@ -452,7 +452,7 @@ Item {
                                 enabled: !part.free
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: diskTile.picked === part.index && part.modelData.path ? home.opened(part.modelData.path) : diskTile.picked = part.index
+                                onClicked: diskTile.picked !== part.index ? diskTile.picked = part.index : part.modelData.path ? home.opened(part.modelData.path) : home.mapped("/")
                             }
                         }
                     }
@@ -468,12 +468,11 @@ Item {
                         x: -8
                         width: gauge.width + 16
                         height: home.plan.line
-                        enabled: modelData.path !== ""
                         hoverEnabled: true
                         focusPolicy: Qt.TabFocus
-                        Accessible.name: I18n.tr("Open %1").arg(I18n.tr(modelData.name))
+                        Accessible.name: modelData.path ? I18n.tr("Open %1").arg(I18n.tr(modelData.name)) : I18n.tr("What fills it")
                         onHoveredChanged: diskTile.picked = hovered ? index : -1
-                        onClicked: home.opened(modelData.path)
+                        onClicked: modelData.path ? home.opened(modelData.path) : home.mapped("/")
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         background: CutRect { cut: 6; fill: share.hovered ? Tone.warmed : "transparent"; FocusRing { anchors.fill: parent; anchors.margins: -outset; keyboardFocusVisible: share.visualFocus; part: "row" } }
                         contentItem: Item {
@@ -526,7 +525,7 @@ Item {
                     readonly property var part: diskTile.picked >= 0 ? home.bars[diskTile.picked] : undefined
                     text: !part ? (home.parts.length ? I18n.tr("Press a colour to see what fills it.") : "")
                         : part.path ? I18n.tr("%1 in %2 files. Press again to open it.").arg(Files.formatSize(part.size)).arg(part.files)
-                        : I18n.tr("%1 of apps, the system and other folders.").arg(Files.formatSize(part.size))
+                        : I18n.tr("%1 of apps, the system and other folders. Press again to see them.").arg(Files.formatSize(part.size))
                 }
             }
         }
@@ -643,6 +642,8 @@ Item {
                         id: row
                         required property var modelData
                         readonly property string kind: Files.artKind(modelData.entry)
+                        // two of one name say where they lie
+                        readonly property bool twin: home.lately.filter(other => other.entry.name === modelData.entry.name).length > 1
                         width: parent.width
                         height: 38
                         hoverEnabled: true
@@ -685,7 +686,7 @@ Item {
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
                                 horizontalAlignment: Text.AlignLeft
-                                text: Files.fileName(row.modelData.entry)
+                                text: Files.fileName(row.modelData.entry) + (row.twin ? "  ·  " + Files.basename(Files.dirname(row.modelData.entry.path)) : "")
                                 typeRole: "detail"
                                 font.pixelSize: 13
                                 elide: Text.ElideMiddle

@@ -286,7 +286,7 @@ Item {
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
                     model: [I18n.tr("Here"), I18n.tr("Everywhere")]
-                    currentIndex: root.scope === "everywhere" ? 1 : 0
+                    Binding on currentIndex { value: root.scope === "everywhere" ? 1 : 0 }
                     accessibleName: I18n.tr("Search scope")
                     onActivated: index => root.scopeRequested(index === 0 ? "here" : "everywhere")
                 }

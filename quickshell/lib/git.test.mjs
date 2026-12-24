@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-const { place, marks, markOf, rows, names, edits, state } = createRequire(import.meta.url)("./git.js");
+const { place, marks, markOf, rows, branches, names, edits, state } = createRequire(import.meta.url)("./git.js");
 
 const entry = (name, staged, work, more) => Object.assign({ name, from: "", kind: "text", staged, work }, more);
 const status = {
@@ -48,4 +48,14 @@ assert.deepEqual(edits([line(" ", "same"), line("-", "let a = 1;"), line("+", "l
 assert.deepEqual(edits([line("-", "one two"), line("+", "a wholly other line")]), {});
 assert.deepEqual(edits([line("-", "x"), line("+", "x"), line("+", "y")]), {});
 assert.deepEqual(edits([line("-", "call(a)"), line("-", "call(b)"), line("+", "call(a, c)"), line("+", "call(b)")]), { 0: [6, 6], 2: [6, 9], 1: [7, 7], 3: [7, 7] });
+const all = [{ name: "try", when: 5, words: "Mine", remote: false }, { name: "main", when: 3, words: "x", remote: false }, { name: "team/far", when: 9, words: "y", remote: true }];
+const told = (typed, on = { branch: "main" }) => branches(all, on, typed).map(row => (row.here ? "*" : row.begin ? "+" : "") + row.name).join(" ");
+assert.equal(told(""), "*main try team/far");
+assert.equal(told("TRY"), "try +TRY");
+assert.equal(told("try"), "try");
+assert.equal(told(" new  one "), "+new-one");
+assert.equal(told("team/far"), "team/far");
+assert.equal(told("", { branch: "1234567", detached: true }), "try main team/far");
+assert.equal(told("", { branch: "first" }), "*first try main team/far", "a repository without a commit");
+
 console.log("ok git");

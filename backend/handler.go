@@ -52,6 +52,8 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return listArchive(ctx, req.Path)
 	case "extract":
 		return extractArchive(ctx, req.Path, req.Target, req.Name, req.Text)
+	case "lookInto":
+		return lookInto(ctx, req.Path, req.Name, req.Text)
 	case "compress":
 		return compressEntries(ctx, req.Paths, req.Target, req.Name)
 	case "gitStatus":
@@ -64,6 +66,10 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return gitCommit(ctx, req.Path, req.Text, req.Mode)
 	case "gitUncommit":
 		return gitUncommit(ctx, req.Path, req.Name, req.Mode)
+	case "gitBranches":
+		return gitBranches(ctx, req.Path)
+	case "gitSwitch", "gitBranch":
+		return gitSwitch(ctx, req.Path, req.Name, req.Cmd == "gitBranch", req.Mode)
 	case "link":
 		return linkEntry(req.Path, req.Target)
 	case "move":
@@ -92,6 +98,8 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return peekFolder(req.Path)
 	case "copies":
 		return copiesIn(ctx, req.Path)
+	case "alike":
+		return alikeAmong(ctx, req.Paths)
 	case "space":
 		return spaceOf(ctx, req.Path)
 	case "shapes":

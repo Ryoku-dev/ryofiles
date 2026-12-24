@@ -118,12 +118,40 @@ ShellRoot {
                 compare(findChild(pane, "commitWords").text, "Try");
                 tryVerify(() => findChild(pane, "refusal").height > 40);
 
-                // 7. Words that were begun wait in their own repository.
+                // 7. Another branch, or a new one, from the name at the top of the drawer.
+                main.navigate(home + "/cards");
+                tryVerify(() => pane.repo.path === home + "/cards" && pane.count === 2 && main.shownFiles.length === 3);
+                const list_ = findChild(pane, "branchList"), field = findChild(pane, "branchName"), title = findChild(pane, "drawerTitle");
+                mouseClick(title);
+                tryCompare(field, "activeFocus", true);
+                tryVerify(() => list_.opacity === 1 && list_.rows.map(row => row.name + row.here).join() === "maintrue,otherfalse");
+                for (const letter of "try it") keyClick(letter);
+                compare(list_.rows.map(row => row.name + row.begin).join(), "try-ittrue");
+                keyClick(Qt.Key_Return);
+                tryVerify(() => pane.repo.branch === "try-it" && !pane.branching, 5000, main.notice);
+                compare(names(), "new.txt:new:none,src/deck.go:changed:none");
+                verify(main.noticeUndo);
+                main.undo();
+                tryVerify(() => pane.repo.branch === "main" && !main.undoBusy, 5000, main.notice);
+                main.redo();
+                tryVerify(() => pane.repo.branch === "try-it" && !main.undoBusy, 5000, main.notice);
+                // what would be lost keeps it here, in git's own words
+                mouseClick(chip, 10, 10, Qt.RightButton);
+                tryVerify(() => pane.branching && list_.rows.length === 3 && list_.came === 1 && list_.opacity === 1 && !pane.repo.busy);
+                const other = list_.rows.findIndex(row => row.name === "other");
+                mouseClick(findChild(list_, "branchRows").itemAtIndex(other), 60, 20);
+                tryVerify(() => list_.said.includes("deck.go"));
+                compare(pane.repo.branch, "try-it");
+                keyClick(Qt.Key_Escape);
+                tryCompare(pane, "branching", false);
+                verify(pane.shown);
+
+                // 8. Words that were begun wait in their own repository.
                 main.navigate(home + "/cards/src");
                 tryCompare(findChild(pane, "commitWords"), "text", "Begun");
                 verify(pane.shown && pane.repo.said === "");
 
-                // 8. Outside of a repository there is no chip and no drawer.
+                // 9. Outside of a repository there is no chip and no drawer.
                 main.navigate(home);
                 tryCompare(main, "drawer", "");
                 tryCompare(chip, "visible", false);

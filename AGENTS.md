@@ -151,7 +151,13 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
 - Archives: `backend/archive.go` with `bsdtar` in the sandbox, `ArchivePane` in the
   drawer. `sandboxWith` takes limits and extra system calls; a new tool that dies
   with exit 159 lacks one (`gdb`, `catch syscall`). `progress` in the context
-  tells the window how far a job is: set a total, add bytes.
+  tells the window how far a job is: set a total, add bytes. `lookInto` puts one
+  file into the cache to be read, and `Backend.quit()` lets the backend clear that
+  away: Quickshell kills its processes, so `Qt.quit()` alone would leave it there.
+- Git: `Repository` is the state, `ChangesPane` the drawer, `BranchList` its page of
+  branches and `Refusal` the words of git when it said no. `_applyGit` in `MainWindow`
+  is what Undo and Redo do. A new command that can start programs of the
+  repository has to be in `gitHooks` or the filter check of `backend/git.go`.
 - The shelf: `Shelf` keeps the paths in `Config.shelf`, `lib/shelf.js` has the
   rules, `ShelfPane` stands in the panel's place with the panel's width. A drag
   out of it passes its paths to `FileDrag.begin` and sets `origin`, since those

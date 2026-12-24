@@ -105,6 +105,9 @@ moment in the app's day, so it gets the strictest rules.
   whole. It never lands on something that is there. Packing fails as a whole if
   one file cannot be read: an archive that lacks something without a word is
   worse than none. Undo puts the result in the Trash and touches nothing else.
+- Reading a file inside an archive writes nothing beside it. The copy lies in
+  the cache, cannot be written to, and goes when the window closes. The window
+  says which archive the file is in, and "Extract" is a button of its own.
 - The shelf holds paths, never files. Nothing on it moves until the reader
   presses Move or Copy there or drags one out, and then it is an ordinary move
   or copy with the same questions and the same Undo. It takes only what this
@@ -126,8 +129,9 @@ moment in the app's day, so it gets the strictest rules.
   disks in there are named under it.
 - Git: a tick changes only what goes into the next commit, never a file. Undo
   takes back the last commit alone, only while nothing came after it and no
-  server has it, and its files wait ticked. There is no way in here to throw
-  changes away, to push or to fetch.
+  server has it, and its files wait ticked. Going to another branch is git's own
+  `switch`, which refuses before it would overwrite a change. There is no way in
+  here to throw changes away, to delete a branch, to push or to fetch.
 - What a repository can start by itself (hooks, filters, signing) runs only
   after the reader said yes to that repository, and the question names it. The
   words of a check that refused are shown as its words, not as ours.

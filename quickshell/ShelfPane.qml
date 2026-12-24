@@ -218,8 +218,8 @@ FocusScope {
             spacing: 8
             enabled: root.canPut && root.shelf.present.length > 0
             opacity: enabled ? 1 : 0.5
-            PaneButton { objectName: "shelfMove"; main: true; text: I18n.tr("Move here"); onClicked: root.putHere("move", root.shelf.present) }
-            PaneButton { objectName: "shelfCopy"; text: I18n.tr("Copy here"); onClicked: root.putHere("copy", root.shelf.present) }
+            PaneButton { objectName: "shelfCopy"; main: true; text: I18n.tr("Copy here"); onClicked: root.putHere("copy", root.shelf.present) }
+            PaneButton { objectName: "shelfMove"; text: I18n.tr("Move here"); onClicked: root.putHere("move", root.shelf.present) }
         }
     }
 

@@ -29,6 +29,7 @@ import "lib/progress.js" as Progress
 import "lib/archive.js" as Archive
 import "lib/properties.js" as Properties
 import "lib/protocol.js" as Protocol
+import "lib/places.js" as Places
 import "lib/prefetch.js" as Prefetch
 import "lib/reader.js" as Reader
 import "lib/session.js" as Session
@@ -301,14 +302,14 @@ DesignScope {
         function onClosing(event) {
             if (!textPane.dirty) return;
             event.accepted = false;
-            textPane.leave(() => Qt.quit());
+            textPane.leave(() => Backend.quit());
         }
     }
     // The reading drawer goes along with the chosen file. Words that are not
     // saved yet keep it where it is.
     function _follow() {
         const entry = window.selectedEntry;
-        if (window.drawer !== "read" || !entry || textPane.dirty) return;
+        if (window.drawer !== "read" || !entry || textPane.dirty || textPane.within && textPane.within.path === entry.path) return;
         if (Reader.mayRead(entry.kind)) textPane.show(entry);
         else textPane.clear();
     }
@@ -363,6 +364,8 @@ DesignScope {
             return undo ? I18n.tr("Undo Compress") : I18n.tr("Redo Compress");
         if (entry.kind === "commit")
             return undo ? I18n.tr("Undo Commit") : I18n.tr("Redo Commit");
+        if (entry.kind === "branch")
+            return undo ? I18n.tr("Back to %1").arg(entry.items[0].fields.name) : I18n.tr("Go to %1 again").arg(entry.items[0].to);
         return undo ? I18n.tr("Undo") : I18n.tr("Redo");
     }
     readonly property string undoLabel: window.historyLabel(true, History.peekUndo(window.operationHistory))
@@ -1273,7 +1276,7 @@ DesignScope {
         const entry = direction === "undo"
             ? History.peekUndo(window.operationHistory)
             : History.peekRedo(window.operationHistory);
-        if (entry && entry.kind === "commit") return window._applyCommit(direction, entry.items[0]);
+        if (entry && (entry.kind === "commit" || entry.kind === "branch")) return window._applyGit(direction, entry.kind, entry.items[0]);
         const plan = History.stepsFor(entry, direction);
         if (!plan || !plan.steps.length) return;
 
@@ -1404,7 +1407,7 @@ DesignScope {
 
     // Git answers for a commit: it is the reader's work too, so one Undo takes
     // it back and leaves its files ticked.
-    function _applyCommit(direction, item) {
+    function _applyGit(direction, kind, item) {
         window.undoBusy = true;
         const over = (items, text) => {
             window.undoBusy = false;
@@ -1413,7 +1416,9 @@ DesignScope {
             window.setNotice(text, !items.length);
         };
         const fail = message => over([], I18n.tr(message));
-        if (direction === "undo") repository.uncommit(item.from, item.to, () => over([item], I18n.tr("Took the commit back")), fail);
+        const name = direction === "undo" ? item.fields.name : item.to;
+        if (kind === "branch") repository.go(item.from, name, false, () => over([item], I18n.tr("Now on %1").arg(name)), fail);
+        else if (direction === "undo") repository.uncommit(item.from, item.to, () => over([item], I18n.tr("Took the commit back")), fail);
         else repository.recommit(item.from, item.fields.text, commit => over([Object.assign({}, item, { to: commit })], I18n.tr("Committed again")), fail);
     }
 
@@ -1485,6 +1490,12 @@ DesignScope {
     function openChanges(path) {
         if (path && window.selectedPath !== path) window.pickFile(path, Qt.NoModifier);
         window.openDrawer("changes");
+    }
+    function openBranches() {
+        textPane.leave(() => {
+            if (window.drawer !== "changes") window._draw("changes");
+            changesPane.showBranches(true);
+        });
     }
     // A file of the repository, wherever it lies in it.
     function lookInside(path) {
@@ -1926,9 +1937,27 @@ DesignScope {
         if (only) fields.name = only;
         window.runOperations("extract", [fields], I18n.tr("Extracted %1").arg(Files.basename(only || path)));
     }
+    // One file of it is only looked at: a copy in the cache that nobody can
+    // write in, gone with the window.
+    readonly property int lookMost: 256 << 20
+    function lookIntoArchive(path, file, password) {
+        if (file.size > window.lookMost) return window.setNotice(I18n.tr("This one has to be extracted first"), true);
+        Backend.lookInto(path, file.path, password || "", entry => {
+            if (window.drawer !== "read" || window.selectedPath !== path) return;
+            if (entry.kind === "image") {
+                look.entries = [entry];
+                look.show(entry, null);
+            } else if (Reader.mayRead(entry.kind)) textPane.show(entry, { path: path, name: file.path });
+            else window.openInApp(entry.path);
+        }, (message, code) => {
+            if (code === "password") window.askPassword({ path: path, name: file.path, text: password }, "", message, file);
+            else window.setNotice(I18n.tr(message), true);
+        });
+    }
     property var _locked: null
-    function askPassword(fields, success, message) {
-        window._locked = { fields: fields, success: success };
+    // look is the file that is only looked at
+    function askPassword(fields, success, message, look = null) {
+        window._locked = { fields: fields, success: success, look: look };
         window.operationKind = "extract";
         operationDialog.secret = true;
         operationDialog.openFor(I18n.tr("Extract %1").arg(Files.basename(fields.path)), I18n.tr("Password"), "", I18n.tr("Extract"), true);
@@ -2241,6 +2270,8 @@ DesignScope {
 
     function submitOperation(text) {
         const command = window.operationKind;
+        if (command === "extract" && window._locked.look)
+            return window.lookIntoArchive(window._locked.fields.path, window._locked.look, text);
         if (command === "extract") {
             window.runOperations("extract", [Object.assign({}, window._locked.fields, { text: text })], window._locked.success);
             return;
@@ -2392,6 +2423,8 @@ DesignScope {
     // Folders, and links to one, open in place; pictures and text open here
     // too, unless the reader wants their own app for them. Anything else goes
     // through the guarded open.
+    property string _reading: ""
+    property string _refused: ""
     function activateEntry(path, outside) {
         const entry = window.findEntry(path);
         if (!entry) return;
@@ -2399,7 +2432,10 @@ DesignScope {
             window.navigate(path);
             return;
         }
-        if (!outside && Config.openHere && ["image", "text", "archive"].includes(entry.kind)) {
+        if (!outside && Config.openHere && (["image", "text", "archive"].includes(entry.kind)
+            // a name without an end can be a text too; what is none goes to its app
+            || entry.kind === "file" && window._refused !== path)) {
+            window._reading = entry.kind === "file" ? path : "";
             // a second time goes further: into the words, or the whole window
             if (window.drawer !== "read" || window.selectedPath !== path) window.lookAt(path);
             else if (entry.kind === "image") window.lookLarge(path);
@@ -2423,6 +2459,18 @@ DesignScope {
 
     // the search a folder was opened from, for Back
     property var leftSearch: null
+
+    // A path as it was typed: from here, from home or from the top, whichever is
+    // there. A file is shown where it lies.
+    function goTyped(text) {
+        const paths = Places.typed(text, window.currentPath, window.homePath);
+        Backend.stat(paths, stats => {
+            const at = stats.findIndex(stat => stat && !stat.error);
+            const found = at < 0 ? null : stats[at];
+            if (found && found.kind !== "dir" && found.targetKind !== "dir") window.showFile(paths[at]);
+            else window.navigate(paths[Math.max(0, at)]);
+        }, () => window.navigate(paths[0]));
+    }
 
     function navigate(path) {
         window.arrival = null;
@@ -2615,7 +2663,7 @@ DesignScope {
             // no action of the reader: it stays plain and quiet.
             if (kind === "thumbnail" || kind === "stat" || kind === "mediaInfo" || kind === "readText"
                 || kind === Protocol.kinds.peekFolder || kind === Protocol.kinds.shapes || kind === Protocol.kinds.overview
-                || kind === Protocol.kinds.search || kind === Protocol.kinds.listArchive || kind.startsWith("git")
+                || kind === Protocol.kinds.search || kind === Protocol.kinds.listArchive || kind === Protocol.kinds.lookInto || kind.startsWith("git")
                 || kind === Protocol.kinds.watchDir
                 || kind === Protocol.kinds.unwatchDir) return;
             console.warn("ryofiles request failed:", kind, code, message);
@@ -3184,7 +3232,7 @@ DesignScope {
                 depth: findBar.line + FrameMetrics.bayRoom
                 onOpened: path => { outsideClickArea.spend(); window.navigate(path); }
                 onShown: path => { outsideClickArea.spend(); window.showFile(path); }
-                onMapped: window.openSpace(window.homePath)
+                onMapped: path => window.openSpace(path)
             }
 
             Stage {
@@ -3407,6 +3455,7 @@ DesignScope {
                 short: tools.short
                 open: window.drawer === "changes"
                 onClicked: open ? window.closeDrawer() : window.openChanges("")
+                onBranchesWanted: window.openBranches()
             }
             ViewSwitch {
                 id: viewSwitch
@@ -3564,8 +3613,18 @@ DesignScope {
                 onExited: fileListPane.forceActiveFocus()
                 onCloseWanted: window.closeDrawer()
                 onExpandWanted: window.drawerExpanded = !window.drawerExpanded
-                onOpened: path => window.activateEntry(path, true)
-                onRefused: clear()
+                onOpened: path => within ? window.openInApp(path) : window.activateEntry(path, true)
+                onBackWanted: clear()
+                onExtractWanted: { const at = within; clear(); window.extract(at.path, at.name); }
+                // what is no text belongs to another app, when it was to be opened
+                onRefused: path => {
+                    const wanted = window._reading === path, inside = within !== null;
+                    window._refused = path;
+                    window._reading = "";
+                    clear();
+                    if (wanted) window.closeDrawer();
+                    if (wanted || inside) window.openInApp(path);
+                }
             }
 
             ArchivePane {
@@ -3573,7 +3632,7 @@ DesignScope {
                 width: textPane.width
                 x: textPane.x
                 height: parent.height
-                shown: window.drawer === "read" && window.selectedEntry !== null && window.selectedEntry.kind === "archive" && !window.atTrash
+                shown: window.drawer === "read" && window.selectedEntry !== null && window.selectedEntry.kind === "archive" && !window.atTrash && !(textPane.within && textPane.shown)
                 Binding { target: archivePane; when: archivePane.shown; restoreMode: Binding.RestoreNone; property: "entry"; value: window.selectedEntry }
                 opacity: shown ? 1 : 0
                 visible: opacity > 0
@@ -3586,6 +3645,7 @@ DesignScope {
                 onOpened: path => window.activateEntry(path, true)
                 onExited: fileListPane.forceActiveFocus()
                 onExtractWanted: (path, only) => window.extract(path, only)
+                onLookWanted: file => window.lookIntoArchive(path, file)
             }
 
             ChangesPane {
@@ -3611,6 +3671,10 @@ DesignScope {
                 onCommitted: (root, commit, words, count) => {
                     window.record({ kind: "commit", items: [{ from: root, to: commit, fields: { text: words } }] });
                     window.setNotice(count === 1 ? I18n.tr("Committed 1 file") : I18n.tr("Committed %1 files").arg(count), false);
+                }
+                onSwitched: (root, from, to) => {
+                    if (from) window.record({ kind: "branch", items: [{ from: root, to: to, fields: { name: from } }] });
+                    window.setNotice(I18n.tr("Now on %1").arg(to), false);
                 }
             }
 
@@ -3824,8 +3888,8 @@ DesignScope {
                 window.searchBarOpen = true;
                 window.asking = true;
             }
-            onWentTo: path => {
-                window.navigate(path);
+            onWentTo: text => {
+                window.goTyped(text);
                 window.searchBarOpen = false;
                 window.asking = false;
                 fileListPane.forceActiveFocus();

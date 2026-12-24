@@ -16,6 +16,8 @@ FocusScope {
     objectName: "textPane"
 
     property var entry: null
+    // the archive it lies in, { path, name }, while it is only looked at
+    property var within: null
     readonly property string path: entry ? entry.path : ""
     // the whole width of the window belongs to it
     property bool expanded: false
@@ -32,7 +34,8 @@ FocusScope {
     // Markdown and data on one line can be read as a page and changed as text
     readonly property bool twofold: file !== null && (file.form === "markdown" || file.tidy)
     readonly property bool writing: file !== null && file.form !== "secret" && (!twofold || source)
-    readonly property bool typing: editor.typing || finder.activeFocus
+    // a press on the page brings the keys here too, so no word goes elsewhere
+    readonly property bool typing: editor.typing || finder.activeFocus || reading.activeFocus
     readonly property bool dirty: file !== null && editor.path === path && editor.dirty
     readonly property bool loaded: file !== null || page !== null
 
@@ -40,12 +43,15 @@ FocusScope {
     signal closeWanted()
     signal expandWanted()
     signal opened(string path)
+    signal backWanted()
+    signal extractWanted()
     // it is no text after all
     signal refused(string path)
 
     // ── a file comes ──
-    function show(entry) {
+    function show(entry, within = null) {
         if (!entry || entry.path === root.path) return;
+        root.within = within;
         root.source = false;
         root._revealed = false;
         root.asking = "";
@@ -54,7 +60,7 @@ FocusScope {
     }
     function clear() {
         if (root._ticket) root._ticket.dead = true;
-        root.entry = root.file = root.page = null;
+        root.entry = root.within = root.file = root.page = null;
         root.asking = root.problem = "";
         root.finding = false;
     }
@@ -183,6 +189,25 @@ FocusScope {
         if (root.twofold && !root.source) root.source = true;
         if (root.writing) editor.focusText();
     }
+    // the item of the page that was pressed last: words go in behind it
+    property int _pressed: -1
+    onPageChanged: root._pressed = -1
+    function _writeThere(words) {
+        if (!root.twofold) return;
+        root.source = true;
+        editor.writeAt(root._pressed < 0 ? 0 : Reader.placeOf(reading.items, root._pressed, editor.words), words);
+    }
+    function _pageKey(event) {
+        const far = { [Qt.Key_Down]: 0.12, [Qt.Key_Up]: -0.12, [Qt.Key_PageDown]: 0.9, [Qt.Key_PageUp]: -0.9, [Qt.Key_Space]: 0.9 }[event.key];
+        event.accepted = true;
+        if (event.key === Qt.Key_C && event.modifiers === Qt.ControlModifier) root.copyAll();
+        else if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) event.accepted = false;
+        else if (far) reading.scrollBy(far);
+        else if (event.key === Qt.Key_Home || event.key === Qt.Key_End) reading.toEdge(event.key === Qt.Key_End);
+        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) root._writeThere("");
+        else if (event.text.length === 1 && event.text > " " && event.key !== Qt.Key_Delete) root._writeThere(event.text);
+        else event.accepted = false;
+    }
     property bool finding: false
     function find() {
         if (root.twofold) root.source = true;
@@ -203,6 +228,7 @@ FocusScope {
     function stepOut() {
         if (root.finding) { root.endFind(); return true; }
         if (root.asking !== "") { root.answer(""); return true; }
+        if (root.within) { root.backWanted(); return true; }
         if (root.typing) { root.exited(); return true; }
         return false;
     }
@@ -241,6 +267,7 @@ FocusScope {
             if (root.told !== "") return root.told;
             if (root.covered) return I18n.tr("Covered");
             const facts = [(root.file || root.page || {}).language || I18n.tr("Text")];
+            if (root.within) return facts.concat(I18n.tr("in %1").arg(Files.basename(root.within.path))).join("  ·  ");
             if (root.writing) {
                 if (!root.file.writable) facts.push(I18n.tr("read only"));
                 facts.push(editor.typing ? I18n.tr("line %1, column %2").arg(editor.line + 1).arg(editor.column + 1)
@@ -251,6 +278,8 @@ FocusScope {
             }
             return facts.join("  ·  ");
         }
+        returns: root.within !== null
+        onBackWanted: root.backWanted()
         expandable: true
         expanded: root.expanded
         onExpandWanted: root.expandWanted()
@@ -266,6 +295,14 @@ FocusScope {
             transform: Translate { x: (1 - head.shownSave) * 12 }
             opacity: head.shownSave
         }
+        PaneButton {
+            objectName: "takeOut"
+            visible: root.within !== null
+            anchors.verticalCenter: parent.verticalCenter
+            main: true
+            text: I18n.tr("Extract")
+            onClicked: root.extractWanted()
+        }
         property real shownSave: root.dirty ? 1 : 0
         Behavior on shownSave { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
         Item { width: 4; height: 1; visible: root.dirty }
@@ -274,7 +311,8 @@ FocusScope {
             visible: root.twofold && !root.covered && root.page !== null
             anchors.verticalCenter: parent.verticalCenter
             model: [I18n.tr("Page"), I18n.tr("Text")]
-            currentIndex: root.source ? 1 : 0
+            // the control writes its own index when it is pressed, which would end a plain binding
+            Binding on currentIndex { value: root.source ? 1 : 0 }
             accessibleName: I18n.tr("Show as")
             onActivated: index => { root.source = index === 1; if (root.source) editor.focusText(); }
         }
@@ -316,6 +354,13 @@ FocusScope {
             page: root.page
             scale: root.textScale
             sideInset: body.spare + (root.width < 520 ? 20 : 28)
+            changeable: root.twofold && root.file !== null && root.file.writable
+            onPressed: (index, times) => {
+                root._pressed = index;
+                if (times === 2 && root.twofold) root._writeThere("");
+                else reading.forceActiveFocus();
+            }
+            Keys.onPressed: event => root._pageKey(event)
             onRevealed: root.reveal()
             onLinkOpened: link => { if (Reader.webAddress(link)) Qt.openUrlExternally(link); }
         }
@@ -330,6 +375,7 @@ FocusScope {
             sideInset: body.spare
             onExited: root.stepOut()
             onSaveWanted: root.save()
+            onFindWanted: Qt.callLater(root.find)
         }
         Label {
             anchors.centerIn: parent

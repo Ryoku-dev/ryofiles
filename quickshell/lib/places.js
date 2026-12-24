@@ -58,9 +58,25 @@ function mark(path, home) {
     return home && String(path).slice(0, at) === home && Object.prototype.hasOwnProperty.call(marks, name) ? marks[name] : "";
 }
 
+// Where a typed path can lead, the likeliest first. "/" often only opened the
+// field, so "/Code/shop" is looked for from here and from home as well.
+function typed(text, here, home) {
+    const tidy = path => {
+        const parts = [];
+        for (const part of path.split("/"))
+            if (part === "..") parts.pop();
+            else if (part !== "" && part !== ".") parts.push(part);
+        return "/" + parts.join("/");
+    };
+    if (/^~(\/|$)/.test(text)) return [tidy(home + text.slice(1))];
+    const near = [tidy(here + "/" + text), tidy(home + "/" + text)];
+    const all = text.charAt(0) === "/" ? [tidy(text)].concat(near) : near.concat(tidy("/" + text));
+    return all.filter((path, i) => all.indexOf(path) === i);
+}
+
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         valid: valid, parse: parse, add: add, remove: remove,
-        label: label, mark: mark, serialize: serialize
+        label: label, mark: mark, typed: typed, serialize: serialize
     };
 }

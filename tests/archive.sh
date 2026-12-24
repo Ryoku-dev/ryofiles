@@ -38,3 +38,5 @@ if grep -E 'TypeError|ReferenceError|Binding loop' "$scratch/log"; then exit 1; 
 [[ $(bsdtar -tf "$box/pair.tar.gz" | LC_ALL=C sort | tr '\n' ' ') == "site/ site/img/ site/img/a 1.txt site/img/b.txt site/index.md words.txt " ]]
 # nothing half done stays behind
 [[ -z $(find "$box" -name '.ryofiles-*') ]]
+# what was only looked at went with the window
+[[ -d "$scratch/cache/ryofiles/looks" && -z $(ls "$scratch/cache/ryofiles/looks") ]]

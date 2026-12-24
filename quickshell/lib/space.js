@@ -103,5 +103,14 @@ function inside(told, name) {
             count: part.count, parts: part.parts, largest: [], early: true };
 }
 
+// What the folders are for that nobody made by hand: those in a home, and those
+// at the top of the disk.
+var _homely = { ".cache": "Programs can make it again", ".local": "Kept by programs", ".var": "Kept by programs", ".config": "Settings of programs", ".git": "The project's history", node_modules: "Parts of a project" };
+var _top = { usr: "Programs and the system", "var": "Kept by the system", opt: "Programs", nix: "Programs", swap: "Memory kept on the disk", home: "Everyone's own files", etc: "Settings of the system", boot: "Starts the computer", root: "The administrator's files" };
+function purpose(path, name) {
+    const words = path === "/" ? _top : _homely;
+    return Object.prototype.hasOwnProperty.call(words, name) ? words[name] : "";
+}
+
 if (typeof module !== "undefined" && module.exports)
-    module.exports = { groups: groups, groupOf: groupOf, squares: squares, plan: plan, at: at, inside: inside };
+    module.exports = { groups: groups, groupOf: groupOf, squares: squares, plan: plan, at: at, inside: inside, purpose: purpose };

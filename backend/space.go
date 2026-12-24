@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"container/heap"
 	"context"
 	"os"
@@ -159,9 +160,7 @@ func (w *spaceWalk) start(path string) (string, *spaceNode, *APIError) {
 	}
 	w.asked, w.root = clean, root
 	if data, err := os.ReadFile(mountinfoPath); err == nil {
-		for _, point := range parseMountPoints(data) {
-			w.mounts[point] = true
-		}
+		w.mounts = otherDisks(parseMounts(data), root)
 	}
 	top := newSpaceNode("", KindDir)
 	if !w.read(root, []*spaceNode{top}) {
@@ -172,6 +171,47 @@ func (w *spaceWalk) start(path string) (string, *spaceNode, *APIError) {
 		return "", nil, apiError(errCancelled, msgCancelled)
 	}
 	return clean, top, nil
+}
+
+// otherDisks gives the mount points a walk from root stays out of. A part of the
+// same disk with a place of its own, as Btrfs keeps the home folders, is walked
+// like any folder. A folder shown at a second place is not counted twice, and
+// neither are snapshots, which share what they hold.
+func otherDisks(mounts []mountEntry, root string) map[string]bool {
+	// the last one at a place is the one that is seen
+	seen := map[string]mountEntry{}
+	for _, mount := range mounts {
+		seen[mount.point] = mount
+	}
+	var own mountEntry
+	for point, mount := range seen {
+		if within(root, point) && len(point) > len(own.point) {
+			own = mount
+		}
+	}
+	other, parts := map[string]bool{}, []mountEntry{}
+	for point, mount := range seen {
+		other[point] = true
+		if point != own.point && within(point, root) && mount.device == own.device && !within(own.root, mount.root) &&
+			!within(mount.root, own.root) && filepath.Base(point) != ".snapshots" {
+			parts = append(parts, mount)
+		}
+	}
+	slices.SortFunc(parts, func(a, b mountEntry) int {
+		return cmp.Or(len(a.root)-len(b.root), strings.Compare(a.point, b.point))
+	})
+	var counted []string
+	for _, part := range parts {
+		if !slices.ContainsFunc(counted, func(root string) bool { return within(part.root, root) }) {
+			counted = append(counted, part.root)
+			delete(other, part.point)
+		}
+	}
+	return other
+}
+
+func within(path, folder string) bool {
+	return folder != "" && (path == folder || strings.HasPrefix(path, strings.TrimSuffix(folder, "/")+"/"))
 }
 
 // named gives a path the names the reader came by, not where a link led.

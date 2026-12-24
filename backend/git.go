@@ -91,6 +91,19 @@ type GitDoneResult struct {
 	Said string `json:"said,omitempty"`
 }
 
+// GitBranch is one branch. Remote is one that so far lies only on a server.
+type GitBranch struct {
+	Name   string `json:"name"`
+	When   int64  `json:"when"`
+	Words  string `json:"words"`
+	Remote bool   `json:"remote,omitempty"`
+}
+
+// GitBranchesResult is the reply to gitBranches, the last used first.
+type GitBranchesResult struct {
+	Branches []GitBranch `json:"branches"`
+}
+
 type repository struct{ root, folder, common, inside string }
 
 // findRepository looks for .git from a folder upwards. Like git it takes only
@@ -467,8 +480,8 @@ func parseGitDiff(out, name string) GitDiffResult {
 	return result
 }
 
-// The hooks that a stage or a commit sets off.
-var gitHooks = []string{"pre-commit", "prepare-commit-msg", "commit-msg", "post-commit", "post-index-change", "reference-transaction"}
+// The hooks that a stage, a commit or another branch sets off.
+var gitHooks = []string{"pre-commit", "prepare-commit-msg", "commit-msg", "post-commit", "post-checkout", "post-index-change", "reference-transaction"}
 
 // programs names what a repository would run by itself if git wrote in it now.
 func (r repository) programs(ctx context.Context) ([]string, *APIError) {
@@ -487,7 +500,7 @@ func (r repository) programs(ctx context.Context) ([]string, *APIError) {
 			if hooks = value; !filepath.IsAbs(value) {
 				hooks = filepath.Join(r.root, value)
 			}
-		case first == "filter" && (last == "clean" || last == "process") && value != "",
+		case first == "filter" && (last == "clean" || last == "smudge" || last == "process") && value != "",
 			first == "gpg" && (last == "program" || last == "defaultkeycommand"),
 			first == "include", first == "includeif":
 			found = append(found, key)
@@ -598,6 +611,66 @@ func gitUncommit(ctx context.Context, path, commit, mode string) (GitDoneResult,
 		args = []string{"update-ref", "-d", "HEAD", commit}
 	}
 	said, err := repo.write(ctx, "", args...)
+	return gitAnswer(ctx, "", said, err)
+}
+
+func gitBranches(ctx context.Context, path string) (GitBranchesResult, *APIError) {
+	result := GitBranchesResult{Branches: []GitBranch{}}
+	repo, ok := findRepository(path)
+	if !ok {
+		return result, apiError(errBadPath, msgBadPath)
+	}
+	ctx, stop := context.WithTimeout(ctx, gitPatience)
+	defer stop()
+	out, _, apiErr := repo.read(ctx, 1<<20, "for-each-ref", "--sort=-committerdate", "--count=1000",
+		"--format=%(refname)%00%(committerdate:unix)%00%(contents:subject)", "refs/heads", "refs/remotes")
+	if apiErr != nil {
+		return result, apiErr
+	}
+	known := map[string]bool{}
+	// what is here already is not offered from a server again
+	for _, remote := range []bool{false, true} {
+		for line := range strings.Lines(string(out)) {
+			parts := strings.SplitN(strings.TrimSuffix(line, "\n"), "\x00", 3)
+			if len(parts) < 3 || strings.HasPrefix(parts[0], "refs/remotes/") != remote {
+				continue
+			}
+			name := strings.TrimPrefix(parts[0], "refs/heads/")
+			if remote {
+				_, name, _ = strings.Cut(strings.TrimPrefix(parts[0], "refs/remotes/"), "/")
+			}
+			if name == "" || name == "HEAD" && remote || known[name] || !utf8.ValidString(name) {
+				continue
+			}
+			known[name] = true
+			when, _ := strconv.ParseInt(parts[1], 10, 64)
+			result.Branches = append(result.Branches, GitBranch{Name: name, When: when, Words: strings.ToValidUTF8(parts[2], "\uFFFD"), Remote: remote})
+		}
+	}
+	return result, nil
+}
+
+// gitSwitch goes to another branch, or begins one here. Work that is not
+// committed goes along; git refuses when it would be lost.
+func gitSwitch(ctx context.Context, path, name string, begin bool, mode string) (GitDoneResult, *APIError) {
+	repo, programs, apiErr := gitReady(ctx, path, mode)
+	if apiErr != nil {
+		return GitDoneResult{}, apiErr
+	}
+	if name == "" || name == "HEAD" || strings.HasPrefix(name, "-") || strings.ContainsRune(name, 0) || len(name) > 200 || !utf8.ValidString(name) {
+		return GitDoneResult{}, apiError(errBadName, msgGitBranch)
+	}
+	if _, _, bad := repo.read(ctx, 256, "check-ref-format", "refs/heads/"+name); bad != nil {
+		return GitDoneResult{}, apiError(errBadName, msgGitBranch)
+	}
+	if len(programs) > 0 {
+		return GitDoneResult{Programs: programs}, nil
+	}
+	args := []string{"switch", "--quiet", "--no-recurse-submodules"}
+	if begin {
+		args = append(args, "--create")
+	}
+	said, err := repo.write(ctx, "", append(args, name)...)
 	return gitAnswer(ctx, "", said, err)
 }
 

@@ -18,6 +18,7 @@ const (
 	copiesHead  = 64 << 10
 	copiesMost  = 200 // groups told of
 	copiesEach  = 50  // files told of in each
+	alikeMost   = 20000
 )
 
 // CopyGroup is one content that lies on the disk more than once, the oldest
@@ -32,6 +33,11 @@ type CopiesResult struct {
 	Path   string      `json:"path"`
 	Spare  int64       `json:"spare"`
 	Groups []CopyGroup `json:"groups"`
+}
+
+// AlikeResult is the reply to alike.
+type AlikeResult struct {
+	Groups [][]string `json:"groups"`
 }
 
 // copiesIn finds files that are the same byte for byte. Hidden folders and those
@@ -83,6 +89,62 @@ func copiesIn(ctx context.Context, path string) (CopiesResult, *APIError) {
 		result.Groups[i].Files = files
 	}
 	return result, nil
+}
+
+// alikeAmong tells which of these files are the same byte for byte, whatever
+// they are called: groups of two and more, in the order they were given.
+func alikeAmong(ctx context.Context, paths []string) (AlikeResult, *APIError) {
+	if len(paths) == 0 || len(paths) > alikeMost {
+		return AlikeResult{}, apiError(errBadPath, msgBadPath)
+	}
+	bySize := map[int64][]SpaceFile{}
+	place := map[string]int{}
+	for i, path := range paths {
+		clean, apiErr := expandPath(path)
+		if apiErr != nil {
+			return AlikeResult{}, apiErr
+		}
+		if _, twice := place[clean]; twice {
+			continue
+		}
+		if info, err := os.Lstat(clean); err == nil && info.Mode().IsRegular() {
+			place[clean] = i
+			bySize[info.Size()] = append(bySize[info.Size()], SpaceFile{Path: clean, Size: info.Size()})
+		}
+	}
+	result := AlikeResult{Groups: [][]string{}}
+	for size, files := range bySize {
+		if len(files) < 2 {
+			continue
+		}
+		for _, close := range sameContent(ctx, files, size, copiesHead, nil) {
+			if size > copiesHead {
+				for _, group := range sameContent(ctx, close, size, size, nil) {
+					result.Groups = append(result.Groups, givenNames(group, paths, place))
+				}
+				continue
+			}
+			result.Groups = append(result.Groups, givenNames(close, paths, place))
+		}
+	}
+	if ctx.Err() != nil {
+		return AlikeResult{}, apiError(errCancelled, msgCancelled)
+	}
+	slices.SortFunc(result.Groups, func(a, b []string) int { return slices.Index(paths, a[0]) - slices.Index(paths, b[0]) })
+	return result, nil
+}
+
+func givenNames(files []SpaceFile, paths []string, place map[string]int) []string {
+	at := make([]int, len(files))
+	for i, file := range files {
+		at[i] = place[file.Path]
+	}
+	slices.Sort(at)
+	names := make([]string, len(at))
+	for i, n := range at {
+		names[i] = paths[n]
+	}
+	return names
 }
 
 // sameContent sorts files by their first bytes and gives the groups of two and

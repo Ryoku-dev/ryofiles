@@ -36,6 +36,8 @@ FocusScope {
     property string problem: ""
     readonly property bool counting: root.told === null && root.problem === "" || root.told !== null && root.told.early === true
     property int _asked: 0
+    // what the whole disk says is in use
+    property real _used: 0
     // the field under the pointer, on the map or in the list
     property string over: ""
     readonly property string title: _titled(root.path)
@@ -68,6 +70,7 @@ FocusScope {
             const first = root.told === null;
             root.told = told;
             if (first) arrive.restart();
+            Backend.overview(path, got => { if (path === root.path) root._used = got.total - got.free; });
         }, message => { if (path === root.path) root.problem = message; });
     }
     function go(path) {
@@ -156,7 +159,9 @@ FocusScope {
         const share = root.size > 0 ? size / root.size * 100 : 0;
         return share >= 1 ? Math.round(share) + "%" : share > 0 ? "<1%" : "";
     }
-    function _count(files) { return files === 1 ? I18n.tr("1 file") : I18n.tr("%1 files").arg(files.toLocaleString()); }
+    // left to itself, Qt writes a million as 1e+06
+    function _whole(number) { return number.toLocaleString(Qt.locale(), "f", 0); }
+    function _count(files) { return files === 1 ? I18n.tr("1 file") : I18n.tr("%1 files").arg(root._whole(files)); }
 
     DrawerHead {
         id: head
@@ -241,7 +246,7 @@ FocusScope {
                     width: Math.max(0, parent.width - 14 - (much.beside ? much.width + 8 : 0))
                     visible: cell.width > 46 && cell.height > 24
                     horizontalAlignment: Text.AlignLeft
-                    text: cell.it.rest ? I18n.tr("%1 more").arg(cell.it.rest.toLocaleString()) : cell.it.name
+                    text: cell.it.rest ? I18n.tr("%1 more").arg(root._whole(cell.it.rest)) : cell.it.name
                     textFormat: Text.PlainText
                     typeRole: "caption"
                     font.pixelSize: cell.it.top ? 12 : 11
@@ -556,6 +561,19 @@ FocusScope {
                             font.pixelSize: 13
                             font.weight: row.group ? Font.DemiBold : Font.Normal
                             elide: Text.ElideMiddle
+                            Label {
+                                objectName: "spacePurpose"
+                                readonly property real start: parent.implicitWidth + 10
+                                readonly property string purpose: row.part ? Space.purpose(root.path, row.part.name) : ""
+                                visible: purpose !== "" && start + 50 < parent.width
+                                x: I18n.rtl ? 0 : start
+                                width: parent.width - start
+                                anchors.baseline: parent.baseline
+                                horizontalAlignment: Text.AlignLeft
+                                text: visible ? I18n.tr(purpose) : ""
+                                typeRole: "caption"
+                                inkRole: "fg3"
+                            }
                         }
                         Label {
                             width: parent.width
@@ -610,23 +628,28 @@ FocusScope {
                     }
                 }
             }
-            footer: Label {
-                width: list.width - 40
-                x: 20
-                height: text === "" ? 0 : implicitHeight + 18
-                verticalAlignment: Text.AlignVCenter
-                horizontalAlignment: Text.AlignLeft
-                wrapMode: Text.Wrap
-                elide: Text.ElideNone
-                typeRole: "caption"
-                inkRole: "fg3"
-                text: {
-                    const told = root.told, said = [];
-                    if (!told || tabs.currentIndex !== 0) return "";
-                    if (told.count > told.parts.length && !told.early) said.push(I18n.tr("%1 smaller things are not listed.").arg((told.count - told.parts.length).toLocaleString()));
-                    if (told.unread) said.push(told.unread === 1 ? I18n.tr("1 folder could not be read.") : I18n.tr("%1 folders could not be read.").arg(told.unread));
-                    if (told.apart) said.push(told.apart === 1 ? I18n.tr("1 other disk in here is not counted.") : I18n.tr("%1 other disks in here are not counted.").arg(told.apart));
-                    return said.join(" ");
+            footer: Item {
+                width: list.width
+                height: notes.text === "" ? 0 : notes.implicitHeight + 18
+                Label {
+                    id: notes
+                    x: 20
+                    y: 9
+                    width: parent.width - 40
+                    horizontalAlignment: Text.AlignLeft
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
+                    typeRole: "caption"
+                    inkRole: "fg3"
+                    text: {
+                        const told = root.told, said = [];
+                        if (!told || tabs.currentIndex !== 0) return "";
+                        if (told.count > told.parts.length && !told.early) said.push(I18n.tr("%1 smaller things are not listed.").arg(root._whole(told.count - told.parts.length)));
+                        if (told.unread) said.push(told.unread === 1 ? I18n.tr("1 folder could not be read.") : I18n.tr("%1 folders could not be read.").arg(told.unread));
+                        if (told.apart) said.push(told.apart === 1 ? I18n.tr("1 other disk in here is not counted.") : I18n.tr("%1 other disks in here are not counted.").arg(told.apart));
+                        if (root._used > 0 && told.size > root._used * 1.02) said.push(I18n.tr("This disk packs files and shares what is the same, so they take %1 in all.").arg(Files.formatSize(root._used)));
+                        return said.join(" ");
+                    }
                 }
             }
         }

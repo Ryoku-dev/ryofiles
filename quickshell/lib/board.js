@@ -18,9 +18,24 @@ function ratio(width, height, kind) {
     return Math.max(narrowest, Math.min(widest, width / height));
 }
 
-function _cell(ratio, height, look, x, y, row) {
+// nh is how high the name is: one line, or two in a row with a long one.
+function _cell(ratio, height, look, x, y, row, extra) {
     const w = Math.max(ratio, look.least / look.tall) * height;
-    return { x: x, y: y, w: w, h: height + look.foot, ax: 0, ay: 0, aw: Math.min(w, ratio * height), ah: height, nx: 1, ny: height + look.name, nw: w - 2, row: row };
+    return { x: x, y: y, w: w, h: height + look.foot + extra, ax: 0, ay: 0, aw: Math.min(w, ratio * height), ah: height, nx: 1, ny: height + look.name, nw: w - 2, nh: look.label + extra, row: row };
+}
+// Room for a second line under a row whose names do not all fit in one.
+// ratios are those of the row, first is the file it begins with.
+function _extra(ratios, look, height, first) {
+    return look.names && ratios.some((ratio, i) => look.names[first + i] > Math.max(ratio, look.least / look.tall) * height - 2) ? look.label : 0;
+}
+
+// What is written of a name in so much room: whole, or without its middle, since
+// its end often tells it from the next one. letter is how wide a sign is.
+function shortened(name, width, lines, letter) {
+    const most = Math.max(4, Math.floor(width / letter)) * lines - (lines > 1 ? 2 : 0);
+    if (lines < 2 || name.length <= most) return name;
+    const end = Math.min(Math.floor(most / 2), 12);
+    return name.slice(0, most - end - 1) + "…" + name.slice(-end);
 }
 
 // Rows of equal height that fill the width. The last one keeps the plain
@@ -28,6 +43,7 @@ function _cell(ratio, height, look, x, y, row) {
 // look: { width, inset, gap, tall, tallest, least, name, foot }
 //   least: no tile is narrower, so its name can be read
 //   name: from the art to its name.   foot: all that lies under the art
+//   names: how wide the name of every file is, for those that need two lines
 function _rows(ratios, look, top, first, out) {
     const wide = Math.max(1, look.width - 2 * look.inset);
     const of = ratio => Math.max(ratio, look.least / look.tall);
@@ -42,14 +58,15 @@ function _rows(ratios, look, top, first, out) {
         }
         const full = sum * look.tall >= room;
         const height = full ? Math.min(look.tallest, room / sum) : look.tall;
+        const extra = _extra(ratios.slice(from, to), look, height, first + from);
         // even the flattest file stays inside the sheet
         let x = look.inset;
         for (let i = from; i < to; i++) {
-            out.cells[first + i] = _cell(ratios[i], height, look, x, y, out.rows.length);
+            out.cells[first + i] = _cell(ratios[i], height, look, x, y, out.rows.length, extra);
             x += out.cells[first + i].w + look.gap;
         }
-        out.rows.push({ first: first + from, last: first + to - 1, y: y, height: height + look.foot });
-        y += height + look.foot + look.between;
+        out.rows.push({ first: first + from, last: first + to - 1, y: y, height: height + look.foot + extra });
+        y += height + look.foot + extra + look.between;
         from = to;
     }
     return y;
@@ -82,20 +99,21 @@ function tiles(ratios, look, groups) {
                 continue;
             }
             let x = look.inset;
-            const at = y + look.head, row = out.rows.length;
+            const at = y + look.head, row = out.rows.length, end = all[to - 1].first + all[to - 1].count;
+            const extra = _extra(ratios.slice(all[i].first, end), look, look.tall, all[i].first);
             for (let g = i; g < to; g++) {
                 const group = all[g];
                 out.heads.push({ title: group.title, x: x, y: y, first: group.first });
                 let left = x;
                 for (let k = group.first; k < group.first + group.count; k++) {
-                    const cell = _cell(ratios[k], look.tall, look, left, at, row);
+                    const cell = _cell(ratios[k], look.tall, look, left, at, row, extra);
                     out.cells[k] = cell;
                     left += cell.w + look.gap;
                 }
                 x += group.wide + apart;
             }
-            out.rows.push({ first: all[i].first, last: all[to - 1].first + all[to - 1].count - 1, y: at, height: look.tall + look.foot });
-            y = at + look.tall + look.foot + look.between + look.after;
+            out.rows.push({ first: all[i].first, last: end - 1, y: at, height: look.tall + look.foot + extra });
+            y = at + look.tall + look.foot + extra + look.between + look.after;
             i = to;
         }
     }
@@ -117,7 +135,7 @@ function lines(ratios, look) {
         const aw = ratios[i] * k, row = Math.floor(i / across), y = look.top / 2 + row * look.step;
         out.cells[i] = {
             x: left + (i % across) * (w + apart), y: y, w: w, h: look.line, ax: 10 + (look.thumb[0] - aw) / 2, ay: (look.line - k) / 2, aw: aw, ah: k,
-            nx: at, ny: (look.line - look.label) / 2, nw: Math.max(20, w - at - look.facts - 12), row: row
+            nx: at, ny: (look.line - look.label) / 2, nw: Math.max(20, w - at - look.facts - 12), nh: look.label, row: row
         };
         if (out.rows.length === row) out.rows.push({ first: i, last: i, y: y, height: look.line });
         else out.rows[row].last = i;
@@ -219,4 +237,4 @@ function spring(z, w, t) {
 function seconds(z, w) { return (z >= 1 ? 9.2 : 6.9 / z) / w; }
 
 if (typeof module !== "undefined" && module.exports)
-    module.exports = { shapeOf, ratio, tiles, lines, span, step, day, days, blend, same, mix, spring, seconds };
+    module.exports = { shapeOf, ratio, shortened, tiles, lines, span, step, day, days, blend, same, mix, spring, seconds };

@@ -53,6 +53,9 @@ Flickable {
     readonly property bool twice: width >= 1360
     readonly property bool brief: twice && width < 1700
     property var plan: ({ cells: [], rows: [], heads: [], height: 0 })
+    // how wide a sign of a name is, near enough to say which names are long
+    FontMetrics { id: letters; font.family: Lithic.font.sans; font.pixelSize: Config.viewMetrics.labelSize }
+    readonly property real letter: letters.advanceWidth("abcdefghijklmnopqrstuvwxyz 0123456789.-") / 39 * 1.04
     readonly property var look: {
         const m = Config.viewMetrics;
         const z = m.imageSize / 117, l = 0.7 + 0.3 * z;
@@ -61,7 +64,7 @@ Flickable {
             width: board.width - 4, inset: 20, gap: 16, tall: 122 * z, tallest: 158 * z, least: 9.2 * m.labelSize, top: 18,
             name: 6, foot: 8 + m.labelLine + (board.places ? m.captionLine : 0), between: 14, head: 30, after: 2, label: m.labelLine,
             line: Math.round(36 * l), step: Math.round(36 * l) + 1, thumb: [32 * l, 24 * l], across: board.twice ? 2 : 1,
-            facts: board.slim ? 0 : board.narrow ? 160 : board.brief ? 250 : 360
+            facts: board.slim ? 0 : board.narrow ? 160 : board.brief ? 260 : 370
         };
     }
 
@@ -131,6 +134,7 @@ Flickable {
         board._stale = false;
         const files = board.entries;
         const ratios = files.map(board._ratio);
+        const look = board.listed ? board.look : Object.assign({ names: files.map(file => Files.fileName(file).length * board.letter) }, board.look);
         const resized = board.windowWidth !== board._lastWidth;
         board._lastWidth = board.windowWidth;
         const old = board.plan;
@@ -141,11 +145,11 @@ Flickable {
         const from = anchored !== undefined ? old.cells[anchor].y - top : 0;
 
         let plan;
-        if (board.listed) plan = Plan.lines(ratios, board.look);
+        if (board.listed) plan = Plan.lines(ratios, look);
         else if (board.dated && files.every(file => board.statOf(file.path)))
-            plan = Plan.tiles(ratios, board.look, Plan.days(files, path => (board.statOf(path) || {}).modified || 0, new Date())
+            plan = Plan.tiles(ratios, look, Plan.days(files, path => (board.statOf(path) || {}).modified || 0, new Date())
                 .map(group => { const title = board._title(group); return { title: title, count: group.count, wide: heading.advanceWidth(title) }; }));
-        else plan = Plan.tiles(ratios, board.look);
+        else plan = Plan.tiles(ratios, look);
         if (I18n.rtl) for (const cell of plan.cells) {
             cell.x = board.width - cell.x - cell.w;
             cell.ax = cell.w - cell.ax - cell.aw;
@@ -193,7 +197,8 @@ Flickable {
         if (!was || was.path !== entry.path || was.name !== entry.name || was.kind !== entry.kind || was.linkKind !== entry.linkKind
             || was.relative !== entry.relative) tile.modelData = entry;
         tile.row = board.listed;
-        tile.known = board.slim ? [0, 0, 0] : board.narrow ? [0, 0, 150] : [board.brief ? 0 : 110, 90, 150];
+        tile.letter = board.letter;
+        tile.known = board.slim ? [0, 0, 0] : board.narrow ? [0, 0, 150] : [board.brief ? 0 : 110, 100, 150];
         tile.places = board.places;
         tile.pictureSize = board.pictureSize(entry);
         tile.isSelected = board.marked.has(entry.path);

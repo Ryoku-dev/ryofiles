@@ -2106,6 +2106,32 @@ and `tests/names.sh`.
 Verified with `TestSpace*`, `TestCopies*`, `protocol.test.mjs` and
 `tests/space.sh`.
 
+### 2026-12-23, branches, a file inside an archive, files under another name
+
+- `gitBranches` reads the names of the branches in the sandbox, like `gitStatus`.
+- `gitSwitch` and `gitBranch` run `git switch` as the reader, after a click. They
+  look for the programs of the repository first, as a commit does; the hook
+  `post-checkout` and the `smudge` side of a filter are among them now. A name may
+  not begin with `-`, is at most 200 bytes and has to pass `git check-ref-format`.
+  Submodules are left alone, no option that throws changes away is ever passed,
+  and a branch that is only known from a server is made from what is already
+  here: nothing is fetched.
+- `lookInto` takes one file out of an archive through the same sandbox and limits
+  as `extract`, into `ryofiles/looks/<random>/` in the cache, mode 0700. Only a
+  plain file is handed on, never a link, and it gets the mode 0400. The folder is
+  locked (`flock`) while its backend runs. It is removed when the window closes,
+  and one that a killed window left is removed by the next start.
+- A password for that takes the way it has for `extract`.
+- `alike` takes the paths of files the window compares and reads only plain files
+  of the same length, without following a link. It tells which are the same and
+  shows no hash.
+- `space` counts a part of the same disk mounted elsewhere (a btrfs home) in, but
+  no snapshots and nothing twice. It still stays
+  off other disks and off what is no real disk.
+
+Verified with `TestGitBranches`, `TestLookInto`, `TestAlikeAmong`, `TestOtherDisks`,
+`tests/git.sh`, `tests/archive.sh` and `tests/beside.sh`.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

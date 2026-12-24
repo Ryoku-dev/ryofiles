@@ -6,7 +6,10 @@
 // undo or redo command runs.
 var MAX_ENTRIES = 50;
 
-var KINDS = ["rename", "move", "trash", "restore", "copy", "link", "create", "permissions", "extract", "compress", "commit"];
+var KINDS = ["rename", "move", "trash", "restore", "copy", "link", "create", "permissions", "extract", "compress", "commit", "branch"];
+
+// what these made says how in its fields
+var MADE = ["extract", "compress", "commit", "branch"];
 
 function make() {
     return { undo: [], redo: [] };
@@ -33,7 +36,7 @@ function validItem(kind, item) {
     if (kind === "permissions")
         return isPath(item.path) && isMode(item.from) && isMode(item.to)
             && item.from !== item.to;
-    if ((kind === "extract" || kind === "compress" || kind === "commit") && !item.fields) return false;
+    if (MADE.indexOf(kind) >= 0 && !item.fields) return false;
     return isPath(item.from) && isPath(item.to) && item.from !== item.to;
 }
 
@@ -43,7 +46,7 @@ function normalizeItem(kind, item) {
     if (kind === "permissions")
         return { path: item.path, from: item.from, to: item.to };
     // a new thing made from others: the request that makes it again
-    if (kind === "extract" || kind === "compress" || kind === "commit")
+    if (MADE.indexOf(kind) >= 0)
         return { from: item.from, to: item.to, fields: item.fields };
     return { from: item.from, to: item.to };
 }
@@ -110,8 +113,8 @@ function stepsFor(entry, direction) {
     if (!isUndo && direction !== "redo") return null;
 
     var kind = normalized.kind;
-    // git does and undoes this one, not a file operation
-    if (kind === "commit") return null;
+    // git does and undoes these, not a file operation
+    if (kind === "commit" || kind === "branch") return null;
     var steps = [];
     var command = kind;
 

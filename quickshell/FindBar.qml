@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The one bar at the foot of the window: back and forward, and a field that
-// finds files as you type or goes to a path that starts with / or ~. What just
+// finds files as you type or goes to a path, like Code/shop, /etc or ~. What just
 // happened, what is being carried and running work show here too, so there is
 // one place to look. It is slim at rest and grows upwards when it has more.
 import QtQuick
@@ -48,7 +48,7 @@ Item {
     // what is being typed at the files, to go to a name
     property string typing: ""
     // a path in the field goes somewhere, anything else is looked for
-    readonly property bool goes: /^[~\/]/.test(field.text)
+    readonly property bool goes: /^~|\//.test(field.text)
     readonly property bool telling: root.notice !== "" && !field.activeFocus && !root.open
 
     readonly property var typeValues: ["any", "file", "dir", "link", "text", "image", "audio", "video", "archive", "document"]
