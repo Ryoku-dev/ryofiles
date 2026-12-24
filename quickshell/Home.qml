@@ -14,6 +14,7 @@ import "Singletons"
 import "lib/files.js" as Files
 import "lib/folio.js" as Folio
 import "lib/home.js" as Plan
+import "lib/kept.js" as Rules
 import "lib/places.js" as Places
 import "lib/search.js" as FileSearch
 
@@ -39,6 +40,10 @@ Item {
     signal shown(string path)
     // what fills a folder, or the whole disk, as a map
     signal mapped(string path)
+    // a search kept under a name: opened, given another name, forgotten
+    signal searchOpened(int id)
+    signal searchRenamed(int id, string name)
+    signal searchForgotten(int id)
 
     opacity: Math.max(0, Math.min(1, fading))
 
@@ -189,22 +194,35 @@ Item {
         return null;
     }
 
-    // The keys go through the folders here. way: as Board.step takes it
+    // The keys go through the folders here, and on to the searches kept after them.
+    // way: as Board.step takes it
+    function _tile(i) { return i < home.shown.folders ? shelf.itemAt(i) : finds.itemAt(i - home.shown.folders); }
     function step(way) {
         let at = -1;
-        const most = Math.min(shelf.count, keptTile.across * keptTile.down);
-        for (let i = 0; i < most; i++) if (shelf.itemAt(i).activeFocus) at = i;
+        const most = home.shown.folders + home.shown.searches;
+        for (let i = 0; i < most; i++) if (home._tile(i) && home._tile(i).activeFocus) at = i;
         const by = { left: I18n.rtl ? 1 : -1, right: I18n.rtl ? -1 : 1, up: -keptTile.across, down: keptTile.across }[way];
         const to = way === "home" || at < 0 ? 0 : way === "end" ? most - 1 : by === undefined || at + by < 0 || at + by >= most ? at : at + by;
-        if (most) shelf.itemAt(to).forceActiveFocus(Qt.TabFocusReason);
+        if (most && home._tile(to)) home._tile(to).forceActiveFocus(Qt.TabFocusReason);
     }
     function focusFolder(path) {
         for (let i = 0; i < shelf.count; i++) if (shelf.itemAt(i).visible && shelf.itemAt(i).modelData.path === path) shelf.itemAt(i).forceActiveFocus(Qt.TabFocusReason);
     }
+    // a kept search has the keys, and its name may be being changed
+    property Item _held: null
+    property Item _renaming: null
+    readonly property bool hasKeys: home._held !== null
+    readonly property bool typing: home._renaming !== null
+    function stepOut() { return home._renaming !== null && home._renaming.stepOut(); }
+
+    // ── what shares the tile of folders ──
+    // the searches that were kept; none of them is run here
+    readonly property var searches: Kept.searches
+    readonly property var shown: Plan.fit(home.kept.length, home.searches.length, keptTile.across * keptTile.down)
 
     // ── where they lie ──
     readonly property bool wide: plan.wide
-    readonly property var plan: Plan.tiles(home.width, home.height, { folders: home.kept.length, parts: home.bars.length, bay: home.depth, tidy: home.old !== null && !home.old.count, bare: !(home.last.count > 0) })
+    readonly property var plan: Plan.tiles(home.width, home.height, { folders: home.kept.length + Math.min(2, home.searches.length), parts: home.bars.length, bay: home.depth, tidy: home.old !== null && !home.old.count, bare: !(home.last.count > 0) })
 
     // the tile the bar and the view switch lie on
     readonly property rect foot: Qt.rect(keptTile.x, keptTile.y - scroll.contentY, keptTile.width, keptTile.height)
@@ -762,7 +780,7 @@ Item {
                         onClicked: home.opened(modelData.path)
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         readonly property alias art: drawn
-                        visible: index < keptTile.across * keptTile.down
+                        visible: index < home.shown.folders
                         width: keptTile.side
                         height: width * 0.82 + 28
                         property real lift: hovered || visualFocus || drop.containsDrag ? 1 : 0
@@ -797,6 +815,57 @@ Item {
                         FileDropArea { id: drop; anchors.fill: parent; transfer: home.transfer; folder: place.modelData.path }
                     }
                 }
+                Repeater {
+                    id: finds
+                    model: home.searches.slice(0, home.shown.searches)
+                    KeptTile {
+                        required property var modelData
+                        width: keptTile.side
+                        text: modelData.name
+                        signs: [Rules.sign(FileSearch.keptSearch(modelData.data))]
+                        hint: Kept.card(modelData).hint
+                        onActiveFocusChanged: if (activeFocus) home._held = this; else if (home._held === this) home._held = null
+                        onChangingChanged: if (changing) home._renaming = this; else if (home._renaming === this) home._renaming = null
+                        onClicked: home.searchOpened(modelData.id)
+                        onRenamed: name => home.searchRenamed(modelData.id, name)
+                        onForgetWanted: home.searchForgotten(modelData.id)
+                        onWalked: way => home.step(way)
+                        onMenuWanted: (x, y) => home.menuFor(this, modelData.id, x, y)
+                    }
+                }
+            }
+        }
+    }
+
+    // a right click on a kept search: open it, change its name, forget it
+    function menuFor(tile, id, x, y) {
+        const at = tile.mapToItem(home, x, y);
+        menuCursor.x = at.x;
+        menuCursor.y = at.y;
+        searchMenu.id = id;
+        searchMenu.tile = tile;
+        searchMenu.open();
+    }
+    Item { id: menuCursor; width: 0; height: 0 }
+    Popover {
+        id: searchMenu
+        objectName: "searchMenu"
+        property int id: 0
+        property Item tile: null
+        anchorItem: menuCursor
+        closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
+        Menu {
+            items: [
+                { label: I18n.tr("Open"), glyph: "go", action: "open" },
+                { label: I18n.tr("Rename"), glyph: "edit", action: "rename" },
+                { label: I18n.tr("Forget"), glyph: "close", action: "forget" }
+            ]
+            onTriggered: index => {
+                const action = items[index].action, id = searchMenu.id, tile = searchMenu.tile;
+                searchMenu.close();
+                if (action === "open") home.searchOpened(id);
+                else if (action === "rename") Qt.callLater(() => tile.rename());
+                else home.searchForgotten(id);
             }
         }
     }

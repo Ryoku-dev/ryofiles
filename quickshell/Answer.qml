@@ -41,6 +41,11 @@ Item {
     property var offers: []
     // the kept one Enter opens instead of the first file
     property int marked: -1
+    // the workspace that is open, and whether this very search is kept already
+    property int workspace: 0
+    property bool keptNow: false
+    // why one more cannot be kept, for a moment
+    property string note: ""
     property alias tuner: filterButton
     signal chosen(var entry)
     signal named(string words)
@@ -48,6 +53,7 @@ Item {
     signal scopeRequested(string scope)
     signal tuned()
     signal allWanted()
+    signal keepWanted()
     signal keptChosen(int id)
     signal keptRenamed(int id, string name)
     signal keptEdit(int id)
@@ -59,6 +65,10 @@ Item {
     readonly property bool hasKeys: shelf.activeFocus
     readonly property bool typing: shelf.activeFocus && shelf.typing
     function stepOut() { return shelf.stepOut(); }
+    // a card that was just made, ready for its reader to name it
+    function renameKept(id) {
+        Qt.callLater(() => shelf.rename(id));
+    }
     function enterKept() {
         if (!shelf.visible) return false;
         shelf.enter();
@@ -210,6 +220,7 @@ Item {
                 list: root.kept
                 offers: root.said ? [] : root.offers
                 marked: root.marked
+                current: root.workspace
                 came: i => root.came(2 + i)
                 onChosen: id => root.keptChosen(id)
                 onOffered: key => root.offered(key)
@@ -346,18 +357,31 @@ Item {
                 Label {
                     anchors.left: filterButton.right
                     anchors.leftMargin: 12
-                    anchors.right: every.left
+                    anchors.right: keep.visible ? keep.left : every.left
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.said
-                    text: root.pending ? I18n.tr("Searching...")
+                    text: root.note !== "" ? root.note : root.pending ? I18n.tr("Searching...")
                         : !root.hits.length ? "" : root.marked >= 0 ? I18n.tr("%1 found").arg(root.hits.length + (root.truncated ? "+" : ""))
                         : (root.hits.length === 1 ? I18n.tr("1 found. Enter opens it.") : I18n.tr("%1 found. Enter opens the first.").arg(root.hits.length + (root.truncated ? "+" : "")))
                             + (root.skipped > 0 ? "  " + I18n.tr("Skipped %1 large files for content").arg(root.skipped) : "")
                     typeRole: "detail"
                     font.pixelSize: 12
-                    inkRole: "fg3"
+                    inkRole: root.note !== "" ? "jasper" : "fg3"
                     elide: Text.ElideRight
+                }
+                PaneButton {
+                    id: keep
+                    objectName: "keepSearch"
+                    anchors.right: parent.right
+                    anchors.rightMargin: every.visible ? every.width + 6 : 0
+                    Behavior on anchors.rightMargin { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutCubic } }
+                    visible: root.said
+                    sign: "keep"
+                    signFilled: root.keptNow
+                    text: root.keptNow ? I18n.tr("Kept") : I18n.tr("Keep")
+                    Accessible.description: root.keptNow ? I18n.tr("Press to forget this search") : I18n.tr("Press to keep this search under a name")
+                    onClicked: root.keepWanted()
                 }
                 PaneButton {
                     id: every

@@ -9,6 +9,7 @@ import Quickshell
 import Quickshell.Io
 import Ryoku.Ui.Singletons
 import "../lib/kept.js" as Rules
+import "../lib/search.js" as FileSearch
 import "../lib/files.js" as Files
 
 Item {
@@ -18,6 +19,8 @@ Item {
     readonly property var searches: Rules.of(list, "search")
     readonly property var workspaces: Rules.of(list, "workspace")
     readonly property var recipes: Rules.of(list, "recipe")
+    // of one kind
+    readonly property int most: Rules.most
 
     // what was forgotten last, until something else happens: { item, at }
     property var gone: null
@@ -32,8 +35,13 @@ Item {
         if (next) root._set(next.list);
         return next ? next.item : null;
     }
-    // change: { name, data }, either or both
-    function change(id, change) { root._set(Rules.change(root.list, id, change)); }
+    // change: { name, data }, either or both; false when it would not be read back whole
+    function change(id, change) {
+        const next = Rules.change(root.list, id, change);
+        if (next === root.list) return false;
+        root._set(next);
+        return true;
+    }
     function forget(id) {
         const at = root.list.findIndex(item => item.id === id);
         if (at < 0) return null;
@@ -50,7 +58,7 @@ Item {
 
     // what its card shows: { id, kind, name, hint, signs }
     function card(item) {
-        const data = item.data, many = value => Array.isArray(value) ? value.length : 0;
+        const data = item.kind === "search" ? FileSearch.keptSearch(item.data) : item.data, many = value => Array.isArray(value) ? value.length : 0;
         let hint = "", signs = [];
         if (item.kind === "search") {
             hint = data.scope === "everywhere" || !data.root ? I18n.tr("Search everywhere") : I18n.tr("Search in %1").arg(Files.basename(data.root) || "/");

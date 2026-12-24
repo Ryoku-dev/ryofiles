@@ -49,7 +49,8 @@ Item {
     property string typing: ""
     // a path in the field goes somewhere, anything else is looked for
     readonly property bool goes: /^~|\//.test(field.text)
-    readonly property bool telling: root.notice !== "" && !field.activeFocus && !root.open
+    // Results over the files hold the line in the bar, and still say what Undo takes back.
+    readonly property bool telling: root.notice !== "" && !field.activeFocus && (!root.open || root.noticeUndo && !root.asking)
 
     readonly property var typeValues: ["any", "file", "dir", "link", "text", "image", "audio", "video", "archive", "document"]
     readonly property var typeLabels: [

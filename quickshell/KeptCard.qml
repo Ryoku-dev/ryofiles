@@ -16,6 +16,8 @@ T.AbstractButton {
     property var signs: []
     // Enter in the find bar opens this one
     property bool marked: false
+    // a workspace that is open now
+    property bool isOpen: false
     // something to begin: it cannot be renamed or forgotten
     property bool offer: false
     property bool changing: false
@@ -45,7 +47,7 @@ T.AbstractButton {
     focusPolicy: Qt.TabFocus
     Accessible.role: Accessible.Button
     Accessible.name: text
-    Accessible.description: hint
+    Accessible.description: isOpen ? I18n.tr("%1, open now").arg(hint) : hint
     HoverHandler { cursorShape: Qt.PointingHandCursor }
     scale: down && !Tone.engraved ? 0.97 : 1
     Behavior on scale { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutBack } }
@@ -133,15 +135,35 @@ T.AbstractButton {
                     color: Tone.accent
                 }
             }
-            Label {
+            Item {
                 width: parent.width
-                horizontalAlignment: Text.AlignLeft
-                text: root.hint
-                typeRole: "caption"
-                font.pixelSize: 11
-                inkRole: "fg3"
-                elide: Text.ElideRight
-                maximumLineCount: 1
+                height: 14
+                // a small mark: it is the one that is open
+                Sign {
+                    id: here
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "check"
+                    size: 13
+                    weight: 2.2
+                    ink: Tone.accent
+                    scale: root.isOpen ? 1 : 0
+                    Behavior on scale { NumberAnimation { duration: Tone.move; easing.type: Easing.OutBack; easing.overshoot: 3 } }
+                }
+                Label {
+                    anchors.left: parent.left
+                    anchors.leftMargin: root.isOpen ? 17 : 0
+                    Behavior on anchors.leftMargin { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    horizontalAlignment: Text.AlignLeft
+                    text: root.hint
+                    typeRole: "caption"
+                    font.pixelSize: 11
+                    inkRole: "fg3"
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                }
             }
         }
         Row {

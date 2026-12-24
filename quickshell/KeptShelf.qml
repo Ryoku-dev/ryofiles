@@ -17,6 +17,8 @@ FocusScope {
     property var offers: []
     // the one Enter in the find bar opens
     property int marked: -1
+    // the workspace that is open now
+    property int current: 0
     // how far the i-th has come in, 0 to 1
     property var came: i => 1
     // taller than this it scrolls
@@ -38,6 +40,14 @@ FocusScope {
 
     property bool typing: false
     function enter() { root._to(0); }
+    // the card of a thing just kept, its name ready to be changed
+    function rename(id) {
+        const at = root.list.findIndex(item => item.id === id);
+        if (at < 0) return;
+        root._to(at);
+        const card = cards.itemAt(at);
+        if (card) card.rename();
+    }
     // Escape: out of a name, then out of the cards
     function stepOut() {
         if (!root.activeFocus) return false;
@@ -106,6 +116,7 @@ FocusScope {
                     hint: modelData.hint || ""
                     signs: modelData.signs || []
                     marked: !offer && modelData.id === root.marked
+                    isOpen: !offer && modelData.id === root.current && kind === "workspace"
                     opacity: root.came(index)
                     transform: Translate { y: 12 * (1 - root.came(card.index)) }
                     onChangingChanged: root.typing = changing

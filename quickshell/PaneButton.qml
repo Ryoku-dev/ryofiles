@@ -12,9 +12,12 @@ T.AbstractButton {
     id: root
     property bool main: false
     property int tall: 32
+    // a sign before the word, and whether it is filled in
+    property string sign: ""
+    property bool signFilled: false
 
     implicitHeight: tall
-    implicitWidth: word.implicitWidth + 26
+    implicitWidth: inside.implicitWidth + 26
     hoverEnabled: true
     focusPolicy: Qt.TabFocus
     Accessible.role: Accessible.Button
@@ -44,14 +47,36 @@ T.AbstractButton {
         }
     }
     contentItem: Item {
-        Label {
-            id: word
+        Row {
+            id: inside
             anchors.centerIn: parent
-            text: root.text
-            typeRole: "detail"
-            font.pixelSize: 13
-            font.weight: root.main ? Font.DemiBold : Font.Normal
-            ink: root.main ? Tone.accentInk : Lithic.fg
+            spacing: 7
+            Sign {
+                id: mark
+                visible: root.sign !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                name: root.sign
+                size: 16
+                filled: root.signFilled
+                ink: root.signFilled ? Tone.accent : root.main ? Tone.accentInk : Lithic.fg2
+                // it is filled in with a small pop
+                SequentialAnimation on scale {
+                    id: pop
+                    running: false
+                    NumberAnimation { to: 1.4; duration: Tone.quick; easing.type: Easing.OutCubic }
+                    NumberAnimation { to: 1; duration: Tone.move; easing.type: Easing.OutBack; easing.overshoot: 2.5 }
+                }
+                Connections { target: root; function onSignFilledChanged() { if (root.signFilled) pop.restart(); } }
+            }
+            Label {
+                id: word
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.text
+                typeRole: "detail"
+                font.pixelSize: 13
+                font.weight: root.main ? Font.DemiBold : Font.Normal
+                ink: root.main ? Tone.accentInk : Lithic.fg
+            }
         }
     }
 }

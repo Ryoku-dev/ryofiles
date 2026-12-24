@@ -168,6 +168,13 @@ DesignScope {
     property bool searchPending: false
     property var searchFilters: ({ type: "any", minSize: "", maxSize: "", date: "any", content: "" })
     readonly property string searchScope: Config.searchScope
+    // A kept search looks in a place of its own, { scope, root }, whatever the
+    // scope is set to and whichever folder is open. It belongs to the tab and
+    // goes when the search does.
+    property var searchPlace: null
+    readonly property string shownScope: window.searchPlace ? window.searchPlace.scope : window.searchScope
+    // the folder a search is asked in
+    readonly property string askedIn: window.searchPlace ? window.searchPlace.root : window.currentPath
     // Tests point this at a scratch folder so Everywhere never walks the real
     // filesystem; the app searches from the root, as Dolphin's Everywhere does.
     property string everywhereRoot: "/"
@@ -211,7 +218,11 @@ DesignScope {
     onSearchTextChanged: window._syncActiveTab()
     onFilesChanged: window._syncActiveTab()
     onSelectionAnchorChanged: window._syncActiveTab()
-    onSearchActiveChanged: window._syncActiveTab()
+    onSearchActiveChanged: {
+        if (!window.searchActive) window.searchPlace = null;
+        window._syncActiveTab();
+    }
+    onSearchPlaceChanged: window._syncActiveTab()
     onSearchResultsChanged: window._syncActiveTab()
     onSearchRootChanged: window._syncActiveTab()
     onSearchTruncatedChanged: window._syncActiveTab()
@@ -451,7 +462,7 @@ DesignScope {
     }
 
     function searchRootFor(scope) {
-        return scope === "everywhere" ? (window.everywhereRoot || "/") : window.currentPath;
+        return scope === "everywhere" ? (window.everywhereRoot || "/") : window.askedIn;
     }
 
     function _stopSearchDebounce() {
@@ -494,7 +505,7 @@ DesignScope {
     function runSearch(query, filters, keepSelection) {
         if (window.atTrash) return;
         const asked = Ask.parse(query, window.askedPlaces, window.askedNames);
-        const root = asked.root || window.searchRootFor(window.searchScope);
+        const root = asked.root || window.searchRootFor(window.shownScope);
         if (!root || root.charAt(0) !== "/") {
             window.setNotice(I18n.tr("Search works in local folders"), true);
             return;
@@ -519,7 +530,8 @@ DesignScope {
         window.searchRoot = root;
         window.searchActive = true;
         window.searchBarOpen = true;
-        window.searchPending = true;
+        // what is shown stays while it is asked again: no flicker, no lost choice
+        window.searchPending = !(hadResults && window.searchResults.length > 0);
         if (!hadResults) {
             window.searchResults = [];
             window.searchTruncated = false;
@@ -597,10 +609,23 @@ DesignScope {
         const first = line.length < 2 ? null : window.keptShown.find(item => item.name.toLowerCase().startsWith(line));
         return first ? first.id : -1;
     }
-    readonly property var keptOffers: [
-        { key: "workspace", kind: "workspace", name: window.tabs.length === 1 ? I18n.tr("Keep this window") : I18n.tr("Keep these %1 tabs").arg(window.tabs.length), hint: I18n.tr("As it is right now") },
-        { key: "recipe", kind: "recipe", name: I18n.tr("New recipe"), hint: I18n.tr("Steps for chosen files"), signs: ["edit", "image", "folder_zip"] }
-    ]
+    // The workspace this window stands on. It is remembered with the tabs.
+    property int workspaceId: 0
+    readonly property var workspaceItem: window.workspaceId > 0 ? Kept.find(window.workspaceId) : null
+    onWorkspaceIdChanged: window.scheduleSessionSave()
+    // all the tabs, the second folder and the shelf, as a workspace holds them
+    function _workspaceView() {
+        return Session.workspace({ activeTabId: window.activeTabId, tabs: window.tabs }, window._besideNow, Config.shelf, window.homePath);
+    }
+    readonly property var keptOffers: {
+        const list = [], open = window.workspaceItem, tabs = window.tabs.length;
+        if (open && !Session.sameWorkspace(open.data, window._workspaceView(), window.homePath))
+            list.push({ key: "update", kind: "workspace", name: I18n.tr("Update %1").arg(open.name),
+                hint: tabs === 1 ? I18n.tr("With this tab") : I18n.tr("With these %1 tabs").arg(tabs) });
+        list.push({ key: "workspace", kind: "workspace", name: tabs === 1 ? I18n.tr("Keep this window") : I18n.tr("Keep these %1 tabs").arg(tabs), hint: I18n.tr("As it is right now") });
+        list.push({ key: "recipe", kind: "recipe", name: I18n.tr("New recipe"), hint: I18n.tr("Steps for chosen files"), signs: ["edit", "image", "folder_zip"] });
+        return list;
+    }
     function openKept(id) {
         const item = Kept.find(id);
         if (!item) return;
@@ -614,17 +639,156 @@ DesignScope {
         window.editRecipe(Kept.find(id));
     }
     function forgetKept(id) {
+        const was = window.workspaceId === id;
         const item = Kept.forget(id);
-        if (item) window.setNotice(I18n.tr("Forgot %1").arg(item.name), false, () => Kept.putBack());
+        if (!item) return;
+        if (was) window.workspaceId = 0;
+        window.setNotice(I18n.tr("Forgot %1").arg(item.name), false, () => { if (Kept.putBack() && was) window.workspaceId = id; });
     }
     function keepNew(key) {
+        if (key === "workspace") return window.keepWorkspace();
+        if (key === "update") return window.updateWorkspace();
         window.clearSearch();
-        if (key === "workspace") window.keepWorkspace();
-        else window.editRecipe(null);
+        window.editRecipe(null);
     }
-    function openKeptSearch(item) { console.warn("not built yet"); }
-    function openWorkspace(item) { console.warn("not built yet"); }
-    function keepWorkspace() { console.warn("not built yet"); }
+    // what stops the reader from keeping one more, said where the sheet can show it
+    property string keepNote: ""
+    Timer { id: keepNoteTimer; interval: 4000; onTriggered: window.keepNote = "" }
+    function _full(text) {
+        window.keepNote = text;
+        keepNoteTimer.restart();
+        window.setNotice(text, true);
+    }
+
+    // ── a search kept ──
+    readonly property bool searchSaid: window.searchText.trim() !== "" || FileSearch.hasFilters(window.searchFilters)
+    readonly property var searchNow: FileSearch.keptSearch({ line: window.searchText, names: window.askedNames, filters: window.searchFilters,
+        type: window.asked.filters.type || "", scope: window.shownScope, root: window.askedIn })
+    // the kept search that is this very one
+    readonly property var keptNow: window.searchSaid ? Kept.searches.find(item => FileSearch.sameSearch(item.data, window.searchNow)) || null : null
+    // a second press forgets it again
+    function keepSearch() {
+        const found = window.keptNow;
+        if (found) return window.forgetKept(found.id);
+        const item = Kept.add("search", FileSearch.searchName(window.searchText, findBar.chips.map(chip => chip.label)), window.searchNow);
+        if (!item) return window._full(I18n.tr("Only %1 searches can be kept. Forget one first.").arg(Kept.most));
+        if (!window.asking) window.setNotice(I18n.tr("Kept as %1").arg(item.name), false, () => Kept.forget(item.id));
+    }
+    // Its live results, over the files at once, and its line in the bar to change.
+    function openKeptSearch(item) {
+        const data = FileSearch.keptSearch(item.data);
+        if (FileSearch.keptEmpty(data)) return window.openSearchBar(true);
+        const run = () => {
+            window.searchPlace = { scope: data.scope, root: data.root || window.currentPath };
+            window.askedNames = data.names.slice();
+            window.runSearch(data.line, data.filters, false);
+            window.showAll();
+        };
+        const gone = () => window.setNotice(I18n.tr("The folder of this search is not there any more"), true);
+        if (data.scope === "everywhere" || !data.root) return run();
+        Backend.stat([data.root], stats => stats[0] && !stats[0].error && (stats[0].kind === "dir" || stats[0].targetKind === "dir") ? run() : gone(), run);
+    }
+    // a search that is shown asks again when the window comes back or its tab does
+    function _askAgain() {
+        if (window.searchPlace && window.searchActive && !window.asking && !window.searchPending)
+            window.runSearch(window.searchText, window.searchFilters, true);
+    }
+
+    // ── a workspace kept ──
+    function keepWorkspace() {
+        window._landTabs();
+        window._syncActiveTab();
+        const item = Kept.add("workspace", window.folderTitle, window._workspaceView());
+        if (!item) return window._full(I18n.tr("Only %1 workspaces can be kept. Forget one first.").arg(Kept.most));
+        window.workspaceId = item.id;
+        // the sheet stays, and the name is for the reader to change
+        answer.renameKept(item.id);
+    }
+    function updateWorkspace() {
+        const item = window.workspaceItem;
+        if (!item) return;
+        window._landTabs();
+        window._syncActiveTab();
+        const before = item.data;
+        if (!Kept.change(item.id, { data: window._workspaceView() })) return window._full(I18n.tr("This workspace is too large to keep"));
+        window.clearSearch();
+        window.setNotice(I18n.tr("Updated %1").arg(item.name), false, () => Kept.change(item.id, { data: before }));
+    }
+
+    // what the window shows of itself, to bring back with Undo
+    function _windowNow() {
+        window._landTabs();
+        window._syncActiveTab();
+        return { tabs: window.tabs, active: window.activeTabId, beside: window._besideNow, shelf: Config.shelf, workspace: window.workspaceId };
+    }
+    // All of it at once: the sheet turns to the new tab as it does between tabs,
+    // and the other tabs come in one after another. Work that runs goes on.
+    function _setWindow(state) {
+        window._landTabs();
+        for (const tab of window.tabs) window._cancelSearchForTab(tab.id);
+        const tabs = state.tabs.map(tab => tab.searchPending ? Object.assign({}, tab, { searchPending: false }) : tab);
+        const active = tabs.find(tab => tab.id === state.active) || tabs[0];
+        window._restoreSearchPending = ({});
+        for (const tab of tabs) if (tab.searchActive) window._restoreSearchPending[tab.id] = true;
+        window.nextTabId = Math.max(window.nextTabId, tabs.reduce((top, tab) => Math.max(top, tab.id), 0) + 1);
+        window._planned = tabs.map(tab => tab.id);
+        window._coming = tabs.filter(tab => tab !== active);
+        window.tabs = [active];
+        window._loadTab(active);
+        if (Clock.still) window._landTabs();
+        else if (window._coming.length) arrival.restart();
+        Config.setShelf(state.shelf);
+        if (state.beside) window.openBeside(state.beside);
+        else if (window.drawer === "beside" || window._back) window._draw("");
+        window.workspaceId = state.workspace;
+    }
+    // the tabs still to come, in the order they were kept in
+    property var _planned: []
+    property var _coming: []
+    function _arrive() {
+        const next = window._coming.shift();
+        if (!next) return arrival.stop();
+        const at = window.tabs.filter(tab => window._planned.indexOf(tab.id) < window._planned.indexOf(next.id)).length;
+        const list = window.tabs.slice();
+        list.splice(at, 0, next);
+        window.tabs = list;
+        if (!window._coming.length) arrival.stop();
+    }
+    function _landTabs() {
+        while (window._coming.length) window._arrive();
+        arrival.stop();
+    }
+    Timer {
+        id: arrival
+        interval: Math.max(40, Math.min(90, Math.round(700 / Math.max(1, window._coming.length))))
+        repeat: true
+        onTriggered: window._arrive()
+    }
+
+    function openWorkspace(item) {
+        const data = Session.readWorkspace(item.data, window.homePath);
+        const none = () => window.setNotice(I18n.tr("Nothing in this workspace can be opened"), true);
+        if (!data.session) return none();
+        textPane.leave(() => {
+            const paths = data.session.tabs.map(tab => tab.path).concat(data.beside ? [data.beside] : [])
+                .filter((path, at, all) => path.charAt(0) === "/" && all.indexOf(path) === at);
+            const enter = missing => window._enterWorkspace(item, data, missing);
+            // an older backend cannot say, and then the folders say it themselves
+            if (!paths.length) enter([]);
+            else Backend.stat(paths, stats => enter(paths.filter((path, i) => !stats[i] || stats[i].error || stats[i].kind !== "dir" && stats[i].targetKind !== "dir")), () => enter([]));
+        });
+    }
+    function _enterWorkspace(item, data, missing) {
+        const tabs = data.session.tabs.filter(tab => missing.indexOf(tab.path) < 0);
+        const lost = data.session.tabs.length - tabs.length + (data.beside && missing.indexOf(data.beside) >= 0 ? 1 : 0);
+        const tell = lost === 1 ? I18n.tr("1 folder is not there any more") : I18n.tr("%1 folders are not there any more").arg(lost);
+        if (!tabs.length) return window.setNotice(data.session.tabs.length === 1 ? I18n.tr("The folder of this workspace is not there any more") : I18n.tr("None of the folders of this workspace are there any more"), true);
+        const was = window._windowNow();
+        const made = tabs.map(raw => Object.assign(window._restoredTab(raw), { id: window.nextTabId++ }));
+        const first = made[Math.max(0, tabs.findIndex(raw => raw.id === data.session.activeTabId))];
+        window._setWindow({ tabs: made, active: first.id, beside: missing.indexOf(data.beside) >= 0 ? "" : data.beside, shelf: data.shelf, workspace: item.id });
+        window.setNotice(I18n.tr("%1 is open").arg(item.name) + (lost > 0 ? "    " + tell : ""), false, () => window._setWindow(was));
+    }
     function openRecipe(item) { console.warn("not built yet"); }
     // null begins a new one
     function editRecipe(item) { console.warn("not built yet"); }
@@ -735,7 +899,7 @@ DesignScope {
     function refreshCurrentView(keepSelection = false) {
         repository.refresh();
         if (window.searchActive) {
-            window.runSearch(window.searchText, window.searchFilters, keepSelection);
+            window.runSearch(window.searchText, window.searchFilters, keepSelection || window.searchPlace !== null);
             return -1;
         }
         return window.refreshListing();
@@ -826,7 +990,8 @@ DesignScope {
                 searchTruncated: window.searchTruncated,
                 searchContentSkipped: window.searchContentSkipped,
                 searchPending: window.searchPending,
-                searchFilters: Object.assign({}, window.searchFilters)
+                searchFilters: Object.assign({}, window.searchFilters),
+                searchPlace: window.searchPlace
             }));
         }
         window.tabs = next;
@@ -853,6 +1018,7 @@ DesignScope {
         window.searchContentSkipped = tab.searchContentSkipped || 0;
         window.searchPending = !!tab.searchPending;
         window.searchFilters = Object.assign({}, tab.searchFilters || window.emptySearchFilters());
+        window.searchPlace = tab.searchActive && tab.searchPlace ? tab.searchPlace : null;
         // Restore selection after the search state, so the visibility prune
         // does not see the previous tab's results against the new selection.
         window.selectedPaths = (tab.selectedPaths || []).slice();
@@ -872,10 +1038,11 @@ DesignScope {
                 && (String(tab.searchText || "").trim() !== ""
                     || FileSearch.hasFilters(tab.searchFilters)))
                 window.runSearch(tab.searchText, tab.searchFilters, true);
-        }
+        } else if (window.searchPlace) window._askAgain();
     }
 
     function newTab(path) {
+        window._landTabs();
         const dest = path || window.currentPath;
         const seed = dest === window.currentPath ? window.files : [];
         window._syncActiveTab();
@@ -886,7 +1053,7 @@ DesignScope {
             searchText: "", searchBarOpen: false, selectedPaths: [], selectionAnchor: "",
             searchActive: false, searchResults: [], searchRoot: "",
             searchTruncated: false, searchContentSkipped: 0, searchPending: false,
-            searchFilters: window.emptySearchFilters()
+            searchFilters: window.emptySearchFilters(), searchPlace: null
         };
         window.tabs = window.tabs.concat([tab]);
         window._loadTab(tab);
@@ -905,6 +1072,7 @@ DesignScope {
     }
 
     function stepTab(direction) {
+        window._landTabs();
         if (window.tabs.length < 2) return;
         const index = window.tabs.findIndex(tab => tab.id === window.activeTabId);
         if (index < 0) return;
@@ -913,6 +1081,7 @@ DesignScope {
     }
 
     function closeTab(id) {
+        window._landTabs();
         if (window.tabs.length <= 1) return;
         const index = window.tabs.findIndex(tab => tab.id === id);
         if (index < 0) return;
@@ -926,6 +1095,7 @@ DesignScope {
     }
 
     function moveTab(id, toIndex) {
+        window._landTabs();
         window._syncActiveTab();
         const from = window.tabs.findIndex(tab => tab.id === id);
         if (from < 0) return;
@@ -2902,7 +3072,8 @@ DesignScope {
             searchTruncated: false,
             searchContentSkipped: 0,
             searchPending: false,
-            searchFilters: Object.assign({}, raw.searchFilters)
+            searchFilters: Object.assign({}, raw.searchFilters),
+            searchPlace: raw.searchPlace
         };
     }
 
@@ -2924,6 +3095,7 @@ DesignScope {
             if (tabs[i].searchActive) window._restoreSearchPending[tabs[i].id] = true;
         }
         window._restoredSession = true;
+        window.workspaceId = Kept.find(saved.workspace) ? saved.workspace : 0;
         window.tabs = tabs;
         window.activeTabId = saved.activeTabId;
         window.nextTabId = maxId + 1;
@@ -2939,6 +3111,7 @@ DesignScope {
 
     function saveSession() {
         if (!window._sessionReady) return;
+        window._landTabs();
         sessionSaveTimer.stop();
         window._savingSession = true;
         window._syncActiveTab();
@@ -2946,7 +3119,8 @@ DesignScope {
         sessionSaveTimer.stop();
         sessionFile.setText(Session.serialize({
             activeTabId: window.activeTabId,
-            tabs: window.tabs
+            tabs: window.tabs,
+            workspace: window.workspaceId
         }, window.homePath));
     }
 
@@ -3323,6 +3497,9 @@ DesignScope {
                 onOpened: path => { outsideClickArea.spend(); window.navigate(path); }
                 onShown: path => { outsideClickArea.spend(); window.showFile(path); }
                 onMapped: path => window.openSpace(path)
+            onSearchOpened: id => window.openKept(id)
+            onSearchRenamed: (id, name) => Kept.change(id, { name: name })
+            onSearchForgotten: id => window.forgetKept(id)
             }
 
             Stage {
@@ -3344,6 +3521,7 @@ DesignScope {
                 newFacts: fileDetails.newFacts
                 footRoom: window.footRoom
                 title: !window.showsResults ? window.folderTitle
+                    : window.keptNow ? window.keptNow.name
                     : window.searchText.trim() !== "" ? "\u201c" + window.searchText.trim() + "\u201d"
                     : window.recentDate === "7d" ? I18n.tr("Recent") : window.recentDate === "today" ? I18n.tr("Today") : I18n.tr("Results")
                 count: window.statusText
@@ -3496,7 +3674,7 @@ DesignScope {
         PathStrip {
             id: pathStrip
             readonly property real from: frame.start + FrameMetrics.tabWidth(window.width) + window.lid + 2
-            readonly property real to: frame.width - tools.width - 14
+            readonly property real to: keepResults.edge - (keepResults.visible ? keepResults.width + 8 : 0)
             x: I18n.rtl ? frame.width - to : from
             width: Math.max(0, to - from)
             height: window.lid
@@ -3510,6 +3688,26 @@ DesignScope {
             onClimbed: path => { outsideClickArea.spend(); window.climbTo(path); }
             onOpened: path => window.newTab(path)
             onEdited: findBar.editPath()
+        }
+
+        // ── to keep what was found, in the strip of the sheet's lid ──
+        PaneButton {
+            id: keepResults
+            objectName: "keepResults"
+            readonly property real edge: frame.width - tools.width - 14
+            property real shown: window.showsResults && window.searchSaid ? 1 : 0
+            Behavior on shown { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
+            x: I18n.rtl ? tools.width + 14 : edge - width
+            y: Math.round((window.lid - height) / 2)
+            tall: 30
+            opacity: shown * stage.beside
+            visible: opacity > 0
+            enabled: shown === 1
+            sign: "keep"
+            signFilled: window.keptNow !== null
+            text: window.keptNow ? I18n.tr("Kept") : I18n.tr("Keep")
+            Accessible.description: window.keptNow ? I18n.tr("Press to forget this search") : I18n.tr("Press to keep this search under a name")
+            onClicked: window.keepSearch()
         }
 
         // ── how the folder is shown ──
@@ -3925,7 +4123,7 @@ DesignScope {
             pending: window.searchPending
             truncated: window.searchTruncated
             skipped: window.searchContentSkipped
-            scope: window.searchScope
+            scope: window.shownScope
             onChosen: entry => window.openHit(entry)
             onNamed: words => {
                 window.askedNames = window.askedNames.concat([words.toLowerCase()]);
@@ -3936,8 +4134,9 @@ DesignScope {
                 findBar.focusField(false);
             }
             onScopeRequested: scope => {
-                if (scope === window.searchScope) return;
-                Config.setSearchScope(scope);
+                if (scope === window.shownScope) return;
+                if (window.searchPlace) window.searchPlace = { scope: scope, root: window.searchPlace.root };
+                else Config.setSearchScope(scope);
                 searchDebounce.stop();
                 window.commitSearch();
                 findBar.focusField(false);
@@ -3945,8 +4144,12 @@ DesignScope {
             onTuned: findBar.toggleFilterPopup()
             onAllWanted: window.showAll()
             kept: window.asking ? window.keptShown : []
-            offers: window.keptOffers
+            offers: window.asking ? window.keptOffers : []
             marked: window.keptMeant
+            workspace: window.workspaceId
+            keptNow: window.keptNow !== null
+            note: window.keepNote
+            onKeepWanted: window.keepSearch()
             onKeptChosen: id => window.openKept(id)
             onKeptRenamed: (id, name) => Kept.change(id, { name: name })
             onKeptEdit: id => window.editKept(id)
@@ -4078,9 +4281,9 @@ DesignScope {
     readonly property bool dialogVisible: look.open || transferDialog.visible || createDialog.visible
         || operationDialog.visible || propertiesDialog.visible || aboutDialog.visible
         || conflictDialog.visible
-    readonly property bool textInputActive: findBar.searchField.activeFocus || textPane.typing || changesPane.typing || renamePane.typing || answer.typing
+    readonly property bool textInputActive: findBar.searchField.activeFocus || textPane.typing || changesPane.typing || renamePane.typing || answer.typing || home.typing
     // the keys of a list in the drawer are not meant for the files beside it
-    readonly property bool drawerHasKeys: archivePane.activeFocus || changesPane.activeFocus || shelfPane.activeFocus || spacePane.activeFocus || answer.hasKeys
+    readonly property bool drawerHasKeys: archivePane.activeFocus || changesPane.activeFocus || shelfPane.activeFocus || spacePane.activeFocus || answer.hasKeys || home.hasKeys
     readonly property bool fileShortcutsEnabled: !window.actionsBlocked && !window.textInputActive && !window.drawerHasKeys
         && !viewMenu.visible && !fileDetails.columnsOpen
         && !fileMenu.visible
@@ -4340,7 +4543,7 @@ DesignScope {
                 findBar.leave();
                 return;
             }
-            if (answer.stepOut()) return;
+            if (answer.stepOut() || home.stepOut()) return;
             if (textPane.shown && textPane.stepOut()) return;
             if (changesPane.shown && changesPane.stepOut()) return;
             if (renamePane.typing) return window.closeDrawer();
@@ -4463,6 +4666,7 @@ DesignScope {
     }
 
     Window.onActiveChanged: if (window.windowActive) {
+        window._askAgain();
         window.syncDesktopClipboard();
         window.refreshDevices();
         repository.refresh();

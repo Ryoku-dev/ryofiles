@@ -3,7 +3,8 @@
 
 // The little picture of something kept, and how it moves under the pointer. A
 // search is a sheet under a lens, a workspace a stack of tabs that fans out, a
-// recipe a chain of signs that hop one after another.
+// recipe a chain of signs that hop one after another. A glass is the lens
+// alone, for a folder of searches.
 import QtQuick
 import Lithic
 import "Singletons"
@@ -28,7 +29,43 @@ Item {
 
     Loader {
         anchors.fill: parent
-        sourceComponent: root.kind === "workspace" ? tabs : root.kind === "recipe" ? chain : lens
+        sourceComponent: root.kind === "workspace" ? tabs : root.kind === "recipe" ? chain : root.kind === "glass" ? glassOnly : lens
+    }
+
+    // the lens: a pane of glass with a magnifier, which swings up under the pointer.
+    // inner is the sign of what is looked for, when it stands on a folder.
+    component Glass: Item {
+        property string inner: ""
+        property real lifted: 0
+        Rectangle {
+            x: 21 - 5 * lifted
+            y: 15 - 5 * lifted
+            width: 17
+            height: 17
+            radius: 8.5
+            color: Lithic.alpha(Tone.pane, 0.72)
+            scale: glass.scale
+        }
+        Sign {
+            visible: parent.inner !== ""
+            x: 24 - 5 * lifted
+            y: 18 - 5 * lifted
+            name: parent.inner
+            size: 11
+            weight: 2
+            ink: Lithic.fg2
+            scale: glass.scale
+        }
+        Sign {
+            id: glass
+            x: 18 - 5 * lifted
+            y: 12 - 5 * lifted
+            name: "search"
+            size: 26
+            weight: 1.9
+            ink: Tone.accent
+            scale: 1 + 0.1 * lifted
+        }
     }
 
     Component {
@@ -43,27 +80,11 @@ Item {
                 rotation: -5 - 4 * root.lifted
                 Sign { anchors.centerIn: parent; anchors.verticalCenterOffset: -3; name: root.signs[0] || "description"; size: 16; ink: Lithic.fg2 }
             }
-            Rectangle {
-                x: 21 - 5 * root.lifted
-                y: 15 - 5 * root.lifted
-                width: 17
-                height: 17
-                radius: 8.5
-                color: Lithic.alpha(Tone.pane, 0.72)
-                scale: glass.scale
-            }
-            Sign {
-                id: glass
-                x: 18 - 5 * root.lifted
-                y: 12 - 5 * root.lifted
-                name: "search"
-                size: 26
-                weight: 1.9
-                ink: Tone.accent
-                scale: 1 + 0.1 * root.lifted
-            }
+            Glass { lifted: root.lifted }
         }
     }
+    // the lens alone, to lie on a folder
+    Component { id: glassOnly; Glass { lifted: root.lifted; inner: root.signs[0] || "description" } }
     Component {
         id: tabs
         Item {
