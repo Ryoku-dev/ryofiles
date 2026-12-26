@@ -177,6 +177,14 @@ func TestFindFilters(t *testing.T) {
 		!strings.HasPrefix(wide.Text, `Nothing found in "Documents" by name. Found 1 in "Home".`) {
 		t.Fatal(wide.Text)
 	}
+	// the year is often remembered wrong, a kind on some day is what it is
+	if other := b.looked("files_find", `{"words":["zebra"],"after":"2024-03-01","before":"2024-06-01"}`); found(other) != "zebra.jpg" ||
+		!strings.HasPrefix(other.Text, `Nothing is from those days. From other days: `) {
+		t.Fatal(other.Text)
+	}
+	if none := b.looked("files_find", `{"kind":"film","after":"2026-01-01"}`); none.Show != nil {
+		t.Fatal(none.Text)
+	}
 	if here := b.looked("files_find", `{"kind":"sound"}`); !strings.Contains(here.Text, `"folder":"~" looks everywhere`) {
 		t.Fatal(here.Text)
 	}

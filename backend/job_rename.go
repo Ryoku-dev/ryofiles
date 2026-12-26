@@ -31,7 +31,7 @@ var renameTool = jobTool{
 	schema: object(map[string]any{
 		"files":     list("string", jobFilesSay),
 		"folder":    text("Folder to work in, if not the open one"),
-		"pattern":   text("New name without ending. May hold {name} {n} {date} {time} {year} {month} {day}. {nn} is 01. Beside a date {n} counts anew for each day"),
+		"pattern":   text("New name without ending. May hold {name} {n} {date} {time} {year} {month} {day}. {date} is 2026-08-14, {day} only 14. {nn} is 01. Beside a date {n} counts anew for each day"),
 		"find":      text("Words to replace in the old names. A space is written {space}"),
 		"replace":   text("What to put there instead"),
 		"regex":     map[string]any{"type": "boolean", "description": "find is a regular expression"},

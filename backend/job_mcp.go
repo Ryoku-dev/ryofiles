@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 var mcpVersions = []string{"2025-06-18", "2025-03-26", "2024-11-05"}
@@ -158,7 +159,7 @@ func (s *mcpServer) instructions() string {
 	if err != nil {
 		return mcpRules
 	}
-	said := fmt.Sprintf("%s\nOpen folder: %q, %d files and folders in it, %d chosen.", mcpRules, placeName(dir), len(all), len(here.Chosen))
+	said := fmt.Sprintf("%s\nToday is %s. Open folder: %q, %d files and folders in it, %d chosen.", mcpRules, time.Now().Format("Monday, 2 January 2006"), placeName(dir), len(all), len(here.Chosen))
 	paths, what := all, "In it"
 	if len(here.Chosen) > 0 {
 		paths, what = here.Chosen, "Chosen"

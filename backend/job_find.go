@@ -69,7 +69,7 @@ var findTool = jobTool{
 	schema: object(map[string]any{
 		"words":   list("string", "Words to look for; any of them may match"),
 		"kind":    choice("Kind of file", "picture", "film", "sound", "document", "archive", "folder", "any"),
-		"after":   text("Changed on or after this day, like 2025-03-01"),
+		"after":   text("Changed on or after this day, as YYYY-MM-DD"),
 		"before":  text("Changed before this day"),
 		"larger":  map[string]any{"type": "number", "description": "Larger than this many MB"},
 		"smaller": map[string]any{"type": "number", "description": "Smaller than this many MB"},
@@ -379,16 +379,31 @@ func findDay(name, value string) (time.Time, error) {
 	}
 	day, err := time.ParseInLocation(time.DateOnly, value, time.Local)
 	if err != nil {
-		return day, fmt.Errorf("%s is a day written like 2025-03-01", name)
+		return day, fmt.Errorf("%s is a day written as YYYY-MM-DD", name)
 	}
 	return day, nil
 }
 
+// runFind looks, and once more without the days when nothing is from then: people
+// remember the year of a letter wrong, and models guess it wrong.
 func runFind(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer, error) {
 	var a findArgs
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return jobAnswer{}, misfit(err)
 	}
+	found, err := findFiles(ctx, here, a)
+	if err != nil || found.Show != nil || found.Plan != nil || a.After == "" && a.Before == "" || len(a.Words) == 0 {
+		return found, err
+	}
+	a.After, a.Before = "", ""
+	if other, err := findFiles(ctx, here, a); err == nil && other.Show != nil {
+		other.Text = "Nothing is from those days. From other days: " + other.Text
+		return other, nil
+	}
+	return found, nil
+}
+
+func findFiles(ctx context.Context, here jobHere, a findArgs) (jobAnswer, error) {
 	after, err := findDay("after", a.After)
 	if err != nil {
 		return jobAnswer{}, err
@@ -553,10 +568,7 @@ func runFind(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 		if dir != realHome() && len(seek) > 0 {
 			// then everywhere, at once: that is what would be asked next
 			a.Folder = "~"
-			if raw, err = json.Marshal(a); err != nil {
-				return jobAnswer{}, err
-			}
-			wide, err := runFind(ctx, here, raw)
+			wide, err := findFiles(ctx, here, a)
 			wide.Text = fmt.Sprintf("Nothing found in %q%s. ", where, by) + wide.Text
 			return wide, err
 		}
