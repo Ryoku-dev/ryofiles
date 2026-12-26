@@ -383,6 +383,9 @@ func toldPlaces(name string) (places []string, told bool) {
 // turned a part with the account's name is too: Ryoni up to 0.6.22 puts it in for
 // "~" without a look.
 func placesBelow(root, way string, turned bool) []string {
+	for strings.Contains(way, "//") { // no more than one: ".//~" is "./~"
+		way = strings.ReplaceAll(way, "//", "/")
+	}
 	places, parts := []string{root}, strings.Split(way, "/")
 	for i := 0; i < len(parts); i++ {
 		part, exact := parts[i], i+1 < len(parts) && parts[i+1] == "."

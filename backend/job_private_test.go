@@ -480,6 +480,62 @@ func TestNamesThatBeginWithTheAccount(t *testing.T) {
 	}
 }
 
+// Models put "./" and spare slashes into a told name. Without a folder really
+// called "~" that is the same file or none, never another.
+func TestDotsAndSlashesInAToldName(t *testing.T) {
+	if len(ownDrives()) == 0 {
+		t.Skip("no account name here")
+	}
+	drives, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newJobBox(t)
+	drivesAt = drives
+	t.Cleanup(func() { drivesAt = "/" })
+	me := filepath.Base(ownDrives()[0])
+	stick := filepath.Join(drives, "run/media", me, "STICK")
+	folders := []string{b.home, b.path(me), stick, stick + "/" + me, stick + "/home/" + me, filepath.Join(drives, "mnt", me), filepath.Join(drives, "mnt/data"), filepath.Join(drives, "mnt/data", me)}
+	var files []string
+	for _, folder := range folders {
+		for _, name := range []string{"plan.txt", "Music/plan.txt"} {
+			path := filepath.Join(folder, name)
+			if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, nil, 0o644)); err != nil {
+				t.Fatal(err)
+			}
+			files = append(files, path)
+		}
+	}
+	same := 0
+	for _, open := range append(folders, filepath.Join(drives, "mnt"), filepath.Dir(stick)) {
+		here := jobHere{Folder: open}
+		for _, path := range files {
+			told := here.place(open, path)
+			ways := []string{"./" + told, "././" + told, ".//" + told, "/" + told, "./" + strings.ReplaceAll(told, "/", "//"), strings.ReplaceAll(told, "/", "//"), strings.ReplaceAll(told, "/", "/./")}
+			for i := range told {
+				if told[i] == '/' {
+					ways = append(ways, told[:i]+"/"+told[i:], told[:i]+"/."+told[i:])
+				}
+			}
+			for _, way := range ways {
+				for _, folder := range folders {
+					if got, err := here.jobFile(folder, way); got != "" && got != path {
+						t.Errorf("%q for %q in %q leads to %q", way, told, folder, got)
+					} else if err == nil {
+						same++
+					}
+				}
+				if got := here.foldersCalled(filepath.Dir(way)); len(got) > 0 && !slices.Contains(got, filepath.Dir(path)) {
+					t.Errorf("the folder of %q for %q leads to %q", way, told, got)
+				}
+			}
+		}
+	}
+	if same == 0 {
+		t.Error("no way leads anywhere")
+	}
+}
+
 // "~/a.txt" is in the home folder. Beside a folder with one called "~", or with
 // the account's own, it can be the end of a place there: then both are named.
 func TestHomeOrTheEndOfAPlace(t *testing.T) {
