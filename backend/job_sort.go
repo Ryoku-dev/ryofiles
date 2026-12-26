@@ -188,22 +188,48 @@ func planSort(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer
 	if a.Rest == "stay" {
 		a.Rest = ""
 	}
-	if a.Rest != "" {
-		if err := folderName(a.Rest); err != nil {
-			return jobAnswer{}, err
-		}
-	}
 	dir, away, err := here.folder(a.Folder)
 	if err != nil {
 		return jobAnswer{}, err
+	}
+	folderIn := func(said string) (string, error) {
+		name, ok := here.onlyName(dir, strings.TrimSuffix(said, "/"))
+		if !ok && isTold(said) {
+			return "", fmt.Errorf("%q is not in %q, and sorting stays inside it. Send only the name of a folder there", said, here.place(dir, dir))
+		} else if !ok {
+			name = said
+		}
+		return name, folderName(name)
+	}
+	if a.Rest != "" {
+		if a.Rest, err = folderIn(a.Rest); err != nil {
+			return jobAnswer{}, err
+		}
 	}
 	if jobProject(dir) {
 		return jobAnswer{}, fmt.Errorf("%q belongs to a project, and programs expect its files where they are", placeName(dir))
 	}
 	for i := range a.Groups {
 		g := &a.Groups[i]
-		if err := folderName(g.Folder); err != nil {
+		if g.Folder, err = folderIn(g.Folder); err != nil {
 			return jobAnswer{}, err
+		}
+		// a whole place in match: a pattern there, or that one file and no other
+		match := g.Match
+		g.Match = nil
+		for _, m := range match {
+			name, ok := here.onlyName(dir, m)
+			switch {
+			case !ok:
+				return jobAnswer{}, fmt.Errorf("%q is not in %q. match looks at the names of its files, so send only a name or a pattern like *.jpg", m, here.place(dir, dir))
+			case name == m || strings.Contains(name, "*"):
+				g.Match = append(g.Match, name)
+			default:
+				g.Files = append(g.Files, m)
+			}
+		}
+		if len(match) > 0 && len(g.Match) == 0 {
+			g.Kinds = nil // they narrowed match, and one named file is exact
 		}
 		if len(g.Match)+len(g.Kinds)+len(g.Files) == 0 {
 			return jobAnswer{}, fmt.Errorf("the group %q says nothing about which files it takes", g.Folder)
