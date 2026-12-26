@@ -132,9 +132,12 @@ func runTool(ctx context.Context, here jobHere, name string, raw json.RawMessage
 			if why := lockedWhy(plan.Folder); why != "" {
 				return jobAnswer{}, plainWhy(why)
 			}
-			why := map[string]string{"files_rename": "The names are like that already.", "files_sort": "Everything is where it belongs already.",
-				"files_smaller": "Nothing here has to get smaller.", "files_trash": "There is nothing like that here to throw away."}[tool.name]
-			return jobAnswer{}, plainWhy(strings.TrimSpace(why + " " + leftText(plan)))
+			// this is said as it stands: the reason of each file, or that there was none
+			if left := leftText(plan); left != "" {
+				return jobAnswer{}, plainWhy(left)
+			}
+			return jobAnswer{}, plainWhy(map[string]string{"files_rename": "There is no file here to rename.", "files_sort": "There is no file here to sort.",
+				"files_smaller": "There is no file here to make smaller.", "files_trash": "There is nothing like that here to throw away."}[tool.name])
 		}
 		if err := mayChange(plan); err != nil {
 			return jobAnswer{}, err

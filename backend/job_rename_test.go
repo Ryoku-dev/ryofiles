@@ -255,6 +255,32 @@ func TestLockedFolderGetsNoPlan(t *testing.T) {
 	}
 }
 
+// What is refused says why, with nothing untrue before it.
+func TestRefusalsSayOnlyWhatIsTrue(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may write anywhere")
+	}
+	b := newJobBox(t)
+	b.write("d/a.txt", "d/shut/b.txt")
+	_ = os.Mkdir(b.path("empty"), 0o700)
+	os.Chmod(b.path("d/shut"), 0o500)
+	t.Cleanup(func() { os.Chmod(b.path("d/shut"), 0o700) })
+	for _, c := range [][4]string{
+		{"d", "files_trash", `{"files":["shut/b.txt"]}`, "Left alone, lies in a locked folder: 1 (b.txt)"},
+		{"d", "files_rename", `{"names":[{"file":"shut/b.txt","name":"c"}]}`, "Left alone, lies in a locked folder: 1 (b.txt)"},
+		{"d", "files_rename", `{"find":"zzz","replace":"y","files":["a.txt"]}`, "Left alone, has that name already: 1 (a.txt)"},
+		{"d", "files_smaller", `{"files":["a.txt"],"to_mb":1}`, "Left alone, is small enough already: 1 (a.txt)"},
+		{"d", "files_trash", `{"what":["copies"]}`, "There is nothing like that here to throw away."},
+		{"empty", "files_rename", `{"pattern":"x {n}"}`, "There is no file here to rename."},
+		{"empty", "files_sort", `{"by":"kind"}`, "There is no file here to sort."},
+		{"empty", "files_smaller", `{"to_mb":1}`, "There is no file here to make smaller."},
+	} {
+		if _, err := runTool(t.Context(), jobHere{Folder: b.path(c[0])}, c[1], json.RawMessage(c[2])); err == nil || err.Error() != c[3] {
+			t.Errorf("%s %s: %v", c[1], c[2], err)
+		}
+	}
+}
+
 // One locked folder below does not stop what can be done beside it.
 func TestLockedFolderBelowIsLeftAlone(t *testing.T) {
 	if os.Geteuid() == 0 {
