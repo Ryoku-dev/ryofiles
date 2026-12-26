@@ -280,6 +280,26 @@ the format stays familiar and auditable.
 
 ## Change log
 
+### 2026-12-26, asking from the window
+
+The window can ask Oni Helper about what it shows (`jobAsk`, `ask context`) and
+hears of the plans that come of it. No change is made without the same yes as
+before; Redo in the window (`jobAgain`) is that yes, and only for the very files
+the job was planned with.
+
+- The snapshot of folder and choice lies only in `$XDG_RUNTIME_DIR/ryofiles`
+  (0700), written beside and renamed, 0600, and is removed with the backend.
+- The window's token is no secret and gives no right. The token a window reports
+  to `ask context` must look like one before it names a file.
+- `jobView`, `jobUndo` and `jobAgain` answer only for plans with this window's
+  token. No event and no view comes from a file that does not read as a plan. A
+  view names nothing outside the plan's folder.
+- `oni-helper`, `ryoku-shell` and `qs` get fixed argument lists and time limits.
+  The context goes on stdin and stays under 64 KB.
+
+Verified: `go test ./...` in `backend/` (`job_window_test.go`, with a fake
+`oni-helper`, `ryoku-shell` and `qs`), `tests/jobs.py`, `tests/jobs-killed.py`.
+
 ### 2026-12-01, small stills decode in process under fixed caps
 
 PNG, JPEG, GIF, BMP and static WebP that fit the caps now decode in the

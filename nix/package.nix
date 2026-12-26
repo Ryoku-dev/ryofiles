@@ -223,7 +223,7 @@ buildGoModule {
     ln -s ../licenses/ryofiles/LICENSE $share/LICENSE
 
     makeWrapper $out/libexec/ryoku-ryofiles-lock $out/bin/ryofiles \
-      --run 'if [ "''${1:-}" = --ask ]; then shift; exec '"$share"'/backend/ryofiles-backend ask "$@"; fi' \
+      --run 'if [ "''${1:-}" = --ask ]; then shift; export RYOKU_QS="''${RYOKU_QS:-${qs}}"; exec '"$share"'/backend/ryofiles-backend ask "$@"; fi' \
       --add-flags "${qs} -p $share/quickshell --"
 
     substitute ../ryofiles.desktop $out/share/applications/ryofiles.desktop \

@@ -48,6 +48,8 @@ does it. One press puts everything back.
 | `backend/job_tools.go` | the list of tools, their arguments and answers |
 | `backend/job_ask.go` | the command line |
 | `backend/job_mcp.go` | the same tools over the Model Context Protocol |
+| `backend/job_window.go` | asking from the window: the button, `ask context` |
+| `backend/job_view.go` | the window hearing of its plans, drawing, undo and redo |
 | `job_rename.go`, `job_sort.go`, `job_smaller_tool.go`, `job_find.go`, `job_space.go` | the tools; files_trash is in `job_space.go` |
 
 `files_look` and `files_find` (`backend/job_find.go`) only read. `files_find`
@@ -86,6 +88,7 @@ A package takes `ryofiles --ask VERB`. In a checkout it is
 `backend/ryofiles-backend ask VERB`.
 
 ```
+ask context              what the running window shows, for Oni Helper's key
 ask mcp                  the tool server, JSON-RPC lines on stdin and stdout
 ask call NAME JSON       one tool call, for tests: [--folder DIR] [--chosen PATH] [--json]
 ask show ID              the whole plan as JSON
@@ -101,3 +104,37 @@ and `undo`, the receipt. Where the person is comes from `RYOKU_ASK_CONTEXT`:
 For a large selection `data.here` names a file under
 `$XDG_RUNTIME_DIR/ryofiles/` that holds `{"folder": ..., "chosen": [...]}`. It is
 read again for each call.
+
+## From the window
+
+The window's backend has one random token of 12 letters. A context made for
+that window carries it in `data.window` beside `data.here` (the snapshot
+`$XDG_RUNTIME_DIR/ryofiles/here-<token>.json`, mode 0600, removed when the
+backend ends) and `data.draws`. A plan keeps the token. The token gives no
+right: it only says which window hears of the plan.
+
+`ask context` asks the running window with `qs ipc ... call files context`. The
+window answers one JSON line `{path, paths, name, mode, box, window}`; `window`
+is the token, which the reply to `ping` gave it. `RYOKU_QS` names another qs.
+
+Requests, one line each like all others:
+
+```
+jobAsk   {path: <folder or "trash:">, paths, text, name, mode: "draws" | "", box: [x,y,w,h]}
+         -> {status: "open" | "off" | "missing" | "failed", said}
+jobView  {name: <plan id>} -> {id, state, tool, says, yes, folder, total, frees,
+         marks: [{path, do, name, into, isNew, note, like}], stays, left}
+jobUndo  {name} -> {ok, code, said, undone}   undone: how many files are back
+jobAgain {name} -> {ok, code, said, id}       a new plan, applied at once
+event    {"id":0,"event":"job","job":<id>,"state":"planned|running|done|back|gone"}
+```
+
+`do` is rename, move, trash or make; at most 5000 marks, none outside `folder`.
+`jobAgain` works on a plan that was put back and only for the same files (inode,
+size and time; inode for folders), else it answers `stale`. Events come only for
+plans with the window's token, once for each state.
+
+A plan is `drawn` only when the context said `draws`, its folder is the open one
+and every file lies directly in it. What goes to the Helper is kept within its
+limits: title 80 characters, button 24, note 300 in whole sentences, names 200
+with the middle cut, and a found file whose path is over 1024 is not listed.
