@@ -145,4 +145,20 @@ assert.ok([...Array(50)].some((_, i) => Board.spring(0.62, 27, i / 100) > 1.01))
     const whole = many.rows.filter(row => row.y + row.height <= 360);
     assert.ok(whole.length >= 2 && whole[whole.length - 1].y + whole[whole.length - 1].height > 360 * 0.75, "the rows leave a hole");
 }
+// groups given from outside: each under its heading, on lines too, and one that
+// wants its rows to itself shares none
+{
+    const look = { width: 1000, inset: 20, gap: 16, tall: 120, tallest: 150, least: 120, name: 6, foot: 26, between: 14, head: 30, after: 2,
+        label: 18, top: 18, line: 36, step: 37, thumb: [32, 24], facts: 200, across: 2 };
+    const groups = [{ title: "A", count: 1, wide: 40, isNew: true }, { title: "B", count: 1, wide: 40 }, { title: "Stays", count: 1, wide: 40, alone: true }];
+    const tiles = Board.tiles([1, 1, 1], look, groups);
+    assert.equal(tiles.heads[0].y, tiles.heads[1].y);
+    assert.ok(tiles.heads[2].y > tiles.heads[1].y);
+    assert.equal(tiles.heads[0].isNew, true);
+    const list = Board.lines([1, 1, 1, 1], look, [{ title: "A", count: 3 }, { title: "B", count: 1 }]);
+    assert.deepEqual(list.heads.map(head => head.first), [0, 3]);
+    assert.deepEqual(list.rows.map(row => [row.first, row.last]), [[0, 1], [2, 2], [3, 3]]);
+    assert.ok(list.cells[0].y >= list.heads[0].y + look.head && list.heads[1].y > list.cells[2].y);
+    assert.equal(Board.lines([1, 1], look).height, look.top + look.step);
+}
 console.log("board ok");

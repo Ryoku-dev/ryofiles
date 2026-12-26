@@ -22,9 +22,34 @@ Flickable {
     // sets of paths
     property var marked: new Set()
     property var cut: new Set()
+    // A job drawn on the files, or null: { groups, marks, pale } as lib/job.js
+    // answers them. entries are then in its order.
+    property var drawn: null
+    onDrawnChanged: _soon()
     // what git says about them, name to state
     property var signs: ({})
     function _sign(entry) { return board.places ? "" : Git.markOf(board.signs, entry.name); }
+    // a second line under the tiles takes room, and they move to make it
+    readonly property bool saying: {
+        const marks = board.drawn ? board.drawn.marks : null;
+        return !!marks && Object.keys(marks).some(path => marks[path].fresh || board._said(marks[path]));
+    }
+    function _said(mark) {
+        if (mark.do === "make") return "+ " + mark.name + (mark.note ? ", " + I18n.tr(mark.note) : "");
+        const words = [];
+        if (mark.stays) words.push(I18n.tr("stays"));
+        if (mark.under) words.push(I18n.tr("in %1").arg(mark.under));
+        if (mark.do === "trash" && mark.note) words.push(I18n.tr(mark.note));
+        return words.join(", ");
+    }
+    function _tellJob(tile, path) {
+        const mark = board.drawn && board.drawn.marks[path];
+        tile.fresh = mark ? mark.fresh || "" : "";
+        tile.said = mark && !board.places ? board._said(mark) : "";
+        tile.made = !!mark && mark.do === "make";
+        tile.goes = !!mark && mark.do === "trash";
+        tile.pale = !!board.drawn && !!board.drawn.pale[path];
+    }
     onSignsChanged: { for (const path in _tiles) _tiles[path].mark = board._sign(_tiles[path].modelData) }
     // 0 tiles, above 0 a list, Config.daysLayout days
     property int layout: 0
@@ -64,7 +89,7 @@ Flickable {
         const look = {
             // the months on the scroll bar need the last pixels
             width: board.width - 4, inset: 20, gap: 16, tall: 122 * z, tallest: 158 * z, least: 9.2 * m.labelSize, top: 18,
-            name: 6, foot: 8 + m.labelLine + (board.places ? m.captionLine : 0), between: 14, head: 30, after: 2, label: m.labelLine,
+            name: 6, foot: 8 + m.labelLine + (board.places || board.saying ? m.captionLine : 0), between: 14, head: 30, after: 2, label: m.labelLine,
             line: Math.round(36 * l), step: Math.round(36 * l) + 1, thumb: [32 * l, 24 * l], across: board.twice ? 2 : 1,
             facts: board.slim ? 0 : board.narrow ? 160 : board.brief ? 260 : 370
         };
@@ -147,7 +172,8 @@ Flickable {
         board._stale = false;
         const files = board.entries;
         const ratios = files.map(board._ratio);
-        const look = board.listed ? board.look : Object.assign({ names: files.map(file => Files.fileName(file).length * board.letter) }, board.look);
+        const marks = board.drawn ? board.drawn.marks : {};
+        const look = board.listed ? board.look : Object.assign({ names: files.map(file => (marks[file.path] && marks[file.path].fresh || Files.fileName(file)).length * board.letter) }, board.look);
         const resized = board.windowWidth !== board._lastWidth;
         board._lastWidth = board.windowWidth;
         const old = board.plan;
@@ -157,8 +183,18 @@ Flickable {
         const anchored = anchor >= 0 ? Object.keys(board._at).find(path => board._at[path] === anchor) : undefined;
         const from = anchored !== undefined ? old.cells[anchor].y - top : 0;
 
+        // the groups of a job stand where the days would
+        const groups = board.drawn && board.drawn.groups
+            && board.drawn.groups.reduce((sum, group) => sum + group.count, 0) === files.length
+            ? board.drawn.groups.map(group => {
+                const title = group.kind === "trash" ? I18n.tr("To the Trash") : group.kind === "stay" ? I18n.tr("Stays here") : group.title;
+                return { title: title, count: group.count, isNew: group.isNew, alone: group.kind === "stay",
+                    wide: heading.advanceWidth(title + (group.isNew ? "  " + I18n.tr("New") : "")) };
+            }) : null;
         let plan;
-        if (board.listed) plan = Plan.lines(ratios, look);
+        board._days = false;
+        if (board.listed) plan = Plan.lines(ratios, look, groups);
+        else if (groups) plan = Plan.tiles(ratios, look, groups);
         else if (board._days = board.dated && !!board.facts && files.every(file => board.facts.dateOf(file) !== undefined))
             plan = Plan.tiles(ratios, look, Plan.days(files, board.facts.dateOf, new Date())
                 .map(group => { const title = board._title(group); return { title: title, count: group.count, wide: heading.advanceWidth(title) }; }));
@@ -194,16 +230,33 @@ Flickable {
             if (how.fresh) board._wake(tile, true);
             board._dress(tile, files[i], i);
             const to = plan.cells[i];
-            if (!how.fresh && tile.cell && !resized && !Plan.same(tile.cell, to)) moves.push([tile, tile.cell, to]);
+            if (!how.fresh && tile.cell && !resized && !Plan.same(tile.cell, to)) moves.push([tile, tile.cell, to, path]);
             else tile.place(to);
         }
         const born = board._fill(how, known);
         if (moves.length) Clock.run(board._move, Clock.big, v => {
-            for (const [tile, a, b] of moves) tile.place(v === 1 ? b : Plan.blend(a, b, v));
+            // one that left the screen meanwhile is another file's by now
+            for (const [tile, a, b, path] of moves) if (board._tiles[path] === tile) tile.place(v === 1 ? b : Plan.blend(a, b, v));
         });
         else Clock.stop(board._move);
         board._warm(true);
         return born;
+    }
+
+    // Files that got other names keep their tiles, so they glide to their places.
+    function became(moved) {
+        const tiles = {}, at = {};
+        for (const path in board._at) at[moved[path] || path] = board._at[path];
+        for (const path of Object.keys(board._tiles)) {
+            const tile = board._tiles[path], to = moved[path];
+            tiles[to || path] = tile;
+            if (!to) continue;
+            Backend.carry(path, to);
+            tile.modelData = Object.assign({}, tile.modelData, { path: to, name: to.slice(to.lastIndexOf("/") + 1) });
+            tile.fresh = "";
+        }
+        board._tiles = tiles;
+        board._at = at;
     }
 
     // ── the items ──
@@ -221,7 +274,8 @@ Flickable {
         tile.pictureSize = board.pictureSize(entry);
         tile.isSelected = board.marked.has(entry.path);
         tile.carried = board.cut.has(entry.path);
-        tile.mark = board._sign(entry);
+        board._tellJob(tile, entry.path);
+        tile.mark = tile.goes ? "trash" : board._sign(entry);
         tile.settle(board.plan.cells[i], board.look.tall);
         if (board.listed) board._state(tile);
     }
@@ -472,13 +526,24 @@ Flickable {
     Repeater {
         model: board.plan.heads
         Label {
+            id: head
             required property var modelData
+            objectName: "boardHead"
             x: I18n.rtl ? board.width - modelData.x - width : modelData.x
             y: modelData.y
             text: modelData.title
+            textFormat: Text.PlainText
             typeRole: "row"
             font.pixelSize: 14
             font.weight: Font.Bold
+            // a folder that the job makes
+            Loader {
+                active: !!head.modelData.isNew
+                anchors.left: parent.right
+                anchors.leftMargin: 8
+                anchors.baseline: parent.baseline
+                sourceComponent: Label { text: I18n.tr("New"); typeRole: "caption"; ink: Tone.accent }
+            }
         }
     }
 }

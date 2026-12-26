@@ -449,6 +449,13 @@ Singleton {
         return !!backend._thumbIds[backend.thumbnailKey(path, size)];
     }
 
+    // A file under another name is the same picture: it shows until it is asked anew.
+    function carry(from, to) {
+        const prefix = from + "|";
+        for (const made of [backend.earlier, backend.thumbnails]) for (const key in made)
+            if (made[key] && key.startsWith(prefix)) backend.earlier[to + "|" + key.slice(prefix.length)] = made[key];
+    }
+
     // The largest picture there is of a file, to show until the right one is made.
     function largest(path) {
         const prefix = path + "|";
