@@ -2077,6 +2077,7 @@ DesignScope {
     property string _jobMine: ""
     // by job: where its files went, for them to glide back and forth
     property var _jobMoved: ({})
+    property var _jobSaid: ({})
     // names that change with the next listing: { folder, moved, select }
     property var _landing: null
     onJobChanged: {
@@ -2142,6 +2143,7 @@ DesignScope {
             window.record({ kind: "job", id: id, what: Job.kindOf(view) });
             window._land(view.folder, out.moved, out.fresh);
             window.setNotice(window._jobWords(view), false);
+            window._jobSaid = { id: id, words: window.notice };
         };
         if (window.planView && window.planView.id === id) over(window.planView);
         else window._viewJob(id, over);
@@ -2160,6 +2162,8 @@ DesignScope {
     function _jobBack(id) {
         if (window._jobMine === id) return;
         window.operationHistory = History.putBack(window.operationHistory, id);
+        // the bubble says that it is back; what this window said of it is not true any more
+        if (window._jobSaid.id === id && window._jobSaid.words === window.notice) window.setNotice("", false);
         if (window.planView && window.planView.id === id) window.planView = null;
         window._land(window.currentPath, Job.back(window._jobMoved[id] || {}), []);
     }
@@ -2194,6 +2198,7 @@ DesignScope {
             // also after a failure: part of it may have happened
             window._land(window.currentPath, good ? undo ? Job.back(moved) : moved : {}, []);
             window.setNotice(result && result.said || message, !good);
+            window._jobSaid = { id: next ? next.id : "", words: window.notice };
         }, done => { part = done; if (task) window.tasks = Progress.share(window.tasks, task, done); });
     }
     Timer { id: jobSlow; property var over: null; interval: 400; onTriggered: over() }
@@ -3101,11 +3106,15 @@ DesignScope {
         height: 32
         kind: "quiet"
         focusPolicy: Qt.NoFocus
+        // what was pressed needs no name any more, until the pointer comes back
+        property bool _pressed: false
+        onClicked: _pressed = true
+        onHoveredChanged: if (!hovered) _pressed = false
         Tooltip {
             parent: window
             anchorItem: barButton
             text: barButton.accessibleName
-            visible: barButton.hovered && !viewMenu.visible
+            visible: barButton.hovered && window.windowActive && !barButton._pressed && !viewMenu.visible
         }
     }
 

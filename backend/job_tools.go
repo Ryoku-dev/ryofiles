@@ -46,7 +46,7 @@ type JobShowItem struct {
 
 var jobTools = []jobTool{lookTool, findTool, renameTool, smallerTool, sortTool, spaceTool, trashTool}
 
-const jobFilesSay = "Names in the folder, patterns like *.jpg, or whole paths"
+const jobFilesSay = "Which files, when not all are meant: pictures, films, documents, patterns like *.jpg, names, or whole paths"
 
 const (
 	planRows  = 50
@@ -90,7 +90,7 @@ func runTool(ctx context.Context, here jobHere, name string, raw json.RawMessage
 	}
 	answer, err := tool.run(ctx, here, raw)
 	if err != nil {
-		return jobAnswer{}, err
+		return jobAnswer{}, nameless(err)
 	}
 	if show := answer.Show; show != nil {
 		show.Items = show.Items[:min(showItems, len(show.Items))]
@@ -264,10 +264,16 @@ func planView(plan *JobPlan) map[string]any {
 		rows = append(rows, map[string]string{"label": fit(label, 200), "from": "", "to": fit(to, 200)})
 	}
 	notes := slices.Clone(plan.Notes)
-	if n := len(plan.Left); n == 1 {
-		notes = append(notes, "1 file stays as it is")
+	n := 0
+	for _, left := range plan.Left {
+		if left.Why != leftFolder { // nobody asked for the folders
+			n++
+		}
+	}
+	if n == 1 {
+		notes = append(notes, "1 item stays as it is")
 	} else if n > 1 {
-		notes = append(notes, fmt.Sprintf("%d files stay as they are", n))
+		notes = append(notes, fmt.Sprintf("%d items stay as they are", n))
 	}
 	note := ""
 	for _, one := range notes {
@@ -277,8 +283,29 @@ func planView(plan *JobPlan) map[string]any {
 			note = next
 		}
 	}
+	// "drawn" tells the bubble to show no rows; without any it takes no plan that is not drawn
 	return map[string]any{"id": plan.ID, "title": fit(plan.Says, 80), "yes": fit(plan.Yes, 24),
-		"rows": rows, "total": len(plan.Changes), "note": note, "drawn": plan.Drawn}
+		"rows": rows, "total": len(plan.Changes), "note": note, "drawn": plan.Drawn || plan.Asks != ""}
+}
+
+// nameless takes the account's name out of an error that holds a whole path.
+func nameless(err error) error {
+	said := err.Error()
+	for _, own := range append(ownDrives(), realHome()) {
+		if own == "" || own == "/" {
+			continue
+		}
+		put := "~"
+		if own != realHome() {
+			put = "your drives"
+		}
+		said = strings.ReplaceAll(said, own+"/", put+"/")
+		said = strings.ReplaceAll(said, own+`"`, put+`"`)
+	}
+	if said == err.Error() {
+		return err // what it wraps is still asked for
+	}
+	return errors.New(said)
 }
 
 func structured(answer jobAnswer) map[string]any {

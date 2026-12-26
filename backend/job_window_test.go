@@ -436,3 +436,67 @@ func TestPlanViewStaysWithinTheEnginesBounds(t *testing.T) {
 	}
 	words(show.Items[0].Label, 200)
 }
+
+// Two chosen files get new names, and the next question in the same bubble still
+// means them: also after a row in which each takes the next one's name, a sort,
+// and back again. What went to the Trash is told by its name alone.
+func TestChosenFilesAreFollowed(t *testing.T) {
+	b := newJobBox(t)
+	t.Setenv("XDG_RUNTIME_DIR", b.path("run"))
+	if err := os.Mkdir(b.path("run"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	b.write("d/1.jpg", "d/2.jpg", "d/other.jpg", "d/p.pdf")
+	file, err := saveHere(windowToken, jobHere{Folder: b.path("d"), Chosen: []string{b.path("d/1.jpg"), b.path("d/2.jpg"), b.path("d/p.pdf")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(map[string]any{"data": map[string]any{"here": file, "window": windowToken, "draws": true}})
+	t.Setenv("RYOKU_ASK_CONTEXT", string(raw))
+	plan := func(tool, args string) (*JobPlan, error) {
+		here, err := askHere()
+		if err != nil {
+			t.Fatal(err)
+		}
+		answer, err := runTool(context.Background(), here, tool, json.RawMessage(args))
+		return answer.Plan, err
+	}
+	do := func(tool, args string, want ...string) string {
+		t.Helper()
+		p, err := plan(tool, args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := b.planned(p); !slices.Equal(got, want) {
+			t.Fatalf("%s %s: %q", tool, args, got)
+		}
+		if _, err := applyJob(context.Background(), p.ID); err != nil {
+			t.Fatal(err)
+		}
+		return p.ID
+	}
+	// said of all of them, and of a kind among them, never of the picture beside them
+	row := do("files_rename", `{"names":[{"file":"1.jpg","name":"2.jpg"},{"file":"2.jpg","name":"3.jpg"}]}`, "d/1.jpg>d/2.jpg", "d/2.jpg>d/3.jpg")
+	trip := do("files_rename", `{"pattern":"Trip {n}","files":["pictures"]}`, "d/2.jpg>d/Trip 1.jpg", "d/3.jpg>d/Trip 2.jpg")
+	sort := do("files_sort", `{"by":"kind"}`, "d/Trip 1.jpg>d/Pictures/Trip 1.jpg", "d/Trip 2.jpg>d/Pictures/Trip 2.jpg", "d/p.pdf>d/Documents/p.pdf", "new d/Documents", "new d/Pictures")
+	sorted, _ := askHere()
+	if want := []string{b.path("d/Pictures/Trip 1.jpg"), b.path("d/Pictures/Trip 2.jpg"), b.path("d/Documents/p.pdf")}; !slices.Equal(sorted.Chosen, want) {
+		t.Fatalf("after the sort %q", sorted.Chosen)
+	}
+	for _, id := range []string{sort, trip, row} {
+		if _, err := backJob(context.Background(), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if here, _ := askHere(); !slices.Equal(here.Chosen, []string{b.path("d/1.jpg"), b.path("d/2.jpg"), b.path("d/p.pdf")}) {
+		t.Fatalf("back again %q", here.Chosen)
+	}
+	for _, name := range []string{"d/1.jpg", "d/2.jpg", "d/p.pdf"} {
+		if err := os.Remove(b.path(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := plan("files_rename", `{"pattern":"x {n}"}`); err == nil || !strings.Contains(err.Error(), "is not there: 3 (1.jpg, 2.jpg, p.pdf)") || strings.Contains(err.Error(), "/") {
+		t.Fatalf("%v", err)
+	}
+}

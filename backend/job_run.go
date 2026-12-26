@@ -80,6 +80,8 @@ func applyJob(ctx context.Context, id string) (JobPlan, *APIError) {
 	}
 
 	run := &jobWork{plan: plan, log: log, far: progressOf(ctx)}
+	before := jobPlaces(plan)
+	defer func() { followChosen(plan, before) }()
 	run.far.total.Store(int64(len(plan.Changes)) * 1000)
 	failure := run.changes(ctx)
 	if failure != nil {
@@ -501,7 +503,9 @@ func backJob(ctx context.Context, id string) (JobPlan, *APIError) {
 	if plan.State == jobRunning {
 		recoverDone(plan, true)
 	}
+	before := jobPlaces(plan)
 	left := undo(ctx, plan)
+	followChosen(plan, before)
 	plan.State = jobBack
 	if left > 0 {
 		plan.State = jobDone

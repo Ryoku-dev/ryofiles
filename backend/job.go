@@ -337,7 +337,7 @@ func newPlan(plan *JobPlan) error {
 		return errors.New(msgTrashUnseen)
 	}
 	if swapsAlike(plan) {
-		return errors.New("some of these files would swap names and look the same, and on this drive they could not be told apart again. Give them names that none of them has now")
+		return errors.New("some of these files would swap names, and they have the same size and date, so on this drive they could not be told apart again. Give them names that none of them has now")
 	}
 	for i := range plan.Changes {
 		change := &plan.Changes[i]
@@ -522,15 +522,18 @@ func realHome() string {
 	return filepath.Clean(home)
 }
 
-// driveBases are where the person's own drives are mounted.
-func driveBases() []string {
-	bases := []string{"/media", "/mnt"}
-	if me, err := user.Current(); err == nil && me.Username != "" && !strings.Contains(me.Username, "/") {
-		// in front: a place is told from its base on, and never with the account's name
-		bases = append([]string{"/run/media/" + me.Username, "/media/" + me.Username}, bases...)
+// ownDrives are the folders of drives that carry the account's name.
+func ownDrives() []string {
+	me, err := user.Current()
+	if err != nil || me.Username == "" || strings.Contains(me.Username, "/") {
+		return nil
 	}
-	return bases
+	return []string{"/run/media/" + me.Username, "/media/" + me.Username}
 }
+
+// driveBases are where the person's own drives are mounted. Their own ones are in
+// front: a place is told from its base on, and never with the account's name.
+func driveBases() []string { return append(ownDrives(), "/media", "/mnt") }
 
 // jobRoot is the home folder or drive place that holds path, or "".
 func jobRoot(path string) string {
@@ -538,7 +541,10 @@ func jobRoot(path string) string {
 		return home
 	}
 	for _, base := range driveBases() {
-		if path != base && within(path, base) {
+		if path == base {
+			return "" // a list of drives is no place to work in
+		}
+		if within(path, base) {
 			return base
 		}
 	}
@@ -752,6 +758,9 @@ func (h jobHere) folder(arg string) (dir string, away bool, err error) {
 		}
 		return "", false, fmt.Errorf("there is no folder called %q", arg)
 	}
+	if slices.Contains(driveBases(), dir) {
+		return "", false, errors.New("that is the list of your drives. Name one of them")
+	}
 	why := jobPlaceWhy(dir)
 	if why == "" {
 		why = jobHiddenWhy(open, dir)
@@ -765,8 +774,22 @@ func (h jobHere) folder(arg string) (dir string, away bool, err error) {
 // files are what a tool works on: the ones named, else the chosen ones when the
 // folder is the open one, else what lies directly in it without hidden ones.
 func (h jobHere) files(dir, folderArg string, names []string) ([]string, error) {
-	if len(names) == 0 && h.picks(dir, folderArg) {
-		names = h.Chosen
+	var chosen []string
+	picked := map[string]bool{}
+	if h.picks(dir, folderArg) {
+		for _, path := range h.Chosen {
+			// one that went away since is told as such by the tool, not hidden here
+			if real, err := jobFile(dir, path); err == nil {
+				path = real
+			}
+			if !picked[path] {
+				picked[path] = true
+				chosen = append(chosen, path)
+			}
+		}
+	}
+	if len(names) == 0 && len(chosen) > 0 {
+		return chosen, nil
 	}
 	if len(names) == 0 {
 		entries, err := os.ReadDir(dir)
@@ -790,6 +813,12 @@ func (h jobHere) files(dir, folderArg string, names []string) ([]string, error) 
 			found = append(found, path)
 		} else if matched := jobMatches(dir, name); len(matched) > 0 {
 			found = matched
+			// "the pictures" are the chosen ones, if there are any among them
+			if kindNamed(name) >= 0 {
+				if both := slices.DeleteFunc(slices.Clone(matched), func(p string) bool { return !picked[p] }); len(both) > 0 {
+					found = both
+				}
+			}
 		} else {
 			return nil, err
 		}
@@ -803,10 +832,26 @@ func (h jobHere) files(dir, folderArg string, names []string) ([]string, error) 
 	return paths, nil
 }
 
-// jobMatches finds what a pattern like *.jpg stands for in one folder, so a
-// model need not name a thousand files. Capitals make no difference.
+// Why a folder stays when a tool works on files. Only one that somebody named
+// or chose is counted for the person.
+const (
+	leftFolder   = "is a folder"
+	chosenFolder = "is a folder, only files are taken"
+)
+
+func folderStays(picked bool) string {
+	if picked {
+		return chosenFolder
+	}
+	return leftFolder
+}
+
+// jobMatches finds what a pattern like *.jpg or a kind like "pictures" stands for
+// in one folder, so a model need not name a thousand files. Capitals make no
+// difference.
 func jobMatches(dir, pattern string) []string {
-	if !strings.ContainsAny(pattern, "*?[") || strings.Contains(pattern, "/") {
+	kind := kindNamed(pattern)
+	if kind < 0 && !strings.ContainsAny(pattern, "*?[") || strings.Contains(pattern, "/") {
 		return nil
 	}
 	entries, err := os.ReadDir(dir)
@@ -816,6 +861,9 @@ func jobMatches(dir, pattern string) []string {
 	var paths []string
 	for _, entry := range entries {
 		ok, err := filepath.Match(strings.ToLower(pattern), strings.ToLower(entry.Name()))
+		if kind >= 0 {
+			ok = !entry.IsDir() && sortKind(entry.Name()) == kind
+		}
 		if ok && err == nil && !strings.HasPrefix(entry.Name(), ".") {
 			paths = append(paths, filepath.Join(dir, entry.Name()))
 		}
@@ -831,7 +879,11 @@ func (h jobHere) picks(dir, folderArg string) bool {
 
 // jobFile finds one named file. One that is not there is told, never skipped.
 func jobFile(dir, name string) (string, error) {
-	missing := fmt.Errorf("there is no file called %q in %q", name, shownName(dir))
+	said := name
+	if filepath.IsAbs(name) {
+		said = placeName(name)
+	}
+	missing := fmt.Errorf("there is no file called %q in %q", said, shownName(dir))
 	path := name
 	switch {
 	case name == "" || slices.Contains(strings.Split(name, "/"), ".."):

@@ -1165,7 +1165,7 @@ FloatingWindow {
                                             last: true
                                             title: I18n.tr("Look inside documents")
                                             detail: settingsWin.documentsTrouble !== "" ? settingsWin.documentsTrouble
-                                                : I18n.tr("They are read on this computer. The model hears which of its words are in which document, never the text")
+                                                : I18n.tr("They are read on this computer. Every model you use with Ask, also one that is not on it, hears which of its words are in which document, never the text")
                                             changed: settingsWin.documentsInside
                                             highlighted: settingsWin.highlightRowId === "ask-documents"
                                             activatable: settingsWin.documentsTrouble === ""

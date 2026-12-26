@@ -255,3 +255,49 @@ func askWindow(ctx context.Context, out, errs io.Writer) int {
 	fmt.Fprintln(out, string(raw))
 	return 0
 }
+
+// jobPlaces is where each file of a job is now.
+func jobPlaces(plan *JobPlan) []string {
+	at := make([]string, len(plan.Changes))
+	for i, c := range plan.Changes {
+		if at[i] = c.Path; c.Done && (c.Do == jobRename || c.Do == jobMove) {
+			at[i] = c.To
+		}
+	}
+	return at
+}
+
+// followChosen lets what is chosen in the asking window's snapshot go where its
+// files went, so that "now sort them" after new names means the same files. What
+// is in the Trash keeps its old place, for when it comes back.
+func followChosen(plan *JobPlan, before []string) {
+	if !jobIDPattern.MatchString(plan.Window) {
+		return
+	}
+	path, err := herePath(plan.Window)
+	if err != nil {
+		return
+	}
+	here, err := readHere(path)
+	if err != nil || len(here.Chosen) == 0 {
+		return
+	}
+	went, moved := map[string]string{}, false
+	for i, now := range jobPlaces(plan) {
+		if before[i] != "" && before[i] != now {
+			went[before[i]] = now
+		}
+	}
+	for i, chosen := range here.Chosen {
+		real, err := jobResolve(chosen)
+		if err != nil {
+			real = chosen // its folder went away with the undo that brought the file back
+		}
+		if went[real] != "" {
+			here.Chosen[i], moved = went[real], true
+		}
+	}
+	if moved {
+		_, _ = saveHere(plan.Window, here)
+	}
+}

@@ -300,7 +300,7 @@ func TestNoRingOfFilesThatLookTheSameOnAStick(t *testing.T) {
 			}
 			err := newPlan(plan)
 			if set.refused {
-				if err == nil || !strings.Contains(err.Error(), "look the same") || b.tree() != before {
+				if err == nil || !strings.Contains(err.Error(), "have the same size and date") || b.tree() != before {
 					t.Fatal(err)
 				}
 				return

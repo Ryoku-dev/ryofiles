@@ -224,3 +224,42 @@ func (b *jobBox) renamePlan(here jobHere, args any) (*JobPlan, error) {
 	answer, err := runTool(context.Background(), here, "files_rename", raw)
 	return answer.Plan, err
 }
+
+// "The pictures" is said in one word, by any of its names, and the films, papers
+// and folders beside them are left alone. A file or folder of that name comes first.
+func TestRenameOneKind(t *testing.T) {
+	b := newJobBox(t)
+	b.write("d/a.jpg", "d/b.PNG", "d/c.pdf", "d/d.mp4", "d/.e.jpg", "d/In.jpg/x")
+	for _, word := range []string{"pictures", "Picture", "photos", "images"} {
+		answer, err := b.tool("files_rename", "d", nil, map[string]any{"pattern": "Trip {n}", "files": []string{word}})
+		if err != nil {
+			t.Fatal(word, err)
+		}
+		if got := b.planned(answer.Plan); !slices.Equal(got, []string{"d/a.jpg>d/Trip 1.jpg", "d/b.PNG>d/Trip 2.PNG"}) {
+			t.Errorf("%s: %q", word, got)
+		}
+	}
+	if _, err := b.tool("files_rename", "d", nil, map[string]any{"pattern": "{n}", "files": []string{"sounds"}}); err == nil {
+		t.Error("a kind of which there is none made a plan")
+	}
+	b.write("d/pictures")
+	answer, err := b.tool("files_rename", "d", nil, map[string]any{"pattern": "x", "files": []string{"pictures"}})
+	if err != nil || !slices.Equal(b.planned(answer.Plan), []string{"d/pictures>d/x"}) {
+		t.Errorf("%v %v", answer.Plan, err)
+	}
+}
+
+// The folders in a folder are nobody's business when its files get new names;
+// one that was chosen is told.
+func TestFoldersThatStayAreToldOnlyWhenChosen(t *testing.T) {
+	b := newJobBox(t)
+	b.write("d/a.jpg", "d/sub/x", "d/other/x")
+	answer, err := b.tool("files_rename", "d", nil, map[string]any{"pattern": "Trip"})
+	if err != nil || planView(answer.Plan)["note"] != "" {
+		t.Fatalf("%v %v", answer.Plan, err)
+	}
+	answer, err = b.tool("files_sort", "d", []string{"d/a.jpg", "d/sub"}, map[string]any{"by": "kind"})
+	if err != nil || planView(answer.Plan)["note"] != "1 item stays as it is." {
+		t.Fatalf("%v %v", answer.Plan, err)
+	}
+}

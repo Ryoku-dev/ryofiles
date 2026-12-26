@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -119,5 +120,41 @@ func TestPlacesLeadBackToTheirFiles(t *testing.T) {
 	}
 	if code, out := b.ask("", "open", "~/none.txt"); code == 0 {
 		t.Error(out)
+	}
+}
+
+// An error is an answer too: none may hold the account's name or a whole path.
+func TestErrorsKeepTheAccountOut(t *testing.T) {
+	b := newJobBox(t)
+	b.write("d/a.txt")
+	home := realHome()
+	for _, name := range []string{home + "/d/none.txt", home, b.path("d") + "/../../x"} {
+		_, err := runTool(context.Background(), jobHere{Folder: b.path("d")}, "files_rename", json.RawMessage(fmt.Sprintf(`{"pattern":"x","files":[%q]}`, name)))
+		if err != nil && strings.Contains(err.Error(), home) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for _, own := range ownDrives() {
+		if shownName(own) != "your drives" || placeName(own) != "your drives" || jobRoot(own) != "" || jobRoot(own+"/STICK") != own {
+			t.Errorf("%s is told as %q and %q", own, shownName(own), placeName(own))
+		}
+		if said := nameless(fmt.Errorf("open %s/STICK/a: no", own)).Error(); said != "open your drives/STICK/a: no" {
+			t.Error(said)
+		}
+	}
+}
+
+// The question fits the bubble whole, and says for whom the yes counts.
+func TestDocumentsQuestionIsWhole(t *testing.T) {
+	newJobBox(t)
+	answer, err := askDocuments(jobHere{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	note := planView(answer.Plan)["note"].(string)
+	for _, want := range answer.Plan.Notes {
+		if !strings.Contains(note, want+".") {
+			t.Errorf("%q is not in %q", want, note)
+		}
 	}
 }

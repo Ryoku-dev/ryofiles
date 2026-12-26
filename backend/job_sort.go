@@ -33,7 +33,13 @@ var sortKinds = []struct{ kind, folder, endings, also string }{
 	{"program", "Programs", "appimage deb rpm flatpakref exe iso", ""},
 }
 
-var kindAliases = map[string]string{"image": "picture", "video": "film", "audio": "sound"}
+// kindNamed is the place in sortKinds of a kind by any of its names, or -1.
+func kindNamed(word string) int {
+	word = strings.TrimSuffix(strings.ToLower(word), "s")
+	return slices.IndexFunc(sortKinds, func(k struct{ kind, folder, endings, also string }) bool {
+		return word == k.kind || slices.ContainsFunc(strings.Fields(k.also), func(also string) bool { return word == strings.TrimSuffix(also, "s") })
+	})
+}
 
 // sortKind is the place in sortKinds of a name, or len(sortKinds).
 func sortKind(name string) int {
@@ -194,14 +200,11 @@ func planSort(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer
 			return jobAnswer{}, fmt.Errorf("the group %q says nothing about which files it takes", g.Folder)
 		}
 		for n, kind := range g.Kinds {
-			kind = strings.TrimSuffix(strings.ToLower(kind), "s")
-			if other := kindAliases[kind]; other != "" {
-				kind = other
-			}
-			if !slices.ContainsFunc(sortKinds, func(k struct{ kind, folder, endings, also string }) bool { return k.kind == kind }) {
+			at := kindNamed(kind)
+			if at < 0 {
 				return jobAnswer{}, errors.New("kinds are picture, film, sound, document, archive and program")
 			}
-			g.Kinds[n] = kind
+			g.Kinds[n] = sortKinds[at].kind
 		}
 		if len(g.Files) > 0 {
 			if g.named, err = here.files(dir, a.Folder, g.Files); err != nil {
@@ -256,7 +259,7 @@ func planSort(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer
 			leave(real, "is not loose in this folder")
 			continue
 		case info.IsDir():
-			leave(real, "is a folder")
+			leave(real, folderStays(picked))
 			continue
 		case info.Mode()&fs.ModeSymlink != 0:
 			leave(real, whyShortcut)

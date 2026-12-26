@@ -34,7 +34,7 @@ func TestDocumentsAreOpenedOnlyAfterTheYes(t *testing.T) {
 		t.Fatal(question.Text)
 	}
 	view := planView(question.Plan)
-	if len(view["title"].(string)) > 80 || view["yes"] != "Allow" || view["total"] != 0 || view["drawn"] != false ||
+	if len(view["title"].(string)) > 80 || view["yes"] != "Allow" || view["total"] != 0 || view["drawn"] != true || question.Plan.Drawn ||
 		!strings.Contains(view["note"].(string), "never the text") || len(view["note"].(string)) > 300 {
 		t.Fatalf("%v", view)
 	}

@@ -100,7 +100,7 @@ func planSmallerTool(ctx context.Context, here jobHere, raw json.RawMessage) (jo
 		case err != nil:
 			leave(real, "is not there")
 		case info.IsDir():
-			leave(real, "is a folder")
+			leave(real, folderStays(len(a.Files) > 0 || here.picks(dir, a.Folder)))
 		case info.Mode()&os.ModeSymlink != 0:
 			leave(real, whyShortcut)
 		case !info.Mode().IsRegular():

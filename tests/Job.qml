@@ -175,8 +175,10 @@ ShellRoot {
                 // put back from the bubble
                 Quickshell.execDetached(["sh", "-c", 'cd "$0" && mv "2026-05-01 harbour.jpg" IMG_1.jpg && mv "2026-05-02 harbour.jpg" IMG_2.jpg', home + "/A"]);
                 wait(100);
+                verify(main.notice !== "");
                 Backend.jobChanged("RENAME2", "back");
                 tryVerify(() => here() === start, 5000, here());
+                compare(main.notice, "", "it still says that the files have new names");
                 compare(main.operationHistory.undo.length, 0);
                 compare(main.operationHistory.redo.length, 1);
                 wait(600);

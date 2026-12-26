@@ -277,6 +277,9 @@ func shownName(path string) string {
 	if path == realHome() {
 		return "Home"
 	}
+	if slices.Contains(ownDrives(), path) {
+		return "your drives"
+	}
 	return filepath.Base(path)
 }
 
@@ -289,7 +292,7 @@ func placeName(path string) string {
 	}
 	rel, err := filepath.Rel(jobRoot(path), path)
 	if err != nil {
-		return filepath.Base(path)
+		return shownName(path)
 	}
 	if within(path, home) {
 		return "~/" + rel
@@ -356,12 +359,12 @@ func planTrash(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 		if !here.picks(dir, a.Folder) {
 			return jobAnswer{}, errors.New("say which files, or what: " + strings.Join(trashWhat, ", "))
 		}
-		names = here.Chosen
+		names = here.Chosen // files takes them by itself
 	}
 	plan := &JobPlan{Tool: "files_trash", Folder: dir, Away: away, Yes: "Move to Trash"}
 	var paths []string
 	if len(names) > 0 {
-		if paths, err = here.files(dir, a.Folder, names); err != nil {
+		if paths, err = here.files(dir, a.Folder, a.Files); err != nil {
 			return jobAnswer{}, err
 		}
 	}

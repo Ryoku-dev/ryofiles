@@ -393,7 +393,7 @@ func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnsw
 				continue
 			}
 			if info.IsDir() && !picked {
-				leave(it.path, "is a folder")
+				leave(it.path, leftFolder)
 				continue
 			}
 			key := it.path
