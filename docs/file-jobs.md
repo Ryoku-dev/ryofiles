@@ -121,7 +121,9 @@ refused with both named (`onePlace`).
 **Ryofiles alone says what a cleaned place means.** Ryoni takes the account's name out
 of the person's words before a model reads them: a folder called like the account, in
 any capitals, or like it at a computer (`NAME@pc`), right after `home`, `media`, `mnt`,
-`users` or `mail`, becomes `~` (`~@pc`). `placeName` hands out the same form, and
+`users` or `mail`, becomes `~` (`~@pc`). So does the start of a longer name when no
+letter, digit or ending goes on with it: `Mail/NAME CV.pdf` is `Mail/~ CV.pdf`, and
+`Mail/NAME2.pdf` stays. `placeName` hands out the same form, and
 `toldPlaces` takes it back: a `~` further on in a place is a folder really called `~`
 or any that stands for the account, looked up in the folder it is in. One fits: that
 is the place. More fit: the answer names them and nothing is planned. So nobody else
@@ -135,6 +137,8 @@ written, `/./` too; one that does not puts the account's name in, which is read 
 | `/mnt/NAME/x`, beside a folder called `~` | `/mnt/~/./x` |
 | `/mnt/~/x`, a folder really called `~` | `/mnt/./~/x` |
 | `/mnt/disk/home/NAME@pc/x` | `/mnt/disk/home/~@pc/x` |
+| `/mnt/data/Mail/NAME CV.pdf` | `/mnt/data/Mail/~ CV.pdf` |
+| the same, beside a file called `~ CV.pdf` | `/mnt/data/Mail/~ CV.pdf/.` |
 | `/run/media/NAME/NAME/x`, a stick with that label | `/run/media/~/NAME/x` |
 | `x` in the home folder, while the tool works in or beside a folder with its own `~/x` | `~/./x` |
 

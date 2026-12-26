@@ -416,6 +416,70 @@ func TestCleanedPlacesMeanOnePlace(t *testing.T) {
 	}
 }
 
+// Ryoni takes the account's name out of "Mail/NAME CV.pdf" as well, where a letter,
+// a digit or an ending does not go on with it. The file is found by what is left.
+func TestNamesThatBeginWithTheAccount(t *testing.T) {
+	if len(ownDrives()) == 0 {
+		t.Skip("no account name here")
+	}
+	drives, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newJobBox(t)
+	drivesAt = drives
+	t.Cleanup(func() { drivesAt = "/" })
+	me := filepath.Base(ownDrives()[0])
+	big := strings.ToUpper(me[:1]) + me[1:]
+	gone := regexp.MustCompile(`(?i)(/(?:home|media|mnt|users|mail)/)` + regexp.QuoteMeta(me) + `(?:@[\w-]+(?:\.[\w-]+)*)?([^\w.-]|$)`)
+	clean := func(text string) string { return gone.ReplaceAllString(text, "${1}~${2}") }
+	write := func(path string) {
+		t.Helper()
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, nil, 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	folders := []string{filepath.Join(drives, "mnt/data/Mail"), filepath.Join(drives, "run/media", me, "STICK/Home"), b.path("My Files/Mail")}
+	names := []string{big + " CV.pdf", big + ", 2.txt", big + "'s list.txt", big + " old/a.txt", big + ".pdf", big + "2.pdf", "~2.pdf", big + "-x.txt", "~$x.docx", "CV " + big + ".pdf"}
+	for _, folder := range folders {
+		for _, name := range names {
+			write(filepath.Join(folder, name))
+		}
+	}
+	for _, folder := range folders {
+		for _, name := range names {
+			path := filepath.Join(folder, name)
+			told := placeName(path)
+			if clean(told) != told && !strings.HasPrefix(told, "~/") {
+				t.Errorf("%q is told as %q", path, told)
+			}
+			for _, said := range []string{told, clean(told), clean(path)} {
+				for _, dir := range []string{b.home, folder, folders[0]} {
+					if got, err := (jobHere{}).jobFile(dir, said); got != path {
+						t.Errorf("%q of %q leads to %q, %v", said, path, got, err)
+					}
+				}
+			}
+		}
+	}
+	// more that fit, one of them really called "~ CV.pdf": never another file
+	for _, folder := range folders {
+		more := []string{big + " CV.pdf", big + "@work CV.pdf", "~ CV.pdf"}
+		for _, name := range more[1:] {
+			write(filepath.Join(folder, name))
+		}
+		for _, name := range more {
+			path := filepath.Join(folder, name)
+			if got, err := (jobHere{}).jobFile("", clean(path)); got != "" || !strings.Contains(err.Error(), " can mean ") {
+				t.Errorf("%q of %q leads to %q, %v", clean(path), path, got, err)
+			}
+			if got, err := (jobHere{}).jobFile("", placeName(path)); got != path && !strings.HasPrefix(path, b.home) || got != path && got != "" {
+				t.Errorf("%q of %q leads to %q, %v", placeName(path), path, got, err)
+			}
+		}
+	}
+}
+
 // "~/a.txt" is in the home folder. Beside a folder with one called "~", or with
 // the account's own, it can be the end of a place there: then both are named.
 func TestHomeOrTheEndOfAPlace(t *testing.T) {

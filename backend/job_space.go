@@ -300,14 +300,14 @@ func placeName(path string) string {
 // there, and that toldPlaces tells apart.
 func cleaned(parts []string, account, exact bool) (names []string) {
 	for i, part := range parts {
-		if host, ok := accountPart(part); ok && account && i > 0 && holdsAccounts(parts[i-1]) {
-			names = append(names, "~"+host)
+		if tail, ok := accountPart(part); ok && account && i > 0 && holdsAccounts(parts[i-1]) {
+			names = append(names, "~"+tail)
 			if exact {
 				names = append(names, ".")
 			}
 			continue
 		}
-		if part == "~" || strings.HasPrefix(part, "~@") {
+		if _, ok := cleanPart(part); ok {
 			names = append(names, ".")
 		}
 		names = append(names, part)
@@ -324,16 +324,29 @@ func accountNames() (names []string) {
 	return slices.DeleteFunc(names, func(name string) bool { return name == "" || name == "." || strings.Contains(name, "/") })
 }
 
-// accountPart tells of a folder called like the account, in any capitals, or like
-// it at a computer: "NAME@pc", where host is "@pc".
-func accountPart(part string) (host string, ok bool) {
+// accountPart tells of a file or folder called like the account, in any capitals,
+// or whose name begins with it: "NAME@pc", "NAME CV.pdf". tail is what follows.
+func accountPart(part string) (tail string, ok bool) {
 	for _, name := range accountNames() {
-		if len(part) >= len(name) && strings.EqualFold(part[:len(name)], name) && (len(part) == len(name) || part[len(name)] == '@') {
+		if len(part) >= len(name) && strings.EqualFold(part[:len(name)], name) && !nameGoesOn.MatchString(part[len(name):]) {
 			return part[len(name):], true
 		}
 	}
 	return "", false
 }
+
+// cleanPart is accountPart for one with "~" in place of the name: "~ CV.pdf".
+func cleanPart(part string) (tail string, ok bool) {
+	tail, ok = strings.CutPrefix(part, "~")
+	return tail, ok && !nameGoesOn.MatchString(tail)
+}
+
+// nameGoesOn tells that a longer name only starts the same, "NAME2" or "NAME.pdf":
+// Ryoni leaves that as it is (homeless in its context.ts). It drops a hostPart.
+var (
+	nameGoesOn = regexp.MustCompile(`^(?:[\w\-\x{c0}-\x{1fff}\x{2070}-\x{2fff}\x{3040}-\x{fefe}]|\.\w)`)
+	hostPart   = regexp.MustCompile(`^@[\w-]+(?:\.[\w-]+)*`)
+)
 
 // holdsAccounts tells of a folder with one folder for each account. Ryoni takes
 // the name out after the same ones (`above` in its context.ts).
@@ -373,10 +386,10 @@ func placesBelow(root, way string, turned bool) []string {
 	places, parts := []string{root}, strings.Split(way, "/")
 	for i := 0; i < len(parts); i++ {
 		part, exact := parts[i], i+1 < len(parts) && parts[i+1] == "."
-		host, account := accountPart(part)
+		tail, account := accountPart(part)
 		account = account && turned && i > 0 && holdsAccounts(parts[i-1])
-		if part == "~" || strings.HasPrefix(part, "~@") {
-			host, account = part[1:], true
+		if rest, ok := cleanPart(part); ok {
+			tail, account = rest, true
 		}
 		if i > 0 && parts[i-1] == "." && part != "" && part[0] == '~' {
 			account = false // "./~" is a folder called so
@@ -387,11 +400,11 @@ func placesBelow(root, way string, turned bool) []string {
 			case !account:
 				next = append(next, filepath.Join(place, part))
 			case !exact:
-				next = append(next, accountFolders(place, host)...)
+				next = append(next, accountFolders(place, tail)...)
 			default: // "~/." is the account's own: not one called so, and not "NAME@pc"
-				next = append(next, slices.DeleteFunc(accountFolders(place, host), func(path string) bool {
+				next = append(next, slices.DeleteFunc(accountFolders(place, tail), func(path string) bool {
 					at, ok := accountPart(filepath.Base(path))
-					return !ok || !strings.EqualFold(at, host)
+					return !ok || at != tail
 				})...)
 			}
 		}
@@ -406,12 +419,13 @@ func isThere(path string) bool {
 	return err == nil
 }
 
-// accountFolders are what "~" can stand for in dir, with host only at that one.
-func accountFolders(dir, host string) (found []string) {
+// accountFolders are what "~" can stand for in dir, or "~" with a tail. Ryoni also
+// makes that of "NAME@pc" with the tail.
+func accountFolders(dir, tail string) (found []string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil { // its list may be closed where the person's own folder is not
 		for _, name := range append(accountNames(), "~") {
-			if path := filepath.Join(dir, name+host); isThere(path) {
+			if path := filepath.Join(dir, name+tail); isThere(path) {
 				found = append(found, path)
 			}
 		}
@@ -419,7 +433,7 @@ func accountFolders(dir, host string) (found []string) {
 	}
 	for _, entry := range entries {
 		at, ok := accountPart(entry.Name())
-		if ok && (host == "" || strings.EqualFold(at, host)) || entry.Name() == "~"+host {
+		if ok && (at == tail || hostPart.ReplaceAllString(at, "") == tail) || entry.Name() == "~"+tail {
 			found = append(found, filepath.Join(dir, entry.Name()))
 		}
 	}
