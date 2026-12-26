@@ -180,14 +180,14 @@ func planSmallerTool(ctx context.Context, here jobHere, raw json.RawMessage) (jo
 	plan.Says = counted(n, "smaller copy", "smaller copies") + ", " + rule + sizeWords(limit)
 	plan.Notes = []string{"The files you have stay as they are"}
 	if len(without) > 0 {
-		names := oneLine(here.called(dir, without[0]))
+		names := oneLine(here.place(dir, without[0]))
 		if len(without) > 1 {
 			names += " and " + strconv.Itoa(len(without)-1) + " more"
 		}
 		plan.Notes = append(plan.Notes, "Not everything fits: "+names+" is not counted in the "+sizeWords(limit))
 	}
 	if len(mayNot) == 1 {
-		plan.Notes = append(plan.Notes, oneLine(here.called(dir, mayNot[0]))+" may not fit, which shows while it is made")
+		plan.Notes = append(plan.Notes, oneLine(here.place(dir, mayNot[0]))+" may not fit, which shows while it is made")
 	} else if len(mayNot) > 1 {
 		plan.Notes = append(plan.Notes, fmt.Sprintf("%d PDF files may not fit, which shows while they are made", len(mayNot)))
 	}

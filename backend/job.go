@@ -859,7 +859,7 @@ func (h jobHere) files(dir, folderArg string, names []string) ([]string, error) 
 		path, err := h.jobFile(dir, name)
 		if err == nil {
 			found = append(found, path)
-		} else if matched := jobMatches(dir, name); len(matched) > 0 {
+		} else if matched := jobMatches(dir, name); len(matched) > 0 && h.openHas(name) == "" {
 			found = matched
 			// "the pictures" are the chosen ones, if there are any among them
 			if kindNamed(name) >= 0 {
@@ -954,32 +954,42 @@ func isFolder(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-// filesCalled are the files a model can mean by a name while it works in dir: one
-// there, and one in the open folder, where short names are told from. One with a
-// way in front may start on a drive as well.
+// filesCalled are the files a model can mean by a name while it works in dir. One
+// that is no whole place is in dir and nowhere else. With a way in front, and no
+// other folder named, it may start on a drive as well.
 func (h jobHere) filesCalled(dir, name string) []string {
 	if slices.Contains(strings.Split(name, "/"), "..") {
 		return nil
 	}
 	may, told := toldPlaces(name)
-	if !told {
-		if dir != "" {
-			may = append(may, placesBelow(dir, name, false)...)
-		}
-		// "[1]" is in many names, so a file there called so comes before a pattern
-		if open := h.open(); open != "" && kindNamed(name) < 0 && !strings.ContainsAny(name, "*?") {
-			may = append(may, placesBelow(open, name, false)...)
-		}
-		if strings.Contains(strings.TrimSuffix(name, "/"), "/") {
+	if !told && dir != "" {
+		may = placesBelow(dir, name, false)
+		if dir == h.open() && strings.Contains(strings.TrimSuffix(name, "/"), "/") {
 			may = append(may, drivePlaces(name)...)
 		}
 	}
-	var files []string
+	return areThere(may)
+}
+
+// openHas is the file of the open folder that a name fits, or "". A word for many
+// files is no name, but "[1]" is in many names.
+func (h jobHere) openHas(name string) string {
+	if h.open() == "" || kindNamed(name) >= 0 || strings.ContainsAny(name, "*?") || strings.Contains(name, "..") {
+		return ""
+	}
+	if _, told := toldPlaces(name); told {
+		return ""
+	}
+	if there := areThere([]string{filepath.Join(h.open(), name)}); len(there) > 0 {
+		return there[0]
+	}
+	return ""
+}
+
+func areThere(may []string) (files []string) {
 	for _, path := range may {
-		if real, err := jobResolve(path); err == nil {
-			if _, err := os.Lstat(real); err == nil {
-				files = append(files, real)
-			}
+		if real, err := jobResolve(path); err == nil && isThere(real) {
+			files = append(files, real)
 		}
 	}
 	return files
@@ -999,7 +1009,11 @@ func (h jobHere) onePlace(dir, name string, may []string) (string, error) {
 	}
 	var places []string
 	for _, path := range may {
-		places = append(places, strconv.Quote(h.place(dir, path)))
+		if said := strconv.Quote(h.place(dir, path)); jobRoot(path) != "" {
+			places = append(places, said)
+		} else { // "NAME@pc" beside "NAME": it has no name here, but was perhaps meant
+			places = append(places, "a place outside the home folder and drives")
+		}
 	}
 	if len(slices.Compact(slices.Clone(places))) == 1 {
 		return "", fmt.Errorf("%q can mean two places that are called almost the same. The person has to open the right one first", name)
@@ -1018,8 +1032,9 @@ func (h jobHere) place(dir, path string) string {
 	return name
 }
 
-// alsoHome are the files or folders below dirs that a place in the home folder,
-// name of path, can mean as well.
+// alsoHome are the places in or above dirs that one in the home folder, name of
+// path, can mean as well: the end of /run/media/~/home/~/a.txt is "~/a.txt" too. On
+// a drive it need not be there, it may be the one that is gone.
 func alsoHome(path, name string, dirs ...string) (also []string) {
 	rest, home := strings.CutPrefix(name, "~/")
 	if !home { // Ryoni up to 0.6.22 writes the home folder out
@@ -1029,63 +1044,37 @@ func alsoHome(path, name string, dirs ...string) (also []string) {
 		return nil
 	}
 	for _, dir := range dirs {
-		if dir == "" {
-			continue
-		}
-		homes := []string{filepath.Join(dir, "~")}
-		if holdsAccounts(filepath.Base(dir)) {
-			homes = accountFolders(dir, "")
-		}
-		for _, other := range homes {
-			for _, place := range placesBelow(other, rest, false) {
-				if place != path && isThere(place) && !slices.Contains(also, place) {
-					also = append(also, place)
+		for ; jobRoot(dir) != ""; dir = filepath.Dir(dir) {
+			homes := areThere([]string{filepath.Join(dir, "~")})
+			if holdsAccounts(filepath.Base(dir)) {
+				homes = accountFolders(dir, "")
+			}
+			for _, other := range homes {
+				for _, place := range placesBelow(other, rest, false) {
+					if place != path && (jobRoot(dir) != realHome() || isThere(place)) && !slices.Contains(also, place) {
+						also = append(also, place)
+					}
 				}
+			}
+			if jobRoot(dir) == realHome() {
+				break // there "~/" is the usual word for it, so only the folder itself counts
 			}
 		}
 	}
 	return also
 }
 
-// standsForMany tells of a word like "pictures" or "*.jpg", which means files of
-// the folder that is worked in.
-func standsForMany(name string) bool {
-	return kindNamed(name) >= 0 || strings.ContainsAny(name, "*?[")
-}
-
-// called is the name a model is told for path by a tool that worked in dir. It is
-// short only for the open folder, and only where that name leads back to path
-// alone, else it is the whole place.
-func (h jobHere) called(dir, path string) string {
-	open := h.open()
-	name, err := filepath.Rel(open, path)
-	if err != nil || dir != open || path == open || !within(path, open) || standsForMany(name) {
-		return h.place(dir, path)
-	}
-	// Ryoni takes the account's name out of a short name too, and up to 0.6.22 puts
-	// another folder there
-	parts := strings.Split(name, "/")
-	if _, account := accountPart(parts[0]); account || !slices.Equal(cleaned(parts, true, false), parts) {
-		return h.place(dir, path)
-	}
-	files := h.filesCalled(open, name)
-	if isFolder(path) {
-		files = append(files, h.foldersCalled(name)...)
-	}
-	// nothing there yet: a file as it will be
-	if one, err := h.onePlace(dir, name, files); err != nil || one != path && one != "" {
-		return h.place(dir, path)
-	}
-	return name
-}
-
-// jobFile finds one named file. One that is not there is told, never skipped.
+// jobFile finds one named file. One that is not there is told, never skipped, and
+// never another one that is called the same: the answer may name that, no more.
 func (h jobHere) jobFile(dir, name string) (string, error) {
 	path, err := h.onePlace(dir, name, h.filesCalled(dir, name))
 	if err == nil && (path == "" || name == "") {
-		err = fmt.Errorf("there is no file called %q in %q", name, placeName(dir))
-		if _, whole := toldPlaces(name); whole {
-			err = fmt.Errorf("there is no file called %q", name)
+		err = fmt.Errorf("there is no file called %q", name)
+		if _, whole := toldPlaces(name); !whole {
+			err = fmt.Errorf("%w in %q", err, h.place(dir, dir))
+			if other := h.openHas(name); other != "" && dir != h.open() {
+				err = fmt.Errorf("%w. %q is another file: name it like that only if the person means that one", err, h.place(dir, other))
+			}
 		}
 	}
 	if err != nil {

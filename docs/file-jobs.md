@@ -107,20 +107,16 @@ it, and a file that is missing or damaged is no yes.
 - Never the name of the account: the bubble, the window and a model get the same
   answer, and `~` stands for the account in every place (`placeName`).
 
-**A name a model is told means one place, and leads back to it.** A whole way is
-`~/Pictures/a.jpg`, `/run/media/~/STICK/a.jpg` or `/mnt/data/a.jpg`. It says where
-the place is, so two drives, or a drive and a folder, can be called the same. Folders
-are always told like that. A file is only told shorter (`a.jpg`, `Sea/a.jpg`) by a tool
-that worked in the open folder, and only where the short name leads back to that file
-alone (`jobHere.called`). Every name in an answer comes from there or from `placeName`.
+**A name a model is told means one place, and leads back to it.** Every file and folder
+is told with its whole place (`jobHere.place`): `~/Pictures/a.jpg`,
+`/run/media/~/STICK/a.jpg` or `/mnt/data/a.jpg`. It means the same whatever folder
+comes with it in the next call.
 
-**It means the same place whatever else is in the call.** With `~/Trip` open, `plan.txt`
-and `"folder": "~"` can be the file that was told or the one in the home folder: both
-are looked up. If both are there the answer names both and nothing is planned. So is
-every name that fits two places, such as `STICK/a.jpg`, which nobody told
-(`filesCalled`, `foldersCalled`). Only words for many files, like `*.jpg` and
-`pictures`, always mean the folder that is asked for, so a file or folder called like
-one is told with its whole place.
+**A file named with a folder is in that folder and nowhere else** (`filesCalled`). If it
+is not there the answer says so and nothing is planned, however many files of that name
+are elsewhere. It may name the one in the open folder, so a model can ask for that one
+knowingly. A name that nobody told and that fits two places, such as `STICK/a.jpg`, is
+refused with both named (`onePlace`).
 
 **Ryofiles alone says what a cleaned place means.** Ryoni takes the account's name out
 of the person's words before a model reads them: a folder called like the account, in

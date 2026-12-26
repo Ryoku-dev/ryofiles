@@ -134,7 +134,7 @@ func runTool(ctx context.Context, here jobHere, name string, raw json.RawMessage
 				return jobAnswer{}, plainWhy(why)
 			}
 			// this is said as it stands: the reason of each file, or that there was none
-			if left := leftText(plan, func(path string) string { return here.called(plan.Folder, path) }); left != "" {
+			if left := leftText(plan, func(path string) string { return here.place(plan.Folder, path) }); left != "" {
 				return jobAnswer{}, plainWhy(left)
 			}
 			return jobAnswer{}, plainWhy(map[string]string{"files_rename": "There is no file here to rename.", "files_sort": "There is no file here to sort.",
@@ -324,17 +324,17 @@ func planText(plan *JobPlan, here jobHere) string {
 	for _, c := range plan.Changes[:min(8, len(plan.Changes))] {
 		label, to := row(plan, c)
 		if c.Path != "" {
-			label = oneLine(here.called(plan.Folder, c.Path))
+			label = oneLine(here.place(plan.Folder, c.Path))
 		}
 		switch c.Do {
 		case jobFolder:
-			label = oneLine(here.called(plan.Folder, c.To))
+			label = oneLine(here.place(plan.Folder, c.To))
 		case jobTrash:
 			if c.Like != "" {
-				to = "Trash, " + sameAs + oneLine(here.called(plan.Folder, c.Like))
+				to = "Trash, " + sameAs + oneLine(here.place(plan.Folder, c.Like))
 			}
 		default:
-			if to = oneLine(here.called(plan.Folder, c.To)); c.Most > 0 {
+			if to = oneLine(here.place(plan.Folder, c.To)); c.Most > 0 {
 				to += ", " + mostWords(c.Most)
 			}
 		}
@@ -343,7 +343,7 @@ func planText(plan *JobPlan, here jobHere) string {
 	if more := len(plan.Changes) - 8; more > 0 {
 		lines = append(lines, fmt.Sprintf("and %d more", more))
 	}
-	if left := leftText(plan, func(path string) string { return here.called(plan.Folder, path) }); left != "" {
+	if left := leftText(plan, func(path string) string { return here.place(plan.Folder, path) }); left != "" {
 		lines = append(lines, left)
 	}
 	lines = append(lines, "Nothing has changed yet. The person sees this plan and decides.")

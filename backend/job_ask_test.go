@@ -41,7 +41,7 @@ func TestAskFromPlanToUndo(t *testing.T) {
 		replies[reply["id"].(float64)] = reply["result"].(map[string]any)
 	}
 	if len(replies) != 4 || replies[1]["protocolVersion"] != "2025-06-18" ||
-		!strings.Contains(replies[1]["instructions"].(string), `Chosen: "a.txt"`) ||
+		!strings.Contains(replies[1]["instructions"].(string), `Chosen: "~/d/a.txt"`) ||
 		!strings.Contains(replies[1]["instructions"].(string), "2 files") {
 		t.Fatalf("%v", replies[1])
 	}

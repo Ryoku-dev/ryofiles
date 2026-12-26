@@ -267,11 +267,11 @@ func TestRefusalsSayOnlyWhatIsTrue(t *testing.T) {
 	os.Chmod(b.path("d/shut"), 0o500)
 	t.Cleanup(func() { os.Chmod(b.path("d/shut"), 0o700) })
 	for _, c := range [][4]string{
-		{"d", "files_trash", `{"files":["shut"]}`, "Left alone, is a locked folder: 1 (shut)"},
-		{"d", "files_trash", `{"files":["shut/b.txt"]}`, "Left alone, lies in a locked folder: 1 (shut/b.txt)"},
-		{"d", "files_rename", `{"names":[{"file":"shut/b.txt","name":"c"}]}`, "Left alone, lies in a locked folder: 1 (shut/b.txt)"},
-		{"d", "files_rename", `{"find":"zzz","replace":"y","files":["a.txt"]}`, "Left alone, has that name already: 1 (a.txt)"},
-		{"d", "files_smaller", `{"files":["a.txt"],"to_mb":1}`, "Left alone, is small enough already: 1 (a.txt)"},
+		{"d", "files_trash", `{"files":["shut"]}`, "Left alone, is a locked folder: 1 (~/d/shut)"},
+		{"d", "files_trash", `{"files":["shut/b.txt"]}`, "Left alone, lies in a locked folder: 1 (~/d/shut/b.txt)"},
+		{"d", "files_rename", `{"names":[{"file":"shut/b.txt","name":"c"}]}`, "Left alone, lies in a locked folder: 1 (~/d/shut/b.txt)"},
+		{"d", "files_rename", `{"find":"zzz","replace":"y","files":["a.txt"]}`, "Left alone, has that name already: 1 (~/d/a.txt)"},
+		{"d", "files_smaller", `{"files":["a.txt"],"to_mb":1}`, "Left alone, is small enough already: 1 (~/d/a.txt)"},
 		{"d", "files_trash", `{"what":["copies"]}`, "There is nothing like that here to throw away."},
 		{"empty", "files_rename", `{"pattern":"x {n}"}`, "There is no file here to rename."},
 		{"empty", "files_sort", `{"by":"kind"}`, "There is no file here to sort."},
@@ -300,7 +300,7 @@ func TestLockedFolderBelowIsLeftAlone(t *testing.T) {
 	os.Chmod(b.path("d/in"), 0o500)
 	t.Cleanup(func() { os.Chmod(b.path("d/in"), 0o700) })
 	answer, err := runTool(t.Context(), jobHere{Folder: b.path("d")}, "files_trash", json.RawMessage(`{"files":["a.txt","in/b.txt"]}`))
-	if err != nil || len(answer.Plan.Changes) != 1 || !strings.Contains(answer.Text, "Left alone, lies in a locked folder: 1 (in/b.txt)") {
+	if err != nil || len(answer.Plan.Changes) != 1 || !strings.Contains(answer.Text, "Left alone, lies in a locked folder: 1 (~/d/in/b.txt)") {
 		t.Fatal(err, answer.Text)
 	}
 }

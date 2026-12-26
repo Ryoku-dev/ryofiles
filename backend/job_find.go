@@ -323,7 +323,7 @@ func runLook(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 		lines = append(lines, "Dated "+all[len(all)-1].when.Format(time.DateOnly)+" to "+all[0].when.Format(time.DateOnly)+". Newest first:")
 	}
 	for _, it := range all[:min(most, len(all))] {
-		line := oneLine(here.called(dir, filepath.Join(dir, it.name)))
+		line := oneLine(here.place(dir, filepath.Join(dir, it.name)))
 		if it.kind == "folder" {
 			line += "/"
 		} else {
@@ -622,7 +622,7 @@ func findFiles(ctx context.Context, here jobHere, a findArgs) (jobAnswer, error)
 				met = append(met, words[i])
 			}
 		}
-		line := oneLine(here.called(dir, hit.path)) + ", " + facts
+		line := oneLine(here.place(dir, hit.path)) + ", " + facts
 		if len(met) > 0 {
 			line += ", holds: " + strings.Join(met, ", ")
 		}

@@ -362,15 +362,7 @@ func toldPlaces(name string) (places []string, told bool) {
 	case name == home || strings.HasPrefix(name, home+"/"):
 		return placesBelow(home, name[len(home):], false), true
 	}
-	places = placesBelow("/", name, true)
-	// the drives of another account, "NAME@pc", are no choice: nothing is done there
-	mine := slices.DeleteFunc(slices.Clone(places), func(path string) bool {
-		return jobRoot(path) == "" && !slices.Contains(driveBases(), path)
-	})
-	if len(mine) > 0 {
-		return mine, true
-	}
-	return places, true
+	return placesBelow("/", name, true), true
 }
 
 // placesBelow are the places a way from root can mean. A part "~" is a folder
@@ -657,7 +649,7 @@ func tellSpace(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 		if part.Size == 0 || len(show.Items) == 10 {
 			continue
 		}
-		label, detail, told := part.Name, sizeText(part.Size), here.called(dir, filepath.Join(dir, part.Name))
+		label, detail, told := part.Name, sizeText(part.Size), here.place(dir, filepath.Join(dir, part.Name))
 		if part.Kind == KindDir {
 			label, told, detail = label+"/", told+"/", detail+", "+counted(part.Files, "file", "files")
 		}

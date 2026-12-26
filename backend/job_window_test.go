@@ -526,7 +526,7 @@ func TestChosenFilesAreFollowed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := plan("files_rename", `{"pattern":"x {n}"}`); err == nil || !strings.Contains(err.Error(), "is not there: 3 (1.jpg, 2.jpg, p.pdf)") || strings.Contains(err.Error(), "/") {
+	if _, err := plan("files_rename", `{"pattern":"x {n}"}`); err == nil || !strings.Contains(err.Error(), "is not there: 3 (~/d/1.jpg, ~/d/2.jpg, ~/d/p.pdf)") {
 		t.Fatalf("%v", err)
 	}
 }
