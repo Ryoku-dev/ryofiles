@@ -600,7 +600,7 @@ func TestWindowAfterTrouble(t *testing.T) {
 			t.Fatal(err)
 		}
 		told := make(chan string, 9)
-		w := watchJobs(windowToken, func(e jobEvent) { told <- e.Job + e.State })
+		w := watchJobs(windowToken, true, func(e jobEvent) { told <- e.Job + e.State })
 		defer w.close()
 		for _, id := range []string{done, open} { // touched, and still as they were
 			p, _ := loadPlan(id)

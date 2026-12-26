@@ -26,7 +26,10 @@ import (
 // windowToken tells the plans asked from this window from all others. It is no
 // secret and gives no right. A window whose backend had to be started again
 // hands its token on, so that its plans and its Undo stay its own.
-var windowToken = tokenOf(os.Getenv("RYOFILES_WINDOW"))
+var (
+	windowBefore = os.Getenv("RYOFILES_WINDOW")
+	windowToken  = tokenOf(windowBefore)
+)
 
 func tokenOf(before string) string {
 	_ = os.Unsetenv("RYOFILES_WINDOW") // not for the apps opened from here

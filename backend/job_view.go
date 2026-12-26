@@ -95,22 +95,22 @@ func (s *jobsSeen) lookAt(names []string) {
 }
 
 // watchJobs tells of the plans that carry this window's token. Without a jobs
-// folder there is nothing to tell. What is there already is remembered, not told:
-// a window whose backend was started again heard of it, and asks for what is open.
-func watchJobs(window string, emit func(jobEvent)) *dirWatcher {
+// folder there is nothing to tell. again: the window had a backend before. It heard
+// of the plans that are there and asks for the open ones, so they are remembered
+// and not told, and that before it can ask: what changes after its answer is told.
+func watchJobs(window string, again bool, emit func(jobEvent)) *dirWatcher {
 	dir, err := jobsDir()
 	seen := &jobsSeen{dir: dir, window: window, states: map[string]string{}, emit: func(jobEvent) {}}
+	seen.mu.Lock()
+	defer seen.mu.Unlock()
 	w := newDirWatcher(func(ev dirEvent) { seen.changed(ev.Names) })
-	if err != nil {
-		return w
+	if err == nil {
+		_, _ = w.watch(dir)
 	}
-	seen.mu.Lock() // what changes from here on waits until the rest is known
-	_, _ = w.watch(dir)
-	go func() {
-		defer seen.mu.Unlock()
+	if again {
 		seen.lookAt(nil)
-		seen.emit = emit
-	}()
+	}
+	seen.emit = emit
 	return w
 }
 

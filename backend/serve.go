@@ -283,7 +283,7 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 	})
 	defer gitWatcher.close()
 	// plans asked from this window, kept by other processes
-	plans := watchJobs(windowToken, func(ev jobEvent) {
+	plans := watchJobs(windowToken, windowBefore != "", func(ev jobEvent) {
 		if raw, err := json.Marshal(ev); err == nil {
 			writeLine(raw)
 		}
