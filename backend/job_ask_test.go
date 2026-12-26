@@ -80,7 +80,7 @@ func TestAskFromPlanToUndo(t *testing.T) {
 	if code != 0 || last(out) != `{"ok":true,"said":"1 file is back","undo":""}` || b.read("d/a.txt") != "content of d/a.txt" {
 		t.Fatal(code, out)
 	}
-	if code, out = b.ask("", "undo", id); code != 1 || !strings.Contains(out, `"code":"gone"`) {
+	if code, out = b.ask("", "undo", id); code != 1 || !strings.Contains(out, `"code":"gone","said":"Nothing changed, it was put back before"`) {
 		t.Fatal(code, out)
 	}
 

@@ -436,6 +436,8 @@ func undoJob(ctx context.Context, id string) (result jobResult, undone int) {
 		result = jobResult{OK: true, Said: "Nothing had changed, so nothing was put back"}
 	case err == nil:
 		result, undone = jobResult{OK: true, Said: counted(total, one, many)}, total
+	case err.Code == errJobGone && plan.State == jobBack:
+		result = jobResult{Code: "gone", Said: "Nothing changed, it was put back before"}
 	case err.Code == errJobGone:
 		result = jobResult{Code: "gone", Said: "There is nothing to put back"}
 	case err.Message == msgJobStayed || err.Code == errCancelled:
