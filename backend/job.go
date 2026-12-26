@@ -127,12 +127,17 @@ type JobPlan struct {
 	Applied int64       `json:"applied,omitempty"`
 	Changes []JobChange `json:"changes"`
 	Left    []JobLeft   `json:"left,omitempty"`
+	Window  string      `json:"window,omitempty"` // the token of the window that was asked from
+
+	drawn bool // that window can draw this plan on the files it shows
 }
 
 // jobHere is where the person is: the open folder and what is chosen in it.
 type jobHere struct {
 	Folder string   `json:"folder"`
 	Chosen []string `json:"chosen"`
+	Window string   `json:"-"` // the asking window's token
+	Draws  bool     `json:"-"` // it can draw a plan where it is now
 }
 
 // ── Plans on disk ──

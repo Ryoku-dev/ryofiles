@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 type jobTool struct {
@@ -102,6 +103,7 @@ func runTool(ctx context.Context, here jobHere, name string, raw json.RawMessage
 			plan.Yes = map[string]string{jobRename: "Rename", jobMove: "Move", jobFolder: "Move", jobMake: "Make smaller", jobTrash: "Move to Trash"}[plan.Changes[0].Do]
 		}
 		sayWhere(plan, here.open())
+		plan.Window, plan.drawn = here.Window, drawnHere(plan, here)
 		if err := newPlan(plan); err != nil {
 			return jobAnswer{}, err
 		}
@@ -127,6 +129,49 @@ func sayWhere(plan *JobPlan, open string) {
 		plan.Notes = append(plan.Notes, "Not all of this is in the folder you have open")
 	}
 }
+
+// drawnHere tells whether the window can show all of a plan on the files of
+// the folder it has open.
+func drawnHere(plan *JobPlan, here jobHere) bool {
+	return here.Draws && plan.Folder == here.open() && !slices.ContainsFunc(plan.Changes, func(c JobChange) bool {
+		return c.Path != "" && filepath.Dir(c.Path) != plan.Folder
+	})
+}
+
+// fit makes words the Helper's engine takes, which drops a whole answer for one
+// that is too long: one line, at most n characters. The middle goes, so a name
+// keeps its ending.
+func fit(words string, n int) string {
+	words = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return ' '
+		}
+		return r
+	}, words)
+	all := []rune(words)
+	if len(all) <= n {
+		return words
+	}
+	head := (n - 1) / 2
+	return string(all[:head]) + "…" + string(all[len(all)-(n-1-head):])
+}
+
+const targetMost = 1024
+
+// showView keeps what `ask open` can be given back as it is: a path that is too
+// long or does not fit on one line is left out.
+func showView(show *JobShow) *JobShow {
+	view := &JobShow{Title: fit(show.Title, 80), Items: []JobShowItem{}}
+	for _, item := range show.Items {
+		if utf8.ValidString(item.Target) && utf8.RuneCountInString(item.Target) <= targetMost && fit(item.Target, targetMost) == item.Target {
+			view.Items = append(view.Items, JobShowItem{Label: fit(item.Label, 200), Detail: fit(item.Detail, 200), Target: item.Target})
+		}
+	}
+	return view
+}
+
+// mostWords is the size a smaller copy keeps under.
+func mostWords(most int64) string { return fmt.Sprintf("at most %.3g MB", float64(most)/1e6) }
 
 // oneLine keeps a file name on its own line, whatever it holds.
 func oneLine(name string) string {
@@ -156,7 +201,7 @@ func row(plan *JobPlan, c JobChange) (label, to string) {
 	case jobMake:
 		to = filepath.Base(c.To)
 		if c.Most > 0 {
-			to += fmt.Sprintf(", at most %.3g MB", float64(c.Most)/1e6)
+			to += ", " + mostWords(c.Most)
 		}
 	}
 	return oneLine(label), oneLine(to)
@@ -209,7 +254,7 @@ func planView(plan *JobPlan) map[string]any {
 	rows := []map[string]string{}
 	for _, c := range plan.Changes[:min(planRows, len(plan.Changes))] {
 		label, to := row(plan, c)
-		rows = append(rows, map[string]string{"label": label, "from": "", "to": to})
+		rows = append(rows, map[string]string{"label": fit(label, 200), "from": "", "to": fit(to, 200)})
 	}
 	notes := slices.Clone(plan.Notes)
 	if n := len(plan.Left); n == 1 {
@@ -217,13 +262,16 @@ func planView(plan *JobPlan) map[string]any {
 	} else if n > 1 {
 		notes = append(notes, fmt.Sprintf("%d files stay as they are", n))
 	}
-	note := strings.Join(notes, ". ")
-	if note != "" {
-		note += "."
+	note := ""
+	for _, one := range notes {
+		// whole sentences only: one that does not fit is left out
+		next := strings.TrimSpace(note + " " + fit(one, 299) + ".")
+		if utf8.RuneCountInString(next) <= 300 {
+			note = next
+		}
 	}
-	title := []rune(plan.Says)
-	return map[string]any{"id": plan.ID, "title": string(title[:min(80, len(title))]), "yes": plan.Yes,
-		"rows": rows, "total": len(plan.Changes), "note": note, "drawn": true}
+	return map[string]any{"id": plan.ID, "title": fit(plan.Says, 80), "yes": fit(plan.Yes, 24),
+		"rows": rows, "total": len(plan.Changes), "note": note, "drawn": plan.drawn}
 }
 
 func structured(answer jobAnswer) map[string]any {
@@ -231,7 +279,7 @@ func structured(answer jobAnswer) map[string]any {
 	case answer.Plan != nil:
 		return map[string]any{"plan": planView(answer.Plan)}
 	case answer.Show != nil:
-		return map[string]any{"show": answer.Show}
+		return map[string]any{"show": showView(answer.Show)}
 	}
 	return nil
 }

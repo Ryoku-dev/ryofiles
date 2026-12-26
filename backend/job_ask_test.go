@@ -21,7 +21,7 @@ func (b *jobBox) ask(input string, args ...string) (int, string) {
 func TestAskFromPlanToUndo(t *testing.T) {
 	b := newJobBox(t)
 	b.write("d/a.txt", "d/b.txt")
-	t.Setenv("RYOKU_ASK_CONTEXT", `{"where":"d","data":{"folder":"`+b.path("d")+`","selected":["a.txt"]}}`)
+	t.Setenv("RYOKU_ASK_CONTEXT", `{"where":"d","data":{"draws":true,"folder":"`+b.path("d")+`","selected":["a.txt"]}}`)
 	code, out := b.ask(strings.Join([]string{
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`,
 		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,

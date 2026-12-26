@@ -43,6 +43,8 @@ func askHere() (jobHere, error) {
 			Folder   string   `json:"folder"`
 			Selected []string `json:"selected"`
 			Here     string   `json:"here"`
+			Window   string   `json:"window"`
+			Draws    bool     `json:"draws"`
 		} `json:"data"`
 	}
 	if raw != "" {
@@ -57,6 +59,7 @@ func askHere() (jobHere, error) {
 			return jobHere{}, errors.New("the list of chosen files cannot be read. Ask again from the window")
 		}
 	}
+	here.Window, here.Draws = said.Data.Window, said.Data.Draws
 	for i, name := range here.Chosen {
 		if !filepath.IsAbs(name) {
 			here.Chosen[i] = filepath.Join(here.open(), name)
