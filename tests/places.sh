@@ -7,7 +7,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
-trap 'rm -rf -- "$scratch"' EXIT
+# another disk than the home of the test is on, by its size, if there is one
+size() { df -B1 --output=size "$1" | tail -1 | tr -d ' '; }
+disk=
+for place in /var/tmp /dev/shm "${XDG_RUNTIME_DIR:-/run}"; do
+    [[ -w $place && $(size "$place") != "$(size "$scratch")" ]] && disk=$(mktemp -d -p "$place") && break
+done
+[[ $disk ]] || echo 'places: only one disk here, so whose space Home tells of is not looked at' >&2
+trap 'rm -rf -- "$scratch" ${disk:+"$disk"}' EXIT
 mkdir -p "$scratch"/{backend,runtime}
 chmod 700 "$scratch/runtime"
 cp -R quickshell "$scratch/"
@@ -27,8 +34,11 @@ run() {
         touch -d '3 months ago' "$home/$path/old.txt"
         [[ $case == plain ]] || printf 'XDG_%s_DIR="%s"\n' "${keys[i++]}" "$(realpath -s "$home/$path" | sed "s|^$home/|\$HOME/|")" >> "$config/user-dirs.dirs"
     done
+    # nearly every start brings back what was open last
+    [[ $case != kept ]] || printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"],"historyIndex":0}]}\n' \
+        "$home" "$home" > "$config/ryofiles/session.json"
     [[ $case != gone ]] || rm -r -- "${home:?}/$1"
-    env -i PATH="$PATH" HOME="$home" LANG=C.UTF-8 CASE="$case" \
+    env -i PATH="$PATH" HOME="$home" LANG=C.UTF-8 CASE="$case" SIZE="$(size "$home")" \
         PLACES="$(for path; do realpath -sm "$home/$path"; done)" \
         XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$config" XDG_CACHE_HOME="$home/.cache" \
         QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software RYOFILES_AUTOUPDATE=0 \
@@ -40,4 +50,5 @@ run plain en Downloads Pictures Documents Videos
 run es es Descargas Imágenes Documentos Vídeos
 run de de Downloads Bilder Dokumente Videos
 run gone es Descargas Imágenes Documentos Vídeos
-run outside es ../disk/Cosas ../disk/Fotos Documentos Vídeos
+run kept es Descargas Imágenes Documentos Vídeos
+run outside es "$(realpath --relative-to="$scratch/outside" "${disk:-$scratch/disk}")"/{Cosas,Fotos} Documentos Vídeos

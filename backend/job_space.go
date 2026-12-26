@@ -63,13 +63,21 @@ func userFolderIn(home, key, usual string) string {
 	if !filepath.IsAbs(config) {
 		config = filepath.Join(home, ".config")
 	}
-	data, _ := os.ReadFile(filepath.Join(config, "user-dirs.dirs"))
+	// every start waits for this: a pipe or /dev/zero in its place would never end
+	var data []byte
+	file := filepath.Join(config, "user-dirs.dirs")
+	if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() && info.Size() < 1<<20 {
+		data, _ = os.ReadFile(file)
+	}
 	for _, line := range strings.Split(string(data), "\n") {
 		value, ok := strings.CutPrefix(strings.TrimSpace(line), "XDG_"+key+"_DIR=")
 		if !ok {
 			continue
 		}
-		value = strings.Trim(value, `"`)
+		// a remark may follow the closing mark
+		if inside, quoted := strings.CutPrefix(value, `"`); quoted {
+			value, _, _ = strings.Cut(inside, `"`)
+		}
 		if rest, found := strings.CutPrefix(value, "$HOME/"); found {
 			value = filepath.Join(home, rest)
 		}

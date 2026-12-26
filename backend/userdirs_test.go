@@ -4,10 +4,14 @@
 package main
 
 import (
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func startPathMust(t *testing.T) string {
@@ -83,4 +87,34 @@ func TestStartPathNamesTheFolders(t *testing.T) {
 		map[string]string{"Downloads": home + "/Descargas", "Music": home + "/Música", "Pictures": "/mnt/big/Fotos"})
 	// home itself is how the file says that there is none
 	is("XDG_VIDEOS_DIR=\"$HOME/\"\nXDG_DOCUMENTS_DIR=\"$HOME\"\nXDG_DESKTOP_DIR=\"somewhere\"\n", nil)
+	// a remark behind the name is no part of it, a mark inside the name is
+	is("XDG_DOWNLOAD_DIR=\"$HOME/Downloads\" # mine\nXDG_MUSIC_DIR=\"$HOME/A #1\"\t# \"loud\"\nXDG_VIDEOS_DIR=$HOME/Films\r\nXDG_PICTURES_DIR=\"$HOME/Fotos\n",
+		map[string]string{"Music": home + "/A #1", "Videos": home + "/Films", "Pictures": home + "/Fotos"})
+
+	// What is no small file is not read: a pipe never ends its answer, and
+	// /dev/zero never ends.
+	file := filepath.Join(config, "user-dirs.dirs")
+	for name, put := range map[string]func() error{
+		"a pipe":           func() error { return syscall.Mkfifo(file, 0o600) },
+		"a link to a pipe": func() error { return errors.Join(syscall.Mkfifo(file+".pipe", 0o600), os.Symlink(file+".pipe", file)) },
+		"a link to a zero": func() error { return os.Symlink("/dev/zero", file) },
+		"a folder":         func() error { return os.Mkdir(file, 0o755) },
+		"a file far too big": func() error {
+			return os.WriteFile(file, []byte("XDG_MUSIC_DIR=\"$HOME/M\"\n"+strings.Repeat("#", 2<<20)), 0o644)
+		},
+	} {
+		if err := errors.Join(os.Remove(file), put()); err != nil {
+			t.Fatal(name, err)
+		}
+		got := make(chan map[string]string, 1)
+		go func() { got <- startFolders(home) }()
+		select {
+		case folders := <-got:
+			if !maps.Equal(folders, english) {
+				t.Errorf("%s gives %v", name, folders)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal(name, "was read")
+		}
+	}
 }
