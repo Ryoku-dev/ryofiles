@@ -106,7 +106,11 @@ it, and a file that is missing or damaged is no yes.
   recognised**, and neither are many that are called one in an unusual way.
 - Never the name of the account: the bubble, the window and a model get the same
   answer, and every place in it is told as `~/x` or `STICK/x` (`placeName`).
-  `ask open` takes both.
+  `ask open` takes both, and so does every tool: a name that a model was told
+  leads back to that file (`nameOrPlace`). A file outside the open folder is told
+  with its whole place, since its bare name would mean the one in the open folder.
+  Of two drives with one name the open one is meant; with neither open it is not
+  found, rather than guessed.
 
 Plans lie in `$XDG_STATE_HOME/ryofiles/jobs`, one JSON file each and beside it a list
 of what is done, one line for each change.

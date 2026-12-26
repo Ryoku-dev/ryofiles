@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -166,7 +165,7 @@ func (s *mcpServer) instructions() string {
 	}
 	var names []string
 	for _, path := range paths[:min(12, len(paths))] {
-		names = append(names, fmt.Sprintf("%q", filepath.Base(path)))
+		names = append(names, fmt.Sprintf("%q", seenFrom(dir, path)))
 	}
 	if len(names) > 0 {
 		said += "\n" + what + ": " + strings.Join(names, ", ")

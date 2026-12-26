@@ -270,6 +270,15 @@ func shownName(path string) string {
 	return filepath.Base(path)
 }
 
+// told is what an answer calls a folder: by its name where that is enough to be
+// taken back, else with the way to it.
+func (h jobHere) told(dir string) string {
+	if dir == h.open() || dir == realHome() {
+		return shownName(dir)
+	}
+	return placeName(dir)
+}
+
 // placeName is a place as the person would write it. The whole path would tell
 // a model the name of their account.
 func placeName(path string) string {
@@ -287,8 +296,9 @@ func placeName(path string) string {
 	return rel // on a drive: its name and the way from there
 }
 
-// fromPlace is the way back from placeName, "" for what is not there.
-func fromPlace(place string) string {
+// fromPlace is the way back from placeName, "" for what is not there. Of two
+// drives with one name the one that holds near is meant, else neither.
+func fromPlace(place, near string) string {
 	if place == "~" || strings.HasPrefix(place, "~/") {
 		return filepath.Join(realHome(), place[1:])
 	}
@@ -298,14 +308,22 @@ func fromPlace(place string) string {
 	if place == "" || slices.Contains(strings.Split(place, "/"), "..") {
 		return ""
 	}
+	found := ""
+	var seen fs.FileInfo
 	for _, base := range driveBases() {
-		if path := filepath.Join(base, place); jobRoot(path) == base {
-			if _, err := os.Lstat(path); err == nil {
-				return path
-			}
+		path := filepath.Join(base, place)
+		info, err := os.Lstat(path)
+		switch {
+		case err != nil || jobRoot(path) != base:
+		case base == jobRoot(near):
+			return path
+		case found == "":
+			found, seen = path, info
+		case !os.SameFile(seen, info):
+			return ""
 		}
 	}
-	return ""
+	return found
 }
 
 var trashTool = jobTool{
@@ -504,7 +522,7 @@ func tellSpace(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 		lines = append(lines, fmt.Sprintf("Free on this disk: %s of %s", sizeText(int64(disk.Bavail)*disk.Bsize), sizeText(int64(disk.Blocks)*disk.Bsize)))
 	}
 	title := fmt.Sprintf("%q holds %s", shownName(dir), sizeText(all.Size))
-	lines = append(lines, title+". Largest first:")
+	lines = append(lines, fmt.Sprintf("%q holds %s. Largest first:", here.told(dir), sizeText(all.Size)))
 	show := &JobShow{Title: title, Items: []JobShowItem{}}
 	var hidden int64
 	for _, part := range all.Parts {

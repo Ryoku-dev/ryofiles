@@ -301,7 +301,7 @@ func runLook(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 		size[it.kind] += it.size
 	}
 	folders := count["folder"]
-	head := fmt.Sprintf("%q: %s and %s", shownName(dir), counted(len(all)-folders, "file", "files"), counted(folders, "folder", "folders"))
+	head := fmt.Sprintf("%q: %s and %s", here.told(dir), counted(len(all)-folders, "file", "files"), counted(folders, "folder", "folders"))
 	if a.Match != "" {
 		head += fmt.Sprintf(" matching %q", a.Match)
 	}
@@ -562,7 +562,7 @@ func findFiles(ctx context.Context, here jobHere, a findArgs) (jobAnswer, error)
 	if !all {
 		notes = append(notes, "Too many files to look at all of them.")
 	}
-	where := oneLine(shownName(dir))
+	where := oneLine(here.told(dir))
 	if len(hits) == 0 {
 		hint, by := "Try other words.", ""
 		if len(seek) > 0 {
@@ -623,6 +623,10 @@ func findFiles(ctx context.Context, here jobHere, a findArgs) (jobAnswer, error)
 			}
 		}
 		line := oneLine(hit.rel) + ", " + facts
+		if dir != here.open() {
+			// a bare name would mean the file of that name in the open folder
+			line = oneLine(placeName(hit.path)) + ", " + facts
+		}
 		if len(met) > 0 {
 			line += ", holds: " + strings.Join(met, ", ")
 		}

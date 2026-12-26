@@ -539,12 +539,16 @@ func ownDrives() []string {
 	if err != nil || me.Username == "" || strings.Contains(me.Username, "/") {
 		return nil
 	}
-	return []string{"/run/media/" + me.Username, "/media/" + me.Username}
+	return []string{filepath.Join(drivesAt, "run/media", me.Username), filepath.Join(drivesAt, "media", me.Username)}
 }
+
+var drivesAt = "/" // a test has its own
 
 // driveBases are where the person's own drives are mounted. Their own ones are in
 // front: a place is told from its base on, and never with the account's name.
-func driveBases() []string { return append(ownDrives(), "/media", "/mnt") }
+func driveBases() []string {
+	return append(ownDrives(), filepath.Join(drivesAt, "media"), filepath.Join(drivesAt, "mnt"))
+}
 
 // jobRoot is the home folder or drive place that holds path, or "".
 func jobRoot(path string) string {
@@ -788,14 +792,20 @@ func (h jobHere) open() string {
 func (h jobHere) folder(arg string) (dir string, away bool, err error) {
 	open := h.open()
 	switch {
-	case arg == "":
+	case arg == "" || open != "" && arg == placeName(open):
 		dir = open
 	case arg == "~" || strings.HasPrefix(arg, "~/"):
 		dir = filepath.Join(realHome(), strings.TrimPrefix(arg, "~"))
 	case filepath.IsAbs(arg):
 		dir = arg
-	case open != "":
-		dir = filepath.Join(open, arg)
+	default:
+		dir = nameOrPlace(open, arg)
+		// in a sentence a folder is only called by its name
+		for _, known := range []string{open, realHome()} {
+			if dir == "" && known != "" && arg == shownName(known) {
+				dir = known
+			}
+		}
 	}
 	if dir != "" {
 		dir, err = filepath.EvalSymlinks(dir)
@@ -926,6 +936,17 @@ func (h jobHere) picks(dir, folderArg string) bool {
 	return len(h.Chosen) > 0 && (folderArg == "" || dir == h.open())
 }
 
+// nameOrPlace reads a name as one in dir, else as a place on a drive the way
+// placeName tells it, "" for what is not there.
+func nameOrPlace(dir, name string) string {
+	if path := filepath.Join(dir, name); dir != "" {
+		if _, err := os.Lstat(path); err == nil {
+			return path
+		}
+	}
+	return fromPlace(name, dir)
+}
+
 // jobFile finds one named file. One that is not there is told, never skipped.
 func jobFile(dir, name string) (string, error) {
 	said := name
@@ -940,7 +961,9 @@ func jobFile(dir, name string) (string, error) {
 	case strings.HasPrefix(name, "~/"):
 		path = filepath.Join(realHome(), name[2:])
 	case !filepath.IsAbs(name):
-		path = filepath.Join(dir, name)
+		if path = nameOrPlace(dir, name); path == "" {
+			return "", missing
+		}
 	}
 	real, err := jobResolve(path)
 	if err != nil {

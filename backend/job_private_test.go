@@ -9,7 +9,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -106,20 +110,137 @@ func TestPlacesLeadBackToTheirFiles(t *testing.T) {
 	b := newJobBox(t)
 	b.write("Documents/a.txt", "Documents/..b/c.txt")
 	for _, name := range []string{"Documents/a.txt", "Documents/..b/c.txt", "Documents"} {
-		if place := placeName(b.path(name)); place != "~/"+name || fromPlace(place) != b.path(name) {
-			t.Error(name, place, fromPlace(place))
+		if place := placeName(b.path(name)); place != "~/"+name || fromPlace(place, "") != b.path(name) {
+			t.Error(name, place, fromPlace(place, ""))
 		}
 	}
-	if fromPlace("~") != b.home || fromPlace(b.path("Documents/a.txt")) != b.path("Documents/a.txt") {
+	if fromPlace("~", "") != b.home || fromPlace(b.path("Documents/a.txt"), "") != b.path("Documents/a.txt") {
 		t.Error("the home folder and a whole path stand as they are")
 	}
 	for _, place := range []string{"", "STICK/none.txt", "../etc/passwd", "a/../../b"} {
-		if got := fromPlace(place); got != "" {
+		if got := fromPlace(place, ""); got != "" {
 			t.Errorf("%q leads to %q", place, got)
 		}
 	}
 	if code, out := b.ask("", "open", "~/none.txt"); code == 0 {
 		t.Error(out)
+	}
+}
+
+// Every name a model is told is one it can give back, wherever the person is.
+func TestToldNamesAreTakenBack(t *testing.T) {
+	drives, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { drivesAt = "/" })
+	openFolder := regexp.MustCompile(`Open folder: "([^"]*)"`)
+	for _, where := range []string{"home", "home itself", "stick", "stick itself", "shared stick", "disk", "disk itself"} {
+		t.Run(where, func(t *testing.T) {
+			b := newJobBox(t)
+			drivesAt = drives
+			own := append(ownDrives(), filepath.Join(drives, "media"))[0]
+			dir := map[string]string{"home": b.path("Pictures/Coast"), "home itself": b.home, "stick": own + "/STICK/Photos", "stick itself": own + "/STICK",
+				"shared stick": filepath.Join(drives, "media/SHARED/Photos"), "disk": filepath.Join(drives, "mnt/data/Photos"), "disk itself": filepath.Join(drives, "mnt/data")}[where]
+			// the same names elsewhere: a name must lead to its own file
+			for _, folder := range []string{b.path("Pictures"), own + "/data/Photos", dir, dir + "/Sea"} {
+				for _, name := range []string{"beach.jpg", "cliff.jpg"} {
+					path := filepath.Join(folder, name)
+					if err := errors.Join(os.MkdirAll(folder, 0o755), os.WriteFile(path, []byte(path), 0o644)); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			here := jobHere{Folder: dir, Window: windowToken}
+			told := openFolder.FindStringSubmatch((&mcpServer{here: func() (jobHere, error) { return here, nil }}).instructions())
+			if told == nil {
+				t.Fatal("the open folder is not told")
+			}
+			call := func(tool, args string) jobAnswer {
+				t.Helper()
+				answer, err := runTool(context.Background(), here, tool, json.RawMessage(args))
+				if err != nil {
+					t.Fatalf("%s %s: %v", tool, args, err)
+				}
+				return answer
+			}
+			for _, folder := range []string{told[1], shownName(dir), "Sea", "Sea/", told[1] + "/Sea"} {
+				want := dir
+				if strings.Contains(folder, "Sea") {
+					want += "/Sea"
+				}
+				if got, away, err := here.folder(folder); err != nil || got != want || away != (want != dir) {
+					t.Errorf("folder %q leads to %q, %v", folder, got, err)
+				}
+				plan := call("files_rename", fmt.Sprintf(`{"folder":%q,"pattern":"Trip {n}","files":["*.jpg"]}`, folder)).Plan
+				if plan.Folder != want || len(plan.Changes) != 2 || filepath.Dir(plan.Changes[0].Path) != want {
+					t.Errorf("%q: %+v", folder, plan)
+				}
+			}
+			for _, file := range []string{"beach.jpg", told[1] + "/beach.jpg", "Sea/beach.jpg", told[1] + "/Sea/beach.jpg"} {
+				want := dir + "/beach.jpg"
+				if strings.Contains(file, "Sea") {
+					want = dir + "/Sea/beach.jpg"
+				}
+				for _, args := range []string{`{"pattern":"x","files":[%q]}`, `{"names":[{"file":%q,"name":"x.jpg"}]}`} {
+					plan := call("files_rename", fmt.Sprintf(args, file)).Plan
+					if len(plan.Changes) != 1 || plan.Changes[0].Path != want {
+						t.Errorf("file %q: %+v", file, plan.Changes)
+					}
+				}
+			}
+			// chosen in a list of finds, so not in the open folder itself
+			said := (&mcpServer{here: func() (jobHere, error) {
+				return jobHere{Folder: dir, Chosen: []string{dir + "/Sea/beach.jpg", b.path("Pictures/cliff.jpg")}}, nil
+			}}).instructions()
+			_, said, _ = strings.Cut(said, "\nChosen: ")
+			for i, name := range strings.Split(said, ", ") {
+				want := []string{dir + "/Sea/beach.jpg", b.path("Pictures/cliff.jpg")}[i]
+				if got, err := jobFile(dir, strings.Trim(name, `"`)); err != nil || got != want {
+					t.Errorf("chosen %s leads to %q, %v", name, got, err)
+				}
+			}
+			// what a search answers with, here, below, and in the home folder from anywhere
+			for _, folder := range []string{"", "Sea", "~"} {
+				want := map[string]string{"": dir, "Sea": dir + "/Sea", "~": b.home}[folder]
+				for tool, args := range map[string]string{"files_look": `{"folder":%q}`, "files_space": `{"folder":%q}`, "files_find": `{"words":["beach"],"folder":%q}`, "files_find ": `{"words":["nowhere"],"folder":%q}`} {
+					text := call(strings.TrimSpace(tool), fmt.Sprintf(args, folder)).Text
+					name := regexp.MustCompile(`"([^"]*)"`).FindStringSubmatch(text)
+					if name == nil {
+						t.Fatal(tool, text)
+					}
+					if got, _, err := here.folder(name[1]); err != nil || got != want {
+						t.Errorf("%s calls %q %q, which leads to %q", tool, want, name[1], got)
+					}
+				}
+				answer := call("files_find", fmt.Sprintf(`{"words":["beach"],"folder":%q}`, folder))
+				lines := strings.Split(answer.Text, "\n")[1:]
+				for i, item := range answer.Show.Items {
+					name, _, _ := strings.Cut(lines[i], ", ")
+					for _, name := range []string{name, item.Target} {
+						plan := call("files_rename", fmt.Sprintf(`{"names":[{"file":%q,"name":"x.jpg"}]}`, name)).Plan
+						if got := plan.Changes[0].Path; placeName(got) != item.Target {
+							t.Errorf("%q in %q leads to %q, not %q", name, folder, got, item.Target)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+// Two drives of one name, neither of them open: no guess which is meant.
+func TestSameNameOnTwoDrives(t *testing.T) {
+	b := newJobBox(t)
+	drivesAt = t.TempDir()
+	t.Cleanup(func() { drivesAt = "/" })
+	for _, base := range []string{"media", "mnt"} {
+		if err := os.MkdirAll(filepath.Join(drivesAt, base, "data/Photos"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if dir, _, err := (jobHere{Folder: b.home}).folder("data/Photos"); err == nil {
+		t.Error("took", dir)
 	}
 }
 
