@@ -251,13 +251,9 @@ func jobAgain(ctx context.Context, id string) (any, *APIError) {
 }
 
 // sameAsPlanned tells whether the files of a change are still the ones it was
-// first planned with: inode, size and time for a file, the inode for a folder.
+// first planned with.
 func sameAsPlanned(c *JobChange) bool {
-	same := func(path string, was jobStamp, folder bool) bool {
-		now, _, err := stampAt(path)
-		return err == nil && sameFile(now, was, folder)
-	}
-	return (c.Path == "" || same(c.Path, c.Was, c.Kind == KindDir)) &&
+	return (c.Path == "" || unchanged(c.Path, c.Was, c.Kind == KindDir)) &&
 		(c.Held == (jobHeld{}) || heldIn(c.Path) == c.Held) &&
-		(c.Like == "" || same(c.Like, c.LikeWas, false))
+		(c.Like == "" || unchanged(c.Like, c.LikeWas, false))
 }
