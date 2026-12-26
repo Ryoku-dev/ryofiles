@@ -168,9 +168,19 @@ func TestFindFilters(t *testing.T) {
 		}
 	}
 	nothing := b.looked("files_find", `{"words":["zebra"]}`)
-	if nothing.Show != nil || !strings.Contains(nothing.Text, `"folder":"~" looks everywhere`) {
+	if nothing.Show != nil || !strings.HasPrefix(nothing.Text, `Nothing found in "Documents". Nothing found in "Home". `) {
 		t.Fatal(nothing.Text)
 	}
+	// what is not here is looked for everywhere at once, a kind or a day is not
+	b.put("Pictures/zebra.jpg", []byte("x"), "2025-05-01")
+	if wide := b.looked("files_find", `{"words":["zebra"]}`); found(wide) != "zebra.jpg" ||
+		!strings.HasPrefix(wide.Text, `Nothing found in "Documents". Found 1 in "Home".`) {
+		t.Fatal(wide.Text)
+	}
+	if here := b.looked("files_find", `{"kind":"sound"}`); !strings.Contains(here.Text, `"folder":"~" looks everywhere`) {
+		t.Fatal(here.Text)
+	}
+	os.Remove(b.path("Pictures/zebra.jpg"))
 	if all := b.looked("files_find", `{"words":["zebra"],"folder":"~"}`); !strings.Contains(all.Text, `"inside":true also`) {
 		t.Fatal(all.Text)
 	}

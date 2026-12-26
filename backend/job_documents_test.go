@@ -53,8 +53,14 @@ func TestDocumentsAreOpenedOnlyAfterTheYes(t *testing.T) {
 	if got := found(b.looked("files_find", zebraInside)); got != "note.txt" {
 		t.Fatal(got)
 	}
-	if got := b.looked("files_find", `{"words":["zebra"]}`); got.Show != nil {
-		t.Fatal("opened without need:", got.Text)
+	// the yes counts from now on, in one folder without being told to
+	if got := found(b.looked("files_find", `{"words":["zebra"]}`)); got != "note.txt" {
+		t.Fatal(got)
+	}
+	for _, names := range []string{`{"words":["zebra"],"inside":false}`, `{"words":["zebra"],"folder":"~"}`} {
+		if got := b.looked("files_find", names); got.Show != nil {
+			t.Fatal("opened although only names were wanted:", got.Text)
+		}
 	}
 	// the answer counts once: an old question cannot bring a yes back
 	if _, err := documentsSetting("off"); err != nil {

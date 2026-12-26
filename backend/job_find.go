@@ -45,6 +45,9 @@ const (
 // findTime is how long files are read for; a test makes it short.
 var findTime = 6 * time.Second
 
+// findGlance is how long, when only names were asked for.
+const findGlance = 1500 * time.Millisecond
+
 var lookTool = jobTool{
 	name:  "files_look",
 	title: "Look in a folder",
@@ -69,7 +72,7 @@ var findTool = jobTool{
 		"before":  text("Changed before this day"),
 		"larger":  map[string]any{"type": "number", "description": "Larger than this many MB"},
 		"smaller": map[string]any{"type": "number", "description": "Smaller than this many MB"},
-		"inside":  map[string]any{"type": "boolean", "description": "Look for the words in what documents say too, whole words only. Only when the name cannot tell"},
+		"inside":  map[string]any{"type": "boolean", "description": "Look for the words in what documents say too, whole words only"},
 		"folder":  text("Folder, if not the open one. ~ is everywhere"),
 	}),
 	run: runFind,
@@ -337,7 +340,7 @@ type findArgs struct {
 	Before  string   `json:"before"`
 	Larger  float64  `json:"larger"`
 	Smaller float64  `json:"smaller"`
-	Inside  bool     `json:"inside"`
+	Inside  *bool    `json:"inside"`
 	Folder  string   `json:"folder"`
 }
 
@@ -412,14 +415,19 @@ func runFind(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 		return jobAnswer{}, err
 	}
 	allowed, asked := documentsInside()
-	inside := a.Inside && len(seek) > 0
-	if inside && !asked {
+	told := a.Inside != nil && *a.Inside
+	if told && len(seek) > 0 && !asked {
 		return askDocuments(here)
 	}
-	shut := inside && !allowed
-	inside = inside && allowed
+	shut := told && len(seek) > 0 && !allowed
+	// With the person's yes, the documents of one folder are looked into unless told not
+	// to: a scan says nothing by its name, and asking again takes seconds.
+	inside, forReading := allowed && len(seek) > 0 && (told || a.Inside == nil && dir != realHome()), findTime
+	if !told {
+		forReading = min(findTime, findGlance)
+	}
 
-	deadline, stop := context.WithTimeout(ctx, findTime)
+	deadline, stop := context.WithTimeout(ctx, forReading)
 	defer stop()
 	var mounts map[string]bool
 	if data, err := os.ReadFile(mountinfoPath); err == nil {
@@ -530,11 +538,21 @@ func runFind(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 	where := oneLine(shownName(dir))
 	if len(hits) == 0 {
 		hint := "Try other words."
+		if dir != realHome() && len(seek) > 0 {
+			// then everywhere, at once: that is what would be asked next
+			a.Folder = "~"
+			if raw, err = json.Marshal(a); err != nil {
+				return jobAnswer{}, err
+			}
+			wide, err := runFind(ctx, here, raw)
+			wide.Text = fmt.Sprintf("Nothing found in %q. ", where) + wide.Text
+			return wide, err
+		}
 		switch {
 		case dir != realHome():
 			hint = `"folder":"~" looks everywhere.`
 		// everywhere by name first, before the person is asked anything
-		case len(seek) > 0 && !a.Inside && (allowed || !asked):
+		case len(seek) > 0 && !told && (allowed || !asked):
 			hint = `"inside":true also looks for the words in documents.`
 		case filtered && len(seek) > 0:
 			hint = "Try without kind, dates or size."
@@ -574,6 +592,7 @@ func runFind(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 		}
 		show.Items = append(show.Items, JobShowItem{Label: oneLine(hit.name), Detail: facts, Target: hit.path})
 	}
+	notes = append(notes, "The person sees this list. Say in one short sentence which one fits, without its date or place.")
 	return jobAnswer{Text: strings.Join(append(lines, notes...), "\n"), Show: show}, nil
 }
 
