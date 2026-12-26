@@ -43,7 +43,7 @@ type JobShowItem struct {
 	Target string `json:"target"` // the whole path, for `ask open`
 }
 
-var jobTools = []jobTool{renameTool, smallerTool}
+var jobTools = []jobTool{renameTool, smallerTool, sortTool}
 
 const jobFilesSay = "Names in the folder, patterns like *.jpg, or whole paths"
 
