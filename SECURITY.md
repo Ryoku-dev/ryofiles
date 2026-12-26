@@ -297,6 +297,9 @@ the job was planned with.
 - `oni-helper`, `ryoku-shell` and `qs` get fixed argument lists and time limits.
   The context goes on stdin and stays under 64 KB.
 
+- Error answers of the tools name places as `~/x`, without the account's name
+  (`nameless`), like every other answer.
+
 Verified: `go test ./...` in `backend/` (`job_window_test.go`, with a fake
 `oni-helper`, `ryoku-shell` and `qs`), `tests/jobs.py`, `tests/jobs-killed.py`.
 

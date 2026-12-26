@@ -31,7 +31,7 @@ var renameTool = jobTool{
 	schema: object(map[string]any{
 		"files":     list("string", jobFilesSay),
 		"folder":    text("Folder to work in, if not the open one"),
-		"pattern":   text("New name without ending. May hold {name} {n} {date} {time} {year} {month} {day}"),
+		"pattern":   text("New name without ending. May hold {name} {n} {date} {time} {year} {month} {day}. {nn} is 01"),
 		"find":      text("Words to replace in the old names. A space is written {space}"),
 		"replace":   text("What to put there instead"),
 		"regex":     map[string]any{"type": "boolean", "description": "find is a regular expression"},
@@ -44,6 +44,8 @@ var renameTool = jobTool{
 	}),
 	run: planRename,
 }
+
+var numberWord = regexp.MustCompile(`\{n+\}`)
 
 type renameArgs struct {
 	Files    []string `json:"files"`
@@ -430,7 +432,7 @@ func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnsw
 	if strings.TrimSpace(pattern) == "" {
 		pattern = "{name}"
 	}
-	if len(units) > 1 && !strings.Contains(pattern, "{name}") && !strings.Contains(pattern, "{n}") {
+	if len(units) > 1 && !strings.Contains(pattern, "{name}") && !numberWord.MatchString(pattern) {
 		pattern = strings.TrimRightFunc(pattern, unicode.IsSpace) + " {n}"
 	}
 	dated := slices.ContainsFunc([]string{"{date}", "{time}", "{year}", "{month}", "{day}"}, func(word string) bool { return strings.Contains(pattern, word) })
@@ -465,6 +467,10 @@ func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnsw
 		start = *a.Start
 	}
 	width := len(strconv.Itoa(start + max(0, len(units)-1)))
+	pattern = numberWord.ReplaceAllStringFunc(pattern, func(word string) string {
+		width = max(width, min(len(word)-2, 9)) // as many digits as it has letters
+		return "{n}"
+	})
 	var fromName, fromChanged int
 	if !listed {
 		kept := units[:0]

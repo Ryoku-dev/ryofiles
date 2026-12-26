@@ -90,9 +90,14 @@ for line in sys.stdin.buffer:
         reply(request, {"ok": True, "code": "", "said": "Put back", "undone": len(view(request["name"])["marks"])})
     elif cmd == "jobAgain":
         again = request["name"] + "2"
+        if request["name"] == "PART":  # stopped after one of two
+            time.sleep(1.5)
         apply(view(request["name"]))
         with open(os.path.join(views, again + ".json"), "w", encoding="utf-8") as f:
             json.dump(dict(view(request["name"]), id=again), f)
-        reply(request, {"ok": True, "code": "", "said": "Done again", "id": again})
+        if request["name"] == "PART":
+            reply(request, {"ok": False, "code": "failed", "said": "Stopped. 1 smaller copy made", "id": again})
+        else:
+            reply(request, {"ok": True, "code": "", "said": "Done again", "id": again})
 real.stdin.close()
 real.wait()

@@ -41,6 +41,10 @@ func TestRenameNames(t *testing.T) {
 			[]string{"IMG_10.JPG", "IMG_2.jpg", "IMG_1.jpg"}, map[string]any{"pattern": "Trip {n}", "start": 9},
 			[]string{"IMG_1.jpg>Trip 09.jpg", "IMG_2.jpg>Trip 10.jpg", "IMG_10.JPG>Trip 11.JPG"},
 		},
+		"as many digits as were asked for": {
+			[]string{"a.jpg", "b.jpg"}, map[string]any{"pattern": "Trip {nn}"},
+			[]string{"a.jpg>Trip 01.jpg", "b.jpg>Trip 02.jpg"},
+		},
 		"a pattern without name or number gets a number": {
 			[]string{"a.txt", "b.tar.gz"}, map[string]any{"pattern": "note"},
 			[]string{"a.txt>note 1.txt", "b.tar.gz>note 2.tar.gz"},

@@ -40,7 +40,10 @@ does it. One press puts everything back.
    plugged in, a file is known by its name, size and date. Files there that look the
    same may not swap names in a ring: after a cut nobody could say which one is
    which, so such a plan is refused.
-11. **Documents are opened only after the person's yes.** The backend asks once and
+11. **One plan is shown in one place.** The window draws it on the files, or the
+   bubble lists it, never both and never neither. The backend decides that when it
+   plans, and says it in `drawn`.
+12. **Documents are opened only after the person's yes.** The backend asks once and
    keeps the answer; without a yes the answer is no.
 
 ## The parts
@@ -157,7 +160,20 @@ event    {"id":0,"event":"job","job":<id>,"state":"planned|running|done|back|gon
 size and time; inode for folders), else it answers `stale`. Events come only for
 plans with the window's token, once for each state.
 
-A plan is `drawn` only when the context said `draws`, its folder is the open one
-and every file lies directly in it. What goes to the Helper is kept within its
+A plan is `drawn` when the context said `draws`, every file of it lies in the plan's
+folder and there are at most 5000. The window then goes to that folder; the home
+folder is drawn only when it is the open one, since it can also be the Home page. If
+the window went to the details table meanwhile, it changes to the list to draw it.
+Any other plan is listed in the bubble (`drawnHere`). A question without files, like
+the one about documents, is always sent as `drawn`, so that nobody looks for rows.
+
+What was done is asked again with `jobView`: a job of copies may have made one of
+two, and then one is told and one can be put back. After a yes, an undo or a redo the
+files the window had sent as chosen are followed to their new names in `data.here`
+(`followChosen`), so the next question in the same bubble is about the same files.
+What the bubble finishes while the window takes something else back is put into the
+undo list after it.
+
+What goes to the Helper is kept within its
 limits: title 80 characters, button 24, note 300 in whole sentences, names 200
 with the middle cut, and a found file whose path is over 1024 is not listed.

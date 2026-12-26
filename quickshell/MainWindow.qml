@@ -2173,7 +2173,7 @@ DesignScope {
     }
     function _applyJob(direction, entry) {
         const undo = direction === "undo";
-        let task = 0, request = 0, part = 0;
+        let task = 0, request = 0, part = 0, stopped = false;
         window.undoBusy = true;
         window._jobMine = entry.id;
         // a film takes its time, the rest is over before a row could be read
@@ -2181,7 +2181,7 @@ DesignScope {
             window.setNotice("", false); // what is under it is about the work before
             task = window.startTask("job", undo ? I18n.tr("Putting back") : entry.what === "make" ? I18n.tr("Making smaller copies") : I18n.tr("Working"), 1);
             window.tasks = Progress.share(window.tasks, task, part);
-            window._taskStops[task] = () => Backend.stop(request);
+            window._taskStops[task] = () => { stopped = true; Backend.stop(request); };
         };
         jobSlow.restart();
         request = Backend.operation(undo ? "jobUndo" : "jobAgain", { name: entry.id }, (ok, code, message, result) => {
@@ -2189,20 +2189,23 @@ DesignScope {
             const good = ok && !!result && result.ok === true;
             if (task) {
                 delete window._taskStops[task];
-                window.finishTask(task, good);
+                if (stopped) window.dismissTask(task);
+                else window.finishTask(task, good);
             }
             window.undoBusy = false;
             window._jobMine = "";
             const moved = window._jobMoved[entry.id] || {};
-            const next = undo ? entry : { kind: "job", id: good ? result.id : "", what: entry.what };
-            if (good) {
-                if (!undo) window._jobMoved[result.id] = moved;
+            const next = undo ? entry : { kind: "job", id: result && result.id || "", what: entry.what };
+            // copies made before a stop are there, and there is a way back from them
+            if (good || next.id !== entry.id && next.id !== "") {
+                if (good && !undo) window._jobMoved[result.id] = moved;
                 window.operationHistory = History.moveJob(window.operationHistory, direction, next);
             } else if (result && result.code === "gone") window.operationHistory = History.moveJob(window.operationHistory, direction, null);
             window._lateHistory.splice(0).forEach(window.record);
             // also after a failure: part of it may have happened
             window._land(window.currentPath, good ? undo ? Job.back(moved) : moved : {}, []);
-            window.setNotice(result && result.said || message, !good);
+            window.setNotice(result && result.said || message, !good && !stopped);
+            window._holdError = window.noticeIsError; // the folder is listed again right now
             window._jobSaid = { id: next.id, words: window.notice };
             window._jobLate.splice(0).forEach(window._jobDone);
         }, done => { part = done; if (task) window.tasks = Progress.share(window.tasks, task, done); });

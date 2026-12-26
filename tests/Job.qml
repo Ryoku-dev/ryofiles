@@ -224,6 +224,17 @@ ShellRoot {
                 Backend.jobChanged("PART", "done");
                 tryCompare(main, "notice", I18n.tr("Made 1 smaller copy"));
                 tryVerify(() => main.job === null);
+                // stopped while it is done again: no red row, and what was made can go back
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryCompare(main, "redoLabel", I18n.tr("Redo Smaller copies"));
+                wait(300);
+                keyClick(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier);
+                tryVerify(() => main.tasks.length === 1 && main.notice === "");
+                main.dismissTask(main.tasks[0].id);
+                tryCompare(main, "notice", "Stopped. 1 smaller copy made");
+                wait(600);
+                verify(main.notice !== "" && !main.noticeIsError && main.tasks.length === 0);
+                compare(main.operationHistory.undo.slice(-1)[0].id, "PART2");
 
                 // 9. The bubble left the files to this window, which went to the
                 // table meanwhile: it cannot draw, so it goes back to a list.
