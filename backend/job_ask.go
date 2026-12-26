@@ -239,7 +239,11 @@ func reporting(ctx context.Context, plan *JobPlan, out *json.Encoder) context.Co
 				text = fmt.Sprintf("%s %d%%", text, percent)
 			}
 		}
-		_ = out.Encode(map[string]any{"progress": map[string]any{"done": done / 1000, "total": total / 1000, "text": text}})
+		done, total = done/1000, total/1000
+		if total == 1 {
+			done, total = 0, 0 // nobody counts to one
+		}
+		_ = out.Encode(map[string]any{"progress": map[string]any{"done": done, "total": total, "text": text}})
 	})
 }
 
@@ -263,10 +267,15 @@ func doneFiles(plan *JobPlan) (n int) {
 // saidDone is what is true after a job, in one plain sentence or two.
 func saidDone(plan *JobPlan) string {
 	count := map[string]int{}
-	failed := 0
+	failed, made := 0, int64(0)
 	for _, c := range plan.Changes {
 		if c.Done {
 			count[c.Do]++
+			if c.Do == jobMake {
+				if info, err := os.Lstat(c.To); err == nil {
+					made += info.Size()
+				}
+			}
 		} else if c.Do == jobMake && c.Failed != "" { // one not begun has not failed
 			failed++
 		}
@@ -283,6 +292,12 @@ func saidDone(plan *JobPlan) string {
 		}
 	}
 	said := strings.Join(parts, ", ")
+	// whether it is small enough is what was asked
+	if made > 0 && count[jobMake] == 1 {
+		said += ", " + sizeText(made)
+	} else if made > 0 {
+		said += ", " + sizeText(made) + " together"
+	}
 	if failed > 0 {
 		said += ". " + counted(failed, "copy could not be made", "copies could not be made")
 	}

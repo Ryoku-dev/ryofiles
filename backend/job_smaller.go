@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -62,7 +63,6 @@ const (
 	smallerMinVideo  = 100 // kilobits a second, below it a picture is mud
 	smallerMinSound  = 48
 	smallerMaxSound  = 192
-	smallerThreads   = "4" // more threads do not fit in the address space
 	smallerCPU       = "28800"
 	smallerLogRoom   = 1 << 30 // the notes of a first pass, beside the film
 	smallerAllDone   = 1000    // progress is told in thousandths
@@ -725,6 +725,15 @@ func smallerRun(ctx context.Context, program string, args []string, source, out 
 	return apiError(errOperation, msgSmallerFailed)
 }
 
+// filmThreads is half of the processor and at most 8, more do not fit in the address
+// space; a film larger than 1440p takes so much of it that 4 is all there is.
+func filmThreads(wide, high int) string {
+	if wide*high > 2560*1440 {
+		return "4"
+	}
+	return strconv.Itoa(min(8, max(4, runtime.NumCPU()/2)))
+}
+
 // encodeFilm writes a film into out, in two passes where the encoder has them,
 // so that the size comes out as asked.
 func encodeFilm(ctx context.Context, source, out, name string, how JobMaking, media smallerMedia, most int64, from int64) *APIError {
@@ -736,10 +745,10 @@ func encodeFilm(ctx context.Context, source, out, name string, how JobMaking, me
 	case media.fps > 61:
 		filter = "fps=60," + filter
 	}
-	rate := strconv.Itoa(how.Video) + "k"
+	rate, threads := strconv.Itoa(how.Video)+"k", filmThreads(media.wide, media.high)
 	common := []string{"-nostdin", "-v", "error", "-y", "-progress", "pipe:1", "-nostats",
-		"-threads", smallerThreads, "-i", "/in", "-map", "0:V:0", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
-		"-vf", filter, "-c:v", video, "-b:v", rate, "-pix_fmt", "yuv420p", "-threads", smallerThreads}
+		"-threads", threads, "-i", "/in", "-map", "0:V:0", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
+		"-vf", filter, "-c:v", video, "-b:v", rate, "-pix_fmt", "yuv420p", "-threads", threads}
 	switch video {
 	case "libx264":
 		common = append(common, "-preset", "medium")

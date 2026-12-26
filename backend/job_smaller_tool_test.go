@@ -70,7 +70,7 @@ func TestSmallerJobFromPlanToUndo(t *testing.T) {
 	}
 
 	code, out := b.ask("", "apply", plan.ID)
-	if code != 0 || !strings.Contains(out, `"said":"2 smaller copies made"`) {
+	if code != 0 || !strings.Contains(out, `"said":"2 smaller copies made, `) {
 		t.Fatal(code, out)
 	}
 	for _, name := range []string{"d/clip smaller.mp4", "d/photo smaller (2).jpg"} {
@@ -96,7 +96,7 @@ func TestSmallerJobTellsItsPercent(t *testing.T) {
 	progressPause = 0
 	defer func() { progressPause = was }()
 	code, out := b.ask("", "apply", answer.Plan.ID)
-	if code != 0 || !strings.Contains(out, `"done":0,"text":"clip.mp4 `) || !strings.Contains(out, `"total":1}`) {
+	if code != 0 || !strings.Contains(out, `"done":0,"text":"clip.mp4 `) || !strings.Contains(out, `"total":0}`) {
 		t.Fatal(code, out)
 	}
 }
@@ -173,7 +173,7 @@ func TestSmallerJobOneFailsBesideAGoodOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out := b.ask("", "apply", answer.Plan.ID)
-	if code != 0 || !strings.Contains(out, `"said":"1 smaller copy made. 1 copy could not be made"`) {
+	if code != 0 || !strings.Contains(out, ` KB. 1 copy could not be made"`) {
 		t.Fatal(code, out)
 	}
 	if names := listNames(t, b.path("d")); strings.Contains(names, stagePrefix) || strings.Contains(names, "cut smaller") {
