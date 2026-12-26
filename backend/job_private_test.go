@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -181,16 +182,30 @@ func TestToldNamesAreTakenBack(t *testing.T) {
 			}
 			return answer
 		}
+		told := map[[2]string]bool{}
 		leads := func(from, name, want string) {
 			t.Helper()
 			names++
+			if told[[2]string{name, want}] {
+				return
+			}
+			told[[2]string{name, want}] = true
+			// whatever folder the model adds: the same place, or none and both told
+			for _, other := range folders {
+				got, err := here.jobFile(other, name)
+				switch {
+				case err == nil && got == want:
+				case err != nil && isFolder(want) && !strings.Contains(name, "/"):
+				case strings.HasPrefix(name, "/") || strings.HasPrefix(name, "~") || err == nil || !strings.Contains(err.Error(), " can mean ") || !strings.Contains(err.Error(), strconv.Quote(placeName(want))):
+					t.Errorf("%s with %q open and %q asked for: the name %q of %q leads to %q, %v", from, open, other, name, want, got, err)
+				}
+			}
 			for _, own := range accountFolders() {
 				if strings.Contains(name, "/"+filepath.Base(own)) {
 					t.Errorf("%s with %q open tells the account's name: %q", from, open, name)
 				}
 			}
-			// a folder's own name is only for the folder to work in, and is no file then
-			if got, err := here.jobFile(open, name); got != want && (got != "" || !isFolder(want)) {
+			if got, err := here.jobFile(open, name); got != want {
 				t.Errorf("%s with %q open: the name %q of %q leads to %q, %v", from, open, name, want, got, err)
 			}
 			if isFolder(want) {
@@ -233,9 +248,12 @@ func TestToldNamesAreTakenBack(t *testing.T) {
 					t.Errorf("%q is shown as %q", path, item.Target)
 				}
 			}
-			for tool, args := range map[string]string{"files_rename": `{"folder":%q,"pattern":"Trip {n}"}`, "files_sort": `{"folder":%q,"by":"year"}`, "files_trash": `{"folder":%q,"files":["beach.jpg","Photos"]}`} {
-				if tool == "files_trash" && !isFolder(dir+"/Photos") {
-					args = `{"folder":%q,"files":["beach.jpg"]}`
+			for tool, args := range map[string]string{"files_rename": `{"folder":%q,"pattern":"Trip {n}"}`, "files_sort": `{"folder":%q,"by":"year"}`, "files_trash": ""} {
+				if tool == "files_trash" {
+					args = strings.ReplaceAll(`{"folder":%q,"files":["DIR/beach.jpg"]}`, "DIR", arg)
+					if isFolder(dir + "/Photos") {
+						args = strings.ReplaceAll(`{"folder":%q,"files":["DIR/beach.jpg","DIR/Photos"]}`, "DIR", arg)
+					}
 				}
 				answer := call(tool, args, arg)
 				i := 0
@@ -318,6 +336,22 @@ func TestNameForTwoPlacesIsRefused(t *testing.T) {
 		}
 		if len(places) < 2 {
 			t.Error(c.what, err)
+		}
+	}
+}
+
+// The words for many files keep their meaning in the folder that is asked for,
+// also where the open one has a folder or a file called so.
+func TestKindsAreOfTheFolderAskedFor(t *testing.T) {
+	b := newJobBox(t)
+	b.write("Music/x.txt", "*.mp3", "d/a.mp3", "d/b.txt")
+	here := jobHere{Folder: b.home}
+	for _, word := range []string{"Music", "*.mp3"} {
+		if paths, err := here.files(b.path("d"), "d", []string{word}); err != nil || len(paths) != 1 || paths[0] != b.path("d/a.mp3") {
+			t.Error(word, paths, err)
+		}
+		if name := here.called(b.home, b.path(word)); name != "~/"+word {
+			t.Errorf("%q is told as %q", word, name)
 		}
 	}
 }

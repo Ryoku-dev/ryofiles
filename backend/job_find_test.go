@@ -169,13 +169,13 @@ func TestFindFilters(t *testing.T) {
 		}
 	}
 	nothing := b.looked("files_find", `{"words":["zebra"]}`)
-	if nothing.Show != nil || !strings.HasPrefix(nothing.Text, `Nothing found in "Documents" by name. Nothing found in "Home" by name. `) {
+	if nothing.Show != nil || !strings.HasPrefix(nothing.Text, `Nothing found in "~/Documents" by name. Nothing found in "~" by name. `) {
 		t.Fatal(nothing.Text)
 	}
 	// what is not here is looked for everywhere at once, a kind or a day is not
 	b.put("Pictures/zebra.jpg", []byte("x"), "2025-05-01")
 	if wide := b.looked("files_find", `{"words":["zebra"]}`); found(wide) != "zebra.jpg" ||
-		!strings.HasPrefix(wide.Text, `Nothing found in "Documents" by name. Found 1 in "Home".`) {
+		!strings.HasPrefix(wide.Text, `Nothing found in "~/Documents" by name. Found 1 in "~".`) {
 		t.Fatal(wide.Text)
 	}
 	// the year is often remembered wrong, a kind on some day is what it is
@@ -257,7 +257,7 @@ func TestLook(t *testing.T) {
 	b.put("Documents/Über/c.txt", []byte("zebra"), "2025-01-01")
 	b.put("Documents/.secret", []byte("x"), "2025-01-01")
 	text := b.looked("files_look", `{}`).Text
-	for _, want := range []string{`"Documents": 2 files and 1 folder, 1 hidden`, "pictures 1 (10 B), documents 1 (2.0 KB)",
+	for _, want := range []string{`"~/Documents": 2 files and 1 folder, 1 hidden`, "pictures 1 (10 B), documents 1 (2.0 KB)",
 		"b.jpg, 10 B, 2025-06-03", "a.pdf, 2.0 KB, 2024-03-01", "Über/, "} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in\n%s", want, text)
@@ -283,7 +283,7 @@ func TestFindSaysWhatItCouldNotRead(t *testing.T) {
 	b.readsDocuments()
 	b.put("Documents/broken.pdf", []byte("%PDF-1.4 broken"), "2025-05-01")
 	answer := b.looked("files_find", `{"words":["warranty"]}`)
-	if answer.Show != nil || !strings.Contains(answer.Text, `In "Documents": 1 document was not looked into.`) ||
+	if answer.Show != nil || !strings.Contains(answer.Text, `In "~/Documents": 1 document was not looked into.`) ||
 		!strings.Contains(answer.Text, notRead) || strings.Contains(answer.Text, notThere) {
 		t.Fatal(answer.Text)
 	}

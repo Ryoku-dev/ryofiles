@@ -165,7 +165,7 @@ func (s *mcpServer) instructions() string {
 	}
 	var names []string
 	for _, path := range paths[:min(12, len(paths))] {
-		names = append(names, fmt.Sprintf("%q", here.called(path)))
+		names = append(names, fmt.Sprintf("%q", here.called(dir, path)))
 	}
 	if len(names) > 0 {
 		said += "\n" + what + ": " + strings.Join(names, ", ")

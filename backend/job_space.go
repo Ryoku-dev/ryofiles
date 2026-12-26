@@ -272,17 +272,6 @@ func shownName(path string) string {
 	return filepath.Base(path)
 }
 
-// told is what an answer calls a folder: by its name where that leads back to it
-// alone, else with the way to it.
-func (h jobHere) told(dir string) string {
-	name := shownName(dir)
-	may := append(h.foldersCalled(name), h.filesCalled(h.open(), name)...)
-	if one, err := onePlace(name, may); err == nil && one == dir {
-		return name
-	}
-	return placeName(dir)
-}
-
 // placeName is the whole way to a place, and means that place alone. The account
 // is "~" in it, on a drive as well (/run/media/~/STICK/a.jpg): a model must not
 // learn its name.
@@ -541,7 +530,7 @@ func tellSpace(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 		lines = append(lines, fmt.Sprintf("Free on this disk: %s of %s", sizeText(int64(disk.Bavail)*disk.Bsize), sizeText(int64(disk.Blocks)*disk.Bsize)))
 	}
 	title := fmt.Sprintf("%q holds %s", shownName(dir), sizeText(all.Size))
-	lines = append(lines, fmt.Sprintf("%q holds %s. Largest first:", here.told(dir), sizeText(all.Size)))
+	lines = append(lines, fmt.Sprintf("%q holds %s. Largest first:", placeName(dir), sizeText(all.Size)))
 	show := &JobShow{Title: title, Items: []JobShowItem{}}
 	var hidden int64
 	for _, part := range all.Parts {
@@ -553,7 +542,7 @@ func tellSpace(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 		if part.Size == 0 || len(show.Items) == 10 {
 			continue
 		}
-		label, detail, told := part.Name, sizeText(part.Size), here.called(filepath.Join(dir, part.Name))
+		label, detail, told := part.Name, sizeText(part.Size), here.called(dir, filepath.Join(dir, part.Name))
 		if part.Kind == KindDir {
 			label, told, detail = label+"/", told+"/", detail+", "+counted(part.Files, "file", "files")
 		}

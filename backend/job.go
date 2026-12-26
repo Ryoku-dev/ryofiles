@@ -824,7 +824,7 @@ func (h jobHere) folder(arg string) (dir string, away bool, err error) {
 		why = jobHiddenWhy(open, dir)
 	}
 	if why != "" {
-		return "", false, fmt.Errorf("the folder %q %s, so it is left alone", h.told(dir), why)
+		return "", false, fmt.Errorf("the folder %q %s, so it is left alone", placeName(dir), why)
 	}
 	return dir, dir != open, nil
 }
@@ -852,7 +852,7 @@ func (h jobHere) files(dir, folderArg string, names []string) ([]string, error) 
 	if len(names) == 0 {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
-			return nil, fmt.Errorf("the folder %q cannot be opened", h.told(dir))
+			return nil, fmt.Errorf("the folder %q cannot be opened", placeName(dir))
 		}
 		var paths []string
 		for _, entry := range entries {
@@ -964,9 +964,9 @@ func isFolder(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-// filesCalled are the files a model can mean by a name while it works in dir. A
-// name alone is always one in dir. One with a way in front may start in the open
-// folder or on a drive as well.
+// filesCalled are the files a model can mean by a name while it works in dir: one
+// there, and one in the open folder, where short names are told from. One with a
+// way in front may start on a drive as well.
 func (h jobHere) filesCalled(dir, name string) []string {
 	if slices.Contains(strings.Split(name, "/"), "..") {
 		return nil
@@ -976,10 +976,10 @@ func (h jobHere) filesCalled(dir, name string) []string {
 		if dir != "" {
 			may = append(may, filepath.Join(dir, name))
 		}
+		if open := h.open(); open != "" && !standsForMany(name) {
+			may = append(may, filepath.Join(open, name))
+		}
 		if strings.Contains(strings.TrimSuffix(name, "/"), "/") {
-			if open := h.open(); open != "" {
-				may = append(may, filepath.Join(open, name))
-			}
 			may = append(may, drivePlaces(name)...)
 		}
 	}
@@ -1011,12 +1011,19 @@ func onePlace(name string, may []string) (string, error) {
 	return "", fmt.Errorf("%q can mean %s. Say which one, written like that", name, strings.Join(places, " or "))
 }
 
-// called is the name a model is told for path. It is short where that name leads
-// back to path alone, else it is the whole place.
-func (h jobHere) called(path string) string {
+// standsForMany tells of a word like "pictures" or "*.jpg", which means files of
+// the folder that is worked in.
+func standsForMany(name string) bool {
+	return kindNamed(name) >= 0 || strings.ContainsAny(name, "*?[")
+}
+
+// called is the name a model is told for path by a tool that worked in dir. It is
+// short only for the open folder, and only where that name leads back to path
+// alone, else it is the whole place.
+func (h jobHere) called(dir, path string) string {
 	open := h.open()
 	name, err := filepath.Rel(open, path)
-	if err != nil || path == open || !within(path, open) {
+	if err != nil || dir != open || path == open || !within(path, open) || standsForMany(name) {
 		return placeName(path)
 	}
 	files := h.filesCalled(open, name)
@@ -1038,7 +1045,7 @@ func (h jobHere) jobFile(dir, name string) (string, error) {
 		if filepath.IsAbs(name) {
 			said = placeName(name)
 		}
-		err = fmt.Errorf("there is no file called %q in %q", said, h.told(dir))
+		err = fmt.Errorf("there is no file called %q in %q", said, placeName(dir))
 	}
 	if err != nil {
 		return "", err

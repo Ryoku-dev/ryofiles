@@ -109,15 +109,18 @@ it, and a file that is missing or damaged is no yes.
 
 **A name a model is told means one place, and leads back to it.** A whole way is
 `~/Pictures/a.jpg`, `/run/media/~/STICK/a.jpg` or `/mnt/data/a.jpg`. It says where
-the place is, so two drives, or a drive and a folder, can be called the same. A name
-is only shortened (`a.jpg`, `Sea/a.jpg`) for what is in the open folder, and only
-where the short name leads back to that file alone (`jobHere.called`). Every name in
-an answer comes from there or from `placeName`.
+the place is, so two drives, or a drive and a folder, can be called the same. Folders
+are always told like that. A file is only told shorter (`a.jpg`, `Sea/a.jpg`) by a tool
+that worked in the open folder, and only where the short name leads back to that file
+alone (`jobHere.called`). Every name in an answer comes from there or from `placeName`.
 
-A name that nobody told, such as `STICK/a.jpg`, is read in every way it can be meant
-(`filesCalled`, `foldersCalled`). If two places fit, the answer names both and
-nothing is planned. A file's name alone is only ever one in the folder that is
-worked in, so a stick called "Music" does not stand in the way of the sound files.
+**It means the same place whatever else is in the call.** With `~/Trip` open, `plan.txt`
+and `"folder": "~"` can be the file that was told or the one in the home folder: both
+are looked up. If both are there the answer names both and nothing is planned. So is
+every name that fits two places, such as `STICK/a.jpg`, which nobody told
+(`filesCalled`, `foldersCalled`). Only words for many files, like `*.jpg` and
+`pictures`, always mean the folder that is asked for, so a file or folder called like
+one is told with its whole place.
 
 Plans lie in `$XDG_STATE_HOME/ryofiles/jobs`, one JSON file each and beside it a list
 of what is done, one line for each change.

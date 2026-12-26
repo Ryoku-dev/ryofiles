@@ -637,9 +637,9 @@ func TestJobHereScope(t *testing.T) {
 		names("sub"):                    "Downloads/sub/c",
 		names("", "a", "sub/c", "a"):    "Downloads/a Downloads/sub/c",
 		names("", b.path("Pictures/p")): "Pictures/p",
-		names("", "zz"):                 `there is no file called "zz" in "Downloads"`,
-		names("", "../Pictures/p"):      `there is no file called "../Pictures/p" in "Downloads"`,
-		names("", "sub/../../Pictures"): `there is no file called "sub/../../Pictures" in "Downloads"`,
+		names("", "zz"):                 `there is no file called "zz" in "~/Downloads"`,
+		names("", "../Pictures/p"):      `there is no file called "../Pictures/p" in "~/Downloads"`,
+		names("", "sub/../../Pictures"): `there is no file called "sub/../../Pictures" in "~/Downloads"`,
 	} {
 		if got != want {
 			t.Errorf("got %q, want %q", got, want)

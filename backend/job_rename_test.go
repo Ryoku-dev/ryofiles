@@ -244,7 +244,7 @@ func TestLockedFolderGetsNoPlan(t *testing.T) {
 	os.Chmod(b.path("d"), 0o500)
 	t.Cleanup(func() { os.Chmod(b.path("d"), 0o700) })
 	for tool, args := range map[string]string{"files_rename": `{"pattern":"x {n}"}`, "files_trash": `{"files":["a.txt"]}`, "files_sort": `{"by":"kind"}`} {
-		if _, err := runTool(t.Context(), jobHere{Folder: b.path("d")}, tool, json.RawMessage(args)); err == nil || !strings.Contains(err.Error(), "may not change anything in \"d\"") {
+		if _, err := runTool(t.Context(), jobHere{Folder: b.path("d")}, tool, json.RawMessage(args)); err == nil || !strings.Contains(err.Error(), "may not change anything in \"~/d\"") {
 			t.Error(tool, err)
 		}
 		server := &mcpServer{here: func() (jobHere, error) { return jobHere{Folder: b.path("d")}, nil }}

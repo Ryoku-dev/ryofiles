@@ -251,7 +251,7 @@ func runLook(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return jobAnswer{}, fmt.Errorf("the folder %q cannot be opened", here.told(dir))
+		return jobAnswer{}, fmt.Errorf("the folder %q cannot be opened", placeName(dir))
 	}
 	most := min(a.Most, lookMost)
 	if most <= 0 {
@@ -301,7 +301,7 @@ func runLook(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 		size[it.kind] += it.size
 	}
 	folders := count["folder"]
-	head := fmt.Sprintf("%q: %s and %s", here.told(dir), counted(len(all)-folders, "file", "files"), counted(folders, "folder", "folders"))
+	head := fmt.Sprintf("%q: %s and %s", placeName(dir), counted(len(all)-folders, "file", "files"), counted(folders, "folder", "folders"))
 	if a.Match != "" {
 		head += fmt.Sprintf(" matching %q", a.Match)
 	}
@@ -323,7 +323,7 @@ func runLook(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 		lines = append(lines, "Dated "+all[len(all)-1].when.Format(time.DateOnly)+" to "+all[0].when.Format(time.DateOnly)+". Newest first:")
 	}
 	for _, it := range all[:min(most, len(all))] {
-		line := oneLine(here.called(filepath.Join(dir, it.name)))
+		line := oneLine(here.called(dir, filepath.Join(dir, it.name)))
 		if it.kind == "folder" {
 			line += "/"
 		} else {
@@ -537,7 +537,7 @@ func findFiles(ctx context.Context, here jobHere, a findArgs) (jobAnswer, error)
 		return jobAnswer{}, ctx.Err()
 	}
 	if err != nil {
-		return jobAnswer{}, fmt.Errorf("the folder %q cannot be opened", here.told(dir))
+		return jobAnswer{}, fmt.Errorf("the folder %q cannot be opened", placeName(dir))
 	}
 	newer := func(x, y *findHit) int { return cmp.Or(y.when.Compare(x.when), cmp.Compare(x.path, y.path)) }
 	slices.SortFunc(hits, newer)
@@ -562,7 +562,7 @@ func findFiles(ctx context.Context, here jobHere, a findArgs) (jobAnswer, error)
 	if !all {
 		notes = append(notes, "Too many files to look at all of them.")
 	}
-	where := oneLine(here.told(dir))
+	where := oneLine(placeName(dir))
 	if len(hits) == 0 {
 		hint, by := "Try other words.", ""
 		if len(seek) > 0 {
@@ -622,7 +622,7 @@ func findFiles(ctx context.Context, here jobHere, a findArgs) (jobAnswer, error)
 				met = append(met, words[i])
 			}
 		}
-		line := oneLine(here.called(hit.path)) + ", " + facts
+		line := oneLine(here.called(dir, hit.path)) + ", " + facts
 		if len(met) > 0 {
 			line += ", holds: " + strings.Join(met, ", ")
 		}

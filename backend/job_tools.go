@@ -133,7 +133,7 @@ func runTool(ctx context.Context, here jobHere, name string, raw json.RawMessage
 				return jobAnswer{}, plainWhy(why)
 			}
 			// this is said as it stands: the reason of each file, or that there was none
-			if left := leftText(plan, here.called); left != "" {
+			if left := leftText(plan, func(path string) string { return here.called(plan.Folder, path) }); left != "" {
 				return jobAnswer{}, plainWhy(left)
 			}
 			return jobAnswer{}, plainWhy(map[string]string{"files_rename": "There is no file here to rename.", "files_sort": "There is no file here to sort.",
@@ -183,9 +183,9 @@ func mayChange(plan *JobPlan) error {
 func lockedWhy(dir string) string {
 	switch unix.Access(dir, unix.W_OK|unix.X_OK) {
 	case unix.EACCES, unix.EPERM:
-		return fmt.Sprintf("You may not change anything in %q.", shownName(dir))
+		return fmt.Sprintf("You may not change anything in %q.", placeName(dir))
 	case unix.EROFS:
-		return fmt.Sprintf("%q can only be read, nothing can be changed there.", shownName(dir))
+		return fmt.Sprintf("%q can only be read, nothing can be changed there.", placeName(dir))
 	}
 	return ""
 }
@@ -318,22 +318,22 @@ func leftText(plan *JobPlan, name func(path string) string) string {
 func planText(plan *JobPlan, here jobHere) string {
 	lines := []string{"Plan " + plan.ID + ": " + plan.Says}
 	for _, note := range plan.Notes {
-		lines = append(lines, "Note: "+strings.Replace(note, theseAreIn+strconv.Quote(shownName(plan.Folder)), theseAreIn+strconv.Quote(here.told(plan.Folder)), 1))
+		lines = append(lines, "Note: "+strings.Replace(note, theseAreIn+strconv.Quote(shownName(plan.Folder)), theseAreIn+strconv.Quote(placeName(plan.Folder)), 1))
 	}
 	for _, c := range plan.Changes[:min(8, len(plan.Changes))] {
 		label, to := row(plan, c)
 		if c.Path != "" {
-			label = oneLine(here.called(c.Path))
+			label = oneLine(here.called(plan.Folder, c.Path))
 		}
 		switch c.Do {
 		case jobFolder:
-			label = oneLine(here.called(c.To))
+			label = oneLine(here.called(plan.Folder, c.To))
 		case jobTrash:
 			if c.Like != "" {
-				to = "Trash, " + sameAs + oneLine(here.called(c.Like))
+				to = "Trash, " + sameAs + oneLine(here.called(plan.Folder, c.Like))
 			}
 		default:
-			if to = oneLine(here.called(c.To)); c.Most > 0 {
+			if to = oneLine(here.called(plan.Folder, c.To)); c.Most > 0 {
 				to += ", " + mostWords(c.Most)
 			}
 		}
@@ -342,7 +342,7 @@ func planText(plan *JobPlan, here jobHere) string {
 	if more := len(plan.Changes) - 8; more > 0 {
 		lines = append(lines, fmt.Sprintf("and %d more", more))
 	}
-	if left := leftText(plan, here.called); left != "" {
+	if left := leftText(plan, func(path string) string { return here.called(plan.Folder, path) }); left != "" {
 		lines = append(lines, left)
 	}
 	lines = append(lines, "Nothing has changed yet. The person sees this plan and decides.")
