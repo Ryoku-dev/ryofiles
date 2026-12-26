@@ -489,10 +489,17 @@ func TestHomeOrTheEndOfAPlace(t *testing.T) {
 		}
 	}
 	// "NAME" beside "NAME@pc": each has a name of its own
-	if err := errors.Join(os.MkdirAll(at+"@pc/STICK", 0o755), os.WriteFile(at+"@pc/STICK/a.txt", nil, 0o644)); err != nil {
-		t.Fatal(err)
+	old := filepath.Join(drives, "mnt/disk/home", me)
+	for _, folder := range []string{at + "@pc/STICK", old, old + "@pc"} {
+		if err := errors.Join(os.MkdirAll(folder, 0o755), os.WriteFile(folder+"/a.txt", nil, 0o644)); err != nil {
+			t.Fatal(err)
+		}
 	}
-	for path, name := range map[string]string{at + "/STICK/a.txt": "/run/media/~/./STICK/a.txt", at + "@pc/STICK/a.txt": "/run/media/~@pc/STICK/a.txt"} {
+	// but the drives of another account are not named at all
+	if _, _, err := (jobHere{}).folder(drives + "/run/media/~"); err == nil || !strings.Contains(err.Error(), "list of your drives") {
+		t.Error(err)
+	}
+	for path, name := range map[string]string{at + "/STICK/a.txt": "/run/media/~/STICK/a.txt", old + "/a.txt": "/mnt/disk/home/~/./a.txt", old + "@pc/a.txt": "/mnt/disk/home/~@pc/a.txt"} {
 		if got, err := (jobHere{}).jobFile("", placeName(path)); placeName(path) != drives+name || got != path {
 			t.Errorf("%q is told as %q, which leads to %q, %v", path, placeName(path), got, err)
 		}
