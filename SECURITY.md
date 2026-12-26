@@ -2227,6 +2227,19 @@ Verified with `TestShrink*`, `recipe.test.mjs`, `history.test.mjs`,
 Verified with `conflict_test.go`, `ob009_test.go`, `tests/live-refresh.sh` and
 `tests/disk.sh`.
 
+### 2026-12-26, file jobs
+
+A model may now ask for changes through `ryofiles --ask mcp`. It gets read-only
+tools only: a tool looks or keeps a plan (0600, `$XDG_STATE_HOME/ryofiles/jobs`),
+and `ask apply` is run by the person's yes, once, within 15 minutes, after every
+file is checked again. Plans stay below the home folder and the person's drives,
+out of the Trash and hidden files, never rename, move or trash a standard folder
+or a folder that holds a mounted drive, never write over a name and never delete.
+The large selection is read only from a file of the person's own below
+`$XDG_RUNTIME_DIR/ryofiles/`. File names reach the model as data; a tool never
+reads out what a file says. Proof: `go test -count=1 -run 'Job|Rename|Ask' ./...`.
+Still trusted: any process of the same user can run `ask apply` itself.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

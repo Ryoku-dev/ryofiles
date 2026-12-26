@@ -14,7 +14,7 @@ does it. One press puts everything back.
 ## Rules
 
 1. **A tool never changes a file.** Tools look or plan. Doing a plan is a command of
-   its own (`job apply`), for the button a person presses. No tool can call it.
+   its own (`ask apply`), for the button a person presses. No tool can call it.
 2. **The plan is exact.** It names every file, its new place and its new name. What
    cannot be known before, the size of a smaller film, is a limit that is kept.
 3. **What was planned is what happens, or nothing does.** Each file is looked at again
@@ -38,7 +38,8 @@ does it. One press puts everything back.
 |---|---|
 | `backend/job.go` | what a plan is, where plans are kept, what a job may touch |
 | `backend/job_run.go` | doing a plan and putting it back |
-| `backend/job_tools.go` | the list of tools, their arguments, the command line |
+| `backend/job_tools.go` | the list of tools, their arguments and answers |
+| `backend/job_ask.go` | the command line |
 | `backend/job_mcp.go` | the same tools over the Model Context Protocol |
 | `backend/job_rename.go` and so on | one file for each tool |
 
@@ -47,13 +48,22 @@ of what is done, one line for each change.
 
 ## By hand
 
+A package takes `ryofiles --ask VERB`. In a checkout it is
+`backend/ryofiles-backend ask VERB`.
+
 ```
-ryofiles-backend tools --here FILE            the tool server, JSON-RPC lines on stdin and stdout
-ryofiles-backend tool --folder DIR NAME JSON  one call, for tests and scripts
-ryofiles-backend job show ID                  the whole plan as JSON
-ryofiles-backend job apply ID                 does it, with lines of progress
-ryofiles-backend job back ID                  puts it back
+ask mcp                  the tool server, JSON-RPC lines on stdin and stdout
+ask call NAME JSON       one tool call, for tests: [--folder DIR] [--chosen PATH] [--json]
+ask show ID              the whole plan as JSON
+ask apply ID             does it, once, within 15 minutes of the plan
+ask drop ID              forgets a plan nobody applied
+ask undo ID              puts it back
+ask open PATH            shows a found file in its folder
 ```
 
-`FILE` holds `{"folder": "/home/me/Downloads", "chosen": ["/home/me/Downloads/a.jpg"]}`.
-It is read again for each call, so the window can keep it up to date.
+`apply` and `undo` print lines of progress and then one line with `ok`, `said`
+and `undo`, the receipt. Where the person is comes from `RYOKU_ASK_CONTEXT`:
+`{"where": "...", "data": {"folder": "/home/me/Downloads", "selected": ["a.jpg"]}}`.
+For a large selection `data.here` names a file under
+`$XDG_RUNTIME_DIR/ryofiles/` that holds `{"folder": ..., "chosen": [...]}`. It is
+read again for each call.

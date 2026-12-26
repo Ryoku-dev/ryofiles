@@ -130,6 +130,11 @@ cat > "$out/bin/ryofiles" <<'LAUNCHER'
 # the folder is not writable instead of pretending it can update itself.
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f -- "$0")")/.." && pwd)"
+# File jobs need no window: they go to the backend before the lock and Quickshell.
+if [ "${1:-}" = --ask ]; then
+    shift
+    exec "$here/share/ryofiles/backend/ryofiles-backend" ask "$@"
+fi
 qs_bin="${RYOKU_QS:-/usr/bin/qs}"
 if [ ! -x "$qs_bin" ]; then
     echo "ryofiles: quickshell is missing at $qs_bin" >&2
