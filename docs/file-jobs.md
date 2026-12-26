@@ -43,6 +43,14 @@ does it. One press puts everything back.
 | `backend/job_mcp.go` | the same tools over the Model Context Protocol |
 | `backend/job_rename.go` and so on | one file for each tool |
 
+`files_look` and `files_find` (`backend/job_find.go`) only read. `files_find`
+matches words against names, folder names and what documents say, without
+regard to capitals or accents. It reads PDFs (first 20 pages, `pdftotext` in the
+sandbox), office files and plain text for 6 seconds, newest first, and says how
+many it could not look into. Hidden folders, folders programs fill, links and
+other disks mounted below are left out. A file that holds a key or a password
+counts by its name only.
+
 Plans lie in `$XDG_STATE_HOME/ryofiles/jobs`, one JSON file each and beside it a list
 of what is done, one line for each change.
 

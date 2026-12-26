@@ -2284,3 +2284,14 @@ binds `/etc/ghostscript` read only.
   arch split is fixed.
 - in the Nix sandbox pdftoppm has no fontconfig configuration. A store
   `fonts.conf` in the closure would fix non-embedded PDF fonts.
+
+### 2026-12-26, files_find reads documents
+
+`files_find` (`backend/job_find.go`) looks into documents for words a person
+describes. PDFs are parsed by the pinned `pdftotextBin` inside the decoder
+sandbox, with no output directory and at most 1 MiB of its output kept. Office
+files are read in the backend with Go's `archive/zip` and `encoding/xml`, both
+memory safe, with limits on file size, entries, parts and unpacked bytes, so a
+zip bomb costs 4 MiB. Files are opened through `os.Root` with `O_NOFOLLOW`,
+links are skipped, and files `secret.go` calls secret are not opened by name
+or dropped by content. No answer quotes a file. Tests: `job_find_test.go`.
