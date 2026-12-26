@@ -116,7 +116,7 @@ FloatingWindow {
             { id: "sc-write", label: I18n.tr("Write in the text that is open"), keys: "Enter", kw: "edit editor change type" },
             { id: "sc-save", label: I18n.tr("Save the text"), keys: "Ctrl+S", kw: "write edit editor" },
             { id: "sc-find-text", label: I18n.tr("Find in the text, while writing"), keys: "Ctrl+F", kw: "search edit editor" },
-            { id: "sc-side", label: I18n.tr("Expand or close the sidebar"), keys: "F9", kw: "names places groups devices left rail tree" },
+            { id: "sc-side", label: I18n.tr("Expand or close the side bar"), keys: "F9", kw: "names places groups devices left rail tree" },
             { id: "sc-preview", label: I18n.tr("Show or hide the details panel"), keys: "Ctrl+I", kw: "info inspector metadata exif dimensions duration" },
             { id: "sc-all", label: I18n.tr("Select all visible items"), keys: "Ctrl+A", kw: "selection" },
             { id: "sc-clear", label: I18n.tr("Close what is open, clear the selection, then go back"), keys: "Escape", kw: "cancel deselect dismiss previous" },

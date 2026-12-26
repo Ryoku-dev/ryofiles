@@ -569,7 +569,7 @@ Item {
             id: opener
             objectName: "sideToggle"
             glyph: "side"
-            name: sidebar.open ? I18n.tr("Close sidebar") : I18n.tr("Expand sidebar")
+            name: sidebar.open ? I18n.tr("Close side bar") : I18n.tr("Expand side bar")
             note: "F9"
             open: false
             onClicked: sidebar.toggled()

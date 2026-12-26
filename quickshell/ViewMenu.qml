@@ -98,7 +98,7 @@ Popover {
             shortcut: "Ctrl+H",
             menuAction: "toggleHidden"
         }, {
-            label: popup.sideOpen ? I18n.tr("Close sidebar") : I18n.tr("Expand sidebar"),
+            label: popup.sideOpen ? I18n.tr("Close side bar") : I18n.tr("Expand side bar"),
             glyph: "side_navigation",
             shortcut: "F9",
             menuAction: "toggleSide"

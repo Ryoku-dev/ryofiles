@@ -43,8 +43,8 @@ line failed: a documented limit is not a bug.
 - [ ] Opening another folder or place clears search and closes the bar
 - [ ] Ctrl+H shows hidden files dimmed, and hides them again
 - [ ] Places opens home, Documents, Pictures and Downloads
-- [ ] F9 and the icon above "+" expand and close the sidebar; a restart keeps it and its folded groups as they were
-- [ ] In a window under 980 wide the sidebar lies over the files, and a pick, Escape or a press beside it puts it away
+- [ ] F9 and the icon above "+" expand and close the side bar; a restart keeps it and its folded groups as they were
+- [ ] In a window under 980 wide the side bar lies over the files, and a pick, Escape or a press beside it puts it away
 - [ ] Devices shows mounted disks and opens one
 - [ ] Right-click blank space pins the open folder; right-click a folder pins that folder
 - [ ] A folder already in Places shows the pin action disabled; right-clicking a pinned row removes it

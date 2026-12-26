@@ -113,7 +113,7 @@ ShellRoot {
                 settled(true);
                 // the menu says what it would do
                 const menu = findChild(main, "viewMenuItems");
-                compare(menu.items.find(item => item.menuAction === "toggleSide").label, "Close sidebar");
+                compare(menu.items.find(item => item.menuAction === "toggleSide").label, "Close side bar");
                 // it is stored as it is left: open, with Recent folded
             }
 
