@@ -373,6 +373,12 @@ const (
 	metInside = 3
 )
 
+// What the model is to say when nothing was found.
+const (
+	notThere = "If it stays so, say only that it is not there."
+	notRead  = "If it stays so, say that it was not found, and that some documents could not be looked into."
+)
+
 func findDay(name, value string) (time.Time, error) {
 	if value == "" {
 		return time.Time{}, nil
@@ -520,8 +526,8 @@ func findFiles(ctx context.Context, here jobHere, a findArgs) (jobAnswer, error)
 		if !after.IsZero() && hit.when.Before(after) || !before.IsZero() && !hit.when.Before(before) {
 			return nil
 		}
-		if a.Larger > 0 && (hit.dir || float64(hit.size) <= a.Larger*1e6) ||
-			a.Smaller > 0 && (hit.dir || float64(hit.size) >= a.Smaller*1e6) {
+		if a.Larger > 0 && (hit.dir || float64(hit.size) <= a.Larger*(1<<20)) ||
+			a.Smaller > 0 && (hit.dir || float64(hit.size) >= a.Smaller*(1<<20)) {
 			return nil
 		}
 		hits = append(hits, hit)
@@ -569,7 +575,13 @@ func findFiles(ctx context.Context, here jobHere, a findArgs) (jobAnswer, error)
 			// then everywhere, at once: that is what would be asked next
 			a.Folder = "~"
 			wide, err := findFiles(ctx, here, a)
-			wide.Text = fmt.Sprintf("Nothing found in %q%s. ", where, by) + wide.Text
+			for i, note := range notes {
+				notes[i] = fmt.Sprintf("In %q: ", where) + note
+			}
+			if unread > 0 {
+				wide.Text = strings.Replace(wide.Text, notThere, notRead, 1)
+			}
+			wide.Text = strings.Join(append([]string{fmt.Sprintf("Nothing found in %q%s. ", where, by) + wide.Text}, notes...), "\n")
 			return wide, err
 		}
 		switch {
@@ -583,7 +595,11 @@ func findFiles(ctx context.Context, here jobHere, a findArgs) (jobAnswer, error)
 		case filtered:
 			hint = "Try other dates, sizes or another kind."
 		}
-		lines := append([]string{fmt.Sprintf("Nothing found in %q%s. %s", where, by, hint)}, append(notes, "If it stays so, say only that it is not there.")...)
+		last := notThere
+		if unread > 0 {
+			last = notRead
+		}
+		lines := append([]string{fmt.Sprintf("Nothing found in %q%s. %s", where, by, hint)}, append(notes, last)...)
 		return jobAnswer{Text: strings.Join(lines, "\n")}, nil
 	}
 

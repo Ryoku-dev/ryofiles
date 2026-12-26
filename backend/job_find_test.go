@@ -158,6 +158,7 @@ func TestFindFilters(t *testing.T) {
 		`{"kind":"film","after":"2025-01-01"}`:          "new.mp4",
 		`{"kind":"film","before":"2025-05-01"}`:         "old.mp4",
 		`{"kind":"film","larger":1}`:                    "new.mp4",
+		`{"kind":"film","larger":2}`:                    "",
 		`{"kind":"film","smaller":1}`:                   "old.mp4",
 		`{"kind":"folder","words":["beach"]}`:           "beach",
 		`{"kind":"picture"}`:                            "new.jpg",
@@ -272,5 +273,18 @@ func TestLook(t *testing.T) {
 	}
 	if got := b.looked("files_look", `{"most":1}`).Text; !strings.Contains(got, "and 2 more") {
 		t.Fatal(got)
+	}
+}
+
+// What could not be read may hold the word: that is not "it is not there".
+func TestFindSaysWhatItCouldNotRead(t *testing.T) {
+	needPDF(t)
+	b := newJobBox(t)
+	b.readsDocuments()
+	b.put("Documents/broken.pdf", []byte("%PDF-1.4 broken"), "2025-05-01")
+	answer := b.looked("files_find", `{"words":["warranty"]}`)
+	if answer.Show != nil || !strings.Contains(answer.Text, `In "Documents": 1 document was not looked into.`) ||
+		!strings.Contains(answer.Text, notRead) || strings.Contains(answer.Text, notThere) {
+		t.Fatal(answer.Text)
 	}
 }

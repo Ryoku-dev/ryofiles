@@ -129,6 +129,9 @@ func runTool(ctx context.Context, here jobHere, name string, raw json.RawMessage
 	}
 	if plan := answer.Plan; plan != nil && plan.Asks == "" {
 		if len(plan.Changes) == 0 {
+			if why := lockedWhy(plan.Folder); why != "" {
+				return jobAnswer{}, plainWhy(why)
+			}
 			why := map[string]string{"files_rename": "The names are like that already.", "files_sort": "Everything is where it belongs already.",
 				"files_smaller": "Nothing here has to get smaller.", "files_trash": "There is nothing like that here to throw away."}[tool.name]
 			return jobAnswer{}, plainWhy(strings.TrimSpace(why + " " + leftText(plan)))
@@ -154,8 +157,8 @@ type plainWhy string
 
 func (w plainWhy) Error() string { return string(w) }
 
-// mayChange refuses a plan for a folder that is locked: a yes that cannot be
-// kept is not asked for.
+// mayChange refuses a plan that goes into a folder that is locked: a yes that
+// cannot be kept is not asked for.
 func mayChange(plan *JobPlan) error {
 	seen := map[string]bool{}
 	for _, c := range plan.Changes {
@@ -165,15 +168,23 @@ func mayChange(plan *JobPlan) error {
 				continue
 			}
 			seen[dir] = true
-			switch err := unix.Access(dir, unix.W_OK|unix.X_OK); err {
-			case unix.EACCES, unix.EPERM:
-				return plainWhy(fmt.Sprintf("You may not change anything in %q.", shownName(dir)))
-			case unix.EROFS:
-				return plainWhy(fmt.Sprintf("%q can only be read, nothing can be changed there.", shownName(dir)))
+			if why := lockedWhy(dir); why != "" {
+				return plainWhy(why)
 			}
 		}
 	}
 	return nil
+}
+
+// lockedWhy says that nothing can be changed in a folder, or "" when it can.
+func lockedWhy(dir string) string {
+	switch unix.Access(dir, unix.W_OK|unix.X_OK) {
+	case unix.EACCES, unix.EPERM:
+		return fmt.Sprintf("You may not change anything in %q.", shownName(dir))
+	case unix.EROFS:
+		return fmt.Sprintf("%q can only be read, nothing can be changed there.", shownName(dir))
+	}
+	return ""
 }
 
 // sayWhere notes when a plan works outside the folder the person has open.

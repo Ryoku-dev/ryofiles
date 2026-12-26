@@ -733,6 +733,12 @@ func jobMayTouch(here jobHere, path string) (real, why string) {
 		func() string { return jobPlaceWhy(real) },
 		func() string { return jobFixedWhy(real) },
 		func() string { return jobHiddenWhy(here.open(), real) },
+		func() string {
+			if lockedWhy(filepath.Dir(real)) != "" {
+				return "lies in a locked folder"
+			}
+			return ""
+		},
 	} {
 		if why = check(); why != "" {
 			return real, why

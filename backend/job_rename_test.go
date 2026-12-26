@@ -255,6 +255,21 @@ func TestLockedFolderGetsNoPlan(t *testing.T) {
 	}
 }
 
+// One locked folder below does not stop what can be done beside it.
+func TestLockedFolderBelowIsLeftAlone(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may write anywhere")
+	}
+	b := newJobBox(t)
+	b.write("d/a.txt", "d/in/b.txt")
+	os.Chmod(b.path("d/in"), 0o500)
+	t.Cleanup(func() { os.Chmod(b.path("d/in"), 0o700) })
+	answer, err := runTool(t.Context(), jobHere{Folder: b.path("d")}, "files_trash", json.RawMessage(`{"files":["a.txt","in/b.txt"]}`))
+	if err != nil || len(answer.Plan.Changes) != 1 || !strings.Contains(answer.Text, "Left alone, lies in a locked folder: 1 (b.txt)") {
+		t.Fatal(err, answer.Text)
+	}
+}
+
 func TestRenamePlanTextIsShort(t *testing.T) {
 	b := newJobBox(t)
 	for i := range 60 {
