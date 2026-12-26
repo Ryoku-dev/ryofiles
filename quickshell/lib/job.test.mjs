@@ -46,23 +46,23 @@ check("a sort is laid out in folders, new ones first and the fuller before", () 
     assert.equal(d.marks["/f/a.jpg"].fresh, "");
 });
 
-check("the copy that stays stands beside those that go", () => {
+check("the copy that stays is among those that stay, first and not pale", () => {
     const d = draw(view([
         { path: "/f/c.jpg", do: "trash", like: "/f/a.jpg", note: "the same as a.jpg" },
         { path: "/f/d.jpg", do: "trash", like: "/f/a.jpg" },
-        { path: "/f/b.jpg", do: "trash" }], { stays: ["/f/a.jpg"] }), files);
-    assert.deepEqual(d.groups.map(g => [g.kind, g.count]), [["trash", 4], ["stay", 1]]);
-    assert.equal(names(d.order), "b.jpg,a.jpg,c.jpg,d.jpg,Old");
+        { path: "/f/b.jpg", do: "trash" }], { stays: ["/f/a.jpg"] }), [file("0.jpg")].concat(files));
+    assert.deepEqual(d.groups.map(g => [g.kind, g.count]), [["trash", 3], ["stay", 3]]);
+    assert.equal(names(d.order), "b.jpg,c.jpg,d.jpg,a.jpg,0.jpg,Old");
     assert.equal(d.marks["/f/a.jpg"].stays, true);
-    assert.deepEqual(Object.keys(d.pale), ["/f/Old"]);
+    assert.deepEqual(Object.keys(d.pale), ["/f/0.jpg", "/f/Old"]);
     assert.equal(d.first, "/f/b.jpg");
 });
 
 check("a file deeper down is shown with where it lies", () => {
     const d = draw(view([{ path: "/f/Old/x.pdf", do: "trash", like: "/f/a.jpg" }, { path: "/elsewhere/y", do: "trash" }]), files);
-    assert.equal(names(d.order), "a.jpg,x.pdf,b.jpg,c.jpg,d.jpg,Old");
+    assert.equal(names(d.order), "x.pdf,a.jpg,b.jpg,c.jpg,d.jpg,Old");
     assert.equal(d.marks["/f/Old/x.pdf"].under, "Old");
-    assert.equal(d.order[1].kind, "document");
+    assert.equal(d.order[0].kind, "document");
 });
 
 check("smaller copies change no place", () => {

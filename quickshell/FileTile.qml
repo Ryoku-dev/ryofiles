@@ -75,7 +75,8 @@ Item {
     readonly property bool hovered: pointer.containsMouse || pointer.dropping
     readonly property real faded: modelData ? Files.contentOpacity(modelData.hidden) : 1
     // how far a file without a part steps back; a page on light paper has less to lose
-    readonly property real back: Lithic.dark ? 0.55 : 0.68
+    property real back: !goes && !pale ? 1 : Lithic.dark ? 0.55 : 0.68
+    Behavior on back { NumberAnimation { duration: Tone.move } }
     // the old name stands struck through where the new one took its place
     readonly property string under: fresh !== "" && modelData ? Files.fileName(modelData) : said
     readonly property string shownName: fresh !== "" ? fresh : modelData ? Files.fileName(modelData) : ""
@@ -176,7 +177,7 @@ Item {
                 chosen: tile.isSelected
                 nearViewport: !tile.idle
                 priority: tile.priority
-                opacity: tile.faded * (tile.carried ? 0.34 : tile.goes || tile.pale ? tile.back : 1) * (1 - tile.signed)
+                opacity: tile.faded * (tile.carried ? 0.34 : tile.back) * (1 - tile.signed)
                 onShaped: ratio => tile.shaped(ratio)
                 // a half faded folder must not show its pictures through the flap
                 layer.enabled: preview.isFolder && (opacity < 1 || tile.opacity < 1)
@@ -184,7 +185,7 @@ Item {
             Loader {
                 active: tile.signed > 0
                 anchors.centerIn: parent
-                opacity: tile.signed * tile.faded * (tile.carried ? 0.34 : tile.goes || tile.pale ? tile.back : 1)
+                opacity: tile.signed * tile.faded * (tile.carried ? 0.34 : tile.back)
                 sourceComponent: Glyph {
                     name: preview.isFolder ? "folder" : Files.glyphFor(preview.baseKind)
                     size: Math.round(20 * Config.viewMetrics.labelSize / 14)
@@ -216,8 +217,11 @@ Item {
     Label {
         id: label
         objectName: "tileName"
-        // on a line the second words stand after the name, which leaves them room
-        width: tile.row && second.item ? tile.nameRoom - 10 - Math.min(second.item.implicitWidth, tile.nameRoom * 0.4) : tile.nameRoom
+        // on a line the second words stand after the name. What is new has the room it
+        // needs first: the new name over the old one, the smaller copy over its film.
+        readonly property real kept: tile.nameRoom * (tile.fresh !== "" ? 0.3 : 0.6)
+        width: !tile.row || !second.item ? tile.nameRoom
+            : tile.nameRoom - 10 - Math.min(second.item.implicitWidth, Math.max(kept, tile.nameRoom - 10 - Math.ceil(whole.advanceWidth) - 2))
         height: Config.viewMetrics.labelLine * tile.lines
         // a name that leaves room for more words keeps to its own end
         transform: Translate { x: label.end ? tile.nameRoom - label.width : 0 }
@@ -238,6 +242,8 @@ Item {
             : tile.fresh !== "" ? Tone.accent : tile.pale || tile.goes ? Lithic.fg3 : tile.row || tile.hovered ? Lithic.fg : Lithic.fg2
         opacity: tile.words * tile.faded * (tile.carried ? 0.34 : 1)
     }
+    // the name's own width, which a cut label does not tell
+    TextMetrics { id: whole; font: label.font; text: tile.row && tile.under !== "" ? label.text : "" }
     Loader {
         id: second
         active: tile.under !== "" && tile.modelData !== null
@@ -248,7 +254,6 @@ Item {
         readonly property real base: label.y + label.baselineOffset + (tile.row ? 0 : (label.lineCount - 1) * Config.viewMetrics.labelLine + Config.viewMetrics.captionLine + 1)
         y: item ? base - item.baselineOffset : label.y
         width: tile.row ? Math.max(0, tile.nameRoom - after) : label.width
-        height: Config.viewMetrics.captionLine
         opacity: tile.words * tile.faded
         sourceComponent: Label {
             objectName: "tileSaid"
@@ -261,7 +266,9 @@ Item {
             verticalAlignment: Text.AlignVCenter
             LayoutMirroring.enabled: false
             horizontalAlignment: label.effectiveHorizontalAlignment
-            elide: Text.ElideMiddle
+            maximumLineCount: tile.goes && !tile.row ? 2 : 1
+            wrapMode: maximumLineCount > 1 ? Text.Wrap : Text.NoWrap
+            elide: maximumLineCount > 1 ? Text.ElideRight : Text.ElideMiddle
         }
     }
     Loader {

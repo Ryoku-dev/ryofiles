@@ -10,7 +10,8 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "${scratch:?}"' EXIT
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "${scratch:?}/real" .)
 
-for lang in C.UTF-8 ar_EG.UTF-8; do
+one() {
+    lang=$1
     run="${scratch:?}/$lang"
     mkdir -p "$run"/{backend/views,config/ryofiles,cache,runtime,bin,home/A/Old,home/B,home/Big}
     chmod 700 "$run/runtime"
@@ -36,7 +37,8 @@ open(home + "/B/x.txt", "w").close()
 
 def keep(name, marks, folder=a, stays=()):
     with open(f"{views}/{name}.json", "w") as f:
-        json.dump({"id": name, "state": "planned", "folder": folder, "marks": marks, "stays": list(stays), "left": 0}, f)
+        json.dump({"id": name, "state": "planned", "folder": folder, "marks": marks, "stays": list(stays), "left": 0,
+                   "drawn": name != "LISTED"}, f)
 
 rename = [{"path": f"{a}/IMG_{i}.jpg", "do": "rename", "name": f"2026-05-0{i} harbour.jpg"} for i in (1, 2)]
 keep("ASKED", rename)
@@ -47,6 +49,8 @@ keep("TRASH", [{"path": f"{a}/copy.pdf", "do": "trash", "like": f"{a}/report.pdf
                {"path": f"{a}/notes.txt", "do": "trash"}], stays=[f"{a}/report.pdf"])
 keep("SMALL", [{"path": f"{a}/film.mp4", "do": "make", "name": "film smaller.mp4", "note": "at most 10 MB"}])
 keep("THERE", [{"path": home + "/B/x.txt", "do": "rename", "name": "y.txt"}], home + "/B")
+keep("LISTED", [{"path": home + "/B/x.txt", "do": "rename", "name": "y.txt"}], home + "/B")
+keep("DEEP", [{"path": f"{a}/Old/deep.pdf", "do": "trash", "like": f"{a}/report.pdf", "note": "the same as report.pdf"}], stays=[f"{a}/report.pdf"])
 keep("BIG", [{"path": f"{big}/file {i:04}.txt", "do": "rename", "name": f"page {i:04}.txt"} for i in range(1500)], big)
 keep("BIGSORT", [{"path": f"{big}/file {i:04}.txt", "do": "move", "into": f"part {i % 30:02}", "isNew": True} for i in range(1500)], big)
 PY
@@ -65,4 +69,9 @@ PY
     # the window said where the reader was, and no to the plan it was drawing
     grep -q '"cmd":"jobAsk".*"mode":"draws"' "$run/backend/asked"
     grep -qx 'decide SORT no' "$run/decided"
-done
+}
+
+one C.UTF-8 & left=$!
+one ar_EG.UTF-8 & right=$!
+wait "$left"
+wait "$right"

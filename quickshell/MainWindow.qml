@@ -342,11 +342,11 @@ DesignScope {
 
     readonly property var openFolder: {
         if (!window.panelShown || window.selectedPaths.length || window.showsResults) return null;
-        return { path: window.currentPath, title: window.folderTitle, counts: window._kinds, count: window.shownFiles.length };
+        return { path: window.currentPath, title: window.folderTitle, counts: window._kinds, count: window._orderedFiles.length };
     }
     readonly property var _kinds: {
         const counts = {};
-        for (const file of window.shownFiles) counts[file.kind] = (counts[file.kind] || 0) + 1;
+        for (const file of window._orderedFiles) counts[file.kind] = (counts[file.kind] || 0) + 1;
         return counts;
     }
     property int previewRefresh: 0
@@ -444,7 +444,7 @@ DesignScope {
                 text += "    " + I18n.tr("Skipped %1 large files for content").arg(window.searchContentSkipped);
             return text;
         }
-        const count = window.shownFiles.length;
+        const count = window._orderedFiles.length;
         const hidden = window.files.length - count;
         const text = count === 1 ? I18n.tr("1 item") : I18n.tr("%1 items").arg(count);
         return hidden > 0 && !window.showHidden ? text + "    " + I18n.tr("%1 hidden").arg(hidden) : text;
@@ -2101,15 +2101,14 @@ DesignScope {
     function _jobPlanned(id) {
         window._jobWanted = id;
         window._viewJob(id, view => {
-            if (window._jobWanted !== id || view.state !== "planned") return;
+            // one that is not drawn is listed in the bubble
+            if (window._jobWanted !== id || view.state !== "planned" || !view.drawn) return;
             window.planView = view;
             // the drawing is on that folder's files
-            if ((view.folder !== window.currentPath || window.showsResults) && !window.detailsView && !(Config.homeOverview && view.folder === window.homePath))
-                window.navigate(view.folder);
+            if ((view.folder !== window.currentPath || window.showsResults) && !window.detailsView) window.navigate(view.folder);
         });
     }
     function _jobWords(view) {
-        if (view.said) return view.said;
         const count = view.marks.length, what = Job.kindOf(view);
         if (what === "make") return count === 1 ? I18n.tr("Made 1 smaller copy") : I18n.tr("Made %1 smaller copies").arg(count);
         if (what === "trash") return count === 1 ? I18n.tr("Moved 1 item to trash") : I18n.tr("Moved %1 items to trash").arg(count);

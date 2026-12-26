@@ -25,18 +25,21 @@ Flickable {
     // A job drawn on the files, or null: { groups, marks, pale } as lib/job.js
     // answers them. entries are then in its order.
     property var drawn: null
-    onDrawnChanged: _soon()
+    onDrawnChanged: { _drew = true; _soon(); }
+    // headings wait until the files have left their place
+    property bool _drew: false
+    property real _settled: 1
     // what git says about them, name to state
     property var signs: ({})
     function _sign(entry) { return board.places ? "" : Git.markOf(board.signs, entry.name); }
-    // a second line under the tiles takes room, and they move to make it
-    // how many caption lines: a smaller copy has its name and its limit
+    // How many caption lines the tiles make room for: a smaller copy has its name
+    // and its limit, and a file that goes may say what it is the same as.
     readonly property int saying: {
         const marks = board.drawn ? board.drawn.marks : null;
         if (!marks) return 0;
         let lines = 0;
         for (const path in marks) {
-            if (marks[path].do === "make") return 2;
+            if (marks[path].do === "make" || marks[path].do === "trash" && board._said(marks[path])) return 2;
             if (!lines && (marks[path].fresh || board._said(marks[path]))) lines = 1;
         }
         return lines;
@@ -44,9 +47,9 @@ Flickable {
     function _said(mark) {
         if (mark.do === "make") return "+ " + mark.name;
         const words = [];
-        if (mark.stays) words.push(I18n.tr("stays"));
-        if (mark.under) words.push(I18n.tr("in %1").arg(mark.under));
-        if (mark.do === "trash" && mark.note) words.push(I18n.tr(mark.note));
+        // on a line the folder follows the name anyway
+        if (mark.under && !board.listed) words.push(I18n.tr("in %1").arg(mark.under));
+        if (mark.do === "trash" && mark.note) words.push(mark.note);
         return words.join(", ");
     }
     function _tellJob(tile, path) {
@@ -54,7 +57,7 @@ Flickable {
         tile.fresh = mark ? mark.fresh || "" : "";
         tile.said = mark && !board.places ? board._said(mark) : "";
         tile.made = !!mark && mark.do === "make";
-        tile.limit = tile.made && !board.places && mark.note ? I18n.tr(mark.note) : ""
+        tile.limit = tile.made && !board.places && mark.note ? mark.note : "";
         tile.goes = !!mark && mark.do === "trash";
         tile.pale = !!board.drawn && !!board.drawn.pale[path];
     }
@@ -82,8 +85,8 @@ Flickable {
     readonly property bool listed: layout > 0
     readonly property bool dated: layout === Config.daysLayout
     readonly property bool narrow: width < 600
-    // the names need all there is
-    readonly property bool slim: width < 340
+    // the names need all there is, and a job more than the date does
+    readonly property bool slim: width < 340 || board.narrow && board.drawn !== null
     // a wide list has two files to a line, and no room to name their kind
     readonly property bool twice: width >= 1360
     readonly property bool brief: twice && width < 1700
@@ -181,7 +184,7 @@ Flickable {
         const files = board.entries;
         const ratios = files.map(board._ratio);
         const marks = board.drawn ? board.drawn.marks : {};
-        const look = board.listed ? board.look : Object.assign({ names: files.map(file => (marks[file.path] && marks[file.path].fresh || Files.fileName(file)).length * board.letter) }, board.look);
+        const look = board.listed ? board.look : Object.assign({ names: files.map(file => (marks[file.path] && marks[file.path].fresh || Files.fileName(file)).length * board.letter), deep: files.some(file => marks[file.path] && marks[file.path].fresh) }, board.look);
         const resized = board.windowWidth !== board._lastWidth;
         board._lastWidth = board.windowWidth;
         const old = board.plan;
@@ -242,7 +245,11 @@ Flickable {
             else tile.place(to);
         }
         const born = board._fill(how, known);
+        const drew = board._drew;
+        board._drew = false;
+        board._settled = 1;
         if (moves.length) Clock.run(board._move, Clock.big, v => {
+            if (drew) board._settled = v;
             // one that left the screen meanwhile is another file's by now
             for (const [tile, a, b, path] of moves) if (board._tiles[path] === tile) tile.place(v === 1 ? b : Plan.blend(a, b, v));
         });
@@ -539,6 +546,7 @@ Flickable {
             objectName: "boardHead"
             x: I18n.rtl ? board.width - modelData.x - width : modelData.x
             y: modelData.y
+            opacity: Math.max(0, Math.min(1, 2 * board._settled - 1))
             text: modelData.title
             textFormat: Text.PlainText
             typeRole: "row"

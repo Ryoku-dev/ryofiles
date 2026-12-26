@@ -61,10 +61,8 @@ function draw(view, files) {
         marks[raw.path] = markOf(raw, folder);
         meet(raw.path);
     }
-    // the copy that stays stands beside those that go
-    const likes = {};
-    for (const raw of view.marks) if (raw.do === "trash" && raw.like && !marks[raw.like]) likes[raw.path] = raw.like;
-    for (const path of (view.stays || []).concat(Object.keys(likes).map(path => likes[path]))) {
+    // the copy that stays is not pale, and comes first of those that stay
+    for (const path of view.stays || []) {
         if (typeof path !== "string" || marks[path]) continue;
         meet(path);
         if (known[path]) marks[path] = { do: "", stays: true, under: markOf({ path: path, do: "" }, folder).under };
@@ -82,19 +80,7 @@ function draw(view, files) {
     } else {
         const taken = {}, order = [], groups = [];
         const put = entry => { order.push(entry); taken[entry.path] = true; };
-        const doomed = all.filter(entry => marks[entry.path] && marks[entry.path].do === "trash");
-        const beside = {};
-        for (const entry of doomed) {
-            const like = likes[entry.path];
-            if (like && known[like]) (beside[like] || (beside[like] = [])).push(entry);
-        }
-        for (const entry of doomed) {
-            if (taken[entry.path]) continue;
-            const like = likes[entry.path];
-            if (!like || !known[like]) { put(entry); continue; }
-            put(known[like]);
-            beside[like].forEach(put);
-        }
+        all.filter(entry => marks[entry.path] && marks[entry.path].do === "trash").forEach(put);
         if (order.length) groups.push({ kind: "trash", title: "", count: order.length, isNew: false });
 
         const into = {}, names = [];
@@ -113,9 +99,10 @@ function draw(view, files) {
         }
 
         const rest = all.filter(entry => !taken[entry.path]);
-        for (const entry of rest) {
+        rest.filter(entry => marks[entry.path]).forEach(put);
+        for (const entry of rest) if (!marks[entry.path]) {
             put(entry);
-            if (!marks[entry.path]) pale[entry.path] = true;
+            pale[entry.path] = true;
         }
         if (rest.length) groups.push({ kind: "stay", title: "", count: rest.length, isNew: false });
         out.order = order;

@@ -128,8 +128,7 @@ type JobPlan struct {
 	Changes []JobChange `json:"changes"`
 	Left    []JobLeft   `json:"left,omitempty"`
 	Window  string      `json:"window,omitempty"` // the token of the window that was asked from
-
-	drawn bool // that window can draw this plan on the files it shows
+	Drawn   bool        `json:"drawn,omitempty"`  // that window draws it, so nobody lists it
 }
 
 // jobHere is where the person is: the open folder and what is chosen in it.

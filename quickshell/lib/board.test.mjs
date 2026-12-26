@@ -40,6 +40,8 @@ assert.equal(Board.shortened("pre-commit.sample", 90, 1, 8), "pre-commit.sample"
 assert.equal(Board.shortened("pre-commit.sample", 90, 2, 8), "pre-commit\u200b.sample");
 assert.equal(Board.shortened("ryomanager-128.png", 90, 2, 8), "ryomanager-\u200b128.png");
 assert.equal(Board.shortened("abcdefghijklmn", 90, 2, 8), "abcdefghijklmn");
+assert.equal(Board.shortened("Invoice March.pdf", 110, 2, 8), "Invoice March.pdf", "a space parts it, not the ending");
+assert.equal(Board.shortened("2026-08-04 14.11 harbour.png", 90, 3, 8), "2026-08-04 14.11 harbour.png");
 const cut = Board.shortened("a very long name of a holiday picture 0412.jpg", 90, 2, 8);
 assert.ok(cut.length <= 20 && cut.startsWith("a very l") && cut.endsWith("0412.jpg"), cut);
 

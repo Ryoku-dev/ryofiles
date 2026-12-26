@@ -89,16 +89,16 @@ ShellRoot {
                     plan("TRASH");
                     compare(heads(), [I18n.tr("To the Trash"), I18n.tr("Stays here")].join());
                     verify(tile("notes.txt").goes && tile("notes.txt").mark === "trash");
-                    compare(tile("copy.pdf").said, I18n.tr("the same as report.pdf"));
-                    compare(tile("report.pdf").said, I18n.tr("stays"));
-                    verify(!tile("report.pdf").goes && !tile("report.pdf").pale);
-                    compare(at("copy.pdf"), at("report.pdf") + 1);
+                    compare(tile("copy.pdf").said, "the same as report.pdf");
+                    // what stays is told by where it stands
+                    verify(!tile("report.pdf").goes && !tile("report.pdf").pale && tile("report.pdf").said === "");
+                    compare(at("report.pdf"), 2);
                     gone("TRASH");
                     compare(tile("notes.txt").mark, "");
 
                     plan("SMALL");
                     compare(tile("film.mp4").said, "+ film smaller.mp4");
-                    compare(tile("film.mp4").limit, I18n.tr("at most 10 MB"));
+                    compare(tile("film.mp4").limit, "at most 10 MB");
                     verify(tile("film.mp4").made && tile("notes.txt").pale);
                     gone("SMALL");
                 }
@@ -131,6 +131,16 @@ ShellRoot {
                 gone("THERE");
                 main.navigate(home + "/A");
                 tryVerify(() => here() === start);
+                // a plan that the bubble lists is not drawn as well, and moves nothing
+                Backend.jobChanged("LISTED", "planned");
+                wait(400);
+                verify(main.planView === null && main.currentPath === home + "/A");
+                // a file further down is shown, with where it lies
+                plan("DEEP");
+                compare(main.shownFiles.length, 9);
+                compare(tile("Old/deep.pdf").said, I18n.tr("in %1").arg("Old") + ", the same as report.pdf");
+                gone("DEEP");
+                compare(here(), start);
                 wait(600);
 
                 // 5. Done: the same tiles glide to the new names, chosen, and one

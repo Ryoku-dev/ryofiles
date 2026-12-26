@@ -102,8 +102,8 @@ func runTool(ctx context.Context, here jobHere, name string, raw json.RawMessage
 		if plan.Yes == "" {
 			plan.Yes = map[string]string{jobRename: "Rename", jobMove: "Move", jobFolder: "Move", jobMake: "Make smaller", jobTrash: "Move to Trash"}[plan.Changes[0].Do]
 		}
+		plan.Window, plan.Drawn = here.Window, drawnHere(plan, here)
 		sayWhere(plan, here.open())
-		plan.Window, plan.drawn = here.Window, drawnHere(plan, here)
 		if err := newPlan(plan); err != nil {
 			return jobAnswer{}, err
 		}
@@ -122,6 +122,8 @@ func sayWhere(plan *JobPlan, open string) {
 		}
 	}
 	switch {
+	case plan.Away && !beside && plan.Drawn:
+		plan.Notes = append(plan.Notes, fmt.Sprintf("These files are in %q", shownName(plan.Folder)))
 	case plan.Away && !beside:
 		plan.Notes = append(plan.Notes, fmt.Sprintf("These files are in %q, not in the folder you have open", shownName(plan.Folder)))
 	case outside:
@@ -130,12 +132,13 @@ func sayWhere(plan *JobPlan, open string) {
 	}
 }
 
-// drawnHere tells whether the window can show all of a plan on the files of
-// the folder it has open.
+// drawnHere decides the one place a plan is shown in: the window, when it can
+// show every file of it, else the bubble, which lists it. The window goes to the
+// plan's folder for that, but not to the home folder, which it may show as the
+// Home page without files.
 func drawnHere(plan *JobPlan, here jobHere) bool {
-	return here.Draws && plan.Folder == here.open() && !slices.ContainsFunc(plan.Changes, func(c JobChange) bool {
-		return c.Path != "" && filepath.Dir(c.Path) != plan.Folder
-	})
+	return here.Draws && len(plan.Changes) <= viewMarks && (plan.Folder == here.open() || plan.Folder != realHome()) &&
+		!slices.ContainsFunc(plan.Changes, func(c JobChange) bool { return c.Path != "" && !within(c.Path, plan.Folder) })
 }
 
 // fit makes words the Helper's engine takes, which drops a whole answer for one
@@ -271,7 +274,7 @@ func planView(plan *JobPlan) map[string]any {
 		}
 	}
 	return map[string]any{"id": plan.ID, "title": fit(plan.Says, 80), "yes": fit(plan.Yes, 24),
-		"rows": rows, "total": len(plan.Changes), "note": note, "drawn": plan.drawn}
+		"rows": rows, "total": len(plan.Changes), "note": note, "drawn": plan.Drawn}
 }
 
 func structured(answer jobAnswer) map[string]any {

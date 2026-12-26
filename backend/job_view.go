@@ -118,6 +118,7 @@ type JobView struct {
 	Marks  []JobMark `json:"marks"`
 	Stays  []string  `json:"stays"`
 	Left   int       `json:"left"`
+	Drawn  bool      `json:"drawn"`
 }
 
 // windowPlan is a plan this window asked for, and no other.
@@ -141,7 +142,7 @@ func jobView(id string) (any, *APIError) {
 		}
 	}
 	view := JobView{ID: plan.ID, State: plan.State, Tool: plan.Tool, Says: plan.Says, Yes: plan.Yes, Folder: plan.Folder,
-		Frees: plan.Frees, Marks: []JobMark{}, Stays: []string{}, Left: len(plan.Left)}
+		Frees: plan.Frees, Marks: []JobMark{}, Stays: []string{}, Left: len(plan.Left), Drawn: plan.Drawn}
 	stays := map[string]bool{}
 	for _, c := range plan.Changes {
 		if c.Do == jobFolder {

@@ -26,16 +26,22 @@ function _cell(ratio, height, look, x, y, row, extra) {
 // Room for a second line under a row whose names do not all fit in one.
 // ratios are those of the row, first is the file it begins with.
 function _extra(ratios, look, height, first) {
-    return look.names && ratios.some((ratio, i) => look.names[first + i] > Math.max(ratio, look.least / look.tall) * height - 2) ? look.label : 0;
+    if (!look.names) return 0;
+    const most = ratios.reduce((sum, ratio, i) => Math.max(sum, look.names[first + i] / (Math.max(ratio, look.least / look.tall) * height - 2)), 0);
+    // words leave the ends of lines empty, so the third line comes early
+    return most > 1.7 && look.deep ? 2 * look.label : most > 1 ? look.label : 0;
 }
 
 // What is written of a name in so much room: whole, or without its middle, since
 // its end often tells it from the next one. letter is how wide a sign is. Two
-// lines part at a dash or before the ending if both have room for their half.
+// lines part at a space, else at a dash or before the ending, if both have room
+// for their half.
 function shortened(name, width, lines, letter) {
-    const row = Math.max(4, Math.floor(width / letter)), most = row * lines - (lines > 1 ? 2 : 0);
+    const row = Math.max(4, Math.floor(width / letter)), most = row * lines - 2 * (lines - 1);
     if (lines < 2) return name;
     if (name.length <= most) {
+        const space = name.lastIndexOf(" ", row);
+        if (space > 0 && name.length - space - 1 <= row) return name;
         for (let at = Math.min(row, name.length - 1); at > 0 && name.length - at <= row; at--)
             if (/[-_]/.test(name[at - 1]) || at === name.lastIndexOf(".")) return name.slice(0, at) + "\u200b" + name.slice(at);
         return name;
@@ -50,6 +56,7 @@ function shortened(name, width, lines, letter) {
 //   least: no tile is narrower, so its name can be read
 //   name: from the art to its name.   foot: all that lies under the art
 //   names: how wide the name of every file is, for those that need two lines
+//   deep: a name may take three
 function _rows(ratios, look, top, first, out) {
     const wide = Math.max(1, look.width - 2 * look.inset);
     const of = ratio => Math.max(ratio, look.least / look.tall);

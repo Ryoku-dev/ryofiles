@@ -165,14 +165,26 @@ func TestJobDrawnAndViewed(t *testing.T) {
 	if view["drawn"] != true || answer.Plan.Window != windowToken {
 		t.Fatal(view)
 	}
-	for _, other := range []jobHere{{Folder: here.Folder}, {Folder: b.path("e"), Draws: true}} {
-		if _, view := b.rename(other, `{"files":["`+b.path("d/a.txt")+`"],"pattern":"z","folder":"`+here.Folder+`"}`); view["drawn"] != false {
-			t.Fatal(other, view)
-		}
+	// shown in one place: by the window, also for files below the folder and in
+	// another folder, else by the bubble
+	at := func(here jobHere, file, folder string) bool {
+		t.Helper()
+		_, view := b.rename(here, `{"files":["`+b.path(file)+`"],"pattern":"z","folder":"`+folder+`"}`)
+		return view["drawn"] == true
 	}
-	if _, view := b.rename(here, `{"files":["sub/c.txt"],"pattern":"z"}`); view["drawn"] != false {
-		t.Fatal("a file below the folder cannot be drawn", view)
+	away := jobHere{Folder: b.path("e"), Draws: true}
+	if !at(here, "d/sub/c.txt", here.Folder) || !at(away, "d/a.txt", here.Folder) || at(jobHere{Folder: here.Folder}, "d/a.txt", here.Folder) {
+		t.Fatal("not one place for a plan")
 	}
+	if at(here, "e/f.txt", here.Folder) {
+		t.Fatal("a file outside the folder cannot be drawn")
+	}
+	home := os.Getenv("HOME")
+	t.Setenv("HOME", b.path("d"))
+	if at(away, "d/a.txt", here.Folder) || !at(here, "d/a.txt", here.Folder) {
+		t.Fatal("the Home page has no files to draw on")
+	}
+	t.Setenv("HOME", home)
 
 	result, err := Handle(Request{Cmd: "jobView", Name: answer.Plan.ID})
 	if err != nil {
@@ -180,7 +192,7 @@ func TestJobDrawnAndViewed(t *testing.T) {
 	}
 	got := result.(JobView)
 	if got.State != jobPlanned || got.Folder != here.Folder || got.Total != len(answer.Plan.Changes) || len(got.Marks) != got.Total ||
-		got.Marks[0].Do != jobRename || got.Marks[0].Name == "" || got.Stays == nil ||
+		got.Marks[0].Do != jobRename || got.Marks[0].Name == "" || got.Stays == nil || !got.Drawn ||
 		!slices.ContainsFunc(got.Marks, func(m JobMark) bool { return m.Path == b.path("d/b\nb.txt") }) {
 		t.Fatalf("%+v", got)
 	}
