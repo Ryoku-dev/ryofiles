@@ -5,7 +5,7 @@
 
 The window is what is tested, so a job is a file views/<id>.json as jobView would
 answer it, and doing it is renaming those files. `ryofiles-backend apply ID` does
-what a yes in the bubble would do.
+what a yes in the bubble would do, and `back ID` what its Put back would.
 """
 import json, os, subprocess, sys, threading, time
 
@@ -28,7 +28,15 @@ def apply(plan, back=False):
         elif mark["do"] == "move":
             made.append(os.path.join(plan["folder"], mark["into"]))
             new = os.path.join(made[-1], name)
-        else:
+        elif mark["do"] == "trash":
+            new = os.path.join(here, "trash", name)
+        else:  # a smaller copy
+            new = os.path.join(plan["folder"], name)
+            if back and os.path.exists(new):
+                os.remove(new)
+            elif not back:
+                with open(new, "w", encoding="utf-8") as f:
+                    f.write("smaller")
             continue
         if back:
             old, new = new, old
@@ -43,8 +51,8 @@ def apply(plan, back=False):
                 pass
 
 
-if sys.argv[1:2] == ["apply"]:
-    apply(view(sys.argv[2]))
+if sys.argv[1:2] in (["apply"], ["back"]):
+    apply(view(sys.argv[2]), sys.argv[1] == "back")
     sys.exit()
 
 real = subprocess.Popen([os.path.join(here, "real")], stdin=subprocess.PIPE, stdout=subprocess.PIPE)

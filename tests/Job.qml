@@ -39,6 +39,29 @@ ShellRoot {
                 tryVerify(() => main.job === null);
                 wait(350);
             }
+            // Every place that tells what is in the folder: the count at the top, the
+            // panel's kinds and what it says changed last.
+            function told() {
+                const all = here().split(","), pane = findChild(main, "previewPane"), list = findChild(pane, "paneLatest").list;
+                return {
+                    count: main.statusText,
+                    kinds: pane.place ? Object.values(pane.place.counts).reduce((sum, one) => sum + one, 0) : -1,
+                    latest: list.map(one => one.path.split("/").pop()),
+                    strays: list.map(one => one.path.split("/").pop()).filter(name => !all.includes(name))
+                };
+            }
+            // All of them are true together, and soon after the job said it is over.
+            function truth(count, latest, what) {
+                const began = Date.now();
+                let listed = 0, now = null;
+                tryVerify(() => {
+                    main.selectedPaths = [];
+                    now = told();
+                    if (!listed && now.count === I18n.tr("%1 items").arg(count) && here().includes(latest)) listed = Date.now();
+                    return listed && now.kinds === count && !now.strays.length && now.latest.includes(latest);
+                }, 2000, what + ": " + JSON.stringify(told()));
+                console.log(what + ": the count after " + (listed - began) + " ms, the panel after " + (Date.now() - began));
+            }
             function view(layout) { main.chooseView(layout); wait(450); }
 
             function test_job() {
@@ -193,6 +216,40 @@ ShellRoot {
                 compare(main.undoLabel, I18n.tr("Undo Move"));
                 keyClick(Qt.Key_Z, Qt.ControlModifier);
                 tryVerify(() => here() === start, 5000, here());
+                wait(600);
+
+                // The count, the kinds and what changed last are true as soon as the
+                // job says it is over, also in a folder that nobody watches, and
+                // again when it is put back.
+                verify(main.previewPaneVisible);
+                Backend.unwatchDir();
+                main.selectedPaths = [];
+                wait(400);
+                truth(8, "IMG_1.jpg", "before");
+                for (const [id, count, latest] of [["TRASH", 6, "report.pdf"], ["RENAME", 8, "2026-05-01 harbour.jpg"], ["SMALL", 9, "film smaller.mp4"], ["SORT", 5, "2026-05"]]) {
+                    plan(id);
+                    Quickshell.execDetached([backend, "apply", id]);
+                    wait(300);
+                    compare(main.statusText, I18n.tr("%1 items").arg(8), "the folder is watched");
+                    Backend.jobChanged(id, "done");
+                    truth(count, latest, id);
+                    Quickshell.execDetached([backend, "back", id]);
+                    wait(300);
+                    Backend.jobChanged(id, "back");
+                    truth(8, "IMG_1.jpg", id + " back");
+                    compare(here(), start);
+                }
+                // and the same for a plain Move to Trash
+                main.pickFile(home + "/A/notes.txt", Qt.NoModifier);
+                keyClick(Qt.Key_Delete);
+                tryCompare(findChild(main, "operationDialog"), "opened", true);
+                keyClick(Qt.Key_Return);
+                tryVerify(() => !here().includes("notes.txt"));
+                truth(7, "IMG_1.jpg", "Move to Trash");
+                main.undo();
+                tryVerify(() => here() === start, 5000, here());
+                truth(8, "IMG_1.jpg", "Undo");
+                tryCompare(findChild(main, "operationDialog"), "visible", false);
                 wait(600);
 
                 // 7. What the bubble finishes while the window takes something else
