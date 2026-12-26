@@ -101,12 +101,31 @@ func runTool(ctx context.Context, here jobHere, name string, raw json.RawMessage
 		if plan.Yes == "" {
 			plan.Yes = map[string]string{jobRename: "Rename", jobMove: "Move", jobFolder: "Move", jobMake: "Make smaller", jobTrash: "Move to Trash"}[plan.Changes[0].Do]
 		}
+		sayWhere(plan, here.open())
 		if err := newPlan(plan); err != nil {
 			return jobAnswer{}, err
 		}
 		answer.Text = planText(plan)
 	}
 	return answer, nil
+}
+
+// sayWhere notes when a plan works outside the folder the person has open.
+func sayWhere(plan *JobPlan, open string) {
+	beside, outside := false, false // of the plan's folder, of the open one
+	for _, c := range plan.Changes {
+		if c.Path != "" {
+			beside = beside || !within(c.Path, plan.Folder)
+			outside = outside || !within(c.Path, open)
+		}
+	}
+	switch {
+	case plan.Away && !beside:
+		plan.Notes = append(plan.Notes, fmt.Sprintf("These files are in %q, not in the folder you have open", filepath.Base(plan.Folder)))
+	case outside:
+		plan.Away = true
+		plan.Notes = append(plan.Notes, "Not all of this is in the folder you have open")
+	}
 }
 
 // oneLine keeps a file name on its own line, whatever it holds.
@@ -119,7 +138,9 @@ func oneLine(name string) string {
 
 // row is one change as the person knows it.
 func row(plan *JobPlan, c JobChange) (label, to string) {
-	label = filepath.Base(c.Path)
+	if label = filepath.Base(c.Path); c.Path != "" && filepath.Dir(c.Path) != plan.Folder {
+		label = seenFrom(plan.Folder, c.Path)
+	}
 	switch c.Do {
 	case jobFolder:
 		label, to = filepath.Base(c.To), "new folder"

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
@@ -50,6 +52,27 @@ type jobStamp struct {
 	Time int64  `json:"time,omitempty"` // changed, in nanoseconds
 }
 
+// jobHeld tells whether something deep in a folder is new or changed, which the
+// folder's own stamp does not show.
+type jobHeld struct {
+	Count int   `json:"count,omitempty"`
+	Size  int64 `json:"size,omitempty"`
+	Time  int64 `json:"time,omitempty"` // the newest
+}
+
+func heldIn(dir string) (held jobHeld) {
+	_ = filepath.WalkDir(dir, func(path string, _ fs.DirEntry, _ error) error {
+		if at, mode, err := stampAt(path); err == nil {
+			held.Count, held.Time = held.Count+1, max(held.Time, at.Time)
+			if mode == unix.S_IFREG {
+				held.Size += at.Size
+			}
+		}
+		return nil
+	})
+	return held
+}
+
 // JobChange is one thing a job does, and after it what is needed to undo it.
 type JobChange struct {
 	Do   string `json:"do"`
@@ -63,6 +86,7 @@ type JobChange struct {
 
 	How     *JobMaking `json:"how,omitempty"`
 	Was     jobStamp   `json:"was,omitzero"`
+	Held    jobHeld    `json:"held,omitzero"` // trash: what was in the folder
 	LikeWas jobStamp   `json:"likeWas,omitzero"`
 
 	Done   bool     `json:"done,omitempty"`
@@ -272,9 +296,13 @@ func prunePlans(dir string) {
 		}
 	}
 	slices.SortFunc(plans, func(a, b *JobPlan) int { return int(max(b.Applied, b.Planned) - max(a.Applied, a.Planned)) })
-	for i, plan := range plans {
-		unused := plan.State == jobPlanned && time.Since(time.Unix(plan.Planned, 0)) > jobUnused
-		if !unused && (i < jobsKept || plan.State == jobRunning) {
+	// counted apart: a helper that plans and plans must not push out what can be undone
+	count := map[bool]int{}
+	for _, plan := range plans {
+		unused := plan.State == jobPlanned
+		count[unused]++
+		old := unused && time.Since(time.Unix(plan.Planned, 0)) > jobUnused
+		if !old && (count[unused] <= jobsKept || plan.State == jobRunning) {
 			continue
 		}
 		log, lockErr := lockJob(plan.ID)
@@ -313,6 +341,9 @@ func newPlan(plan *JobPlan) error {
 			switch {
 			case mode == unix.S_IFDIR:
 				change.Kind = KindDir
+				if change.Do == jobTrash {
+					change.Held = heldIn(change.Path)
+				}
 			case mode == unix.S_IFLNK:
 				change.Kind = KindLink
 			default:
@@ -362,12 +393,7 @@ func checkPlan(plan *JobPlan) error {
 		case jobTrash:
 			ok = hasPath && !hasTo
 		}
-		for _, path := range []string{c.Path, c.To, c.Like} {
-			if path != "" && (!filepath.IsAbs(path) || filepath.Clean(path) != path || jobPlaceWhy(path) != "") {
-				ok = false
-			}
-		}
-		if !ok {
+		if !ok || !inReach(plan, &c) {
 			return errors.New("the plan reaches a place a job may not")
 		}
 		if c.Do == jobRename || c.Do == jobMove || c.Do == jobTrash {
@@ -410,6 +436,14 @@ func checkPlan(plan *JobPlan) error {
 		}
 	}
 	return nil
+}
+
+// inReach tells whether all of a change is in places a job may go.
+func inReach(plan *JobPlan, c *JobChange) bool {
+	return !slices.ContainsFunc([]string{c.Path, c.To, c.Like}, func(path string) bool {
+		return path != "" && (!filepath.IsAbs(path) || filepath.Clean(path) != path ||
+			jobPlaceWhy(path) != "" || jobHiddenWhy(plan.Folder, path) != "")
+	})
 }
 
 // ── Where a job may go ──
@@ -493,6 +527,12 @@ func standardFolders(home string) map[string]bool {
 			folders[filepath.Clean(value)] = true
 		}
 	}
+	// one that is a link counts where it really is too
+	for _, folder := range slices.Collect(maps.Keys(folders)) {
+		if real, err := filepath.EvalSymlinks(folder); err == nil {
+			folders[real] = true
+		}
+	}
 	return folders
 }
 
@@ -503,8 +543,13 @@ func jobFixedWhy(path string) string {
 	if path == home {
 		return "is your home folder"
 	}
-	if standardFolders(home)[path] {
-		return "is one of your standard folders"
+	for folder := range standardFolders(home) {
+		if folder == path {
+			return "is one of your standard folders"
+		}
+		if folder != home && within(folder, path) {
+			return "holds one of your standard folders"
+		}
 	}
 	for _, base := range driveBases() {
 		if filepath.Dir(path) == base {
@@ -552,6 +597,14 @@ func jobResolve(path string) (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, filepath.Base(path)), nil
+}
+
+// disguises tells whether a name holds what makes it read as another: a line
+// break, or a mark that turns the letters around.
+func disguises(name string) bool {
+	return strings.ContainsFunc(name, func(r rune) bool {
+		return unicode.IsControl(r) || r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069
+	})
 }
 
 // jobMayTouch is the one guard every planner uses before it changes a file. It

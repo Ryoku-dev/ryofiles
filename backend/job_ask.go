@@ -258,7 +258,7 @@ func saidDone(plan *JobPlan) string {
 	for _, c := range plan.Changes {
 		if c.Done {
 			count[c.Do]++
-		} else if c.Do == jobMake {
+		} else if c.Do == jobMake && c.Failed != "" { // one not begun has not failed
 			failed++
 		}
 	}

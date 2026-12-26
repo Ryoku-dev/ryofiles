@@ -441,6 +441,13 @@ func smallerWorkDir() (string, func(), *APIError) {
 	if apiErr != nil {
 		return "", nil, apiErr
 	}
+	// what a killed run left; no run takes this long
+	old, _ := filepath.Glob(filepath.Join(normal, ".smaller-*"))
+	for _, left := range old {
+		if info, err := os.Lstat(left); err == nil && time.Since(info.ModTime()) > 3*24*time.Hour {
+			_ = os.RemoveAll(left)
+		}
+	}
 	dir, err := os.MkdirTemp(normal, ".smaller-")
 	if err != nil {
 		return "", nil, apiError(errCache, msgCacheFailed)

@@ -254,6 +254,8 @@ func badName(name, stem, old string) string {
 		return "the new name would be blank"
 	case strings.ContainsAny(name, "/\\\x00"):
 		return "a name cannot hold / or \\"
+	case disguises(name):
+		return "the name would hold signs that nobody can see"
 	case len(name) > maxNameBytes:
 		return "the new name would be too long"
 	case strings.HasPrefix(name, ".") && !strings.HasPrefix(old, "."):
@@ -516,9 +518,6 @@ func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnsw
 		} else if n > 1 {
 			plan.Notes = append(plan.Notes, strconv.Itoa(n)+" "+many)
 		}
-	}
-	if away {
-		plan.Notes = append(plan.Notes, fmt.Sprintf("These files are in %q, not in the folder you have open", filepath.Base(dir)))
 	}
 	note(fromName, "file has no photo date, so the date in its name is used", "files have no photo date, so the date in their name is used")
 	note(fromChanged, "file holds no date, so the day it last changed is used", "files hold no date, so the day they last changed is used")

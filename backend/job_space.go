@@ -335,11 +335,10 @@ func planTrash(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 	}
 
 	var files, folders, inside, big int
-	var elsewhere, project bool
+	var project bool
 	add := func(c JobChange, size int64) {
 		plan.Changes = append(plan.Changes, c)
 		plan.Frees += size
-		elsewhere = elsewhere || !within(c.Path, here.open())
 	}
 	for _, path := range named {
 		// what lies in a named folder goes with it
@@ -421,9 +420,6 @@ func planTrash(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 	if len(found["unpacked"]) > 0 {
 		plan.Notes = append(plan.Notes, "An archive counts as unpacked when the folder beside it holds as many files")
 	}
-	if away || elsewhere {
-		plan.Notes = append(plan.Notes, "Not all of this is in the folder you have open")
-	}
 	if project {
 		plan.Notes = append(plan.Notes, "Some of this belongs to a project. Programs may look for it")
 	}
@@ -469,9 +465,15 @@ func tellSpace(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 	title := fmt.Sprintf("%q holds %s", filepath.Base(dir), roomWords(all.Size))
 	lines = append(lines, title+". Largest first:")
 	show := &JobShow{Title: title, Items: []JobShowItem{}}
-	for _, part := range all.Parts[:min(10, len(all.Parts))] {
-		if part.Size == 0 {
-			break // largest first: the rest is as empty
+	var hidden int64
+	for _, part := range all.Parts {
+		// their names say things about a person, their room is enough
+		if strings.HasPrefix(part.Name, ".") {
+			hidden += part.Size
+			continue
+		}
+		if part.Size == 0 || len(show.Items) == 10 {
+			continue
 		}
 		label, detail := part.Name, roomWords(part.Size)
 		if part.Kind == KindDir {
@@ -479,6 +481,10 @@ func tellSpace(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 		}
 		lines = append(lines, detail+"  "+oneLine(label))
 		show.Items = append(show.Items, JobShowItem{Label: label, Detail: detail, Target: filepath.Join(dir, part.Name)})
+	}
+
+	if hidden > 0 {
+		lines = append(lines, "Hidden files and folders: "+roomWords(hidden))
 	}
 
 	found, err := findTrash(ctx, here, dir, trashWhat, map[string]bool{})

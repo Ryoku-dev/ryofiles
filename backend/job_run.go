@@ -133,6 +133,8 @@ func lookFirst(plan *JobPlan) *APIError {
 				wrong("changed since the preview")
 			} else if !realFolder(filepath.Dir(c.Path)) {
 				wrong("its folder changed since the preview")
+			} else if c.Held != (jobHeld{}) && heldIn(c.Path) != c.Held {
+				wrong("something in it changed since the preview")
 			}
 		}
 		if c.Like != "" {
@@ -290,8 +292,14 @@ func (w *jobWork) trash(ctx context.Context, group []int) *APIError {
 	args := []string{"trash", "--"}
 	want := map[string]bool{}
 	for _, i := range group {
-		args = append(args, w.plan.Changes[i].Path)
-		want[w.plan.Changes[i].Path] = true
+		// again, just before it goes: a long job leaves time for a change
+		c := &w.plan.Changes[i]
+		if now, _, err := stampAt(c.Path); err != nil || now != c.Was || c.Held != (jobHeld{}) && heldIn(c.Path) != c.Held {
+			c.Failed = "changed since the preview"
+			return apiError(errChanged, msgJobChanged)
+		}
+		args = append(args, c.Path)
+		want[c.Path] = true
 	}
 	before := trashEntryPaths(trashRoots())
 	// A cancel waits for the group: a gio killed halfway tells nothing.
@@ -458,6 +466,9 @@ func backJob(ctx context.Context, id string) (JobPlan, *APIError) {
 	if plan.State != jobDone && plan.State != jobRunning {
 		return *plan, apiError(errJobGone, msgJobGone)
 	}
+	if slices.ContainsFunc(plan.Changes, func(c JobChange) bool { return !inReach(plan, &c) }) {
+		return *plan, apiError(errBadRequest, msgJobRefused)
+	}
 	if plan.State == jobRunning {
 		recoverDone(plan, true)
 	}
@@ -509,13 +520,8 @@ func recoverDone(plan *JobPlan, killed bool) {
 				c.Done = true
 				continue
 			}
-			// a ring of names steps one aside, and may have stopped there
-			entries, _ := os.ReadDir(filepath.Dir(c.Path))
-			for _, entry := range entries {
-				aside := filepath.Join(filepath.Dir(c.Path), entry.Name())
-				if strings.HasPrefix(entry.Name(), ".ryofiles-name-") && has(aside, c.Was) {
-					c.Done, c.Now = true, aside
-				}
+			if aside := steppedAside(c); aside != "" {
+				c.Done, c.Now = true, aside
 			}
 		case jobTrash:
 			if at := sameAmong(trashed[c.Path], c.Was, c.Kind); at != "" {
@@ -526,8 +532,33 @@ func recoverDone(plan *JobPlan, killed bool) {
 			if info, err := os.Lstat(c.To); killed && err == nil && info.IsDir() {
 				c.Done = true
 			}
+		case jobMake:
+			// The name was free when the job began, so a file from after that is
+			// the copy, made just before the kill.
+			var at unix.Stat_t
+			if killed && unix.Lstat(c.To, &at) == nil && at.Mode&unix.S_IFMT == unix.S_IFREG && at.Ctim.Sec >= plan.Applied &&
+				(c.Most == 0 || at.Size <= c.Most) {
+				c.Made, _, _ = stampAt(c.To)
+				c.Done = true
+			}
 		}
 	}
+}
+
+// steppedAside finds a file that a ring of new names put aside for a moment and
+// that was left there by a kill, on the way there or back.
+func steppedAside(c *JobChange) string {
+	entries, _ := os.ReadDir(filepath.Dir(c.Path))
+	for _, entry := range entries {
+		if !strings.HasPrefix(entry.Name(), ".ryofiles-name-") {
+			continue
+		}
+		aside := filepath.Join(filepath.Dir(c.Path), entry.Name())
+		if now, _, err := stampAt(aside); err == nil && c.Was.Ino != 0 && now.Ino == c.Was.Ino {
+			return aside
+		}
+	}
+	return ""
 }
 
 // undo takes back the done changes, newest first, and answers how many stay.
@@ -579,6 +610,11 @@ func undo(ctx context.Context, plan *JobPlan) (left int) {
 			}
 		}
 		if c.Do == jobRename {
+			if now, _, err := stampAt(c.To); err != nil || now.Ino != c.Was.Ino {
+				if aside := steppedAside(c); aside != "" {
+					c.Now = aside
+				}
+			}
 			renames = append(renames, c)
 			continue
 		}
@@ -623,15 +659,24 @@ func there(c *JobChange, at string) string {
 		return "something else has that name now"
 	case movedAside(c, at):
 		return "was given another name since"
+	case !stillOurs(c, at):
+		return "was replaced since, so it stays"
 	case !realFolder(filepath.Dir(c.Path)):
 		return "the folder it was in is gone"
 	}
 	return ""
 }
 
+// stillOurs tells whether at is the file the job moved. Many editors save into a
+// new file, which looks the same as another file put there: both stay. Some
+// drives number their files anew when they are mounted, so size and date do too.
+func stillOurs(c *JobChange, at string) bool {
+	now, _, err := stampAt(at)
+	return err == nil && (now.Ino == c.Was.Ino || now.Size == c.Was.Size && now.Time == c.Was.Time)
+}
+
 // movedAside tells that another file has the new name and ours still lies
-// beside it: the person shuffled them. A file that was edited has a new inode
-// too, but then the old one is gone, or kept as a backup.
+// beside it: the person shuffled them.
 func movedAside(c *JobChange, at string) bool {
 	if now, _, err := stampAt(at); err != nil || now.Ino == c.Was.Ino {
 		return false

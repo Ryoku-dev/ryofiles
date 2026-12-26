@@ -24,9 +24,11 @@ does it. One press puts everything back.
    fails is named and the others stay, since nothing old was touched.
 5. **Nothing is written over and nothing is deleted.** Away means the Trash.
 6. **Every job can be put back**, also after the window was closed or the backend was
-   killed halfway. What the person changed since then is left alone and named.
+   killed halfway. What the person changed since then is left alone and named, also a
+   file an editor saved anew: it cannot be told from another file under that name.
 7. **A job stays where the person is**: the open folder and what is chosen in it. A
-   folder elsewhere has to be named, and the plan then says that it is elsewhere.
+   folder elsewhere has to be named, and the plan then says that it is elsewhere. A
+   row names the way to a file that is not directly in the plan's folder.
 8. **Never in the way of programs**: no system folders, no hidden files unless that
    folder is the open one, never a project taken apart, never a download that runs.
 9. Plain words, no paths of others, and no words out of files: a tool tells names,
@@ -56,6 +58,10 @@ Plans lie in `$XDG_STATE_HOME/ryofiles/jobs`, one JSON file each and beside it a
 of what is done, one line for each change.
 
 ## By hand
+
+`tests/jobs.py BACKEND FOLDER` walks every tool in a home of its own and compares the
+files before and after. `tests/jobs-killed.py` kills jobs, and their undo, halfway.
+
 
 A package takes `ryofiles --ask VERB`. In a checkout it is
 `backend/ryofiles-backend ask VERB`.

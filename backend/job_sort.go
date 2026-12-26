@@ -112,7 +112,7 @@ var sortTool = jobTool{
 
 func folderName(name string) error {
 	if strings.TrimSpace(name) != name || name == "" || name == ".." || strings.HasPrefix(name, ".") ||
-		strings.ContainsAny(name, "/\\\x00") || len(name) > maxNameBytes {
+		strings.ContainsAny(name, "/\\\x00") || disguises(name) || len(name) > maxNameBytes {
 		return fmt.Errorf("%q cannot be the name of a folder", name)
 	}
 	return nil
@@ -391,9 +391,6 @@ func planSort(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer
 		verb = "moves"
 	}
 	plan.Says = fmt.Sprintf("%s %s into %s", counted(moved, "file", "files"), verb, counted(len(into), "folder", "folders"))
-	if away {
-		plan.Notes = append(plan.Notes, fmt.Sprintf("These files are in %q, not in the folder you have open", filepath.Base(dir)))
-	}
 	if numbered > 0 {
 		plan.Notes = append(plan.Notes, counted(numbered, "name is taken already, so a number is added", "names are taken already, so a number is added"))
 	}

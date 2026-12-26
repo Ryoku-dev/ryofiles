@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Ryofiles contributors
 # SPDX-License-Identifier: GPL-3.0-only
-"""Kill or stop a running file job at random moments, then put it back.
+"""Kill or stop a running file job at random moments, then put it back, which is
+killed too every third time and asked again.
 
 usage: jobs-killed.py BACKEND FOLDER TOOL ARGUMENTS [ROUNDS]
 FOLDER is emptied first. Every file must come back as it was, however far the job got.
@@ -42,7 +43,7 @@ def ask(*a):
 
 
 random.seed(4)
-before, halfway, took = snap(), 0, None
+before, halfway, undone, took = snap(), 0, 0, None
 for n in range(rounds):
     planned = ask("call", "--folder", folder, tool, args)
     if planned.returncode:
@@ -55,11 +56,18 @@ for n in range(rounds):
         took = time.time() - start
     else:
         time.sleep(random.uniform(0.01, took))
-        run.send_signal(signal.SIGKILL if n % 2 else signal.SIGTERM)
+        if n % 3:  # the others run through, so that there is all of it to put back
+            run.send_signal(signal.SIGKILL if n % 2 else signal.SIGTERM)
         run.communicate()
     state = json.loads(ask("show", job).stdout)["state"]
     halfway += state == "running"
     if state != "planned":
+        if n % 3 == 0:
+            run = subprocess.Popen([backend, "ask", "undo", job], env=env, stdout=subprocess.DEVNULL)
+            time.sleep(random.uniform(0.005, took * 0.7))
+            run.kill()
+            run.wait()
+            undone += json.loads(ask("show", job).stdout)["state"] != "back"
         back = ask("undo", job)
         while "being worked on" in back.stdout:  # the gio of a killed job still runs
             time.sleep(0.02)
@@ -68,4 +76,4 @@ for n in range(rounds):
     if after != before:
         print("missing", sorted(before.keys() - after.keys())[:4], "extra", sorted(after.keys() - before.keys())[:4])
         sys.exit(1)
-print(f"{tool}: {rounds} rounds, {halfway} killed halfway, every file came back")
+print(f"{tool}: {rounds} rounds, {halfway} killed halfway, {undone} while put back, every file came back")

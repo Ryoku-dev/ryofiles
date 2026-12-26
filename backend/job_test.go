@@ -693,28 +693,22 @@ func TestGioHoldsTheLockOfItsJob(t *testing.T) {
 	old := gioBin
 	t.Cleanup(func() { gioBin = old })
 	gioBin = b.path("gio")
-	if err := os.WriteFile(gioBin, []byte("#!/bin/sh\ntouch \"$0.runs\"; sleep 0.5\n"), 0o700); err != nil {
+	// it leaves something running, as a gio is left by a kill
+	if err := os.WriteFile(gioBin, []byte("#!/bin/sh\nsleep 0.5 &\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	log, lockErr := lockJob(id)
 	if lockErr != nil {
 		t.Fatal(lockErr)
 	}
-	ended := make(chan error)
-	go func() { ended <- runGio(context.WithValue(context.Background(), gioLock{}, log), "trash") }()
-	for {
-		if _, err := os.Stat(gioBin + ".runs"); err == nil {
-			break
-		}
-		time.Sleep(time.Millisecond)
+	if err := runGio(context.WithValue(context.Background(), gioLock{}, log), "trash"); err != nil {
+		t.Fatal(err)
 	}
 	log.Close() // as a kill does
 	if _, err := lockJob(id); err == nil || err.Code != errBusy {
 		t.Fatal("free while gio runs")
 	}
-	if err := <-ended; err != nil {
-		t.Fatal(err)
-	}
+	time.Sleep(time.Second)
 	if again, err := lockJob(id); err != nil {
 		t.Fatal(err)
 	} else {

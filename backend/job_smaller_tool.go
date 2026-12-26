@@ -179,9 +179,6 @@ func planSmallerTool(ctx context.Context, here jobHere, raw json.RawMessage) (jo
 	}
 	plan.Says = counted(n, "smaller copy", "smaller copies") + ", " + rule + sizeWords(limit)
 	plan.Notes = []string{"The files you have stay as they are"}
-	if away {
-		plan.Notes = append(plan.Notes, fmt.Sprintf("These files are in %q, not in the folder you have open", filepath.Base(dir)))
-	}
 	if len(without) > 0 {
 		names := oneLine(without[0])
 		if len(without) > 1 {
