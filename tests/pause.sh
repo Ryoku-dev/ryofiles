@@ -15,11 +15,11 @@ at="$scratch/home"
 printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"],"historyIndex":0}]}\n' "$at/K" "$at/K" > "$scratch/config/ryofiles/session.json"
 printf 'keep\n' > "$at/K/keep.txt"
 for name in a b c; do printf '%s\n' "$name" > "$at/src/small/$name.txt"; done
-# sixty thousand empty files take a second or two to copy, and weigh nothing
+# a hundred thousand empty files take seconds to copy also on a fast PC, and weigh nothing
 python3 - "$at/src/big" <<'PY'
 import os, sys
 root = sys.argv[1]
-for d in range(50):
+for d in range(85):
     os.makedirs(f"{root}/d{d}")
     for f in range(1200):
         open(f"{root}/d{d}/f{f}", "w").close()

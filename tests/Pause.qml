@@ -66,7 +66,7 @@ ShellRoot {
                 tryCompare(main.Window.window, "active", true);
                 bar = findChild(main, "searchBar");
                 wait(400);
-                const WHOLE = 60000;
+                const WHOLE = 102000;
 
                 // 1. A big copy is paused by its button: it holds still and says so.
                 const a = copy("big", "D1");
