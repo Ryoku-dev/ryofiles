@@ -2094,6 +2094,7 @@ DesignScope {
     // Where the person is, as the helper is told. mode "draws": a plan can be shown here.
     function askContext() {
         const at = askButton.mapToItem(null, 0, 0);
+        Backend.leaves = true; // the list of chosen files
         return {
             path: window.atTrash ? Protocol.trashLocation : window.workPath,
             paths: window.atBeside ? besidePane.chosen : Selection.visibleOnly(window.selectedPaths, window.visiblePaths()),
@@ -3512,6 +3513,12 @@ DesignScope {
         function onStarted() {
             window.watchedPath = "";
             if (window.usingBackend) window.syncWatch();
+            // nobody said what became of the plan while there was no backend
+            const id = window.planView ? window.planView.id : "";
+            if (id !== "") Backend.operation("jobView", { name: id }, (ok, code, message, result) => {
+                const state = ok ? result.state : code === "backend_exit" ? "planned" : "gone";
+                if (state !== "planned") Backend.jobChanged(id, state === "halted" ? "running" : state);
+            });
         }
         function onFailed(code, message, kind) {
             // No failure may put fake rows in the pane. A broken thumbnail,

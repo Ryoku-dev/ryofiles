@@ -82,6 +82,12 @@ for line in sys.stdin.buffer:
     if cmd == "jobAsk":
         reply(request, {"status": "open", "said": ""})
         say(b'{"id":0,"event":"job","job":"ASKED","state":"planned"}\n')
+    elif cmd == "jobCrash":  # the yes came while there was no backend
+        done = view(request["name"])
+        apply(done)
+        with open(os.path.join(views, request["name"] + ".json"), "w", encoding="utf-8") as f:
+            json.dump(dict(done, state="done"), f)
+        os._exit(1)
     elif cmd == "jobView":
         said = view(request["name"])
         if request["name"] == "KILLED" and killed:

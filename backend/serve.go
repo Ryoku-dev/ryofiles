@@ -291,6 +291,7 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 	defer plans.close()
 	defer dropHere(windowToken)
 	go clearOldLooks()
+	go dropOldHeres()
 	defer dropLooks()
 	wrapped := func(ctx context.Context, req Request) (any, *APIError) {
 		switch req.Cmd {

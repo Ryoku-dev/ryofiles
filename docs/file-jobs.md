@@ -136,8 +136,14 @@ read again for each call.
 The window's backend has one random token of 12 letters. A context made for
 that window carries it in `data.window` beside `data.here` (the snapshot
 `$XDG_RUNTIME_DIR/ryofiles/here-<token>.json`, mode 0600, removed when the
-backend ends) and `data.draws`. A plan keeps the token. The token gives no
+window closes; one a killed window left goes a day later) and `data.draws`. A plan keeps the token. The token gives no
 right: it only says which window hears of the plan.
+
+Closing the window while a job is taken back or done again lets that end first,
+for up to 5 seconds. An ordinary move of many files is not waited for: the window
+sends its files a few at a time, so what was not sent stays where it was, and
+nothing is lost. A backend that had to be started again looks what became of the
+plan that is drawn.
 
 `ask context` asks the running window with `qs ipc ... call files context`. The
 window answers one JSON line `{path, paths, name, mode, box, window}`; `window`

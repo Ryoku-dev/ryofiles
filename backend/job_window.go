@@ -89,6 +89,21 @@ func dropHere(window string) {
 	}
 }
 
+// dropOldHeres takes away what a window that was killed left behind. One that is
+// still open writes its own anew with every question.
+func dropOldHeres() {
+	pattern, err := herePath("*")
+	if err != nil {
+		return
+	}
+	left, _ := filepath.Glob(pattern)
+	for _, path := range left {
+		if info, err := os.Lstat(path); err == nil && time.Since(info.ModTime()) > 24*time.Hour {
+			_ = os.Remove(path)
+		}
+	}
+}
+
 // saveHere keeps the snapshot whole and private.
 func saveHere(window string, here jobHere) (string, error) {
 	path, err := herePath(window)
@@ -198,6 +213,9 @@ func jobAsk(ctx context.Context, req Request) (any, *APIError) {
 		said = "Oni Helper did not answer"
 	case said == "":
 		said = "Oni Helper could not be opened"
+	case strings.Contains(strings.ToLower(said), "usage:"):
+		// one from before there was anything to ask; Ryoni renews it when it starts
+		said = "Oni Helper is too old for this. Update Ryoni, then close it and open it again"
 	}
 	return AskResult{Status: "failed", Said: said}, nil
 }

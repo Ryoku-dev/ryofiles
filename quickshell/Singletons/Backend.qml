@@ -49,19 +49,21 @@ Singleton {
     }
 
     // Quickshell ends its processes at once. What was taken out of an archive to
-    // be read has to go first, so then the backend may close by itself.
-    property bool _looked: false
+    // be read, or written down for a question, has to go first, and a job that is
+    // taken back or done again ends whole: then the backend may close by itself.
+    property bool leaves: false
     function quit() {
-        if (!backend._looked || !process.running) {
+        const job = Object.values(backend._pending).some(pending => pending.cmd === "jobUndo" || pending.cmd === "jobAgain");
+        if (!backend.leaves && !job || !process.running) {
             Qt.quit();
             return;
         }
+        quitTimer.interval = job ? 5000 : 500;
         quitTimer.start();
         process.stdinEnabled = false;
     }
     Timer {
         id: quitTimer
-        interval: 500
         onTriggered: Qt.quit()
     }
 
@@ -275,7 +277,7 @@ Singleton {
 
     // One file of an archive, put where it can be read and not changed.
     function lookInto(path, name, password, callback, onFailure) {
-        backend._looked = true;
+        backend.leaves = true;
         return backend._send(Protocol.kinds.lookInto, Object.assign({ path: path, name: name }, password ? { text: password } : {}),
             { callback: callback, onFailure: onFailure });
     }
@@ -600,7 +602,7 @@ Singleton {
     // long one is, from 0 to 1.
     function operation(cmd, fields, callback, onPart) {
         const request = Object.assign({ cmd: cmd }, fields);
-        return backend._send(Protocol.kinds.operation, request, { callback: callback, onPart: onPart || null });
+        return backend._send(Protocol.kinds.operation, request, { cmd: cmd, callback: callback, onPart: onPart || null });
     }
 
     // Ask a running operation to stop. Unlike cancel, its callback still runs:

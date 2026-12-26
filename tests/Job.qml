@@ -248,6 +248,15 @@ ShellRoot {
                 Backend.jobChanged("KILLED", "running");
                 tryCompare(main, "undoLabel", I18n.tr("Undo Move"), 5000);
                 tryVerify(() => main.job === null && main.planView === null);
+                // a yes in the moment the backend had to be started again
+                plan("CRASH");
+                Backend.operation("jobCrash", { name: "CRASH" }, () => {});
+                tryVerify(() => main.planView === null && here().includes("crash.jpg"), 5000, here());
+                tryVerify(() => main.operationHistory.undo.slice(-1)[0].id === "CRASH");
+                wait(400);
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => here().includes("IMG_3.jpg"), 5000, here());
+                wait(400);
                 // with the keys in the second folder Ask is about that one
                 main.openBeside(home + "/B");
                 tryCompare(main, "drawer", "beside");

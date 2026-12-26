@@ -70,6 +70,13 @@ func TestJobAskTellsTheHelper(t *testing.T) {
 			t.Fatal(code, result, err)
 		}
 	}
+	// one that does not know ask answers with how it is called
+	bin := os.Getenv("PATH")
+	fakeProgram(t, "oni-helper", `echo "oni-helper: Usage: oni-helper serve | toggle | open" >&2; exit 2`)
+	if result, _ := Handle(req); !strings.HasPrefix(result.(AskResult).Said, "Oni Helper is too old for this. ") {
+		t.Fatal(result)
+	}
+	t.Setenv("PATH", bin)
 	raw, err := os.ReadFile(got)
 	if err != nil {
 		t.Fatal(err)

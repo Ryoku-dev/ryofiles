@@ -288,7 +288,8 @@ before; Redo in the window (`jobAgain`) is that yes, and only for the very files
 the job was planned with.
 
 - The snapshot of folder and choice lies only in `$XDG_RUNTIME_DIR/ryofiles`
-  (0700), written beside and renamed, 0600, and is removed with the backend.
+  (0700), written beside and renamed, 0600, and is removed when the
+  window closes. One a killed window left goes at a later start, after a day.
 - The window's token is no secret and gives no right. The token a window reports
   to `ask context` must look like one before it names a file.
 - `jobView`, `jobUndo` and `jobAgain` answer only for plans with this window's
