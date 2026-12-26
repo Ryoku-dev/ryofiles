@@ -93,7 +93,12 @@ func smaller(t *testing.T, path string, most int64) (string, *JobMaking) {
 	}
 	to := strings.TrimSuffix(path, filepath.Ext(path)) + " small" + ending
 	var told int64
-	ctx := withProgress(context.Background(), func(done, total int64) { told = done })
+	ctx := withProgress(context.Background(), func(done, total int64) {
+		if video, _, _ := filmCodecs(); done < told && video == "libx264" {
+			t.Errorf("the count went back from %d to %d", told, done)
+		}
+		told = done
+	})
 	landed, apiErr := makeSmallerFile(ctx, JobChange{Do: jobMake, Path: path, To: to, Most: most, How: how})
 	if apiErr != nil {
 		t.Fatalf("make %+v: %v", how, apiErr)
@@ -240,6 +245,15 @@ func TestSmallerFilm(t *testing.T) {
 }
 
 // Fedora's ffmpeg has no libx264.
+// a clip of two seconds came out at twice the limit and was made again, and the
+// person saw 99% become 50%
+func TestSmallerShortFilmIsMadeOnce(t *testing.T) {
+	needMedia(t)
+	path := filepath.Join(smallerFolder(t), "clip.mp4")
+	makeInput(t, path, "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=60,noise=alls=9:allf=t", "-t", "2", "-c:v", "libx264", "-preset", "ultrafast", "-qp", "12")
+	smaller(t, path, 5_000_000)
+}
+
 func TestSmallerFilmWithoutX264(t *testing.T) {
 	needMedia(t)
 	if !listEncoders()["libvpx-vp9"] || !listEncoders()["libopus"] {

@@ -752,6 +752,10 @@ func encodeFilm(ctx context.Context, source, out, name string, how JobMaking, me
 	switch video {
 	case "libx264":
 		common = append(common, "-preset", "medium")
+		// a clip of a few seconds gives it no time to even out, and comes out twice the size
+		if how.Seconds < 5 {
+			common = append(common, "-maxrate", rate, "-bufsize", rate)
+		}
 	case "libopenh264":
 		common = append(common, "-maxrate", rate)
 	case "libvpx-vp9":
