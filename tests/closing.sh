@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # The window is closed while a job is done again: it ends whole, and the list of
-# chosen files a question left goes too. An Oni Helper from before Ask is named.
+# chosen files a question left goes too, also when Oni Helper is still answering.
+# An Oni Helper from before Ask is named.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
@@ -23,14 +24,16 @@ cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Closing.qml; } > "$scratch/quickshell/shell.qml"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 
-env -i PATH="$scratch/bin:$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
-    XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state" \
-    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software RYOFILES_AUTOUPDATE=0 \
-    LITHIC_DESIGN="${LITHIC_DESIGN:-lithic}" LITHIC_MODE="${LITHIC_MODE:-dark}" \
-    timeout 60 "${RYOKU_QS:-qs}" -p "$scratch/quickshell" 2>&1 | tee "$scratch/log"
-
-grep -q 'Closing passed' "$scratch/log"
-if grep -E 'TypeError|ReferenceError|Binding loop' "$scratch/log"; then exit 1; fi
+window() {
+    env -i PATH="$scratch/bin:$PATH" HOME="$scratch/home" LANG=C.UTF-8 ASK_AND_CLOSE="${1:-}" \
+        XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state" \
+        QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software RYOFILES_AUTOUPDATE=0 \
+        LITHIC_DESIGN="${LITHIC_DESIGN:-lithic}" LITHIC_MODE="${LITHIC_MODE:-dark}" \
+        timeout 60 "${RYOKU_QS:-qs}" -p "$scratch/quickshell" 2>&1 | tee "$scratch/log"
+    grep -q 'Closing passed' "$scratch/log"
+    if grep -E 'TypeError|ReferenceError|Binding loop' "$scratch/log"; then exit 1; fi
+}
+window
 sleep 0.5
 new=$(find "$at" -name 'n *.txt' | wc -l)
 echo "$new of 3000 files have the new name"
@@ -38,3 +41,15 @@ echo "$new of 3000 files have the new name"
 left=$(ls "$scratch/runtime/ryofiles")
 echo "left: $left"
 [[ $left == here-NEWWINDOW234.json ]]
+
+# nothing runs but the question: answered at once, and not answered yet
+for takes in 0 3; do
+    seen="$scratch/seen$takes"
+    printf '#!/bin/sh\nls "$XDG_RUNTIME_DIR/ryofiles" > "%s"\nexec sleep %s\n' "$seen" "$takes" > "$scratch/bin/oni-helper"
+    window "$seen"
+    sleep 1
+    [[ $(grep -c '^here-' "$seen") == 2 ]] || { echo "no list was made"; exit 1; }
+    left=$(ls "$scratch/runtime/ryofiles")
+    echo "Oni Helper takes $takes s, left: $left"
+    [[ $left == here-NEWWINDOW234.json ]]
+done

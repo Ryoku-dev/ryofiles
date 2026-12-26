@@ -24,11 +24,24 @@ ShellRoot {
                 tool.running = true;
             }
         }
+        FileView {
+            id: started
+            path: Quickshell.env("ASK_AND_CLOSE") || ""
+            blockLoading: true
+            printErrors: false
+        }
         Timer {
             property int step: 0
             readonly property string first: main.shownFiles.length === 3000 ? main.shownFiles[0].name[0] : ""
             // until, and then
-            readonly property var steps: [
+            // closed soon after a question: when Oni Helper was started
+            readonly property var steps: Quickshell.env("ASK_AND_CLOSE") ? [
+                [() => first === "n" && Backend.windowToken !== "", () => main.ask()],
+                [() => started.text() !== "", () => {
+                    console.log("Closing passed");
+                    Backend.quit();
+                }]
+            ] : [
                 [() => first === "f" && main.usingBackend, () => main.ask()],
                 [() => main.notice.startsWith("Oni Helper is too old for this."), () => tool.run(["call", "files_rename", '{"pattern":"n {nnnn}"}'])],
                 [() => main.planView && !tool.running, () => tool.run(["apply", main.planView.id])],
@@ -40,7 +53,7 @@ ShellRoot {
                 }]
             ]
             interval: 100; repeat: true; running: step < steps.length
-            onTriggered: if (steps[step][0]()) steps[step++][1]()
+            onTriggered: { started.reload(); if (steps[step][0]()) steps[step++][1](); }
         }
     }
 }

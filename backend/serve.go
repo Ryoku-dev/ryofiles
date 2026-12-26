@@ -408,6 +408,14 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 		}
 	}
 	s.pauseEnds()
+	// a question nobody waits for any more, and the list it left
+	s.active.Range(func(_, value any) bool {
+		if entry := value.(*activeRequest); entry.kind == "jobAsk" {
+			entry.cancel()
+		}
+		return true
+	})
+	dropHere(windowToken)
 	close(jobs)
 	close(long)
 	s.thumbs.close()
