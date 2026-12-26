@@ -113,6 +113,8 @@ type spaceWalk struct {
 	asked, root string
 	// files by their length, when copies are looked for
 	alike map[int64][]SpaceFile
+	// the small ones of the folder itself too
+	alikeAll bool
 }
 
 func newSpaceWalk(ctx context.Context) *spaceWalk {
@@ -293,7 +295,7 @@ func (w *spaceWalk) read(path string, above []*spaceNode) bool {
 				size = 0
 			}
 		}
-		if w.alike != nil && size > 0 && st.Size >= copiesLeast && entry.Type().IsRegular() {
+		if w.alike != nil && size > 0 && (st.Size >= copiesLeast || w.alikeAll && path == w.root) && entry.Type().IsRegular() {
 			w.mu.Lock()
 			w.alike[st.Size] = append(w.alike[st.Size], SpaceFile{Path: filepath.Join(path, entry.Name()), Kind: kind, Size: st.Size, Modified: st.Mtim.Sec})
 			w.mu.Unlock()

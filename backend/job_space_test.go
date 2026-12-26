@@ -63,6 +63,29 @@ func TestTrashCopies(t *testing.T) {
 	b.whole(plan)
 }
 
+// Who sees two of a small picture side by side means those too, but not the
+// small files that programs keep further down.
+func TestTrashSmallCopies(t *testing.T) {
+	b := newJobBox(t)
+	same := func(names ...string) {
+		for i, name := range names {
+			b.write(name)
+			when := time.Now().Add(time.Duration(i-9) * time.Hour)
+			if err := errors.Join(os.WriteFile(b.path(name), []byte("one small picture"), 0o600), os.Chtimes(b.path(name), when, when)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	same("d/a.jpg", "d/a (1).jpg", "d/WhatsApp picture.jpg", "d/deep/a.jpg")
+	answer, err := b.tool("files_trash", "d", nil, map[string]any{"what": "copies"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := b.planned(answer.Plan); !slices.Equal(got, []string{"trash d/WhatsApp picture.jpg", "trash d/a (1).jpg"}) {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestTrashOldDownloads(t *testing.T) {
 	b := newJobBox(t)
 	b.write("Downloads/a.deb", "Downloads/b.AppImage", "Downloads/c.pkg.tar.zst", "Downloads/game/game.exe", "Documents/d.iso",

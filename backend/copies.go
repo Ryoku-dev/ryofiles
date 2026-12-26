@@ -43,8 +43,14 @@ type AlikeResult struct {
 // copiesIn finds files that are the same byte for byte. Hidden folders and those
 // that programs fill are left alone: what lies there twice is meant to.
 func copiesIn(ctx context.Context, path string) (CopiesResult, *APIError) {
+	return copiesFrom(ctx, path, false)
+}
+
+// copiesFrom with all takes the small files of the folder itself too, and tells
+// of every copy: who sees two of a picture side by side means those.
+func copiesFrom(ctx context.Context, path string, all bool) (CopiesResult, *APIError) {
 	walk := newSpaceWalk(ctx)
-	walk.alike = map[int64][]SpaceFile{}
+	walk.alike, walk.alikeAll = map[int64][]SpaceFile{}, all
 	clean, _, apiErr := walk.start(path)
 	if apiErr != nil {
 		return CopiesResult{}, apiErr
@@ -79,10 +85,14 @@ func copiesIn(ctx context.Context, path string) (CopiesResult, *APIError) {
 	slices.SortFunc(result.Groups, func(a, b CopyGroup) int {
 		return compareSpace(a.Size*int64(len(a.Files)-1), b.Size*int64(len(b.Files)-1), a.Files[0].Path, b.Files[0].Path)
 	})
-	result.Groups = result.Groups[:min(copiesMost, len(result.Groups))]
+	groups, each := copiesMost, copiesEach
+	if all {
+		groups, each = maxRenames, maxRenames
+	}
+	result.Groups = result.Groups[:min(groups, len(result.Groups))]
 	for i := range result.Groups {
 		files := result.Groups[i].Files
-		files = files[:min(copiesEach, len(files))]
+		files = files[:min(each, len(files))]
 		for n := range files {
 			files[n].Path = walk.named(files[n].Path)
 		}

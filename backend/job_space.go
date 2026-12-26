@@ -214,7 +214,7 @@ func findTrash(ctx context.Context, here jobHere, dir string, what []string, gon
 				}
 			}
 		case "copies":
-			copies, apiErr := copiesIn(ctx, dir)
+			copies, apiErr := copiesFrom(ctx, dir, true)
 			if apiErr != nil {
 				return nil, errors.New(apiErr.Message)
 			}
@@ -324,7 +324,7 @@ func fromPlace(place string) string {
 var trashTool = jobTool{
 	name:  "files_trash",
 	title: "Move to the Trash",
-	says: "Plans moving files to the Trash, never deleting. Give files, or what: copies (same file twice of 1 MB up, one stays), " +
+	says: "Plans moving files to the Trash, never deleting. Give files, or what: copies (same file twice, one stays), " +
 		"unpacked (archives already unpacked), installers (old ones in Downloads), unfinished (old downloads).",
 	schema: object(map[string]any{
 		"files":  list("string", jobFilesSay),
