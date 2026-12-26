@@ -49,7 +49,7 @@ ShellRoot {
         target: "files"
         function open(path: string): void { if (stage.main) stage.main.openFromOutside(path); }
         // where the person is, for `ryofiles ask context`; "" until the window is up
-        function context(): string { return stage.main ? JSON.stringify(stage.main.askContext()) : ""; }
+        function context(): string { return stage.main ? JSON.stringify(Object.assign(stage.main.askContext(), { window: Backend.windowToken })) : ""; }
     }
 
     Component.onCompleted: Quickshell.watchFiles = Update.reloads(Quickshell.shellDir, root.configHome)
