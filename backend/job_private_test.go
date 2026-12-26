@@ -47,18 +47,37 @@ func TestFindCannotSpellOutAText(t *testing.T) {
 
 func TestNoToolNamesTheAccount(t *testing.T) {
 	b := newJobBox(t)
-	b.write("Documents/Work/a.txt", "Documents/Work/a copy.txt", "Pictures/x.jpg")
-	here := jobHere{Folder: b.path("Documents/Work")}
-	s := &mcpServer{here: func() (jobHere, error) { return here, nil }}
-	if said := s.instructions(); strings.Contains(said, b.home) || !strings.Contains(said, `"~/Documents/Work"`) {
-		t.Error(said)
-	}
-	for tool, args := range map[string]string{
-		"files_look": `{}`, "files_find": `{"folder":"~","words":["jpg"]}`, "files_space": `{"folder":"~"}`,
-		"files_rename": `{"files":["~/Pictures/x.jpg"],"pattern":"y"}`, "files_sort": `{"by":"kind"}`, "files_trash": `{"files":["a.txt"]}`,
-	} {
-		if answer, err := runTool(context.Background(), here, tool, []byte(args)); err != nil || strings.Contains(answer.Text, b.home) {
-			t.Error(tool, err, answer.Text)
+	const account = "annasaccount"
+	b.write(account+"/Documents/Work/a.txt", account+"/Documents/Work/a copy.txt", account+"/Pictures/x.jpg", account+"/loose.pdf")
+	b.home = b.path(account)
+	t.Setenv("HOME", b.home)
+	for _, open := range []string{"Documents/Work", ""} {
+		here := jobHere{Folder: b.path(open)}
+		s := &mcpServer{here: func() (jobHere, error) { return here, nil }}
+		if said := s.instructions(); strings.Contains(said, account) || !strings.Contains(said, `"~`) {
+			t.Error(said)
+		}
+		answers := 0
+		for _, call := range [][2]string{
+			{"files_look", `{}`}, {"files_look", `{"folder":"~"}`}, {"files_look", `{"folder":"~/none"}`}, {"files_look", `{"folder":"/etc"}`},
+			{"files_find", `{"folder":"~","words":["jpg"]}`}, {"files_find", `{"folder":"~","words":["nothing"]}`}, {"files_space", `{"folder":"~"}`},
+			{"files_rename", `{"files":["~/Pictures/x.jpg"],"pattern":"y"}`}, {"files_rename", `{"files":["~"],"pattern":"y"}`}, {"files_rename", `{"files":["none"],"pattern":"y"}`},
+			{"files_sort", `{"by":"kind"}`}, {"files_sort", `{"by":"kind","folder":"~"}`}, {"files_smaller", `{"files":["~"]}`}, {"files_smaller", `{"files":["~/loose.pdf"]}`},
+			{"files_trash", `{"files":["a.txt"]}`}, {"files_trash", `{"files":["~","~/loose.pdf"]}`}, {"files_trash", `{"files":["~/Documents"]}`}, {"files_trash", `{"what":["copies"],"folder":"~"}`},
+		} {
+			answer, err := runTool(context.Background(), here, call[0], []byte(call[1]))
+			said := answer.Text
+			if err != nil {
+				said = err.Error()
+			} else {
+				answers++
+			}
+			if strings.Contains(said, account) {
+				t.Errorf("%s %s: %s", call[0], call[1], said)
+			}
+		}
+		if answers < 8 {
+			t.Error("only", answers, "calls worked")
 		}
 	}
 	if got := placeName("/media/STICK/Photos"); got != "STICK/Photos" {

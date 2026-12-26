@@ -242,7 +242,7 @@ func runLook(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return jobAnswer{}, fmt.Errorf("the folder %q cannot be opened", filepath.Base(dir))
+		return jobAnswer{}, fmt.Errorf("the folder %q cannot be opened", shownName(dir))
 	}
 	most := min(a.Most, lookMost)
 	if most <= 0 {
@@ -292,7 +292,7 @@ func runLook(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 		size[it.kind] += it.size
 	}
 	folders := count["folder"]
-	head := fmt.Sprintf("%q: %s and %s", filepath.Base(dir), counted(len(all)-folders, "file", "files"), counted(folders, "folder", "folders"))
+	head := fmt.Sprintf("%q: %s and %s", shownName(dir), counted(len(all)-folders, "file", "files"), counted(folders, "folder", "folders"))
 	if a.Match != "" {
 		head += fmt.Sprintf(" matching %q", a.Match)
 	}
@@ -496,7 +496,7 @@ func runFind(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 		return jobAnswer{}, ctx.Err()
 	}
 	if err != nil {
-		return jobAnswer{}, fmt.Errorf("the folder %q cannot be opened", filepath.Base(dir))
+		return jobAnswer{}, fmt.Errorf("the folder %q cannot be opened", shownName(dir))
 	}
 	newer := func(x, y *findHit) int { return cmp.Or(y.when.Compare(x.when), cmp.Compare(x.path, y.path)) }
 	slices.SortFunc(hits, newer)
@@ -518,7 +518,7 @@ func runFind(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 	if !all {
 		notes = append(notes, "Too many files to look at all of them.")
 	}
-	where := oneLine(filepath.Base(dir))
+	where := oneLine(shownName(dir))
 	if len(hits) == 0 {
 		hint := "Try other words."
 		switch {

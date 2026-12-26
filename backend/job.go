@@ -336,7 +336,7 @@ func newPlan(plan *JobPlan) error {
 		if change.Path != "" {
 			was, mode, err := stampAt(change.Path)
 			if err != nil {
-				return fmt.Errorf("%s is not there any more", filepath.Base(change.Path))
+				return fmt.Errorf("%s is not there any more", shownName(change.Path))
 			}
 			if change.Was == (jobStamp{}) {
 				change.Was = was
@@ -357,7 +357,7 @@ func newPlan(plan *JobPlan) error {
 		if change.Like != "" && change.LikeWas == (jobStamp{}) {
 			was, _, err := stampAt(change.Like)
 			if err != nil {
-				return fmt.Errorf("%s is not there any more", filepath.Base(change.Like))
+				return fmt.Errorf("%s is not there any more", shownName(change.Like))
 			}
 			change.LikeWas = was
 		}
@@ -415,10 +415,10 @@ func checkPlan(plan *JobPlan) error {
 		}
 		if c.Do == jobRename || c.Do == jobMove || c.Do == jobTrash {
 			if moving[c.Path] {
-				return fmt.Errorf("%s is named twice", filepath.Base(c.Path))
+				return fmt.Errorf("%s is named twice", shownName(c.Path))
 			}
 			if why := jobFixedWhy(c.Path); why != "" {
-				return fmt.Errorf("%s %s", filepath.Base(c.Path), why)
+				return fmt.Errorf("%s %s", shownName(c.Path), why)
 			}
 			moving[c.Path], renamed[c.Path] = true, c.Do == jobRename
 		}
@@ -710,7 +710,7 @@ func (h jobHere) folder(arg string) (dir string, away bool, err error) {
 		why = jobHiddenWhy(open, dir)
 	}
 	if why != "" {
-		return "", false, fmt.Errorf("the folder %q %s, so it is left alone", filepath.Base(dir), why)
+		return "", false, fmt.Errorf("the folder %q %s, so it is left alone", shownName(dir), why)
 	}
 	return dir, dir != open, nil
 }
@@ -724,7 +724,7 @@ func (h jobHere) files(dir, folderArg string, names []string) ([]string, error) 
 	if len(names) == 0 {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
-			return nil, fmt.Errorf("the folder %q cannot be opened", filepath.Base(dir))
+			return nil, fmt.Errorf("the folder %q cannot be opened", shownName(dir))
 		}
 		var paths []string
 		for _, entry := range entries {
@@ -784,7 +784,7 @@ func (h jobHere) picks(dir, folderArg string) bool {
 
 // jobFile finds one named file. One that is not there is told, never skipped.
 func jobFile(dir, name string) (string, error) {
-	missing := fmt.Errorf("there is no file called %q in %q", name, filepath.Base(dir))
+	missing := fmt.Errorf("there is no file called %q in %q", name, shownName(dir))
 	path := name
 	switch {
 	case name == "" || slices.Contains(strings.Split(name, "/"), ".."):

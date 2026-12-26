@@ -271,6 +271,15 @@ func seenFrom(dir, path string) string {
 	return oneLine(placeName(path))
 }
 
+// shownName is the name of a file or folder in a sentence. The home folder is
+// called after the account, so it is only "Home".
+func shownName(path string) string {
+	if path == realHome() {
+		return "Home"
+	}
+	return filepath.Base(path)
+}
+
 // placeName is a place as the person would write it. The whole path would tell
 // a model the name of their account.
 func placeName(path string) string {
@@ -478,7 +487,7 @@ func tellSpace(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 	if unix.Statfs(dir, &disk) == nil {
 		lines = append(lines, fmt.Sprintf("Free on this disk: %s of %s", roomWords(int64(disk.Bavail)*disk.Bsize), roomWords(int64(disk.Blocks)*disk.Bsize)))
 	}
-	title := fmt.Sprintf("%q holds %s", filepath.Base(dir), roomWords(all.Size))
+	title := fmt.Sprintf("%q holds %s", shownName(dir), roomWords(all.Size))
 	lines = append(lines, title+". Largest first:")
 	show := &JobShow{Title: title, Items: []JobShowItem{}}
 	var hidden int64

@@ -183,7 +183,7 @@ func planSort(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer
 		return jobAnswer{}, err
 	}
 	if jobProject(dir) {
-		return jobAnswer{}, fmt.Errorf("%q belongs to a project, and programs expect its files where they are", filepath.Base(dir))
+		return jobAnswer{}, fmt.Errorf("%q belongs to a project, and programs expect its files where they are", shownName(dir))
 	}
 	for i := range a.Groups {
 		g := &a.Groups[i]
@@ -212,7 +212,7 @@ func planSort(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer
 
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return jobAnswer{}, fmt.Errorf("the folder %q cannot be opened", filepath.Base(dir))
+		return jobAnswer{}, fmt.Errorf("the folder %q cannot be opened", shownName(dir))
 	}
 	// all of them, hidden ones too, so that what stays is named
 	picked := len(a.Files) > 0 || here.picks(dir, a.Folder)

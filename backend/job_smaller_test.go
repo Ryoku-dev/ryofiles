@@ -375,7 +375,7 @@ func TestSmallerReasons(t *testing.T) {
 			defer close(done)
 			how, ending, why, err := planSmaller(context.Background(), path, most)
 			if how != nil || ending != "" || err != nil || why != want {
-				t.Errorf("%s: %+v %q %v, want %q", filepath.Base(path), how, why, err, want)
+				t.Errorf("%s: %+v %q %v, want %q", shownName(path), how, why, err, want)
 			}
 		}()
 		select {

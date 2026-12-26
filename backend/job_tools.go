@@ -121,7 +121,7 @@ func sayWhere(plan *JobPlan, open string) {
 	}
 	switch {
 	case plan.Away && !beside:
-		plan.Notes = append(plan.Notes, fmt.Sprintf("These files are in %q, not in the folder you have open", filepath.Base(plan.Folder)))
+		plan.Notes = append(plan.Notes, fmt.Sprintf("These files are in %q, not in the folder you have open", shownName(plan.Folder)))
 	case outside:
 		plan.Away = true
 		plan.Notes = append(plan.Notes, "Not all of this is in the folder you have open")
@@ -170,7 +170,7 @@ func leftText(plan *JobPlan) string {
 		if names[left.Why] == nil {
 			order = append(order, left.Why)
 		}
-		names[left.Why] = append(names[left.Why], oneLine(filepath.Base(left.Path)))
+		names[left.Why] = append(names[left.Why], oneLine(shownName(left.Path)))
 	}
 	var lines []string
 	for _, why := range order {
