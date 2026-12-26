@@ -47,7 +47,12 @@ ShellRoot {
     // a second launch hands its folder to this window
     IpcHandler {
         target: "files"
-        function open(path: string): void { if (stage.main) stage.main.openFromOutside(path); }
+        // a closed window that lets a job end can show nothing: the launcher waits for it
+        function open(path: string): string {
+            if (Backend.quitting) return "leaving";
+            if (stage.main) stage.main.openFromOutside(path);
+            return "";
+        }
         // where the person is, for `ryofiles ask context`; "" until the window is up
         function context(): string { return stage.main ? JSON.stringify(Object.assign(stage.main.askContext(), { window: Backend.windowToken })) : ""; }
     }

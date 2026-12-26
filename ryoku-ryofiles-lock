@@ -48,5 +48,7 @@ flock_bin="${RYOKU_FLOCK:-/usr/bin/flock}"
 status=$?
 [ "$status" -eq 75 ] || exit "$status"
 
-"${command[0]}" ipc "${command[@]:1}" call files open "$target" >/dev/null || exit 1
+said="$("${command[0]}" ipc "${command[@]:1}" call files open "$target")" || exit 1
+# its window is closed and it only lets a job end, 5 seconds at most: then a new one
+[ "$said" = leaving ] && exec "$flock_bin" -w 8 -o "$lock" "${command[@]}"
 ryoku wm act window.summon app-id:ryofiles >/dev/null 2>&1 || true

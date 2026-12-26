@@ -52,6 +52,7 @@ Singleton {
     // be read, or written down for a question, has to go first, and a job that is
     // taken back or done again ends whole: then the backend may close by itself.
     property bool leaves: false
+    readonly property alias quitting: quitTimer.running
     function quit() {
         const job = Object.values(backend._pending).some(pending => pending.cmd === "jobUndo" || pending.cmd === "jobAgain");
         if (!backend.leaves && !job || !process.running) {

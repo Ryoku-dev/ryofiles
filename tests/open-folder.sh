@@ -48,6 +48,15 @@ for option in -h --help --hlep; do
     [ ! -e "$scratch/started" ]
 done
 
+# a window that is closed but lets a job end is waited for, not talked to
+printf '#!/bin/sh\n[ "$1" = ipc ] && echo leaving && exit\necho "$RYOFILES_OPEN" >> "%s/starts"\nsleep 1.5\n' "$scratch" > "$scratch/leaving"
+chmod +x "$scratch/leaving"
+XDG_RUNTIME_DIR="$scratch/runtime" ./ryoku-ryofiles-lock "$scratch/leaving" -- /first &
+sleep 0.5
+XDG_RUNTIME_DIR="$scratch/runtime" ./ryoku-ryofiles-lock "$scratch/leaving" -- /second
+wait
+[ "$(tr '\n' ' ' < "$scratch/starts")" = "/first /second " ]
+
 launch "$scratch/home/one two" > "$scratch/log" 2>&1 &
 seen "At $scratch/home/one two tabs"
 launch "$scratch/home/three/alpha.txt"
