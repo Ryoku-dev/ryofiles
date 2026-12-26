@@ -141,7 +141,8 @@ func TestAskContextAsksTheWindow(t *testing.T) {
 	answer := `{"path":"` + b.path("d") + `","paths":[],"name":"d","mode":"","box":[1,2,3,4],"window":"ABCDEFGHIJKL"}`
 	fakeProgram(t, "qs", `echo "$@" > `+args+`; echo "${FAKE_SAYS-`+strings.ReplaceAll(answer, `"`, `\"`)+`}"`)
 	code, out := b.ask("", "context")
-	if code != 0 || !strings.Contains(out, `"window":"ABCDEFGHIJKL"`) || !strings.Contains(out, `"where":"d"`) || !strings.Contains(out, `"draws":false`) {
+	if code != 0 || !strings.Contains(out, `"window":"ABCDEFGHIJKL"`) || !strings.Contains(out, `"where":"d"`) || !strings.Contains(out, `"draws":false`) ||
+		!strings.Contains(out, `"button":{"x":1,"y":2,"w":3,"h":4}`) { // the key opens the bubble under it, as a press does
 		t.Fatal(code, out)
 	}
 	if said := b.read("args"); !strings.HasPrefix(said, "ipc -p ") || !strings.HasSuffix(said, "/quickshell call files context\n") {
