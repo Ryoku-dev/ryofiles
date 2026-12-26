@@ -43,7 +43,7 @@ type JobShowItem struct {
 	Target string `json:"target"` // the whole path, for `ask open`
 }
 
-var jobTools = []jobTool{renameTool}
+var jobTools = []jobTool{renameTool, smallerTool}
 
 const (
 	planRows  = 50

@@ -2240,6 +2240,21 @@ The large selection is read only from a file of the person's own below
 reads out what a file says. Proof: `go test -count=1 -run 'Job|Rename|Ask' ./...`.
 Still trusted: any process of the same user can run `ask apply` itself.
 
+### 2026-12-26, smaller copies
+
+`files_smaller` makes copies small enough to send. The decoders and encoders
+are the sandbox's as before: no network, one input file, one folder to write
+in, the same seccomp lists. Two limits are longer for this job alone: 4 GiB of
+address space, since libx264 does not start in 1 GiB, and 8 hours of CPU,
+since a long film takes that. The output file cap is the size asked for plus
+1 GiB for the notes of a first pass. A run stops when its job is cancelled.
+
+Ghostscript (`/usr/bin/gs`) is a new pinned tool, used only here, for PDFs.
+It reads untrusted files with a large parser that has had escapes before, so
+it runs only in that sandbox, with `-dSAFER`. It is not a dependency: without
+it, and in the Nix build, PDFs are not made smaller. The FHS sandbox also
+binds `/etc/ghostscript` read only.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

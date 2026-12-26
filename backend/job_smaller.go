@@ -73,7 +73,8 @@ const (
 
 // planSmaller looks at one file and says how to make a copy of at most most
 // bytes, and the ending of that copy. When there is nothing to make, how is nil
-// and why says it. When how is set, why may hold what cannot be known yet.
+// and why says it. When how is set, why holds what else there is to tell: a
+// film's new size, or that a PDF may not fit.
 func planSmaller(ctx context.Context, path string, most int64) (how *JobMaking, ending string, why string, err *APIError) {
 	clean, pathErr := expandTargetPath(path)
 	if pathErr != nil {
@@ -631,7 +632,11 @@ func planMedia(ctx context.Context, path string, kind Kind, most int64) (*JobMak
 		return nil, "", long, nil
 	}
 	how.Wide, how.High = filmSize(media.wide, media.high, how.Video)
-	return how, ending, "", nil
+	why := ""
+	if how.Wide != media.wide/2*2 || how.High != media.high/2*2 {
+		why = fmt.Sprintf("%d x %d instead of %d x %d", how.Wide, how.High, media.wide, media.high)
+	}
+	return how, ending, why, nil
 }
 
 // filmSize keeps a film within 1920 by 1080 either way up, and smaller when

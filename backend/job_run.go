@@ -23,10 +23,8 @@ var jobFresh = 15 * time.Minute
 const trashGroup = 100
 
 // makeSmaller makes change.To out of change.Path and answers where the new file
-// landed. job_smaller.go sets the real one.
-var makeSmaller = func(ctx context.Context, change JobChange) (string, *APIError) {
-	return "", apiError(errUnsupported, msgCannotMake)
-}
+// landed. A var for tests.
+var makeSmaller = makeSmallerFile
 
 // jobOrder is the order the work is done in: folders first, parents before
 // what is in them, then names, moves, the Trash and what is made.
@@ -399,7 +397,9 @@ func (w *jobWork) makes(ctx context.Context) *APIError {
 		if waitWhilePaused(ctx) != nil {
 			return apiError(errCancelled, msgCancelled)
 		}
-		err := makeOne(ctx, w.plan, c)
+		// the file's own thousandths move the job's count within this one file
+		own := withProgress(ctx, func(done, total int64) { w.far.at(w.done*1000 + min(999, done*1000/total)) })
+		err := makeOne(own, w.plan, c)
 		if ctx.Err() != nil && err != nil {
 			return apiError(errCancelled, msgCancelled)
 		}
