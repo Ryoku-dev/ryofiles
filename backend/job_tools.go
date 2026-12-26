@@ -373,7 +373,7 @@ func planView(plan *JobPlan) map[string]any {
 	}
 	var notes []string
 	for _, note := range plan.Notes {
-		notes = append(notes, noteText(note, filepath.Base))
+		notes = append(notes, noteText(note, func(path string) string { return fit(shownName(path), 60) }))
 	}
 	n := 0
 	for _, left := range plan.Left {
