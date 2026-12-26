@@ -176,6 +176,8 @@ var fhsBinds = []string{
 	"--symlink", "usr/sbin", "/sbin",
 	"--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
 	"--ro-bind-try", "/etc/fonts", "/etc/fonts",
+	// where Debian-family Ghostscript keeps its settings
+	"--ro-bind-try", "/etc/ghostscript", "/etc/ghostscript",
 }
 
 func closeSandboxExtras(cmd *exec.Cmd) {

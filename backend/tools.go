@@ -21,6 +21,9 @@ var (
 	gitBin      = "/usr/bin/git"
 	// OB-018: gio is pinned like lsblk and the decoders.
 	gioBin = "/usr/bin/gio"
+	// Ghostscript makes PDFs smaller. It is not a dependency of the package, so
+	// the Nix build leaves this path, which does not exist there.
+	gsBin = "/usr/bin/gs"
 	// lsblkBin is pinned like the sandbox binaries. Tests replace it to
 	// exercise failure paths.
 	lsblkBin = "/usr/bin/lsblk"
@@ -56,6 +59,8 @@ func decoderPath(tool string) string {
 		return bsdcatBin
 	case "git":
 		return gitBin
+	case "gs":
+		return gsBin
 	}
 	return ""
 }
