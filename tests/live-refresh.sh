@@ -31,6 +31,7 @@ EOF
 
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/LiveRefresh.qml; } > "$scratch/quickshell/shell.qml"
+cp tests/Case.qml "$scratch/quickshell/"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 
 env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \

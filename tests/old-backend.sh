@@ -21,6 +21,7 @@ head -c 1000000 /dev/zero > "$docs/big.bin"
 
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/OldBackend.qml; } > "$scratch/quickshell/shell.qml"
+cp tests/Case.qml "$scratch/quickshell/"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/new" .)
 cat > "$scratch/backend/ryofiles-backend" <<'STUB'
 #!/usr/bin/env bash

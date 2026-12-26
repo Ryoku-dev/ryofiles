@@ -16,7 +16,7 @@ ShellRoot {
             anchors.fill: parent
         }
 
-        TestCase {
+        Case {
             when: main.usingBackend && main.devices.length > 0
 
             function usbRow() {

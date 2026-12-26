@@ -16,7 +16,7 @@ ShellRoot {
             anchors.fill: parent
         }
 
-        TestCase {
+        Case {
             when: main.usingBackend && main.files.length >= 3
 
             // It knows its number but not pause: the button goes after the first try, with no word about it.

@@ -19,7 +19,7 @@ ShellRoot {
         // the longest the window stood still while a drawing came
         FrameAnimation { id: frames; property real stood: 0; property bool counting: false; running: true; onTriggered: if (counting) stood = Math.max(stood, frameTime) }
 
-        TestCase {
+        Case {
             when: main.usingBackend && main.shownFiles.length === 8
 
             property var stage

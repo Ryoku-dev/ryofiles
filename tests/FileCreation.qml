@@ -18,7 +18,7 @@ ShellRoot {
             anchors.fill: parent
         }
 
-        TestCase {
+        Case {
             when: main.files.length === 3
             property var menu
             property var create

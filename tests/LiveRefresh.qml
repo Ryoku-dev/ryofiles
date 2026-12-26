@@ -26,7 +26,7 @@ ShellRoot {
             onExited: writer.exited = true
         }
 
-        TestCase {
+        Case {
             when: main.usingBackend && main.files.length >= 2
             property var viewMenu
 

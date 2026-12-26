@@ -33,6 +33,7 @@ printf 'x\n' > "$home/one/two/three/four/five/six/seven/last.txt"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Layout.qml; } > "$scratch/quickshell/shell.qml"
+cp tests/Case.qml "$scratch/quickshell/"
 for scale in 1 1.6; do
     at="$scratch/at-$scale"
     mkdir -p "$at"/{config/ryofiles,cache,runtime}

@@ -15,7 +15,7 @@ ShellRoot {
             anchors.fill: parent
         }
 
-        TestCase {
+        Case {
             when: main.files.length >= 5
 
             // TestCase.findChild cannot descend into a Popup's contentItem
@@ -44,7 +44,7 @@ ShellRoot {
 
                 // 1. Single regular file (0644 -> 0744 -> 0344 -> 0744).
                 main.openProperties([here + "/script.sh"]);
-                tryVerify(() => dialog.visible && dialog.summary && dialog.summary.kind === "item");
+                tryVerify(() => dialog.opened && dialog.summary && dialog.summary.kind === "item");
                 tryVerify(() => {
                     const editor = deepFind(dialog, "permissionsEditor");
                     return editor && editor.visible && deepFind(dialog, "perm_owner_exec");
@@ -69,7 +69,7 @@ ShellRoot {
 
                 // 2. Folder permissions (0755 -> 0775).
                 main.openProperties([here + "/folder"]);
-                tryVerify(() => dialog.visible && dialog.summary && dialog.summary.kind === "folder");
+                tryVerify(() => dialog.opened && dialog.summary && dialog.summary.kind === "folder");
                 tryVerify(() => editor.visible);
                 compare(octal.text, "0755");
                 const groupWrite = deepFind(dialog, "perm_group_write");
@@ -81,7 +81,7 @@ ShellRoot {
 
                 // 3. Symlink stays read-only with a hint.
                 main.openProperties([here + "/shortcut"]);
-                tryVerify(() => dialog.visible && dialog.summary && dialog.summary.permissions);
+                tryVerify(() => dialog.opened && dialog.summary && dialog.summary.permissions);
                 const rows = deepFind(dialog, "permissionsRows");
                 verify(rows !== null, "permission rows missing");
                 verify(!rows.visible);
@@ -93,7 +93,7 @@ ShellRoot {
 
                 // 4. Uniform-mode group updates all items (0644 -> 0640).
                 main.openProperties([here + "/group_a.txt", here + "/group_b.txt"]);
-                tryVerify(() => dialog.visible && dialog.summary && dialog.summary.kind === "group");
+                tryVerify(() => dialog.opened && dialog.summary && dialog.summary.kind === "group");
                 tryVerify(() => editor.visible);
                 compare(octal.text, "0644");
                 const otherRead = deepFind(dialog, "perm_other_read");
@@ -105,7 +105,7 @@ ShellRoot {
 
                 // 5. Mixed-mode group stays read-only with a hint.
                 main.openProperties([here + "/group_a.txt", here + "/script.sh"]);
-                tryVerify(() => dialog.visible && dialog.summary && dialog.summary.kind === "group");
+                tryVerify(() => dialog.opened && dialog.summary && dialog.summary.kind === "group");
                 verify(!rows.visible);
                 verify(hint.visible);
                 dialog.close();

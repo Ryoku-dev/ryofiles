@@ -16,7 +16,7 @@ ShellRoot {
             anchors.fill: parent
         }
 
-        TestCase {
+        Case {
             when: main.usingBackend
             function test_disk() {
                 const home = Quickshell.env("HOME");

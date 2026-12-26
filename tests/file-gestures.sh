@@ -23,6 +23,7 @@ for i in {02..60}; do touch "$scratch/home/many/file-$i"; done
 cp -R quickshell "$scratch/"
 # Reuse exactly the app's runtime flags for the Lithic palette.
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/FileGestures.qml; } > "$scratch/quickshell/shell.qml"
+cp tests/Case.qml "$scratch/quickshell/"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 
 env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
