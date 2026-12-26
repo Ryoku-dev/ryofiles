@@ -294,7 +294,7 @@ func knownEnding(ending string) bool {
 func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer, error) {
 	var a renameArgs
 	if err := json.Unmarshal(raw, &a); err != nil {
-		return jobAnswer{}, fmt.Errorf("the arguments do not fit: %v", err)
+		return jobAnswer{}, misfit(err)
 	}
 	listed := len(a.Names) > 0
 	ruled := a.Pattern != "" || a.Find != "" || a.Letters != ""

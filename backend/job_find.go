@@ -234,7 +234,7 @@ func runLook(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 		Most   int    `json:"most"`
 	}
 	if err := json.Unmarshal(raw, &a); err != nil {
-		return jobAnswer{}, fmt.Errorf("the arguments do not fit: %v", err)
+		return jobAnswer{}, misfit(err)
 	}
 	dir, _, err := here.folder(a.Folder)
 	if err != nil {
@@ -378,7 +378,7 @@ func findDay(name, value string) (time.Time, error) {
 func runFind(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer, error) {
 	var a findArgs
 	if err := json.Unmarshal(raw, &a); err != nil {
-		return jobAnswer{}, fmt.Errorf("the arguments do not fit: %v", err)
+		return jobAnswer{}, misfit(err)
 	}
 	after, err := findDay("after", a.After)
 	if err != nil {

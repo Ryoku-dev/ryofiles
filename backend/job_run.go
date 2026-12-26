@@ -137,46 +137,46 @@ func lookFirst(plan *JobPlan) *APIError {
 		c := &plan.Changes[i]
 		wrong := func(why string) { c.Failed, changed = why, true }
 		if c.Path != "" {
-			if now, _, err := stampAt(c.Path); err != nil || now != c.Was {
-				wrong("changed since the preview")
+			if now, _, err := stampAt(c.Path); err != nil {
+				wrong("is not there any more")
+			} else if now != c.Was || c.Held != (jobHeld{}) && heldIn(c.Path) != c.Held {
+				wrong("was changed in the meantime")
 			} else if !realFolder(filepath.Dir(c.Path)) {
-				wrong("its folder changed since the preview")
-			} else if c.Held != (jobHeld{}) && heldIn(c.Path) != c.Held {
-				wrong("something in it changed since the preview")
+				wrong("is in another folder now")
 			}
 		}
 		if c.Like != "" {
 			if now, _, err := stampAt(c.Like); err != nil || now != c.LikeWas || !realFolder(filepath.Dir(c.Like)) {
-				wrong("the file that was to stay changed since the preview")
+				wrong("is the last copy now, the other one is gone or was changed")
 			}
 		}
 		if c.To == "" {
 			continue
 		}
 		if _, err := os.Lstat(c.To); !errors.Is(err, fs.ErrNotExist) && !(c.Do == jobRename && given[c.To]) {
-			wrong("something has the new name now")
+			wrong("cannot get its new name, something else has it now")
 		}
 		dir := filepath.Dir(c.To)
 		for made[dir] {
 			dir = filepath.Dir(dir)
 		}
 		if !realFolder(dir) {
-			wrong("the folder it was to go to changed")
+			wrong("cannot go there, that folder is gone or was changed")
 			continue
 		}
 		at, _, err := stampAt(dir)
 		if err != nil {
-			wrong("the folder it was to go to changed")
+			wrong("cannot go there, that folder is gone or was changed")
 			continue
 		}
 		if c.Do == jobMove && at.Dev != c.Was.Dev {
-			c.Failed, full = "it would have to cross disks", apiError(errBadTarget, msgCrossDeviceMove)
+			c.Failed, full = "would have to go to another disk", apiError(errBadTarget, msgCrossDeviceMove)
 		}
 		if c.Do == jobMake {
 			need[at.Dev] += c.Most
 			var space unix.Statfs_t
 			if unix.Statfs(dir, &space) == nil && uint64(need[at.Dev]) > space.Bavail*uint64(space.Bsize) {
-				c.Failed, full = "there is no room for it", apiError(errOperation, msgNoSpace)
+				c.Failed, full = "does not fit on this disk", apiError(errOperation, msgNoSpace)
 			}
 		}
 	}
@@ -306,7 +306,7 @@ func (w *jobWork) trash(ctx context.Context, group []int) *APIError {
 		// again, just before it goes: a long job leaves time for a change
 		c := &w.plan.Changes[i]
 		if now, _, err := stampAt(c.Path); err != nil || now != c.Was || c.Held != (jobHeld{}) && heldIn(c.Path) != c.Held {
-			c.Failed = "changed since the preview"
+			c.Failed = "was changed in the meantime"
 			return apiError(errChanged, msgJobChanged)
 		}
 		args = append(args, c.Path)

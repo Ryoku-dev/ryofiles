@@ -6,6 +6,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -67,6 +68,15 @@ func choice(says string, of ...string) map[string]any {
 	return map[string]any{"type": "string", "enum": of, "description": says}
 }
 
+// misfit says which argument is wrong, not what Go thinks of it.
+func misfit(err error) error {
+	var wrong *json.UnmarshalTypeError
+	if errors.As(err, &wrong) && wrong.Field != "" {
+		return fmt.Errorf("%s cannot be a %s", wrong.Field, wrong.Value)
+	}
+	return errors.New("the arguments do not fit")
+}
+
 // runTool calls one tool and keeps the plan it made.
 func runTool(ctx context.Context, here jobHere, name string, raw json.RawMessage) (jobAnswer, error) {
 	at := slices.IndexFunc(jobTools, func(t jobTool) bool { return t.name == name })
@@ -87,7 +97,23 @@ func runTool(ctx context.Context, here jobHere, name string, raw json.RawMessage
 		if _, ok := known[key]; !ok {
 			return jobAnswer{}, fmt.Errorf("%s has no argument %q. It takes: %s", name, key, strings.Join(slices.Sorted(maps.Keys(known)), ", "))
 		}
+		// they also say one word where a list is wanted, and 10 as "10"
+		kind, _ := known[key].(map[string]any)["type"].(string)
+		value, word := bytes.TrimSpace(given[key]), ""
+		switch isWord := json.Unmarshal(value, &word) == nil && value[0] == '"'; {
+		case kind == "array" && isWord && word == "":
+			given[key] = json.RawMessage("[]")
+		case kind == "array" && isWord:
+			given[key] = slices.Concat([]byte("["), value, []byte("]"))
+		case (kind == "integer" || kind == "number") && isWord:
+			if json.Valid([]byte(word)) {
+				given[key] = json.RawMessage(word)
+			}
+		case kind == "boolean" && (word == "true" || word == "false"):
+			given[key] = json.RawMessage(word)
+		}
 	}
+	raw, _ = json.Marshal(given)
 	answer, err := tool.run(ctx, here, raw)
 	if err != nil {
 		return jobAnswer{}, nameless(err)

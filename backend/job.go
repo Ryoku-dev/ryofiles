@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode"
@@ -444,6 +445,7 @@ func checkPlan(plan *JobPlan) error {
 		return fmt.Errorf("a job takes 1 to %d changes", maxRenames)
 	}
 	moving, renamed, targets := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	fixed := lookFixed()
 	for _, c := range plan.Changes {
 		hasPath, hasTo := c.Path != "", c.To != ""
 		ok := false
@@ -464,7 +466,7 @@ func checkPlan(plan *JobPlan) error {
 			if moving[c.Path] {
 				return fmt.Errorf("%s is named twice", shownName(c.Path))
 			}
-			if why := jobFixedWhy(c.Path); why != "" {
+			if why := fixed.why(c.Path); why != "" {
 				return fmt.Errorf("%s %s", shownName(c.Path), why)
 			}
 			moving[c.Path], renamed[c.Path] = true, c.Do == jobRename
@@ -517,11 +519,18 @@ func realHome() string {
 	if err != nil || !filepath.IsAbs(home) {
 		return ""
 	}
+	// asked several times for each file of a job, and it does not move
+	if real, ok := homeReal.Load(home); ok {
+		return real.(string)
+	}
 	if real, err := filepath.EvalSymlinks(home); err == nil {
+		homeReal.Store(home, real)
 		return real
 	}
 	return filepath.Clean(home)
 }
+
+var homeReal sync.Map // $HOME to where it really is
 
 // ownDrives are the folders of drives that carry the account's name.
 func ownDrives() []string {
@@ -610,11 +619,45 @@ func standardFolders(home string) map[string]bool {
 // jobFixedWhy says why path itself is never renamed, moved or trashed, though
 // what lies in it may be.
 func jobFixedWhy(path string) string {
-	home := realHome()
+	// asked for each file of a plan; a plan is held against a new look before
+	// it is kept, and again before it is done (checkPlan)
+	fixedSeen.Lock()
+	defer fixedSeen.Unlock()
+	if home := realHome(); fixedSeen.home != home || fixedSeen.table != mountinfoPath || time.Since(fixedSeen.at) > time.Second {
+		fixedSeen.fixedPlaces, fixedSeen.table, fixedSeen.at = lookFixed(), mountinfoPath, time.Now()
+	}
+	return fixedSeen.why(path)
+}
+
+var fixedSeen struct {
+	sync.Mutex
+	fixedPlaces
+	table string // where the mounts were read
+	at    time.Time
+}
+
+// fixedPlaces is what jobFixedWhy goes by, looked up once for many files.
+type fixedPlaces struct {
+	home     string
+	standard map[string]bool
+	mounts   []string
+}
+
+func lookFixed() fixedPlaces {
+	f := fixedPlaces{home: realHome()}
+	f.standard = standardFolders(f.home)
+	if data, err := os.ReadFile(mountinfoPath); err == nil {
+		f.mounts = parseMountPoints(data)
+	}
+	return f
+}
+
+func (f fixedPlaces) why(path string) string {
+	home := f.home
 	if path == home {
 		return "is your home folder"
 	}
-	for folder := range standardFolders(home) {
+	for folder := range f.standard {
 		if folder == path {
 			return "is one of your standard folders"
 		}
@@ -632,11 +675,9 @@ func jobFixedWhy(path string) string {
 	}
 	// A folder with a drive mounted in it takes the drive along to the Trash,
 	// and emptying that would empty the drive.
-	if data, err := os.ReadFile(mountinfoPath); err == nil {
-		for _, point := range parseMountPoints(data) {
-			if within(point, path) {
-				return "is a drive or holds one"
-			}
+	for _, point := range f.mounts {
+		if within(point, path) {
+			return "is a drive or holds one"
 		}
 	}
 	return ""

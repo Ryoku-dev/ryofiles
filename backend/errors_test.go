@@ -47,11 +47,11 @@ func TestErrorCodeContract(t *testing.T) {
 
 func TestErrorMessageContract(t *testing.T) {
 	messages := map[string]string{
-		msgJobGone:              "This plan is too old or was used already. Ask again",
-		msgJobChanged:           "The files changed since the preview",
-		msgJobBusy:              "This job is being worked on already",
-		msgJobRefused:           "This plan cannot be done",
-		msgJobRecord:            "Could not keep a record of the job",
+		msgJobGone:              "This plan is too old or already used. Ask again",
+		msgJobChanged:           "The files are not as they were when you asked",
+		msgJobBusy:              "Ryofiles is still busy with this. Try again in a moment",
+		msgJobRefused:           "This plan does not fit any more. Ask again",
+		msgJobRecord:            "Ryofiles could not write down how to put this back, so it did nothing. Is the disk full?",
 		msgJobPartly:            "Something could not be put back. Look at the folder before you go on",
 		msgJobStayed:            "Some files were changed since and stay as they are",
 		msgJobTrash:             "Those files could not be moved to the Trash",

@@ -591,6 +591,7 @@ func TestJobMayTouch(t *testing.T) {
 		}
 	}
 	b.write("Downloads/holds/usb/f")
+	fixedSeen.at = time.Time{}
 	os.WriteFile(mountinfoPath, []byte("1 1 8:1 / "+b.path("Downloads/holds/usb")+" rw - ext4 /dev/sda1 rw\n"), 0o600)
 	for _, name := range []string{"Downloads/holds", "Downloads/holds/usb"} {
 		if _, why := jobMayTouch(open, b.path(name)); !strings.Contains(why, "drive") {

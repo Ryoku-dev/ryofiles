@@ -58,7 +58,7 @@ func planSmallerTool(ctx context.Context, here jobHere, raw json.RawMessage) (jo
 		Together *bool    `json:"together"`
 	}
 	if err := json.Unmarshal(raw, &a); err != nil {
-		return jobAnswer{}, fmt.Errorf("the arguments do not fit: %v", err)
+		return jobAnswer{}, misfit(err)
 	}
 	var limit int64
 	switch {

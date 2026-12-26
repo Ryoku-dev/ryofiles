@@ -92,7 +92,7 @@ func TestAskFromPlanToUndo(t *testing.T) {
 	ids := regexp.MustCompile(`Plan ([A-Z2-7]{12})`)
 	id = ids.FindStringSubmatch(out)[1]
 	os.WriteFile(b.path("d/a.txt"), []byte("other"), 0o640)
-	if code, out = b.ask("", "apply", id); code != 1 || last(out) != `{"ok":false,"code":"stale","said":"The files changed since the preview. Nothing was changed","undo":""}` {
+	if code, out = b.ask("", "apply", id); code != 1 || last(out) != `{"ok":false,"code":"stale","said":"a.txt was changed in the meantime. Nothing was done. Ask again","undo":""}` {
 		t.Fatal(out)
 	}
 	_, out = b.ask("", "call", "files_rename", `{"pattern":"y {n}"}`, "--folder", b.path("d"))

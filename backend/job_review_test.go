@@ -209,3 +209,18 @@ func TestStoppedCopiesHaveNotFailed(t *testing.T) {
 		t.Fatal(said)
 	}
 }
+
+// Small models say one word where a list is wanted, and a number as a word.
+func TestToolsTakeLooseArguments(t *testing.T) {
+	b := newJobBox(t)
+	b.write("d/a.jpg", "d/b.jpg", "d/c.pdf")
+	answer, err := b.tool("files_rename", "d", nil, map[string]any{"pattern": "p{n}", "files": "pictures", "start": "7"})
+	if err != nil || len(answer.Plan.Changes) != 2 || answer.Plan.Changes[0].To != b.path("d/p7.jpg") {
+		t.Fatalf("%v %+v", err, answer.Plan)
+	}
+	for _, args := range []map[string]any{{"pattern": "p{n}", "start": "NaN"}, {"pattern": map[string]any{"a": 1}}} {
+		if _, err := b.tool("files_rename", "d", nil, args); err == nil || strings.Contains(err.Error(), "json") || !strings.Contains(err.Error(), " cannot be a ") {
+			t.Fatal(err)
+		}
+	}
+}

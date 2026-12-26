@@ -342,7 +342,7 @@ func planTrash(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 		What   []string `json:"what"`
 	}
 	if err := json.Unmarshal(raw, &a); err != nil {
-		return jobAnswer{}, fmt.Errorf("the arguments do not fit: %v", err)
+		return jobAnswer{}, misfit(err)
 	}
 	for _, what := range a.What {
 		if !slices.Contains(trashWhat, what) {
@@ -496,7 +496,7 @@ func tellSpace(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 		Folder string `json:"folder"`
 	}
 	if err := json.Unmarshal(raw, &a); err != nil {
-		return jobAnswer{}, fmt.Errorf("the arguments do not fit: %v", err)
+		return jobAnswer{}, misfit(err)
 	}
 	dir, _, err := here.folder(a.Folder)
 	if err != nil {

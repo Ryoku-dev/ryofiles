@@ -299,9 +299,13 @@ func refusal(plan *JobPlan, err *APIError) jobResult {
 	case err.Code == errBusy || err.Message == msgJobRecord:
 		return result
 	case err.Code == errChanged:
-		result.Code = "stale"
-	case err.Message == msgWriteDenied || err.Message == msgReadOnly:
-		result.Code = "denied"
+		result.Code, result.Said = "stale", saidWrong(plan, err.Message)
+	case err.Message == msgWriteDenied:
+		result.Code, result.Said = "denied", "You may not change anything in this folder"
+	case err.Message == msgReadOnly:
+		result.Code, result.Said = "denied", "This disk can only be read"
+	case err.Message == msgNoSpace:
+		result.Said = "There is not enough room on this disk"
 	case err.Code == errCancelled:
 		result.Said = "Stopped"
 	case err.Message == msgTrashLost:
@@ -311,12 +315,37 @@ func refusal(plan *JobPlan, err *APIError) jobResult {
 		result.Undo = plan.ID
 		return result
 	}
-	if doneFiles(plan) > 0 {
+	switch {
+	case doneFiles(plan) > 0:
 		result.Said, result.Undo = result.Said+". "+saidDone(plan), plan.ID
-	} else {
+	case result.Code == "stale":
+		result.Said += ". Nothing was done. Ask again"
+	default:
 		result.Said += ". Nothing was changed"
 	}
 	return result
+}
+
+// saidWrong names the first file that is not as it was, why, and how many more.
+func saidWrong(plan *JobPlan, said string) string {
+	first, more := "", 0
+	for _, c := range plan.Changes {
+		if c.Failed == "" {
+			continue
+		}
+		if more++; first == "" {
+			first = oneLine(filepath.Base(cmp.Or(c.Path, c.To))) + " " + c.Failed
+		}
+	}
+	switch more {
+	case 0:
+		return said
+	case 1:
+		return first
+	case 2:
+		return first + ", and 1 more like it"
+	}
+	return fmt.Sprintf("%s, and %d more like it", first, more-1)
 }
 
 // saidStays tells how many files a putting back left where they are, and of the

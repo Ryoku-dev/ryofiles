@@ -224,7 +224,7 @@ func jobUndo(ctx context.Context, id string) (any, *APIError) {
 	return UndoResult{OK: result.OK, Code: result.Code, Said: result.Said, Undone: undone}, nil
 }
 
-const saidChanged = "The files changed since. Nothing was changed"
+const saidChanged = "The files are not as they were. Nothing was done"
 
 // jobAgain does a job that was put back once more, as a new plan. Pressing Redo
 // is the person's yes, and it holds only for the same files.
