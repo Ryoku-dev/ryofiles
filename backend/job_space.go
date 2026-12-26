@@ -297,6 +297,27 @@ func placeName(path string) string {
 	return rel // on a drive: its name and the way from there
 }
 
+// fromPlace is the way back from placeName, "" for what is not there.
+func fromPlace(place string) string {
+	if place == "~" || strings.HasPrefix(place, "~/") {
+		return filepath.Join(realHome(), place[1:])
+	}
+	if filepath.IsAbs(place) {
+		return filepath.Clean(place)
+	}
+	if place == "" || slices.Contains(strings.Split(place, "/"), "..") {
+		return ""
+	}
+	for _, base := range driveBases() {
+		if path := filepath.Join(base, place); jobRoot(path) == base {
+			if _, err := os.Lstat(path); err == nil {
+				return path
+			}
+		}
+	}
+	return ""
+}
+
 var trashTool = jobTool{
 	name:  "files_trash",
 	title: "Move to the Trash",

@@ -29,13 +29,12 @@ const (
 // link's target: the row itself is still KindLink, and LinkKind only picks the
 // base icon drawn under the link badge.
 type Entry struct {
-	Name         string `json:"name"`
-	Path         string `json:"path"`
-	Kind         Kind   `json:"kind"`
-	LinkKind     Kind   `json:"linkKind,omitempty"`
-	OriginalPath string `json:"originalPath,omitempty"`
-	Relative     string `json:"relative,omitempty"`
-	Modified     int64  `json:"modified,omitempty"`
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	Kind     Kind   `json:"kind"`
+	LinkKind Kind   `json:"linkKind,omitempty"`
+	Relative string `json:"relative,omitempty"`
+	Modified int64  `json:"modified,omitempty"`
 }
 
 // ListResult is the reply to listDir. Dated means every entry has Modified, in
@@ -77,6 +76,8 @@ type FileStat struct {
 	// Disk tells file systems apart: a move inside one is a rename.
 	Disk  uint64 `json:"disk,omitempty"`
 	Error string `json:"error,omitempty"`
+	// OriginalPath is where an item of the Trash came from.
+	OriginalPath string `json:"originalPath,omitempty"`
 }
 
 // StatResult is the reply to a batched stat request.
@@ -139,7 +140,7 @@ type MediaInfoResult struct {
 // apiVersion goes up with every command that is added or changes its shape,
 // together with the one in quickshell/lib/protocol.js. A window that meets an
 // older backend can then say so instead of failing piece by piece.
-const apiVersion = 5
+const apiVersion = 6
 
 // PingResult is the reply to ping.
 type PingResult struct {

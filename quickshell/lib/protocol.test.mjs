@@ -28,7 +28,7 @@ check("a new command raises the number", () => {
         if (kind !== "operation") assert.ok(code.includes('"' + kind + '"'), kind + " is known to the backend");
     const handled = go("handler.go").match(/case ("\w+"(?:, "\w+")*|commandThumbnail)/g).join();
     // Changed on purpose? Raise apiVersion on both sides, then write the new pair here.
-    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "5 c33d40011f76");
+    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "6 789cdf8ab5c9");
 });
 
 check("parses a successful reply", () => {
@@ -67,16 +67,14 @@ check("validates entries", () => {
         entries: [
             { name: "Notes", path: "/home/clem/Notes", kind: "dir" },
             { name: "shortcut", path: "/home/clem/shortcut", kind: "link", linkKind: "dir" },
-            { name: "old.txt", path: "/home/clem/.local/share/Trash/files/old.txt", kind: "text", originalPath: "/home/clem/Documents/old.txt" }
+            { name: "old.txt", path: "/home/clem/.local/share/Trash/files/old.txt", kind: "text" }
         ]
     });
     assert.equal(list.entries.length, 3);
     assert.equal(list.entries[0].name, "Notes");
     assert.equal(list.entries[0].linkKind, "");
-    assert.equal(list.entries[0].originalPath, "");
     assert.equal(list.entries[1].kind, "link");
     assert.equal(list.entries[1].linkKind, "dir");
-    assert.equal(list.entries[2].originalPath, "/home/clem/Documents/old.txt");
     assert.equal(list.entries[0].modified, undefined);
     // a listing with dates has one for every file, 0 where none could be read
     const dated = validateListResult({ path: "/", dated: true, entries: [{ name: "a", path: "/a", kind: "text", modified: 1700000000 }, { name: "b", path: "/b", kind: "text" }] });
@@ -138,13 +136,13 @@ check("validates stat properties", () => {
         stats: [{
             path: "/home/clem/notes", kind: "dir", size: 4096, modified: 1700000000,
             owner: "clem", group: "clem", permissions: "drwxr-xr-x",
-            files: 3, folders: 2
+            files: 3, folders: 2, originalPath: "/home/clem/Documents/notes"
         }]
     });
     assert.deepEqual(stats.stats[0], {
         path: "/home/clem/notes", kind: "dir", size: 4096, modified: 1700000000,
         owner: "clem", group: "clem", permissions: "drwxr-xr-x", mode: -1,
-        type: "", files: 3, folders: 2, target: "", targetKind: "", disk: 0, error: ""
+        type: "", files: 3, folders: 2, target: "", targetKind: "", disk: 0, originalPath: "/home/clem/Documents/notes", error: ""
     });
     const withMode = validateStatResult({
         stats: [{

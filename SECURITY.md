@@ -2299,6 +2299,30 @@ not look into the shared `$mount/.Trash/$uid` that was pending since 2026-12-03.
 Tests: `job_proof_test.go`, and by hand in a virtual machine with real vfat, exFAT and
 ext4 drives, unmounted and mounted again between job and undo.
 
+### 2026-12-26, second review of the file jobs
+
+- **A record on a stick could lead home.** Whoever had the stick before can write a
+  file `holiday.jpg` into its Trash whose record says it came from
+  `~/.config/autostart/evil.desktop`; Restore put it there. A record in the Trash of a
+  drive now counts only when it leads back to that drive (`readTrashInfoAt`), for the
+  view, Restore, Undo and file jobs alike, on every file system. Restore checks the
+  real folder and its device once more, against links on the stick.
+- **Names in a ring on FAT and exFAT.** Files with the same size and date that took
+  each other's names could not be told apart after a cut, and undo called wrong names
+  put back. Such a plan is refused (`swapsAlike`). Files that differ, and rows of
+  names, are told apart; every stop of a job and of its undo was tried on both.
+- **Documents are opened only after the person's yes** (`job_documents.go`), asked for
+  by the backend and not by what a model is told.
+- **The account's name left in `structuredContent`.** Every place a tool answers with
+  now goes through `placeName`, in one spot for all tools (`runTool`).
+- `listTrash` no longer reads the records: 5,000 on a slow stick took 24 seconds.
+  `stat` answers `originalPath` for up to 100 paths at a time.
+- Known: FAT keeps no owners, so another person's `.Trash-$uid` with the same number
+  shows as one's own.
+
+Tests: `job_proof_test.go`, `job_documents_test.go`, `job_private_test.go`,
+`tests/slow-trash.sh`.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

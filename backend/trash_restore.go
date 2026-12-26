@@ -47,7 +47,7 @@ func restoreTrashItem(ctx context.Context, path string) (string, *APIError) {
 		return "", apiError(errTrashInfo, msgTrashInfo)
 	}
 	defer infoDir.Close()
-	info, ok := readTrashInfoAt(infoDir, relative, trashBaseDir(rootPath))
+	info, ok := readTrashInfoAt(infoDir, relative, rootPath)
 	if !ok || inTrashStorageAmong(roots, info.OriginalPath) {
 		return "", apiError(errTrashInfo, msgTrashInfo)
 	}
@@ -63,6 +63,13 @@ func restoreTrashItem(ctx context.Context, path string) (string, *APIError) {
 		return "", apiError(errBadTarget, msgRestoreFolder)
 	}
 	defer destRoot.Close()
+	// a link on the drive could still lead away from it
+	if driveTrash(rootPath) {
+		base, err := filepath.EvalSymlinks(trashBaseDir(rootPath))
+		if err != nil || !within(realParent, base) || deviceAt(realParent) != deviceAt(rootPath) {
+			return "", apiError(errBadTarget, msgRestoreFolder)
+		}
+	}
 	if _, err := destRoot.Lstat(originalName); err == nil {
 		return "", apiError(errExists, msgExists)
 	} else if !os.IsNotExist(err) {

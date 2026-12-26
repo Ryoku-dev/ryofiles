@@ -40,7 +40,7 @@ type JobShow struct {
 type JobShowItem struct {
 	Label  string `json:"label"`
 	Detail string `json:"detail"`
-	Target string `json:"target"` // the whole path, for `ask open`
+	Target string `json:"target"` // for `ask open`, as placeName writes it
 }
 
 var jobTools = []jobTool{lookTool, findTool, renameTool, smallerTool, sortTool, spaceTool, trashTool}
@@ -91,10 +91,14 @@ func runTool(ctx context.Context, here jobHere, name string, raw json.RawMessage
 	if err != nil {
 		return jobAnswer{}, err
 	}
-	if answer.Show != nil && len(answer.Show.Items) > showItems {
-		answer.Show.Items = answer.Show.Items[:showItems]
+	if show := answer.Show; show != nil {
+		show.Items = show.Items[:min(showItems, len(show.Items))]
+		// here for every tool: a whole path would tell a model the account's name
+		for i := range show.Items {
+			show.Items[i].Target = placeName(show.Items[i].Target)
+		}
 	}
-	if plan := answer.Plan; plan != nil {
+	if plan := answer.Plan; plan != nil && plan.Asks == "" {
 		if len(plan.Changes) == 0 {
 			return jobAnswer{}, errors.New(strings.TrimSpace("There is nothing to do. " + leftText(plan)))
 		}
@@ -223,7 +227,7 @@ func planView(plan *JobPlan) map[string]any {
 	}
 	title := []rune(plan.Says)
 	return map[string]any{"id": plan.ID, "title": string(title[:min(80, len(title))]), "yes": plan.Yes,
-		"rows": rows, "total": len(plan.Changes), "note": note, "drawn": true}
+		"rows": rows, "total": len(plan.Changes), "note": note, "drawn": plan.Asks == ""}
 }
 
 func structured(answer jobAnswer) map[string]any {

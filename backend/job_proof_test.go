@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -263,5 +264,94 @@ func TestUndoLeavesACopyThePersonEdited(t *testing.T) {
 	}
 	if _, err := backJob(context.Background(), id); err == nil || b.read("d/a smaller.jpg") != "my own work" {
 		t.Fatal(err, b.tree())
+	}
+}
+
+// On a stick a file is known by its size and date only. Files that look the
+// same and swap names in a ring could not be told apart after a cut.
+func TestNoRingOfFilesThatLookTheSameOnAStick(t *testing.T) {
+	ring := []JobChange{rename("Stick/1.jpg", "Stick/2.jpg"), rename("Stick/2.jpg", "Stick/3.jpg"), rename("Stick/3.jpg", "Stick/1.jpg")}
+	cased := []JobChange{rename("Stick/1.jpg", "Stick/2.JPG"), rename("Stick/2.jpg", "Stick/1.JPG")}
+	row := []JobChange{rename("Stick/1.jpg", "Stick/2.jpg"), rename("Stick/2.jpg", "Stick/3.jpg"), rename("Stick/3.jpg", "Stick/4.jpg")}
+	upper := []JobChange{rename("Stick/1.jpg", "Stick/1.JPG"), rename("Stick/2.jpg", "Stick/2.JPG")}
+	for name, set := range map[string]struct {
+		changes      []JobChange
+		alike, plain bool
+		refused      bool
+	}{
+		"ring, alike": {ring, true, true, true}, "ring, other case, alike": {cased, true, true, true},
+		"ring, different": {ring, false, true, false}, "ring, alike, ext4": {ring, true, false, false},
+		"row, alike": {row, true, true, false}, "own name in capitals, alike": {upper, true, true, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newJobBox(t)
+			b.stick(set.plain)
+			for i, file := range []string{"1.jpg", "2.jpg", "3.jpg"} {
+				day := "2025-01-01"
+				if !set.alike {
+					day = fmt.Sprintf("2025-01-0%d", i+1)
+				}
+				b.put("Stick/"+file, []byte(strconv.Itoa(i)), day)
+			}
+			before := b.tree()
+			plan := &JobPlan{Tool: "test", Folder: b.path("Stick"), Says: "test"}
+			for _, c := range set.changes {
+				plan.Changes = append(plan.Changes, rename(b.path(c.Path), b.path(c.To)))
+			}
+			err := newPlan(plan)
+			if set.refused {
+				if err == nil || !strings.Contains(err.Error(), "look the same") || b.tree() != before {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.apply(plan.ID)
+			if _, err := backJob(context.Background(), plan.ID); err != nil || withoutState(b.tree()) != withoutState(before) {
+				t.Fatal(err, b.tree())
+			}
+		})
+	}
+}
+
+func withoutState(tree string) string {
+	return strings.Join(slices.DeleteFunc(strings.Split(tree, "\n"), func(line string) bool { return strings.Contains(line, ".local") }), "\n")
+}
+
+// Whoever had the stick before can have written what lies in its Trash.
+func TestAStickLeadsNowhereButToItself(t *testing.T) {
+	for _, plain := range []bool{true, false} {
+		b := newJobBox(t)
+		top := b.stick(plain)
+		b.write(".config/autostart/mine", "Stick/a.txt", "Stick/w/keep")
+		if err := os.Symlink(b.path(".config"), top+"/way"); err != nil {
+			t.Fatal(err)
+		}
+		b.apply(b.plan(trash("Stick/a.txt")))
+		own := top + "/.Trash-" + strconv.Itoa(os.Getuid())
+		for name, to := range map[string]string{
+			"holiday.jpg": b.path(".config/autostart/evil.desktop"), "up.jpg": "../.config/autostart/evil.desktop",
+			"link.jpg": "way/autostart/evil.desktop", "fine.jpg": top + "/w/fine.jpg",
+		} {
+			if err := errors.Join(os.WriteFile(own+"/files/"+name, []byte("x"), 0o600),
+				os.WriteFile(own+"/info/"+name+".trashinfo", []byte("[Trash Info]\nPath="+escapeTrashPath(to)+"\n"), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+			stats, apiErr := statPaths([]string{own + "/files/" + name})
+			if apiErr != nil {
+				t.Fatal(apiErr)
+			}
+			if from := stats.Stats[0].OriginalPath; (from != "") != (name == "fine.jpg" || name == "link.jpg") {
+				t.Errorf("%s came from %q", name, from)
+			}
+			if _, err := restoreTrashItem(context.Background(), own+"/files/"+name); (err == nil) != (name == "fine.jpg") {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
+		if b.read(".config/autostart/evil.desktop") != "" || b.read("Stick/w/fine.jpg") != "x" {
+			t.Fatal(b.tree())
+		}
 	}
 }

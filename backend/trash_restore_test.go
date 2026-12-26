@@ -99,7 +99,7 @@ func TestParseTrashInfoRejectsBadRecords(t *testing.T) {
 	}
 }
 
-func TestListTrashReportsOriginalPath(t *testing.T) {
+func TestStatReportsWhereTrashCameFrom(t *testing.T) {
 	home, homeRoot := trashTestHome(t)
 	mount := t.TempDir()
 	mountFiles := makeMountTrash(t, mount)
@@ -121,9 +121,13 @@ func TestListTrashReportsOriginalPath(t *testing.T) {
 	if apiErr != nil {
 		t.Fatal(apiErr)
 	}
-	byName := make(map[string]Entry, len(result.Entries))
+	byName := map[string]FileStat{}
 	for _, entry := range result.Entries {
-		byName[entry.Name] = entry
+		stats, err := statPaths([]string{entry.Path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		byName[entry.Name] = stats.Stats[0]
 	}
 	if got := byName["note.txt"].OriginalPath; got != original {
 		t.Fatalf("home original = %q, want %q", got, original)
@@ -139,7 +143,7 @@ func TestListTrashReportsOriginalPath(t *testing.T) {
 	}
 }
 
-func TestListTrashRefusesSymlinkedInfoRecord(t *testing.T) {
+func TestStatRefusesSymlinkedInfoRecord(t *testing.T) {
 	home, homeRoot := trashTestHome(t)
 	original := filepath.Join(home, "Documents", "note.txt")
 	writeTestFile(t, filepath.Join(homeRoot, "note.txt"), "n")
@@ -157,7 +161,7 @@ func TestListTrashRefusesSymlinkedInfoRecord(t *testing.T) {
 	if apiErr != nil {
 		t.Fatal(apiErr)
 	}
-	if len(result.Entries) != 1 || result.Entries[0].OriginalPath != "" {
+	if len(result.Entries) != 1 || trashedFrom(trashRoots(), result.Entries[0].Path) != "" {
 		t.Fatalf("symlinked record was read: %+v", result.Entries)
 	}
 }

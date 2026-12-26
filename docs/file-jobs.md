@@ -37,7 +37,11 @@ does it. One press puts everything back.
 10. **No job without a way back.** gio puts what it takes from a drive into that
    drive's own Trash. When Ryofiles could not find it there again, the plan is
    refused. On FAT and exFAT, where files get new numbers each time the drive is
-   plugged in, a file is known by its name, size and date.
+   plugged in, a file is known by its name, size and date. Files there that look the
+   same may not swap names in a ring: after a cut nobody could say which one is
+   which, so such a plan is refused.
+11. **Documents are opened only after the person's yes.** The backend asks once and
+   keeps the answer; without a yes the answer is no.
 
 ## The parts
 
@@ -51,27 +55,46 @@ does it. One press puts everything back.
 | `job_rename.go`, `job_sort.go`, `job_smaller_tool.go`, `job_find.go`, `job_space.go` | the tools; files_trash is in `job_space.go` |
 
 `files_look` and `files_find` (`backend/job_find.go`) only read. `files_find`
-matches words against names, folder names and what documents say, without
-regard to capitals or accents. It reads PDFs (first 20 pages, `pdftotext` in the
+matches words against names and folder names, without regard to capitals or
+accents, and by kind, date and size. With `"inside": true` it also looks for the
+words in documents, if the person has allowed that: it reads PDFs (first 20 pages, `pdftotext` in the
 sandbox), office files and plain text for 6 seconds, newest first, and says how
 many it could not look into. Hidden folders, folders programs fill, links and
 other disks mounted below are left out.
 
+### The yes for documents
+
+The first `"inside": true` searches nothing and answers with a question in the shape
+of a plan (`asks` in `job.go`, `backend/job_documents.go`): a title, a note, "Allow",
+and no rows. `ask apply` on it is the yes, `ask drop` the no, both kept in
+`$XDG_CONFIG_HOME/ryofiles/documents.json`. A question counts once and for 15
+minutes; one that was left alone counts as neither. After a no nothing is asked
+again and only names are searched. The switch is in Settings, Ask. No tool can set
+it, and a file that is missing or damaged is no yes.
+
 ## What a model can learn
 
+- At the start: the open folder, how many files are chosen and up to 12 of their
+  names, or up to 12 names from the folder when none is chosen.
 - Names of files and folders, sizes, dates, how many there are, and how full the disk is.
-- In a plan: the day a photo was taken, which is read inside the file, which files
-  are the same byte for byte, and that a file is locked or damaged.
-- Whether a document holds a **whole word** it asked for, up to 20 words a question.
+- When it measures: how many hidden files there are and their room, how much is in
+  the Trash, and which files are spare copies.
+- In a plan: the day a JPEG photo was taken, which is read inside the file, which
+  files are the same byte for byte, and that a file is locked or damaged.
+- Only after the person's yes, whether a document holds a **whole word** it asked for, up to 20 words a question.
   Something with a digit in it, like `ab12-x9`, counts only when it was asked for in
   full. So a text cannot be read out piece by piece, but a word can be guessed: a
-  model could try all four-digit numbers one after the other.
-- Not opened for that: a file whose name, or a folder above it, speaks of passwords,
+  model could try all four-digit numbers one after the other, or the groups of a card
+  number, without learning their order.
+- Not opened to look for words: a file whose name, or a folder above it, speaks of passwords,
   PINs, keys, logins, wallets or recovery codes, in about 25 languages (`secret.go`).
 - Opened on this computer but told nothing of: a document that shows a password or a
   key in a usual form, such as "password: x", "Kennwort ist x" or a table with a
   column for it. **A password that stands in a text without such a word is not
-  recognised.**
+  recognised**, and neither are many that are called one in an unusual way.
+- Never the name of the account: the bubble, the window and a model get the same
+  answer, and every place in it is told as `~/x` or `STICK/x` (`placeName`).
+  `ask open` takes both.
 
 Plans lie in `$XDG_STATE_HOME/ryofiles/jobs`, one JSON file each and beside it a list
 of what is done, one line for each change.

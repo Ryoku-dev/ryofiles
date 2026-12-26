@@ -33,6 +33,16 @@ FloatingWindow {
     property string pendingScrollId: ""
     property bool drawerOpen: false
 
+    // may a question look inside documents; the backend keeps the answer
+    property bool documentsInside: false
+    property string documentsTrouble: ""
+    function askDocuments(mode) {
+        Backend.operation("documents", { mode: mode }, (ok, code, message, result) => {
+            settingsWin.documentsTrouble = ok ? "" : I18n.tr("This could not be read or changed");
+            if (ok) settingsWin.documentsInside = result.inside === true;
+        });
+    }
+
     signal refreshRequested()
     signal toggleDetailColumn(string key)
     signal applyUpdateRequested()
@@ -59,7 +69,10 @@ FloatingWindow {
         tab: 3, id: "shortcuts", number: "03", folio: "03", glyph: "keyboard",
         gloss: "鍵", title: I18n.tr("Shortcuts")
     }, {
-        tab: 2, id: "updates", number: "04", folio: "04", glyph: "system_update",
+        tab: 4, id: "ask", number: "04", folio: "04", glyph: "chat_bubble",
+        gloss: "問", title: I18n.tr("Ask")
+    }, {
+        tab: 2, id: "updates", number: "05", folio: "05", glyph: "system_update",
         gloss: "更", title: I18n.tr("Updates")
     }]
 
@@ -175,6 +188,7 @@ FloatingWindow {
             { tab: 0, rowId: "view-details", label: I18n.tr("Details columns"), crumb: I18n.tr("View · Details columns"), kw: "type size modified owner permissions reset" },
             { tab: 1, rowId: "thumb-refresh", label: I18n.tr("Refresh file preview"), crumb: I18n.tr("Thumbnails · Preview cache"), kw: "thumbnail reload regenerate" },
             { tab: 1, rowId: "thumb-clear", label: I18n.tr("Clear thumbnail cache"), crumb: I18n.tr("Thumbnails · Preview cache"), kw: "delete purge cache" },
+            { tab: 4, rowId: "ask-documents", label: I18n.tr("Look inside documents"), crumb: I18n.tr("Ask · Finding files"), kw: "assistant model privacy content words read ember helper" },
             { tab: 2, rowId: "upd-auto", label: I18n.tr("Automatic update checks"), crumb: I18n.tr("Updates · Automatic updates"), kw: "background poll" },
             { tab: 2, rowId: "upd-action", label: I18n.tr("Check for updates"), crumb: I18n.tr("Updates · Ryofiles version"), kw: "version install update" }
         ];
@@ -242,6 +256,8 @@ FloatingWindow {
         } else if (tab === 2) {
             secUpdAuto.riseReveal.play();
             secUpdVersion.riseReveal.play();
+        } else if (tab === 4) {
+            secAskFind.riseReveal.play();
         } else if (tab === 3) {
             for (let i = 0; i < shortcutSectionRepeater.count; i++) {
                 const section = shortcutSectionRepeater.itemAt(i);
@@ -252,7 +268,7 @@ FloatingWindow {
     }
 
     function openTab(index) {
-        const target = typeof index === "number" ? Math.max(0, Math.min(3, index)) : 0;
+        const target = typeof index === "number" ? Math.max(0, Math.min(4, index)) : 0;
         const switched = settingsWin.currentTab !== target;
         const opening = !settingsWin.visible;
         settingsWin.currentTab = target;
@@ -263,12 +279,15 @@ FloatingWindow {
         if (switched)
             bodyView.contentY = 0;
         settingsWin.visible = true;
+        // a question may have been answered since this page was last open
+        if (target === 4)
+            settingsWin.askDocuments("");
         if (switched || opening)
             settingsWin.revealPage(target);
     }
 
     function flipPage(direction) {
-        const order = [0, 1, 3, 2];
+        const order = [0, 1, 3, 4, 2];
         const at = order.indexOf(settingsWin.currentTab);
         const next = order[(at + direction + order.length) % order.length];
         settingsWin.openTab(next);
@@ -315,6 +334,7 @@ FloatingWindow {
         case "view-sidebar-icons": return rowSidebarIcons;
         case "thumb-refresh": return rowThumbRefresh;
         case "thumb-clear": return rowThumbClear;
+        case "ask-documents": return rowAskDocuments;
         case "upd-auto": return rowUpdAuto;
         case "upd-action": return rowUpdAction;
         }
@@ -586,7 +606,7 @@ FloatingWindow {
                 gloss: "設"
                 pageGloss: settingsWin.currentPage.gloss
                 facts: [
-                    "P " + settingsWin.currentPage.number + "/04",
+                    "P " + settingsWin.currentPage.number + "/05",
                     "RYOFILES",
                     "v" + Config.version
                 ]
@@ -635,7 +655,9 @@ FloatingWindow {
                     anchors.topMargin: Tone.engraved ? 8 : 0
                     anchors.bottomMargin: 1
 
-                    readonly property real usableWidth: Math.max(0, width - Tone.scrollThumb - LithicTokens.space.s3)
+                    // Nothing until the window has its size: a Lithic row that was ever too narrow
+                    // for its control keeps the control's full width and has no room for its words.
+                    readonly property real usableWidth: width < 300 ? 0 : width - Tone.scrollThumb - LithicTokens.space.s3
                     readonly property real columnWidth: Math.min(usableWidth, 860)
                     readonly property real columnX: Math.max(0, Math.min((width - columnWidth) / 2, usableWidth - columnWidth))
 
@@ -1098,6 +1120,64 @@ FloatingWindow {
                                             inkRole: settingsWin.thumbnailStatusError ? "jasper" : "fg2"
                                             wrapMode: Text.Wrap
                                             elide: Text.ElideNone
+                                        }
+                                    }
+                                }
+                            }
+
+                            // ── ASK PAGE ─────────────────────────────────────
+                            Column {
+                                width: parent.width
+                                visible: settingsWin.currentTab === 4
+                                spacing: 0
+
+                                SettingsPageHeader {
+                                    width: parent.width
+                                    title: I18n.tr("Ask")
+                                    lead: I18n.tr("What a question about your files may look at.")
+                                    stateLine: settingsWin.documentsInside ? I18n.tr("Names, dates, sizes and words in documents") : I18n.tr("Names, dates and sizes")
+                                    gloss: "質問"
+                                    facts: [{ label: I18n.tr("Documents"), value: settingsWin.documentsInside ? I18n.tr("Looked into") : I18n.tr("Not opened"), lit: settingsWin.documentsInside }]
+                                }
+
+                                Section {
+                                    id: secAskFind
+                                    property var riseReveal: riseAskFind
+                                    width: parent.width
+                                    title: I18n.tr("Finding files")
+                                    ruled: true
+                                    mark: "01 / 01"
+
+                                    Reveal {
+                                        id: riseAskFind
+                                        item: secAskFind
+                                        order: 1
+                                    }
+
+                                    Slab {
+                                        width: parent.width
+                                        group: true
+
+                                        SettingRow {
+                                            id: rowAskDocuments
+                                            width: parent.width
+                                            first: true
+                                            last: true
+                                            title: I18n.tr("Look inside documents")
+                                            detail: settingsWin.documentsTrouble !== "" ? settingsWin.documentsTrouble
+                                                : I18n.tr("They are read on this computer. The model hears which of its words are in which document, never the text")
+                                            changed: settingsWin.documentsInside
+                                            highlighted: settingsWin.highlightRowId === "ask-documents"
+                                            activatable: settingsWin.documentsTrouble === ""
+                                            onActivated: settingsWin.askDocuments(settingsWin.documentsInside ? "off" : "on")
+                                            onResetRequested: settingsWin.askDocuments("off")
+
+                                            Toggle {
+                                                objectName: "askDocumentsToggle"
+                                                checked: settingsWin.documentsInside
+                                                enabled: settingsWin.documentsTrouble === ""
+                                                onToggled: settingsWin.askDocuments(checked ? "on" : "off")
+                                            }
                                         }
                                     }
                                 }

@@ -125,7 +125,6 @@ function decorate(entries) {
             path: entry.path,
             kind: entry.kind,
             linkKind: entry.linkKind || "",
-            originalPath: entry.originalPath || "",
             icon: iconFor(baseKind),
             detail: detailOf(entry.kind, entry.name),
             hidden: String(entry.name || "").indexOf(".") === 0

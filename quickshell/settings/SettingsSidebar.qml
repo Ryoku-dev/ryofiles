@@ -436,7 +436,7 @@ Rectangle {
             id: updatesRow
             objectName: "nav_updates"
             width: parent.width
-            numeral: "04"
+            numeral: "05"
             glyph: "system_update"
             gloss: "更"
             text: I18n.tr("Updates")

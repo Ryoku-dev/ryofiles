@@ -56,7 +56,7 @@ func applyJob(ctx context.Context, id string) (JobPlan, *APIError) {
 	if loadErr != nil {
 		return JobPlan{}, loadErr
 	}
-	if plan.State != jobPlanned || plan.Applied != 0 || time.Since(time.Unix(plan.Planned, 0)) > jobFresh {
+	if plan.Asks != "" || plan.State != jobPlanned || plan.Applied != 0 || time.Since(time.Unix(plan.Planned, 0)) > jobFresh {
 		return *plan, apiError(errJobGone, msgJobGone)
 	}
 	plan.Applied = time.Now().Unix()
@@ -343,13 +343,12 @@ func lookInTrash(want, skip map[string]bool) map[string][]string {
 			continue
 		}
 		entries, _ := os.ReadDir(root)
-		base := trashBaseDir(root)
 		for _, entry := range entries {
 			path := filepath.Join(root, entry.Name())
 			if skip[path] {
 				continue
 			}
-			if record, ok := readTrashInfoAt(info, entry.Name(), base); ok && want[record.OriginalPath] {
+			if record, ok := readTrashInfoAt(info, entry.Name(), root); ok && want[record.OriginalPath] {
 				found[record.OriginalPath] = append(found[record.OriginalPath], path)
 			}
 		}
@@ -847,6 +846,10 @@ func unfolder(c *JobChange) string {
 // dropJob forgets a plan that was not applied. A record of something done is
 // never dropped.
 func dropJob(id string) {
+	if plan, err := loadPlan(id); err == nil && plan.Asks != "" {
+		_ = answerDocuments(id, false)
+		return
+	}
 	log, err := lockJob(id)
 	if err != nil {
 		return
