@@ -30,7 +30,8 @@ does it. One press puts everything back.
 8. **Never in the way of programs**: no system folders, no hidden files unless that
    folder is the open one, never a project taken apart, never a download that runs.
 9. Plain words, no paths of others, and no words out of files: a tool tells names,
-   sizes and dates, never what is written in a file.
+   sizes and dates, and whether a document holds a word that was asked for. It never
+   tells what is written in a file.
 
 ## The parts
 
@@ -41,7 +42,7 @@ does it. One press puts everything back.
 | `backend/job_tools.go` | the list of tools, their arguments and answers |
 | `backend/job_ask.go` | the command line |
 | `backend/job_mcp.go` | the same tools over the Model Context Protocol |
-| `backend/job_rename.go` and so on | one file for each tool |
+| `job_rename.go`, `job_sort.go`, `job_smaller_tool.go`, `job_find.go`, `job_space.go` | the tools; files_trash is in `job_space.go` |
 
 `files_look` and `files_find` (`backend/job_find.go`) only read. `files_find`
 matches words against names, folder names and what documents say, without

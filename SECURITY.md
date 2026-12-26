@@ -2238,7 +2238,9 @@ or a folder that holds a mounted drive, never write over a name and never delete
 The large selection is read only from a file of the person's own below
 `$XDG_RUNTIME_DIR/ryofiles/`. File names reach the model as data; a tool never
 reads out what a file says. Proof: `go test -count=1 -run 'Job|Rename|Ask' ./...`.
-Still trusted: any process of the same user can run `ask apply` itself.
+A job is locked while it runs, also by the `gio` it started, so an undo right after a
+crash waits for the Trash to settle. Still trusted: any process of the same user can
+run `ask apply` itself.
 
 ### 2026-12-26, smaller copies
 
@@ -2254,6 +2256,18 @@ It reads untrusted files with a large parser that has had escapes before, so
 it runs only in that sandbox, with `-dSAFER`. It is not a dependency: without
 it, and in the Nix build, PDFs are not made smaller. The FHS sandbox also
 binds `/etc/ghostscript` read only.
+
+### 2026-12-26, files_find reads documents
+
+`files_find` (`backend/job_find.go`) looks into documents for words a person
+describes. PDFs are parsed by the pinned `pdftotextBin` inside the decoder
+sandbox, with no output directory and at most 1 MiB of its output kept. Office
+files are read in the backend with Go's `archive/zip` and `encoding/xml`, both
+memory safe, with limits on file size, entries, parts and unpacked bytes, so a
+zip bomb costs 4 MiB. Files are opened through `os.Root` with `O_NOFOLLOW`,
+links are skipped, and files `secret.go` calls secret are not opened by name
+or dropped by content. No answer quotes a file. It does say which of the words
+asked for a document holds, so a model can ask whether a word is in one. Tests: `job_find_test.go`.
 
 ## Still open after the 2026-11-29 pass
 
@@ -2284,14 +2298,3 @@ binds `/etc/ghostscript` read only.
   arch split is fixed.
 - in the Nix sandbox pdftoppm has no fontconfig configuration. A store
   `fonts.conf` in the closure would fix non-embedded PDF fonts.
-
-### 2026-12-26, files_find reads documents
-
-`files_find` (`backend/job_find.go`) looks into documents for words a person
-describes. PDFs are parsed by the pinned `pdftotextBin` inside the decoder
-sandbox, with no output directory and at most 1 MiB of its output kept. Office
-files are read in the backend with Go's `archive/zip` and `encoding/xml`, both
-memory safe, with limits on file size, entries, parts and unpacked bytes, so a
-zip bomb costs 4 MiB. Files are opened through `os.Root` with `O_NOFOLLOW`,
-links are skipped, and files `secret.go` calls secret are not opened by name
-or dropped by content. No answer quotes a file. Tests: `job_find_test.go`.
