@@ -32,14 +32,14 @@ var renameTool = jobTool{
 		"files":     list("string", jobFilesSay),
 		"folder":    text("Folder to work in, if not the open one"),
 		"pattern":   text("New name without ending. May hold {name} {n} {date} {time} {year} {month} {day}"),
-		"find":      text("Words to replace in the old names"),
+		"find":      text("Words to replace in the old names. A space is written {space}"),
 		"replace":   text("What to put there instead"),
 		"regex":     map[string]any{"type": "boolean", "description": "find is a regular expression"},
 		"letters":   choice("Change the letters", "lower", "upper", "title"),
 		"start":     map[string]any{"type": "integer", "description": "First number for {n}"},
 		"order":     choice("Order of the numbers", "name", "date"),
 		"date_from": choice("Which date {date} means. taken: the photo's", "taken", "changed"),
-		"names": map[string]any{"type": "array", "description": "Only when no rule fits. Then give nothing else but folder",
+		"names": map[string]any{"type": "array", "description": "Only when no rule fits, and then no rule",
 			"items": object(map[string]any{"file": text("The file now"), "name": text("Its new name")})},
 	}),
 	run: planRename,
@@ -264,20 +264,21 @@ func badName(name, stem, old string) string {
 	return ""
 }
 
-// givenName keeps the old ending on a name the model gave.
+// givenName keeps the old ending on a name the model gave. kept is worth telling:
+// another ending was asked for.
 func givenName(given, ending string) (name string, kept bool) {
 	given = strings.TrimSpace(given)
 	if ending == "" {
 		return given, false
 	}
 	if n := len(given) - len(ending); n >= 0 && strings.EqualFold(given[n:], ending) {
-		return given[:n] + ending, given[n:] != ending
+		return given[:n] + ending, false
 	}
 	// another ending that means a kind of file goes; a dot in a title stays
 	if _, other := splitName(given, false); other != "" && knownEnding(other) {
-		given = strings.TrimSuffix(given, other)
+		given, kept = strings.TrimSuffix(given, other), true
 	}
-	return given + ending, true
+	return given + ending, kept
 }
 
 func knownEnding(ending string) bool {
@@ -296,8 +297,11 @@ func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnsw
 	listed := len(a.Names) > 0
 	ruled := a.Pattern != "" || a.Find != "" || a.Letters != ""
 	switch {
-	case listed && (ruled || len(a.Files) > 0 || a.Replace != "" || a.Regex || a.Start != nil || a.Order != "" || a.DateFrom != ""):
-		return jobAnswer{}, errors.New("with names give nothing else but folder")
+	// what only fits a rule says nothing here, and models like to fill it in
+	case listed && ruled:
+		return jobAnswer{}, errors.New("names or a rule, one of the two")
+	case a.Find == "" && a.Replace != "" && !listed:
+		return jobAnswer{}, errors.New("say in find what to replace. A space is written {space}")
 	case !listed && !ruled:
 		return jobAnswer{}, errors.New("say what the new names should be: pattern, find and replace, letters, or names")
 	case !slices.Contains([]string{"", "lower", "upper", "title"}, a.Letters):
@@ -311,6 +315,8 @@ func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnsw
 	case a.Start != nil && (*a.Start < 0 || *a.Start > 1<<30):
 		return jobAnswer{}, errors.New("start is 0 or more")
 	}
+	// a lone space gets lost on the way from some models
+	a.Find, a.Replace = strings.ReplaceAll(a.Find, "{space}", " "), strings.ReplaceAll(a.Replace, "{space}", " ")
 	replace, err := replacer(a)
 	if err != nil {
 		return jobAnswer{}, err
@@ -368,6 +374,17 @@ func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnsw
 			wanted[to] = true
 			it.given = name
 			units = append(units, &renameUnit{items: []*renameItem{it}, stem: strings.TrimSuffix(name, it.ending)})
+		}
+		if len(a.Files) > 0 {
+			paths, err := here.files(dir, a.Folder, a.Files)
+			if err != nil {
+				return jobAnswer{}, err
+			}
+			for _, path := range paths {
+				if !seen[path] {
+					leave(path, "got no name in names")
+				}
+			}
 		}
 	} else {
 		paths, err := here.files(dir, a.Folder, a.Files)

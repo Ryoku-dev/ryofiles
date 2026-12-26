@@ -7,7 +7,7 @@ The window is what is tested, so a job is a file views/<id>.json as jobView woul
 answer it, and doing it is renaming those files. `ryofiles-backend apply ID` does
 what a yes in the bubble would do.
 """
-import json, os, subprocess, sys, threading
+import json, os, subprocess, sys, threading, time
 
 here = os.path.dirname(os.path.abspath(__file__))
 views = os.path.join(here, "views")
@@ -84,6 +84,8 @@ for line in sys.stdin.buffer:
     elif cmd == "jobView":
         reply(request, view(request["name"]))
     elif cmd == "jobUndo":
+        if request["name"] == "SLOW":
+            time.sleep(1.5)
         apply(view(request["name"]), back=True)
         reply(request, {"ok": True, "code": "", "said": "Put back", "undone": len(view(request["name"])["marks"])})
     elif cmd == "jobAgain":

@@ -113,7 +113,9 @@ function draw(view, files) {
 }
 
 // What a job does, for the words about it: rename, move, trash or make.
-function kindOf(view) { return view.marks.length ? view.marks[0].do : "rename"; }
+function kindOf(view) {
+    return view.marks.length ? view.marks[0].do : { files_sort: "move", files_trash: "trash", files_smaller: "make" }[view.tool] || "rename";
+}
 
 // Where the files of a job are once it is done: moved, { old: new }, and fresh,
 // what was made or renamed (for a move, the folders that hold them).

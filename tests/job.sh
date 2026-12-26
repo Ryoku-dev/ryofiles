@@ -48,6 +48,10 @@ keep("SORT", [{"path": f"{a}/IMG_{i}.jpg", "do": "move", "into": "2026-05", "isN
 keep("TRASH", [{"path": f"{a}/copy.pdf", "do": "trash", "like": f"{a}/report.pdf", "note": "the same as report.pdf"},
                {"path": f"{a}/notes.txt", "do": "trash"}], stays=[f"{a}/report.pdf"])
 keep("SMALL", [{"path": f"{a}/film.mp4", "do": "make", "name": "film smaller.mp4", "note": "at most 10 MB"}])
+keep("SLOW", [{"path": f"{a}/IMG_3.jpg", "do": "rename", "name": "slow.jpg"}])
+two = [{"path": f"{a}/{name}", "do": "make", "name": f"{name} smaller"} for name in ("film.mp4", "report.pdf")]
+keep("PART", two)
+keep("PARTDONE", two[:1])
 keep("THERE", [{"path": home + "/B/x.txt", "do": "rename", "name": "y.txt"}], home + "/B")
 keep("LISTED", [{"path": home + "/B/x.txt", "do": "rename", "name": "y.txt"}], home + "/B")
 keep("DEEP", [{"path": f"{a}/Old/deep.pdf", "do": "trash", "like": f"{a}/report.pdf", "note": "the same as report.pdf"}], stays=[f"{a}/report.pdf"])
@@ -62,7 +66,7 @@ PY
         XDG_RUNTIME_DIR="$run/runtime" XDG_CONFIG_HOME="$run/config" XDG_CACHE_HOME="$run/cache" \
         QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software RYOFILES_AUTOUPDATE=0 \
         LITHIC_DESIGN="${LITHIC_DESIGN:-lithic}" LITHIC_MODE="${LITHIC_MODE:-dark}" \
-        timeout 90 "${RYOKU_QS:-qs}" -p "$run/quickshell" 2>&1 | tee "$run/log"
+        timeout 120 "${RYOKU_QS:-qs}" -p "$run/quickshell" 2>&1 | tee "$run/log"
 
     grep -q 'Job passed' "$run/log"
     if grep -E 'TypeError|ReferenceError|Binding loop' "$run/log"; then exit 1; fi

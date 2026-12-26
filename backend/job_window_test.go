@@ -221,6 +221,19 @@ func TestJobDrawnAndViewed(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 
+	// done, all but one: that one is not told as done
+	plan.State = jobDone
+	for i := range plan.Changes {
+		plan.Changes[i].Done = plan.Changes[i].Do != jobMake
+	}
+	if err := savePlan(plan); err != nil {
+		t.Fatal(err)
+	}
+	result, _ = Handle(Request{Cmd: "jobView", Name: id})
+	if got = result.(JobView); got.Total != 3 || !slices.Equal(got.Marks, want[:2]) {
+		t.Fatalf("%+v", got)
+	}
+
 	plan.Window = "ANOTHERWINDO"
 	if err := savePlan(plan); err != nil {
 		t.Fatal(err)
@@ -376,6 +389,16 @@ func TestServeTellsOfItsOwnPlans(t *testing.T) {
 	}
 	removeJob(dir, id)
 	wait(id, "gone")
+
+	// one that is refused at the yes is over, though it was never done
+	answer, _ = b.rename(jobHere{Folder: b.path("d"), Window: windowToken}, `{"pattern":"w"}`)
+	wait(answer.Plan.ID, jobPlanned)
+	b.write("d/" + filepath.Base(answer.Plan.Changes[0].To))
+	if _, err := applyJob(context.Background(), answer.Plan.ID); err == nil {
+		t.Fatal("a taken name was not refused")
+	}
+	wait(answer.Plan.ID, "gone")
+	quiet()
 
 	windowSays(t, Request{Path: b.path("d")})
 	here, _ := herePath(windowToken)

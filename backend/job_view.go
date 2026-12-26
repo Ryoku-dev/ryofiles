@@ -54,6 +54,12 @@ func (s *jobsSeen) look(id string) {
 		// a file that is no plan says nothing
 	case plan.Window != s.window:
 		s.states[id] = otherWindow
+	case plan.State == jobPlanned && plan.Applied != 0:
+		// refused at the yes, or taken back halfway: nothing is left to decide
+		s.states[id] = otherWindow
+		if known {
+			s.emit(jobEvent{Event: "job", Job: id, State: "gone"})
+		}
 	case plan.State != state && slices.Contains([]string{jobPlanned, jobRunning, jobDone, jobBack}, plan.State):
 		s.states[id] = plan.State
 		s.emit(jobEvent{Event: "job", Job: id, State: plan.State})
@@ -130,6 +136,7 @@ func windowPlan(id string) (*JobPlan, *APIError) {
 	return plan, err
 }
 
+// jobView answers with what is planned, and once it is done with what was.
 func jobView(id string) (any, *APIError) {
 	plan, err := windowPlan(id)
 	if err != nil {
@@ -145,7 +152,7 @@ func jobView(id string) (any, *APIError) {
 		Frees: plan.Frees, Marks: []JobMark{}, Stays: []string{}, Left: len(plan.Left), Drawn: plan.Drawn}
 	stays := map[string]bool{}
 	for _, c := range plan.Changes {
-		if c.Do == jobFolder {
+		if c.Do == jobFolder || plan.State == jobDone && !c.Done {
 			continue
 		}
 		view.Total++

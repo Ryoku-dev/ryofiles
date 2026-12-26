@@ -195,7 +195,45 @@ ShellRoot {
                 tryVerify(() => here() === start, 5000, here());
                 wait(600);
 
-                // 7. 1500 files, without the window standing still.
+                // 7. What the bubble finishes while the window takes something else
+                // back is in the list too, after it.
+                plan("SLOW");
+                Quickshell.execDetached([backend, "apply", "SLOW"]);
+                wait(200);
+                Backend.jobChanged("SLOW", "done");
+                tryVerify(() => main.job === null && here().includes("slow.jpg"), 5000, here());
+                tryCompare(main, "undoLabel", I18n.tr("Undo Rename"));
+                const had = main.operationHistory.undo.length;
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => main._jobMine === "SLOW");
+                Quickshell.execDetached([backend, "apply", "RENAME"]);
+                wait(200);
+                Backend.jobChanged("RENAME", "done");
+                tryVerify(() => main._jobMine === "" && main.operationHistory.undo.length === had);
+                compare(main.undoLabel, I18n.tr("Undo Rename"));
+                tryVerify(() => here().includes("2026-05-01 harbour.jpg,") && here().includes("IMG_3.jpg"), 5000, here());
+                wait(400);
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => here() === start, 5000, here());
+                wait(600);
+
+                // 8. Only what was made is told, not what was planned.
+                plan("PART");
+                Quickshell.execDetached(["sh", "-c", 'cd "$0" && mv PARTDONE.json PART.json', Quickshell.shellDir + "/../backend/views"]);
+                wait(200);
+                Backend.jobChanged("PART", "done");
+                tryCompare(main, "notice", I18n.tr("Made 1 smaller copy"));
+                tryVerify(() => main.job === null);
+
+                // 9. The bubble left the files to this window, which went to the
+                // table meanwhile: it cannot draw, so it goes back to a list.
+                view(Config.detailsLayout);
+                plan("RENAME");
+                compare(Config.currentLayout, Config.listLayout);
+                gone("RENAME");
+                view(Config.tilesLayout);
+
+                // 10. 1500 files, without the window standing still.
                 main.navigate(home + "/Big");
                 tryVerify(() => main.shownFiles.length === 1500, 10000);
                 wait(1500);

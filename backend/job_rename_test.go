@@ -49,6 +49,14 @@ func TestRenameNames(t *testing.T) {
 			[]string{"Old report.pdf", "old.old.pdf"}, map[string]any{"find": "OLD", "replace": "new $1"},
 			[]string{"Old report.pdf>new $1 report.pdf", "old.old.pdf>new $1.new $1.pdf"},
 		},
+		"a space that was spelled out": {
+			[]string{"about us.html"}, map[string]any{"find": "{space}", "replace": "_"},
+			[]string{"about us.html>about_us.html"},
+		},
+		"names, with the files said twice over": {
+			[]string{"a.txt", "b.txt"}, map[string]any{"files": []string{"a.txt", "b.txt"}, "names": []map[string]string{{"file": "a.txt", "name": "Beach.txt"}}, "order": "name"},
+			[]string{"a.txt>Beach.txt"},
+		},
 		"regex groups": {
 			[]string{"2024-07 trip.md"}, map[string]any{"find": `(\d+)-(\d+)`, "replace": "$2.$1x$$", "regex": true},
 			[]string{"2024-07 trip.md>07.2024x$ trip.md"},
@@ -103,7 +111,7 @@ func TestRenameTakenNamesAndRings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(plan.Changes) != 1 || filepath.Base(plan.Changes[0].To) != "new (1).txt" || len(plan.Left) != 1 || len(plan.Notes) != 2 {
+	if len(plan.Changes) != 1 || filepath.Base(plan.Changes[0].To) != "new (1).txt" || len(plan.Left) != 1 || len(plan.Notes) != 1 {
 		t.Fatalf("%+v", plan)
 	}
 

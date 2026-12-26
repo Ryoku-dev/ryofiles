@@ -2075,6 +2075,8 @@ DesignScope {
     property string _jobShown: ""
     // the one this window takes back or does again: its events are its own work
     property string _jobMine: ""
+    // what the bubble finished meanwhile
+    property var _jobLate: []
     // by job: where its files went, for them to glide back and forth
     property var _jobMoved: ({})
     property var _jobSaid: ({})
@@ -2110,6 +2112,7 @@ DesignScope {
         Backend.operation("jobView", { name: id }, (ok, code, message, result) => {
             const view = ok ? Job.valid(result) : null;
             if (view) then(view);
+            else if (window.planView && window.planView.id === id) then(window.planView);
         });
     }
     function _jobPlanned(id) {
@@ -2118,12 +2121,13 @@ DesignScope {
             // one that is not drawn is listed in the bubble
             if (window._jobWanted !== id || view.state !== "planned" || !view.drawn) return;
             window.planView = view;
-            // the drawing is on that folder's files
-            if ((view.folder !== window.currentPath || window.showsResults) && !window.detailsView) window.navigate(view.folder);
+            // the bubble leaves the files to this window, so they have to be seen here
+            if (window.detailsView) window.chooseView(Config.listLayout);
+            if (view.folder !== window.currentPath || window.showsResults) window.navigate(view.folder);
         });
     }
     function _jobWords(view) {
-        const count = view.marks.length, what = Job.kindOf(view);
+        const count = view.total || view.marks.length, what = Job.kindOf(view);
         if (what === "make") return count === 1 ? I18n.tr("Made 1 smaller copy") : I18n.tr("Made %1 smaller copies").arg(count);
         if (what === "trash") return count === 1 ? I18n.tr("Moved 1 item to trash") : I18n.tr("Moved %1 items to trash").arg(count);
         if (what === "move") return count === 1 ? I18n.tr("Moved 1 item") : I18n.tr("Moved %1 items").arg(count);
@@ -2132,8 +2136,10 @@ DesignScope {
     // Done, by the yes in the bubble: it is the reader's own work from here on.
     function _jobDone(id) {
         const top = History.peekUndo(window.operationHistory);
-        if (window._jobMine !== "" || top && top.id === id) return;
-        const over = view => {
+        if (window._jobMine !== "") return void window._jobLate.push(id);
+        if (top && top.id === id) return;
+        // asked again: not every copy of a plan has to have been made
+        window._viewJob(id, view => {
             const out = Job.outcome(view);
             window._jobMoved[id] = out.moved;
             const gone = view.marks.filter(mark => mark.do === "trash").map(mark => mark.path);
@@ -2144,9 +2150,7 @@ DesignScope {
             window._land(view.folder, out.moved, out.fresh);
             window.setNotice(window._jobWords(view), false);
             window._jobSaid = { id: id, words: window.notice };
-        };
-        if (window.planView && window.planView.id === id) over(window.planView);
-        else window._viewJob(id, over);
+        });
     }
     // The drawing stays until the folder is read again, so no name goes back and forth.
     function _land(folder, moved, select) {
@@ -2174,7 +2178,8 @@ DesignScope {
         window._jobMine = entry.id;
         // a film takes its time, the rest is over before a row could be read
         jobSlow.over = () => {
-            task = window.startTask("job", I18n.tr("Working"), 1);
+            window.setNotice("", false); // what is under it is about the work before
+            task = window.startTask("job", undo ? I18n.tr("Putting back") : entry.what === "make" ? I18n.tr("Making smaller copies") : I18n.tr("Working"), 1);
             window.tasks = Progress.share(window.tasks, task, part);
             window._taskStops[task] = () => Backend.stop(request);
         };
@@ -2198,7 +2203,8 @@ DesignScope {
             // also after a failure: part of it may have happened
             window._land(window.currentPath, good ? undo ? Job.back(moved) : moved : {}, []);
             window.setNotice(result && result.said || message, !good);
-            window._jobSaid = { id: next ? next.id : "", words: window.notice };
+            window._jobSaid = { id: next.id, words: window.notice };
+            window._jobLate.splice(0).forEach(window._jobDone);
         }, done => { part = done; if (task) window.tasks = Progress.share(window.tasks, task, done); });
     }
     Timer { id: jobSlow; property var over: null; interval: 400; onTriggered: over() }
