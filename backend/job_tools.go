@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -381,19 +382,17 @@ func planView(plan *JobPlan) map[string]any {
 		"rows": rows, "total": len(plan.Changes), "note": note, "drawn": plan.Drawn || plan.Asks != ""}
 }
 
-// nameless takes the account's name out of an error that holds a whole path.
+// nameless takes the account's name out of an error that holds a whole path: the
+// home folder, and the folder of the account on a drive or in an older home. A
+// path that only holds the same words further on keeps them.
 func nameless(err error) error {
 	said := err.Error()
-	for _, own := range append(ownDrives(), realHome()) {
-		if own == "" || own == "/" {
-			continue
+	for _, name := range accountNames() {
+		above := regexp.MustCompile(`(?i)(/(?:home|media|mnt|users|mail)/)` + regexp.QuoteMeta(name) + `((?:@[\w.-]+)?(?:[^\w.@-]|$))`)
+		home := regexp.MustCompile(`(^|[^\w~./-])` + regexp.QuoteMeta(realHome()) + `([^\w.-]|$)`)
+		for range 2 { // two in a row share a slash
+			said = above.ReplaceAllString(home.ReplaceAllString(said, "${1}~${2}"), "${1}~${2}")
 		}
-		put := "~"
-		if own != realHome() {
-			put = "your drives"
-		}
-		said = strings.ReplaceAll(said, own+"/", put+"/")
-		said = strings.ReplaceAll(said, own+`"`, put+`"`)
 	}
 	if said == err.Error() {
 		return err // what it wraps is still asked for

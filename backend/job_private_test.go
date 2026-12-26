@@ -148,7 +148,8 @@ func (b *jobBox) sameNames(drives string) (folders []string) {
 			folders = append(folders, filepath.Join(top, below))
 		}
 	}
-	folders = append(folders, b.home, own+"/STICK", b.path("STICK/Photos"), b.path("data/Photos"), b.path("Sea"))
+	folders = append(folders, b.home, own+"/STICK", b.path("STICK/Photos"), b.path("data/Photos"), b.path("Sea"),
+		own+"/STICK/~", own+"/STICK/home/~", own+"/STICK/home/"+filepath.Base(own))
 	for i, folder := range folders {
 		for _, name := range []string{"beach.jpg", "beach (1).jpg", "cliff.jpg"} {
 			path := filepath.Join(folder, name)
@@ -312,10 +313,10 @@ func TestCleanedPlacesMeanOnePlace(t *testing.T) {
 		drivesAt = drives
 		t.Cleanup(func() { drivesAt = "/" })
 		folders := []string{"run/media/" + me + "/STICK", "run/media/" + me + "/STICK/home/" + me, "run/media/" + me + "/home/" + me, "run/media/" + me + "/" + me,
-			"run/media/" + me + "/~", "mnt/" + me, "mnt/" + me + "/" + me, "mnt/disk/home/" + me, "mnt/disk/users/" + strings.ToUpper(me), "mnt/disk/Home/" + me + "@pc", "mnt/disk/home/" + me + "2", "media/STICK/mail/" + me,
-			"media/STICK/home/" + me}
+			"run/media/" + me + "/~", "mnt/" + me, "mnt/" + me + "/" + me, "mnt/disk/home/" + me, "mnt/disk/users/" + strings.ToUpper(me), "mnt/disk/Home/" + me + "@pc", "mnt/disk/home/" + me + "2", "media/OLD/mail/" + me,
+			"media/OLD/home/" + me}
 		if beside {
-			for _, folder := range []string{"mnt/~", "mnt/disk/home/~", "mnt/disk/users/~", "mnt/disk/Home/~@pc", "run/media/" + me + "/home/~", "media/STICK/mail/" + me + "@pc", "media/STICK/mail/~"} {
+			for _, folder := range []string{"mnt/~", "mnt/disk/home/~", "mnt/disk/users/~", "mnt/disk/Home/~@pc", "run/media/" + me + "/home/~", "media/OLD/mail/" + me + "@pc", "media/OLD/mail/~"} {
 				folders = append(folders, folder)
 			}
 		}
@@ -354,6 +355,29 @@ func TestCleanedPlacesMeanOnePlace(t *testing.T) {
 			check("told, through an older Ryoni", turned(name), path, false)
 			check("typed", clean(path), path, !beside && !real)
 			check("typed, through an older Ryoni", turned(clean(path)), path, !beside && !real && !strings.Contains(path, strings.ToUpper(me)) && !strings.Contains(path, "@"))
+			// the end of such a place, in the open folder or on a drive
+			stick := filepath.Join(drives, "run/media", me, "STICK")
+			if below := strings.TrimPrefix(path, stick+"/"); below != path {
+				for _, name := range []string{"STICK/" + below, "x/" + below} {
+					want, open := filepath.Join(stick, strings.TrimPrefix(name, "STICK/")), ""
+					if err := errors.Join(os.MkdirAll(filepath.Dir(want), 0o755), os.WriteFile(want, nil, 0o644)); err != nil {
+						t.Fatal(err)
+					}
+					if name[0] == 'x' {
+						open = stick
+					}
+					for _, here := range []jobHere{{}, {Folder: open}} {
+						for _, dir := range []string{open, b.path("Documents")} {
+							if got, err := here.jobFile(dir, clean(name)); got != want && (open == "" || here.Folder != "") {
+								t.Errorf("%q of %q leads to %q, %v", clean(name), want, got, err)
+							}
+						}
+					}
+					if got, _, err := (jobHere{Folder: open}).folder(filepath.Dir(clean(name))); got != filepath.Dir(want) {
+						t.Errorf("the folder of %q leads to %q, %v", clean(name), got, err)
+					}
+				}
+			}
 			// what is told with that folder open, and with the one above
 			for _, open := range []string{folder, filepath.Dir(folder)} {
 				if jobRoot(open) == "" {
@@ -376,12 +400,12 @@ func TestCleanedPlacesMeanOnePlace(t *testing.T) {
 			}
 		}
 		// the account's name twice, in other capitals: no name for the second, and never the first
-		other := filepath.Join(drives, "media/STICK/home", strings.ToUpper(me), "Trip/plan.txt")
+		other := filepath.Join(drives, "media/OLD/home", strings.ToUpper(me), "Trip/plan.txt")
 		if err := errors.Join(os.MkdirAll(filepath.Dir(other), 0o755), os.WriteFile(other, nil, 0o644)); err != nil {
 			t.Fatal(err)
 		}
 		check("told, beside the same in other capitals", placeName(other), other, false)
-		check("told, beside the same in other capitals", placeName(filepath.Join(drives, "media/STICK/home", me, "Trip/plan.txt")), filepath.Join(drives, "media/STICK/home", me, "Trip/plan.txt"), true)
+		check("told, beside the same in other capitals", placeName(filepath.Join(drives, "media/OLD/home", me, "Trip/plan.txt")), filepath.Join(drives, "media/OLD/home", me, "Trip/plan.txt"), true)
 		if beside && refused == 0 {
 			t.Error("no name fitted two places")
 		}
@@ -452,6 +476,23 @@ func TestKindsAreOfTheFolderAskedFor(t *testing.T) {
 			t.Errorf("%q is told as %q", word, name)
 		}
 	}
+	// "[1]" is no pattern where a file is called so
+	b.write("Trip/a[1].jpg", "Trip/up.pdf", "Trip/plan.txt", "plan.txt", "a1.jpg")
+	here = jobHere{Folder: b.path("Trip"), Chosen: []string{b.path("Trip/plan.txt")}}
+	for _, name := range []string{"a[1].jpg", "~/Trip/a[1].jpg"} {
+		if paths, err := here.files(b.home, "~", []string{name}); err != nil || len(paths) != 1 || paths[0] != b.path("Trip/a[1].jpg") {
+			t.Error(name, paths, err)
+		}
+	}
+	// a chosen file is told at the start, and is not another one beside another folder
+	for _, folder := range []string{"", "~", "~/d", "Trip"} {
+		name := here.called(b.path("Trip"), here.Chosen[0])
+		args, _ := json.Marshal(map[string]any{"folder": folder, "files": []string{name}, "pattern": "x"})
+		answer, err := runTool(context.Background(), here, "files_rename", args)
+		if err == nil && answer.Plan.Changes[0].Path != here.Chosen[0] || err != nil && (folder != "~" || !strings.Contains(err.Error(), `"~/Trip/plan.txt" or "~/plan.txt"`)) {
+			t.Errorf("%q with %q: %+v, %v", name, folder, answer.Plan, err)
+		}
+	}
 }
 
 // A drive called like a kind of file does not stand in the way of the kind.
@@ -488,8 +529,18 @@ func TestErrorsKeepTheAccountOut(t *testing.T) {
 		if shownName(own) != "your drives" || placeName(own) != "your drives" || jobRoot(own) != "" || jobRoot(own+"/STICK") != own {
 			t.Errorf("%s is told as %q and %q", own, shownName(own), placeName(own))
 		}
-		if said := nameless(fmt.Errorf("open %s/STICK/a: no", own)).Error(); said != "open your drives/STICK/a: no" {
+		if said := nameless(fmt.Errorf("open %s/STICK/a: no", own)).Error(); said != "open "+filepath.Dir(own)+"/~/STICK/a: no" {
 			t.Error(said)
+		}
+		me := filepath.Base(own)
+		for text, want := range map[string]string{
+			home + ": no": "~: no", "open " + home + "/a: no": "open ~/a: no", `"` + home + `"`: `"~"`, home + "2/a": home + "2/a",
+			"/mnt/old" + home + "/Photos": "/mnt/old" + home + "/Photos", "/mnt/" + me + "/gone": "/mnt/~/gone",
+			"/mnt/old/home/" + me + "/home/" + me + "/Photos": "/mnt/old/home/~/home/~/Photos", "/mnt/" + me + "2/a": "/mnt/" + me + "2/a",
+		} {
+			if said := nameless(errors.New(text)).Error(); said != want {
+				t.Errorf("%q becomes %q", text, said)
+			}
 		}
 	}
 }

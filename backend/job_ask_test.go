@@ -45,6 +45,9 @@ func TestAskFromPlanToUndo(t *testing.T) {
 		!strings.Contains(replies[1]["instructions"].(string), "2 files") {
 		t.Fatalf("%v", replies[1])
 	}
+	if !strings.Contains(out, `"experimental":{"ryoku/places":{}}`) {
+		t.Error("Ryoni is not told who reads a cleaned place")
+	}
 	for _, tool := range replies[2]["tools"].([]any) {
 		if tool.(map[string]any)["annotations"].(map[string]any)["readOnlyHint"] != true {
 			t.Errorf("not read-only: %v", tool)

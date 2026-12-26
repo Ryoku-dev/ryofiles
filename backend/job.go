@@ -827,7 +827,7 @@ func (h jobHere) files(dir, folderArg string, names []string) ([]string, error) 
 	if h.picks(dir, folderArg) {
 		for _, path := range h.Chosen {
 			// one that went away since is told as such by the tool, not hidden here
-			if real, err := h.jobFile(dir, path); err == nil {
+			if real, err := jobResolve(path); err == nil {
 				path = real
 			}
 			if !picked[path] {
@@ -966,7 +966,8 @@ func (h jobHere) filesCalled(dir, name string) []string {
 		if dir != "" {
 			may = append(may, placesBelow(dir, name, false)...)
 		}
-		if open := h.open(); open != "" && !standsForMany(name) {
+		// "[1]" is in many names, so a file there called so comes before a pattern
+		if open := h.open(); open != "" && kindNamed(name) < 0 && !strings.ContainsAny(name, "*?") {
 			may = append(may, placesBelow(open, name, false)...)
 		}
 		if strings.Contains(strings.TrimSuffix(name, "/"), "/") {
@@ -1037,14 +1038,13 @@ func (h jobHere) called(dir, path string) string {
 func (h jobHere) jobFile(dir, name string) (string, error) {
 	path, err := onePlace(name, h.filesCalled(dir, name))
 	if err == nil && (path == "" || name == "") {
-		said := name
-		if filepath.IsAbs(name) {
-			said = placeName(name)
+		err = fmt.Errorf("there is no file called %q in %q", name, placeName(dir))
+		if _, whole := toldPlaces(name); whole {
+			err = fmt.Errorf("there is no file called %q", name)
 		}
-		err = fmt.Errorf("there is no file called %q in %q", said, placeName(dir))
 	}
 	if err != nil {
-		return "", err
+		return "", nameless(err)
 	}
 	return path, nil
 }
