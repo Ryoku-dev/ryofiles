@@ -303,14 +303,14 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 			})
 			return handle(ctx, req)
 		case "watchDir":
-			return watcher.watch(req.Path)
+			return watcher.watchSince(req.Path, req.Stamp)
 		// no path ends it
 		case "watchBeside":
 			if req.Path == "" {
 				beside.unwatch()
 				return WatchResult{}, nil
 			}
-			return beside.watch(req.Path)
+			return beside.watchSince(req.Path, req.Stamp)
 		case "gitStatus":
 			result, apiErr := handle(ctx, req)
 			if status, ok := result.(GitStatusResult); ok && apiErr == nil {

@@ -91,6 +91,8 @@ check("validates entries", () => {
     assert.equal(list.entries[1].kind, "link");
     assert.equal(list.entries[1].linkKind, "dir");
     assert.equal(list.entries[0].modified, undefined);
+    assert.equal(list.stamp, "");
+    assert.equal(validateListResult({ path: "/", entries: [], stamp: "17" }).stamp, "17");
     // a listing with dates has one for every file, 0 where none could be read
     const dated = validateListResult({ path: "/", dated: true, entries: [{ name: "a", path: "/a", kind: "text", modified: 1700000000 }, { name: "b", path: "/b", kind: "text" }] });
     assert.deepEqual(dated.entries.map(entry => entry.modified), [1700000000, 0]);

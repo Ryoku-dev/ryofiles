@@ -191,6 +191,7 @@ DesignScope {
     // Live refresh: one inotify watch on the active folder. A change triggers
     // a debounced listing refresh and drops cached previews for touched files.
     property string watchedPath: ""
+    property string _stamp: "" // of the listing that is shown
     property bool watchUnsupported: false
     property bool liveRefreshPending: false
     property bool liveSelectedChanged: false
@@ -1132,7 +1133,7 @@ DesignScope {
         }
         if (window.watchUnsupported || window.watchedPath === path) return;
         window.watchedPath = path;
-        Backend.watchDir(path, result => {
+        Backend.watchDir(path, window._stamp, result => {
             if (window.watchedPath !== path) return;
             if (!result || !result.watching) window.watchedPath = "";
         }, (message, code) => {
@@ -3355,7 +3356,7 @@ DesignScope {
     }
 
     Timer { id: patience; property var over: null; interval: 150; onTriggered: over() }
-    function _showListing(ownerId, id, path, entries) {
+    function _showListing(ownerId, id, path, entries, stamp) {
         if (window._tabListingPending[ownerId] !== id) return;
         let ownerTab = null;
         for (let i = 0; i < window.tabs.length; i++) {
@@ -3395,6 +3396,7 @@ DesignScope {
         window.folderCounts = Object.assign({}, window.folderCounts, { [path]: decorated.filter(file => window.showHidden || !file.hidden).length });
         window.history[window.historyIndex] = path;
         window.usingBackend = true;
+        window._stamp = stamp;
         window.syncWatch();
         // A good listing retires any stale error so a notice from an
         // earlier failure cannot stick at the bottom of the pane. A
@@ -3460,7 +3462,7 @@ DesignScope {
 
     Connections {
         target: Backend
-        function onListing(id, path, entries) {
+        function onListing(id, path, entries, stamp) {
             const owner = window._listingOwners[id];
             delete window._listingOwners[id];
             const ownerId = owner !== undefined ? owner : window.activeTabId;
@@ -3478,7 +3480,7 @@ DesignScope {
                 if (shown) return;
                 shown = true;
                 if (here) fileDetails.ahead = facts;
-                window._showListing(ownerId, id, path, entries);
+                window._showListing(ownerId, id, path, entries, stamp);
             };
             const come = () => { if (--left === 0) show(); };
             for (const paths of Details.batches(unknown, Backend.shapesBatch, Infinity)) {

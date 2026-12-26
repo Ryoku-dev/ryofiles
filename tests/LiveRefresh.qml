@@ -99,6 +99,19 @@ ShellRoot {
                 compare(main.lastListingId, subAfter);
                 verify(!names().includes("old-folder.txt"));
 
+                // What came in after the folder was read and before its watch was there
+                // shows too, without another change.
+                main.watchUnsupported = true;
+                main.navigate(root);
+                tryCompare(main, "currentPath", root);
+                runOperation("createFile", { path: root, name: "between.txt" });
+                verify(!names().includes("between.txt"));
+                main.watchUnsupported = false;
+                main.syncWatch();
+                tryVerify(() => names().includes("between.txt"));
+                main.navigate(sub);
+                tryCompare(main, "currentPath", sub);
+
                 // 5. Search results refresh when the watched folder changes.
                 main.navigate(root);
                 tryCompare(main, "currentPath", root);

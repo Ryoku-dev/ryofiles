@@ -101,7 +101,8 @@ function validateListResult(result) {
         // only a listing that was asked for the dates has them, and then for all
         if (result.dated === true) entries[i].modified = Number(entry.modified) || 0;
     }
-    return { path: typeof result.path === "string" ? result.path : "", entries: entries };
+    return { path: typeof result.path === "string" ? result.path : "", entries: entries,
+        stamp: typeof result.stamp === "string" ? result.stamp : "" };
 }
 
 // A recursive search result into entries with their relative paths, or null
