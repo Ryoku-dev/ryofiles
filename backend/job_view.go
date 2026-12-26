@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 )
 
 const viewMarks = 5000
@@ -30,6 +31,7 @@ type jobEvent struct {
 // jobsSeen remembers each plan's state, so that only the file an event names is
 // read, and a plan of another window only once.
 type jobsSeen struct {
+	mu     sync.Mutex
 	dir    string
 	window string
 	states map[string]string // id to state, "" for another window's
@@ -69,6 +71,12 @@ func (s *jobsSeen) look(id string) {
 // changed takes the names one event of the folder told of. None, or as many as
 // are told at most, means some may be missing.
 func (s *jobsSeen) changed(names []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lookAt(names)
+}
+
+func (s *jobsSeen) lookAt(names []string) {
 	if len(names) == 0 || len(names) >= maxWatchNames {
 		for id := range s.states {
 			s.look(id)
@@ -87,14 +95,22 @@ func (s *jobsSeen) changed(names []string) {
 }
 
 // watchJobs tells of the plans that carry this window's token. Without a jobs
-// folder there is nothing to tell.
+// folder there is nothing to tell. What is there already is remembered, not told:
+// a window whose backend was started again heard of it, and asks for what is open.
 func watchJobs(window string, emit func(jobEvent)) *dirWatcher {
 	dir, err := jobsDir()
-	seen := &jobsSeen{dir: dir, window: window, states: map[string]string{}, emit: emit}
+	seen := &jobsSeen{dir: dir, window: window, states: map[string]string{}, emit: func(jobEvent) {}}
 	w := newDirWatcher(func(ev dirEvent) { seen.changed(ev.Names) })
-	if err == nil {
-		_, _ = w.watch(dir)
+	if err != nil {
+		return w
 	}
+	seen.mu.Lock() // what changes from here on waits until the rest is known
+	_, _ = w.watch(dir)
+	go func() {
+		defer seen.mu.Unlock()
+		seen.lookAt(nil)
+		seen.emit = emit
+	}()
 	return w
 }
 
@@ -141,6 +157,9 @@ func jobView(id string) (any, *APIError) {
 	plan, err := windowPlan(id)
 	if err != nil {
 		return nil, err
+	}
+	if plan.State == jobPlanned && plan.Applied != 0 {
+		return nil, apiError(errJobGone, msgJobGone) // refused at the yes
 	}
 	made := map[string]bool{}
 	for _, c := range plan.Changes {

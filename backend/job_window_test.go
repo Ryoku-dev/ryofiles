@@ -590,6 +590,51 @@ func TestWindowAfterTrouble(t *testing.T) {
 		}
 	})
 
+	t.Run("a backend started again tells nothing old", func(t *testing.T) {
+		b := newJobBox(t)
+		b.write("a", "b")
+		done, open := b.plan(rename("a", "z")), b.plan(rename("b", "y"))
+		mine(b, done)
+		mine(b, open)
+		if _, err := applyJob(ctx, done); err != nil {
+			t.Fatal(err)
+		}
+		told := make(chan string, 9)
+		w := watchJobs(windowToken, func(e jobEvent) { told <- e.Job + e.State })
+		defer w.close()
+		for _, id := range []string{done, open} { // touched, and still as they were
+			p, _ := loadPlan(id)
+			_ = savePlan(p)
+		}
+		if _, err := applyJob(ctx, open); err != nil {
+			t.Fatal(err)
+		}
+		for got := ""; got != open+jobDone; {
+			select {
+			case got = <-told:
+				if strings.HasPrefix(got, done) {
+					t.Fatal("told again of ", got)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("not told that the open one is done")
+			}
+		}
+	})
+
+	t.Run("refused at the yes while nobody listened", func(t *testing.T) {
+		b := newJobBox(t)
+		b.write("a")
+		id := b.plan(rename("a", "z"))
+		mine(b, id)
+		_ = os.Remove(b.path("a"))
+		if _, err := applyJob(ctx, id); err == nil {
+			t.Fatal("done without its file")
+		}
+		if view, err := jobView(id); err == nil || err.Code != errJobGone {
+			t.Fatal("still open:", view)
+		}
+	})
+
 	t.Run("a plan that is too old goes", func(t *testing.T) {
 		b := newJobBox(t)
 		b.write("a")

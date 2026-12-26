@@ -83,9 +83,9 @@ function push(state, entry) {
     var base = state || make();
     var normalized = normalizeEntry(entry);
     if (!normalized) return base;
+    // one job stands there once and keeps its place, however often it is told of
+    if (normalized.kind === "job" && base.undo.some(function (other) { return other.id === normalized.id; })) return base;
     var nextUndo = base.undo.slice();
-    // one job stands there once, however often it is told of
-    if (normalized.kind === "job") nextUndo = nextUndo.filter(function (other) { return other.id !== normalized.id; });
     nextUndo.push(normalized);
     if (nextUndo.length > MAX_ENTRIES)
         nextUndo = nextUndo.slice(nextUndo.length - MAX_ENTRIES);

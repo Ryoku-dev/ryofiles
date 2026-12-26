@@ -322,6 +322,9 @@ console.log("ok history");
     const job = { kind: "job", id: "AAAAAAAAAAAA", what: "rename" };
     let state = History.push(History.push(History.make(), job), job);
     assert.equal(state.undo.length, 1);
+    // told of again, it keeps its place: Undo goes from the newest to the oldest
+    const three = ["A", "B", "C"].reduce((sum, id) => History.push(sum, { ...job, id }), History.make());
+    assert.deepEqual(History.push(History.push(three, { ...job, id: "A" }), { ...job, id: "B" }).undo.map(one => one.id), ["A", "B", "C"]);
     assert.equal(History.push(History.make(), { kind: "job", id: "" }).undo.length, 0);
     assert.equal(History.stepsFor(job, "undo"), null);
     state = History.moveJob(state, "undo", job.id, job);

@@ -2073,6 +2073,8 @@ DesignScope {
     // the one asked about last, and the one the sheet has moved to
     property string _jobWanted: ""
     property string _jobShown: ""
+    // those planned or running, by id: asked for when the backend was started again
+    property var _jobOpen: ({})
     // the one this window takes back or does again: its events are its own work
     property string _jobMine: ""
     // what the bubble finished meanwhile
@@ -2230,6 +2232,8 @@ DesignScope {
         target: Backend
         function onJobChanged(id, state) {
             const drawn = !!window.planView && window.planView.id === id;
+            if (state === "planned" || state === "running") window._jobOpen[id] = true;
+            else delete window._jobOpen[id];
             if (state === "planned") return window._jobPlanned(id);
             if (window._jobWanted === id) window._jobWanted = "";
             if (state === "running" && drawn) window.planView = Object.assign({}, window.planView, { state: state });
@@ -3516,10 +3520,10 @@ DesignScope {
             window.watchedPath = "";
             if (window.usingBackend) window.syncWatch();
             // nobody said what became of the plan while there was no backend
-            const id = window.planView ? window.planView.id : "";
-            if (id !== "") Backend.operation("jobView", { name: id }, (ok, code, message, result) => {
+            const done = window.operationHistory.undo.filter(entry => entry.kind === "job").map(entry => entry.id);
+            for (const id of Object.keys(window._jobOpen).concat(done)) Backend.operation("jobView", { name: id }, (ok, code, message, result) => {
                 const state = ok ? result.state : code === "backend_exit" ? "planned" : "gone";
-                if (state !== "planned") Backend.jobChanged(id, state === "halted" ? "running" : state);
+                if (window._jobOpen[id] ? state !== "planned" : state === "back") Backend.jobChanged(id, state === "halted" ? "running" : state);
             });
         }
         function onFailed(code, message, kind) {
