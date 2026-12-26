@@ -198,7 +198,7 @@ func TestFindLeavesAloneWhatItShould(t *testing.T) {
 		t.Fatal(err)
 	}
 	answer := b.looked("files_find", `{"words":["zebra"]}`)
-	if found(answer) != "good.pdf" || !strings.Contains(answer.Text, "3 documents were not looked into.") {
+	if found(answer) != "good.pdf" || !strings.Contains(answer.Text, "5 documents were not looked into.") {
 		t.Fatal(answer.Text)
 	}
 	if got := found(b.looked("files_find", `{"words":["secrets"]}`)); got != "secrets.yaml" {

@@ -6,6 +6,7 @@ package main
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -47,4 +48,56 @@ func keepsSecret(path, text string, spec *language) bool {
 		return !strings.HasSuffix(name, ".example") && !strings.HasSuffix(name, ".sample")
 	}
 	return (spec == nil || settingForms[spec.name]) && secretSetting.MatchString(text)
+}
+
+// ── What files_find leaves shut ──
+//
+// Its answers go to a model, so it is stricter than a tile that is covered.
+
+// secretStems are words for a password in the languages people name files in,
+// and other things that open an account. Folded, as fold leaves them.
+var secretStems = foldedAll("password", "passwd", "passwort", "passwoert", "kennwort", "kennwoert", "passphrase", "passcode",
+	"mot de passe", "mots de passe", "motdepasse", "contraseña", "contrasenya", "palavra passe", "wachtwoord", "lösenord",
+	"adgangskode", "passord", "salasana", "jelszó", "hasło", "hasła", "heslo", "hesla", "şifre", "parolă", "пароль", "пароли", "κωδικ",
+	"密码", "密碼", "口令", "パスワード", "暗証番号", "비밀번호", "كلمة السر", "كلمة المرور", "סיסמ", "mật khẩu", "รหัสผ่าน",
+	"credential", "zugangsdaten", "anmeldedaten", "geheim", "wallet", "keystore", "keychain", "keyring", "privatekey", "private key",
+	"apikey", "api key", "recovery code", "recovery key", "recovery phrase", "backup code", "seed phrase", "seed words", "mnemonic",
+	"tan list", "tanlist", "bitwarden", "lastpass", "keepass", "dashlane", "nordpass", "enpass", "authenticator", "cookies txt", "cookies json")
+
+// secretWhole count only as a word of their own: a monkey is no key.
+var secretWhole = foldedAll("pass", "pin", "pins", "puk", "otp", "totp", "2fa", "mfa", "token", "tokens", "key", "keys", "secret", "secrets",
+	"login", "logins", "clave", "claves", "senha", "senhas", "parola", "parole d ordine", "secreto", "secretos", "segreto")
+
+func foldedAll(words ...string) []string {
+	for i, word := range words {
+		words[i] = fold(word)
+	}
+	return words
+}
+
+// soundsSecret says whether a file's name, or a folder it lies in, tells of
+// passwords or keys. files_find never opens such a file.
+func soundsSecret(path string) bool {
+	name := strings.Map(func(r rune) rune {
+		if inWord(r) {
+			return r
+		}
+		return ' '
+	}, fold(placeName(path)))
+	return slices.ContainsFunc(secretStems, func(word string) bool { return strings.Contains(name, word) }) ||
+		slices.ContainsFunc(secretWhole, func(word string) bool { return standsAlone(name, word) })
+}
+
+// A password is shown as "password: x", "Kennwort fürs WLAN = x", "the password
+// is x", or in the line below. A PIN only right after its name.
+var secretShown = regexp.MustCompile(`(?:` + strings.Join(secretStems[:slices.Index(secretStems, "credential")], "|") + `)[^\n:=]{0,32}(?:[:=]|\b(?:is|ist|lautet|est|es)\b|\n)\s*\S` +
+	`|\b(?:pin|puk|cvv|cvc|otp|login|senha|clave|parola)\b[^\n:=]{0,12}[:=]\s*\S`)
+
+// showsSecret says whether the folded words of a document show a password. In a
+// table the heading is enough: what is in the column cannot be told apart.
+func showsSecret(name, folded string) bool {
+	if ending := strings.ToLower(filepath.Ext(name)); ending == ".csv" || ending == ".xlsx" {
+		return slices.ContainsFunc(secretStems, func(word string) bool { return strings.Contains(folded, word) })
+	}
+	return secretShown.MatchString(folded)
 }

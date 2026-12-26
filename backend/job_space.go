@@ -268,8 +268,24 @@ func seenFrom(dir, path string) string {
 	if rel, err := filepath.Rel(dir, path); err == nil && within(path, dir) {
 		return oneLine(rel)
 	}
-	rel, _ := filepath.Rel(realHome(), path)
-	return oneLine("~/" + rel)
+	return oneLine(placeName(path))
+}
+
+// placeName is a place as the person would write it. The whole path would tell
+// a model the name of their account.
+func placeName(path string) string {
+	home := realHome()
+	if path == home {
+		return "~"
+	}
+	rel, err := filepath.Rel(jobRoot(path), path)
+	if err != nil {
+		return filepath.Base(path)
+	}
+	if within(path, home) {
+		return "~/" + rel
+	}
+	return rel // on a drive: its name and the way from there
 }
 
 var trashTool = jobTool{

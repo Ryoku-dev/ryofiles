@@ -63,7 +63,7 @@ var findTool = jobTool{
 	says: "Finds files a person describes, by name, folder and what documents say. " +
 		"In words add other words for the same thing, also in the person's language.",
 	schema: object(map[string]any{
-		"words":   list("string", "Words to look for; any of them may match"),
+		"words":   list("string", "Words to look for; any of them may match. In documents only whole words count, so name each form"),
 		"kind":    choice("Kind of file", "picture", "film", "sound", "document", "archive", "folder", "any"),
 		"after":   text("Changed on or after this day, like 2025-03-01"),
 		"before":  text("Changed before this day"),
@@ -108,22 +108,61 @@ func fold(s string) string {
 
 func inWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
-// holds says whether text has the word at all, and whether it stands alone or
-// at least starts a word.
-func holds(text, word string) (part, whole, starts bool) {
+// holds says whether a name has the word at all, and whether it stands alone.
+func holds(text, word string) (part, whole bool) {
 	for from := 0; ; {
 		at := strings.Index(text[from:], word)
 		if at < 0 {
-			return part, whole, starts
+			return part, false
 		}
 		at += from
 		before, _ := utf8.DecodeLastRuneInString(text[:at])
 		after, _ := utf8.DecodeRuneInString(text[at+len(word):])
 		part = true
-		if at == 0 || !inWord(before) {
-			starts = true
-			if at+len(word) == len(text) || !inWord(after) {
-				return true, true, true
+		if (at == 0 || !inWord(before)) && (at+len(word) == len(text) || !inWord(after)) {
+			return true, true
+		}
+		from = at + 1
+	}
+}
+
+// standsAlone says whether text has the word as a whole. What hangs together with
+// a digit in it, as passwords and account numbers do, counts only in full: by
+// its parts it could be read out bit by bit, a few guesses at a time.
+func standsAlone(text, word string) bool {
+	sign := func(r rune) bool { return !inWord(r) }
+	bare := strings.TrimFunc(word, sign)
+	if bare == "" {
+		return false
+	}
+	for from := 0; ; {
+		at := strings.Index(text[from:], word)
+		if at < 0 {
+			return false
+		}
+		at += from
+		end := at + len(word)
+		before, _ := utf8.DecodeLastRuneInString(text[:at])
+		after, _ := utf8.DecodeRuneInString(text[end:])
+		if (at == 0 || !inWord(before)) && (end == len(text) || !inWord(after)) {
+			start, stop := at, end
+			for start > 0 {
+				r, n := utf8.DecodeLastRuneInString(text[:start])
+				if unicode.IsSpace(r) {
+					break
+				}
+				start -= n
+			}
+			for stop < len(text) {
+				r, n := utf8.DecodeRuneInString(text[stop:])
+				if unicode.IsSpace(r) {
+					break
+				}
+				stop += n
+			}
+			run := strings.TrimFunc(text[start:stop], sign)
+			if run == bare || !strings.ContainsFunc(run, unicode.IsDigit) {
+				return true
 			}
 		}
 		from = at + 1
@@ -418,7 +457,7 @@ func runFind(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 		}
 		met := false
 		for i, word := range seek {
-			part, whole, _ := holds(folded, word)
+			part, whole := holds(folded, word)
 			switch {
 			case whole:
 				hit.score[i] = metWhole
@@ -430,9 +469,8 @@ func runFind(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 			met = met || hit.score[i] > 0
 		}
 		ending := strings.ToLower(filepath.Ext(name))
-		// a secret file is never opened, only its name counts
 		hit.read = inside && !hit.dir && (plainEndings[ending] || officeParts[ending] != nil || ending == ".pdf") &&
-			slices.Contains(hit.score, 0) && !keepsSecret(path, "", nil)
+			slices.Contains(hit.score, 0)
 		if len(seek) > 0 && !met && !hit.read {
 			return nil
 		}
@@ -543,14 +581,15 @@ func readHits(ctx context.Context, dir string, hits []*findHit, seek []string) (
 			for hit := range next {
 				text, whole := readDocument(ctx, root, hit)
 				// asked before folding: a key is told by its capitals
-				if keepsSecret(hit.path, text, nil) {
-					continue
-				}
+				secret := keepsSecret(hit.path, text, nil)
 				text = fold(text)
+				if secret || showsSecret(hit.name, text) {
+					text, whole = "", false
+				}
 				for i, word := range seek {
-					// a short word inside another says little
-					part, _, starts := holds(text, word)
-					if hit.score[i] == 0 && (starts || part && utf8.RuneCountInString(word) > 3) {
+					// only whole words: a part of one would let a text be read
+					// out letter by letter
+					if hit.score[i] == 0 && standsAlone(text, word) {
 						hit.score[i] = metInside
 					}
 				}
@@ -584,7 +623,8 @@ func readHits(ctx context.Context, dir string, hits []*findHit, seek []string) (
 // readDocument gives the words of one file. whole is false when some of it
 // could not be looked at.
 func readDocument(ctx context.Context, root *os.Root, hit *findHit) (words string, whole bool) {
-	if ctx.Err() != nil {
+	// a file that sounds like a secret is not opened, only its name counts
+	if ctx.Err() != nil || keepsSecret(hit.path, "", nil) || soundsSecret(hit.path) {
 		return "", false
 	}
 	file, err := root.OpenFile(filepath.FromSlash(hit.rel), os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)

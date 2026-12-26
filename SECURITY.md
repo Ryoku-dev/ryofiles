@@ -1012,7 +1012,7 @@ unchanged.
 only against gio's own help text, whose `--list` documents one merged trash
 with original locations; how GLib treats a planted symlink inside a mount
 trash while emptying stays UNVERIFIED (existing residual below). The
-shared `$mount/.Trash/$uid` form of the spec is not enumerated; PENDING
+shared `$mount/.Trash/$uid` form of the spec is not enumerated (it is since 2026-12-26); PENDING
 VERIFICATION that gio, the only writer this app relies on, writes only
 `.Trash-$uid`.
 
@@ -2265,9 +2265,39 @@ sandbox, with no output directory and at most 1 MiB of its output kept. Office
 files are read in the backend with Go's `archive/zip` and `encoding/xml`, both
 memory safe, with limits on file size, entries, parts and unpacked bytes, so a
 zip bomb costs 4 MiB. Files are opened through `os.Root` with `O_NOFOLLOW`,
-links are skipped, and files `secret.go` calls secret are not opened by name
-or dropped by content. No answer quotes a file. It does say which of the words
-asked for a document holds, so a model can ask whether a word is in one. Tests: `job_find_test.go`.
+links are skipped. No answer quotes a file, but it does say which of the words
+asked for a document holds, 20 at a time and without a yes from the person. An
+independent review showed that this could spell out a text, because the start of a
+word counted too. Now only whole words count, and what hangs together with a digit
+in it counts only in full (`standsAlone`). Left: whole words can still be guessed,
+so a four-digit number takes at most 500 calls.
+
+Files that sound like a secret are never opened (`soundsSecret`: password, PIN, key,
+login, wallet and the like, in the name or a folder above, in about 25 languages).
+Others are read here and dropped when they show one (`keepsSecret`, `showsSecret`).
+This is a net with holes: a password in a text that does not call it one is not
+recognised. The window's own cover (`keepsSecret`) is unchanged. Tests:
+`job_find_test.go`, `job_private_test.go`.
+
+### 2026-12-26, the Trash of sticks and shared drives
+
+An independent review found that a Trash job on a FAT or exFAT stick could not be
+undone. `trashRoots` asked for mode 0700, which such a drive cannot keep, and it did
+not look into the shared `$mount/.Trash/$uid` that was pending since 2026-12-03. Now:
+
+- On FAT and exFAT (`statfs`), a `.Trash-$uid` of this user counts when group and
+  others may not write. Everywhere else it still has to be 0700.
+- `$mount/.Trash/$uid` counts when `.Trash` is a real directory with the sticky bit.
+- The Trash view, restore and delete use the same list, so they see these items too.
+- `files_trash` is refused, in the plan and again before it is done, where gio would
+  use a Trash that is not in that list (`trashInSight`). When gio took a file and it
+  is not found afterwards, no undo is offered.
+- One Trash reached by two names, through a link at `~/.local/share`, is listed once.
+- Undo no longer trusts inode numbers on FAT and exFAT, where they are given anew at
+  each mount: name, size and date decide (`isIt`).
+
+Tests: `job_proof_test.go`, and by hand in a virtual machine with real vfat, exFAT and
+ext4 drives, unmounted and mounted again between job and undo.
 
 ## Still open after the 2026-11-29 pass
 
