@@ -170,9 +170,12 @@ func planSort(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return jobAnswer{}, fmt.Errorf("the arguments do not fit: %v", err)
 	}
+	if len(a.Groups) > 0 {
+		a.By = "" // folders said one by one say more than a kind
+	}
 	switch {
-	case (a.By == "") == (len(a.Groups) == 0):
-		return jobAnswer{}, errors.New("give by or groups, one of the two")
+	case a.By == "" && len(a.Groups) == 0:
+		return jobAnswer{}, errors.New("give by or groups")
 	case !slices.Contains([]string{"", "kind", "month", "year"}, a.By):
 		return jobAnswer{}, errors.New("by is kind, month or year")
 	}

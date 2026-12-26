@@ -168,7 +168,7 @@ func TestSortRefuses(t *testing.T) {
 	}{
 		"a project":           {"code", "project", map[string]any{"by": "kind"}},
 		"a file in the way":   {"d", "there is a file called", map[string]any{"by": "kind"}},
-		"neither":             {"d", "one of the two", map[string]any{}},
+		"neither":             {"d", "give by or groups", map[string]any{}},
 		"a way out":           {"d", "cannot be the name", map[string]any{"groups": []map[string]any{{"folder": "../x", "match": []string{"a"}}}}},
 		"a group of nothing":  {"d", "says nothing", map[string]any{"groups": []map[string]any{{"folder": "x"}}}},
 		"a system folder":     {"d", "left alone", map[string]any{"by": "kind", "folder": "/etc"}},
@@ -177,5 +177,15 @@ func TestSortRefuses(t *testing.T) {
 		if _, err := b.tool("files_sort", c.folder, nil, c.args); err == nil || !strings.Contains(err.Error(), c.say) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// A model that says both means the folders it named.
+func TestSortGroupsWin(t *testing.T) {
+	b := newJobBox(t)
+	b.write("d/a.mp4", "d/b.jpg")
+	answer, err := b.tool("files_sort", "d", nil, map[string]any{"by": "kind", "groups": []map[string]any{{"folder": "Films", "kinds": []string{"film"}}}})
+	if err != nil || len(answer.Plan.Changes) != 2 || answer.Plan.Changes[1].To != b.path("d/Films/a.mp4") && answer.Plan.Changes[0].To != b.path("d/Films/a.mp4") {
+		t.Fatalf("%v %+v", err, answer.Plan)
 	}
 }
