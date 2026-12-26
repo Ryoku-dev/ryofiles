@@ -78,7 +78,7 @@ func TestSmallerJobFromPlanToUndo(t *testing.T) {
 			t.Errorf("%s is %d bytes", name, size)
 		}
 	}
-	if code, out = b.ask("", "undo", plan.ID); code != 0 || b.tree() != before {
+	if code, out = b.ask("", "undo", plan.ID); code != 0 || b.tree() != before || !strings.Contains(out, " in the Trash") {
 		t.Fatal(out, b.tree())
 	}
 }
@@ -147,6 +147,15 @@ func TestSmallerJobSharesOneLimit(t *testing.T) {
 	if _, err := b.smallerPlan(map[string]any{"to_mb": 5, "files": []string{"notes.txt"}}); err == nil ||
 		!strings.Contains(err.Error(), "small enough") {
 		t.Errorf("nothing to make: %v", err)
+	}
+}
+
+// Shared by size the photo beside a long film would get 0.2 MB.
+func TestShareLimitLeavesAPhotoEnough(t *testing.T) {
+	film, photo := &smallerItem{path: "/a.mp4", size: 547_000_000}, &smallerItem{path: "/b.jpg", size: 10_300_000}
+	shareLimit([]*smallerItem{film, photo}, 18_000_000, func(path, why string) { t.Error(path, why) })
+	if photo.most < 2_000_000 || film.most < 15_000_000 || film.most+photo.most > 18_000_000 {
+		t.Fatal(film.most, photo.most)
 	}
 }
 

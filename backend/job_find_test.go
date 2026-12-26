@@ -71,7 +71,7 @@ func (b *jobBox) put(name string, data []byte, day string) {
 	}
 }
 
-func (b *jobBox) tool(tool, args string) jobAnswer {
+func (b *jobBox) looked(tool, args string) jobAnswer {
 	b.t.Helper()
 	answer, err := runTool(context.Background(), jobHere{Folder: b.path("Documents")}, tool, json.RawMessage(args))
 	if err != nil {
@@ -107,7 +107,7 @@ func TestFindByNameFolderAndWords(t *testing.T) {
 	b.put("Documents/syntax.txt.bin", []byte("x"), "2025-01-01")
 	b.put("Documents/code.txt", []byte("the syntax of it"), "2025-01-01")
 
-	answer := b.tool("files_find", `{"words":["tax","2024"]}`)
+	answer := b.looked("files_find", `{"words":["tax","2024"]}`)
 	// whole word, then two words inside or part of a name (newer first), then a folder
 	if got := found(answer); got != "tax | tax.txt | letter.pdf | taxes-old.txt | syntax.txt.bin | scan.txt" {
 		t.Fatalf("order: %s\n%s", got, answer.Text)
@@ -121,7 +121,7 @@ func TestFindByNameFolderAndWords(t *testing.T) {
 	if item := answer.Show.Items[0]; !strings.HasPrefix(item.Target, b.home) {
 		t.Fatal(item)
 	}
-	if got := found(b.tool("files_find", `{"words":["number"],"inside":false}`)); got != "" {
+	if got := found(b.looked("files_find", `{"words":["number"],"inside":false}`)); got != "" {
 		t.Fatal("read although told not to:", got)
 	}
 }
@@ -138,7 +138,7 @@ func TestFindFoldsGermanAndAccents(t *testing.T) {
 		`"steuererklarung"`: "brief.docx", `"STRASSE"`: "brief.docx", `"cafe","creme"`: "sheet.xlsx",
 		`"zurich"`: "a.odt", `"malaga"`: "b.pptx", `"résumé"`: "Re\u0301sume\u0301.txt",
 	} {
-		answer := b.tool("files_find", `{"words":[`+words+`]}`)
+		answer := b.looked("files_find", `{"words":[`+words+`]}`)
 		if found(answer) != name {
 			t.Errorf("%s: %s", words, answer.Text)
 		}
@@ -161,15 +161,15 @@ func TestFindFilters(t *testing.T) {
 		`{"kind":"picture"}`:                            "new.jpg",
 		`{"words":["new"],"kind":"any","smaller":0.01}`: "new.jpg",
 	} {
-		if answer := b.tool("files_find", args); found(answer) != want {
+		if answer := b.looked("files_find", args); found(answer) != want {
 			t.Errorf("%s: %s", args, answer.Text)
 		}
 	}
-	nothing := b.tool("files_find", `{"words":["zebra"]}`)
+	nothing := b.looked("files_find", `{"words":["zebra"]}`)
 	if nothing.Show != nil || !strings.Contains(nothing.Text, `"folder":"~" looks everywhere`) {
 		t.Fatal(nothing.Text)
 	}
-	if all := b.tool("files_find", `{"words":["zebra"],"folder":"~"}`); !strings.Contains(all.Text, "Try other words.") {
+	if all := b.looked("files_find", `{"words":["zebra"],"folder":"~"}`); !strings.Contains(all.Text, "Try other words.") {
 		t.Fatal(all.Text)
 	}
 	for _, bad := range []string{`{}`, `{"after":"spring"}`, `{"kind":"movie"}`} {
@@ -197,11 +197,11 @@ func TestFindLeavesAloneWhatItShould(t *testing.T) {
 		os.Symlink(b.path("outside"), b.path("Documents/linked"))); err != nil {
 		t.Fatal(err)
 	}
-	answer := b.tool("files_find", `{"words":["zebra"]}`)
+	answer := b.looked("files_find", `{"words":["zebra"]}`)
 	if found(answer) != "good.pdf" || !strings.Contains(answer.Text, "3 documents were not looked into.") {
 		t.Fatal(answer.Text)
 	}
-	if got := found(b.tool("files_find", `{"words":["secrets"]}`)); got != "secrets.yaml" {
+	if got := found(b.looked("files_find", `{"words":["secrets"]}`)); got != "secrets.yaml" {
 		t.Fatal("the name of a secret file counts:", got)
 	}
 }
@@ -213,7 +213,7 @@ func TestFindStopsInTimeAndOnCancel(t *testing.T) {
 	old := findTime
 	findTime = 0
 	t.Cleanup(func() { findTime = old })
-	answer := b.tool("files_find", `{"words":["zebra"]}`)
+	answer := b.looked("files_find", `{"words":["zebra"]}`)
 	if found(answer) != "zebra.txt" || !strings.Contains(answer.Text, "1 document was not looked into") {
 		t.Fatal(answer.Text)
 	}
@@ -233,7 +233,7 @@ func TestLook(t *testing.T) {
 	b.put("Documents/b.jpg", make([]byte, 10), "2025-06-03")
 	b.put("Documents/Über/c.txt", []byte("zebra"), "2025-01-01")
 	b.put("Documents/.secret", []byte("x"), "2025-01-01")
-	text := b.tool("files_look", `{}`).Text
+	text := b.looked("files_look", `{}`).Text
 	for _, want := range []string{`"Documents": 2 files and 1 folder, 1 hidden`, "pictures 1 (10 B), documents 1 (2 KB)",
 		"b.jpg, 10 B, 2025-06-03", "a.pdf, 2 KB, 2024-03-01", "Über/, "} {
 		if !strings.Contains(text, want) {
@@ -244,11 +244,11 @@ func TestLook(t *testing.T) {
 		t.Fatal(text)
 	}
 	for args, want := range map[string]string{`{"match":"*.PDF"}`: "a.pdf", `{"match":"uber"}`: "Über/"} {
-		if got := b.tool("files_look", args).Text; !strings.Contains(got, want) || strings.Contains(got, "b.jpg") {
+		if got := b.looked("files_look", args).Text; !strings.Contains(got, want) || strings.Contains(got, "b.jpg") {
 			t.Errorf("%s: %s", args, got)
 		}
 	}
-	if got := b.tool("files_look", `{"most":1}`).Text; !strings.Contains(got, "and 2 more") {
+	if got := b.looked("files_look", `{"most":1}`).Text; !strings.Contains(got, "and 2 more") {
 		t.Fatal(got)
 	}
 }

@@ -199,7 +199,8 @@ func planSmallerTool(ctx context.Context, here jobHere, raw json.RawMessage) (jo
 
 // shareLimit splits one limit over the files. What cannot be made smaller goes
 // as it is, and so does a file within an equal share; both take their size off.
-// The rest share what is left by size. without names what does not fit at all.
+// The rest share what is left by the root of their size, so that a photo beside
+// a long film still gets enough to look good. without names what does not fit.
 func shareLimit(items []*smallerItem, limit int64, leave func(path, why string)) (shrink []*smallerItem, without []string) {
 	rest := limit
 	bySize := slices.Clone(items)
@@ -223,7 +224,7 @@ func shareLimit(items []*smallerItem, limit int64, leave func(path, why string))
 			left++
 		}
 	}
-	var sum int64
+	sum := 0.0
 	for _, it := range bySize {
 		if !canShrink(it.path) {
 			continue
@@ -233,11 +234,11 @@ func shareLimit(items []*smallerItem, limit int64, leave func(path, why string))
 			leave(it.path, "is small enough and goes as it is")
 			continue
 		}
-		sum += it.size
+		sum += math.Sqrt(float64(it.size))
 		shrink = append(shrink, it)
 	}
 	for _, it := range shrink {
-		it.most = int64(float64(rest) * float64(it.size) / float64(sum))
+		it.most = int64(float64(rest) * math.Sqrt(float64(it.size)) / sum)
 	}
 	// back in the order the person has them
 	slices.SortStableFunc(shrink, func(a, b *smallerItem) int { return slices.Index(items, a) - slices.Index(items, b) })

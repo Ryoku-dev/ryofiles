@@ -326,12 +326,15 @@ func askApply(ctx context.Context, id string, out *json.Encoder) int {
 }
 
 func askUndo(ctx context.Context, id string, out *json.Encoder) int {
-	total := 0
+	total, one, many := 0, "file is back", "files are back"
 	if before, err := loadPlan(id); err == nil {
 		if before.State == jobRunning {
 			recoverDone(before, true)
 		}
 		total = doneFiles(before)
+		if len(before.Changes) > 0 && before.Changes[0].Do == jobMake {
+			one, many = "copy is in the Trash", "copies are in the Trash" // the files never changed
+		}
 	}
 	plan, err := backJob(reporting(ctx, nil, out), id)
 	var result jobResult
@@ -339,7 +342,7 @@ func askUndo(ctx context.Context, id string, out *json.Encoder) int {
 	case err == nil && total == 0:
 		result = jobResult{OK: true, Said: "Nothing had changed, so nothing was put back"}
 	case err == nil:
-		result = jobResult{OK: true, Said: counted(total, "file is back", "files are back")}
+		result = jobResult{OK: true, Said: counted(total, one, many)}
 	case err.Code == errJobGone:
 		result = jobResult{Code: "gone", Said: "There is nothing to put back"}
 	case err.Message == msgJobStayed || err.Code == errCancelled:
@@ -350,7 +353,7 @@ func askUndo(ctx context.Context, id string, out *json.Encoder) int {
 			// only a new folder is left, with something in it now
 			why = "A new folder has something in it and stays"
 		}
-		result = jobResult{Code: "failed", Said: fmt.Sprintf("%d of %s back. %s", total-left, counted(total, "file is", "files are"), why), Undo: id}
+		result = jobResult{Code: "failed", Said: fmt.Sprintf("%d of %s. %s", total-left, counted(total, one, many), why), Undo: id}
 	default:
 		result = jobResult{Code: "failed", Said: err.Message}
 		if slices.Contains([]string{jobDone, jobRunning}, plan.State) {
