@@ -88,6 +88,9 @@ func applyJob(ctx context.Context, id string) (JobPlan, *APIError) {
 		// quietly: the count of what is done would only run backwards
 		if undo(withProgress(context.WithoutCancel(ctx), nil), plan) > 0 {
 			_ = savePlan(plan)
+			if !slices.ContainsFunc(plan.Changes, func(c JobChange) bool { return c.Done && !lostInTrash(&c) }) {
+				return *plan, apiError(errOperation, msgTrashLost)
+			}
 			return *plan, apiError(errOperation, msgJobPartly)
 		}
 		plan.State = jobPlanned
@@ -174,6 +177,9 @@ func lookFirst(plan *JobPlan) *APIError {
 	}
 	if changed {
 		return apiError(errChanged, msgJobChanged)
+	}
+	if full == nil && !trashComesBack(plan) { // a drive's Trash can change too
+		return apiError(errBadTarget, msgTrashUnseen)
 	}
 	return full
 }
@@ -318,6 +324,9 @@ func (w *jobWork) trash(ctx context.Context, group []int) *APIError {
 		if err := w.finished(i); err != nil {
 			failure = err
 		}
+		if c.Now == "" { // gone, and no undo could bring it back
+			failure = apiError(errOperation, msgTrashLost)
+		}
 	}
 	if failure == nil && gioErr != nil {
 		failure = apiError(errOperation, msgJobTrash)
@@ -349,15 +358,36 @@ func lookInTrash(want, skip map[string]bool) map[string][]string {
 	return found
 }
 
-// sameFile tells whether a stamp is still that of the planned file. The device
-// number is left out: it changes when a drive is mounted again.
-func sameFile(now, was jobStamp, folder bool) bool {
-	return was.Ino != 0 && now.Ino == was.Ino && (folder || now.Size == was.Size && now.Time == was.Time)
+// lostInTrash tells of a file that went to a Trash this program cannot see.
+func lostInTrash(c *JobChange) bool { return c.Do == jobTrash && c.Now == "" }
+
+// isIt tells whether the file at path is the one with that stamp, also after
+// somebody wrote into it. A plain drive numbers its files anew each time it is
+// mounted, and an old number may be another file's then, so there size and date
+// decide. The device number changes with every mount and is never asked.
+func isIt(path string, was jobStamp) bool {
+	now, _, err := stampAt(path)
+	if err != nil || was.Ino == 0 {
+		return false
+	}
+	if plainDrive(path) {
+		return alike(now, was)
+	}
+	return now.Ino == was.Ino
+}
+
+func alike(now, was jobStamp) bool { return now.Size == was.Size && now.Time == was.Time }
+
+// unchanged is isIt for a file nobody wrote into since. A folder's own stamp
+// says little about what is in it.
+func unchanged(path string, was jobStamp, folder bool) bool {
+	now, _, err := stampAt(path)
+	return err == nil && isIt(path, was) && (folder || alike(now, was))
 }
 
 func sameAmong(paths []string, was jobStamp, kind Kind) string {
 	for _, path := range paths {
-		if now, _, err := stampAt(path); err == nil && sameFile(now, was, kind == KindDir) {
+		if unchanged(path, was, kind == KindDir) {
 			return path
 		}
 	}
@@ -439,7 +469,7 @@ func makeOne(ctx context.Context, plan *JobPlan, c *JobChange) *APIError {
 	}
 	// Only a new file of our own beside the planned name is ever taken for it.
 	made, mode, err := stampAt(landed)
-	if err != nil || mode != unix.S_IFREG || filepath.Dir(landed) != filepath.Dir(c.To) || sameFile(made, c.Was, true) ||
+	if err != nil || mode != unix.S_IFREG || filepath.Dir(landed) != filepath.Dir(c.To) || made.Ino == c.Was.Ino ||
 		slices.ContainsFunc(plan.Changes, func(other JobChange) bool { return other.Path == landed }) {
 		return apiError(errOperation, msgCannotMake)
 	}
@@ -490,12 +520,8 @@ func backJob(ctx context.Context, id string) (JobPlan, *APIError) {
 }
 
 // recoverDone finds the changes that happened without a line in the log: a
-// file that is where it was to go, and not where it was, by its inode.
+// file that is where it was to go, and not where it was.
 func recoverDone(plan *JobPlan, killed bool) {
-	has := func(path string, was jobStamp) bool {
-		now, _, err := stampAt(path)
-		return err == nil && was.Ino != 0 && now.Ino == was.Ino
-	}
 	want := map[string]bool{}
 	for _, c := range plan.Changes {
 		if _, err := os.Lstat(c.Path); c.Do == jobTrash && !c.Done && errors.Is(err, fs.ErrNotExist) {
@@ -513,10 +539,10 @@ func recoverDone(plan *JobPlan, killed bool) {
 		}
 		switch c.Do {
 		case jobRename, jobMove:
-			if has(c.Path, c.Was) {
+			if isBack(c, c.To) {
 				continue
 			}
-			if has(c.To, c.Was) {
+			if isIt(c.To, c.Was) {
 				c.Done = true
 				continue
 			}
@@ -545,20 +571,29 @@ func recoverDone(plan *JobPlan, killed bool) {
 	}
 }
 
+// isBack tells whether a file is under its old name, though the job was to put
+// it at. On a plain drive another file of the job can have the same size and
+// date and stand there now, so it counts only when at is empty.
+func isBack(c *JobChange, at string) bool {
+	return isIt(c.Path, c.Was) && (!plainDrive(c.Path) || !isIt(at, c.Was))
+}
+
 // steppedAside finds a file that a ring of new names put aside for a moment and
-// that was left there by a kill, on the way there or back.
-func steppedAside(c *JobChange) string {
+// that was left there by a kill, on the way there or back. Of two that look the
+// same it takes neither: a wrong name is worse than one left to the person.
+func steppedAside(c *JobChange) (aside string) {
 	entries, _ := os.ReadDir(filepath.Dir(c.Path))
 	for _, entry := range entries {
-		if !strings.HasPrefix(entry.Name(), ".ryofiles-name-") {
+		at := filepath.Join(filepath.Dir(c.Path), entry.Name())
+		if !strings.HasPrefix(entry.Name(), ".ryofiles-name-") || !isIt(at, c.Was) {
 			continue
 		}
-		aside := filepath.Join(filepath.Dir(c.Path), entry.Name())
-		if now, _, err := stampAt(aside); err == nil && c.Was.Ino != 0 && now.Ino == c.Was.Ino {
-			return aside
+		if aside != "" {
+			return ""
 		}
+		aside = at
 	}
-	return ""
+	return aside
 }
 
 // undo takes back the done changes, newest first, and answers how many stay.
@@ -604,13 +639,17 @@ func undo(ctx context.Context, plan *JobPlan) (left int) {
 		}
 		// a file under its old name is back already, from a try that was cut off
 		if c.Path != "" && c.Do != jobMake {
-			if now, _, err := stampAt(c.Path); err == nil && now.Ino == c.Was.Ino {
+			at := c.To
+			if c.Do == jobTrash {
+				at = c.Now
+			}
+			if isBack(c, at) {
 				back(c)
 				continue
 			}
 		}
 		if c.Do == jobRename {
-			if now, _, err := stampAt(c.To); err != nil || now.Ino != c.Was.Ino {
+			if !isIt(c.To, c.Was) {
 				if aside := steppedAside(c); aside != "" {
 					c.Now = aside
 				}
@@ -660,7 +699,7 @@ func there(c *JobChange, at string) string {
 	case movedAside(c, at):
 		return "was given another name since"
 	case !stillOurs(c, at):
-		return "was replaced since, so it stays"
+		return "was changed since, so it stays"
 	case !realFolder(filepath.Dir(c.Path)):
 		return "the folder it was in is gone"
 	}
@@ -668,23 +707,22 @@ func there(c *JobChange, at string) string {
 }
 
 // stillOurs tells whether at is the file the job moved. Many editors save into a
-// new file, which looks the same as another file put there: both stay. Some
-// drives number their files anew when they are mounted, so size and date do too.
+// new file, which looks the same as another file put there: both stay. One that
+// was copied away and back has another number, so size and date do too.
 func stillOurs(c *JobChange, at string) bool {
 	now, _, err := stampAt(at)
-	return err == nil && (now.Ino == c.Was.Ino || now.Size == c.Was.Size && now.Time == c.Was.Time)
+	return err == nil && (isIt(at, c.Was) || alike(now, c.Was))
 }
 
 // movedAside tells that another file has the new name and ours still lies
 // beside it: the person shuffled them.
 func movedAside(c *JobChange, at string) bool {
-	if now, _, err := stampAt(at); err != nil || now.Ino == c.Was.Ino {
+	if isIt(at, c.Was) {
 		return false
 	}
 	entries, _ := os.ReadDir(filepath.Dir(at))
 	for _, entry := range entries {
-		now, _, err := stampAt(filepath.Join(filepath.Dir(at), entry.Name()))
-		if err == nil && now.Ino == c.Was.Ino && !strings.HasSuffix(entry.Name(), "~") {
+		if isIt(filepath.Join(filepath.Dir(at), entry.Name()), c.Was) && !strings.HasSuffix(entry.Name(), "~") {
 			return true
 		}
 	}
@@ -757,7 +795,7 @@ func untrash(ctx context.Context, c *JobChange, found []string) string {
 	}
 	at := sameAmong(append([]string{c.Now}, found...), c.Was, c.Kind)
 	if at == "" || !slices.Contains(found, at) {
-		return "is not in the Trash any more"
+		return "is not in the Trash any more, or not in one Ryofiles can look into"
 	}
 	if !realFolder(filepath.Dir(c.Path)) {
 		return "the folder it was in is gone"
@@ -770,11 +808,11 @@ func untrash(ctx context.Context, c *JobChange, found []string) string {
 
 // unmake sends a made file to the Trash, if it is still the one that was made.
 func unmake(ctx context.Context, c *JobChange) string {
-	now, _, err := stampAt(c.To)
+	_, _, err := stampAt(c.To)
 	if errors.Is(err, unix.ENOENT) {
 		return ""
 	}
-	if err != nil || !sameFile(now, c.Made, false) || !realFolder(filepath.Dir(c.To)) {
+	if err != nil || !unchanged(c.To, c.Made, false) || !realFolder(filepath.Dir(c.To)) {
 		return "was changed since, so it stays"
 	}
 	if _, err := trashEntry(context.WithoutCancel(ctx), c.To); err != nil {
@@ -792,7 +830,7 @@ func unfolder(c *JobChange) string {
 	if errors.Is(err, unix.ENOENT) {
 		return ""
 	}
-	if err != nil || mode != unix.S_IFDIR || c.Made.Ino != 0 && now.Ino != c.Made.Ino || !realFolder(filepath.Dir(c.To)) {
+	if err != nil || mode != unix.S_IFDIR || !plainDrive(c.To) && c.Made.Ino != 0 && now.Ino != c.Made.Ino || !realFolder(filepath.Dir(c.To)) {
 		return "something else has that name now"
 	}
 	parent, err := openDirNoSymlinks(filepath.Dir(c.To))
@@ -801,7 +839,7 @@ func unfolder(c *JobChange) string {
 	}
 	defer unix.Close(parent)
 	if unix.Unlinkat(parent, filepath.Base(c.To), unix.AT_REMOVEDIR) != nil {
-		return "is not empty, so it stays"
+		return "has something in it now"
 	}
 	return ""
 }

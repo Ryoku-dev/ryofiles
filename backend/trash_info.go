@@ -28,7 +28,11 @@ func trashInfoDir(filesRoot string) string {
 // trashBaseDir is the directory relative Path values are resolved against:
 // the parent of the Trash directory itself, as the freedesktop spec defines.
 func trashBaseDir(filesRoot string) string {
-	return filepath.Dir(filepath.Dir(filesRoot))
+	top := filepath.Dir(filesRoot)
+	if above := filepath.Dir(top); filepath.Base(above) == ".Trash" {
+		top = above // a drive's shared folder, with one Trash for each user
+	}
+	return filepath.Dir(top)
 }
 
 // openTrashInfoDir opens the info directory as a pinned descriptor. The

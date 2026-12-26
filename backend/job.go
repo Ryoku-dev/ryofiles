@@ -328,6 +328,9 @@ func stampAt(path string) (jobStamp, uint32, error) {
 
 // newPlan numbers a plan, notes how each file is right now and keeps it.
 func newPlan(plan *JobPlan) error {
+	if !trashComesBack(plan) {
+		return errors.New(msgTrashUnseen)
+	}
 	for i := range plan.Changes {
 		change := &plan.Changes[i]
 		if change.Path != "" {
@@ -370,6 +373,20 @@ func newPlan(plan *JobPlan) error {
 		prunePlans(dir)
 	}
 	return nil
+}
+
+// trashComesBack tells whether all a plan puts in the Trash can be found there
+// again. A job that cannot be undone is never offered.
+func trashComesBack(plan *JobPlan) bool {
+	seen := map[string]bool{}
+	for _, c := range plan.Changes {
+		if dir := filepath.Dir(c.Path); c.Do == jobTrash && !seen[dir] {
+			if seen[dir] = true; !trashInSight(dir) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // checkPlan refuses a plan whose changes would get in each other's way, or

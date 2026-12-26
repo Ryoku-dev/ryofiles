@@ -7,6 +7,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -295,6 +296,8 @@ func refusal(plan *JobPlan, err *APIError) jobResult {
 		result.Code = "denied"
 	case err.Code == errCancelled:
 		result.Said = "Stopped"
+	case err.Message == msgTrashLost:
+		return result // the others are back, and no undo reaches these
 	}
 	if plan.State == jobRunning {
 		result.Undo = plan.ID
@@ -306,6 +309,21 @@ func refusal(plan *JobPlan, err *APIError) jobResult {
 		result.Said += ". Nothing was changed"
 	}
 	return result
+}
+
+// saidStays tells how many files a putting back left where they are, and of the
+// first one the reason. With no file left it is a new folder that stays.
+func saidStays(plan *JobPlan) string {
+	said := counted(doneFiles(plan), "stays", "stay")
+	if doneFiles(plan) == 0 {
+		said = "A new folder stays"
+	}
+	for _, c := range plan.Changes {
+		if c.Done && c.Failed != "" && (c.Do != jobFolder || doneFiles(plan) == 0) {
+			return said + ". " + oneLine(filepath.Base(cmp.Or(c.To, c.Path))) + ": " + c.Failed
+		}
+	}
+	return said
 }
 
 func askApply(ctx context.Context, id string, out *json.Encoder) int {
@@ -346,12 +364,9 @@ func askUndo(ctx context.Context, id string, out *json.Encoder) int {
 	case err.Code == errJobGone:
 		result = jobResult{Code: "gone", Said: "There is nothing to put back"}
 	case err.Message == msgJobStayed || err.Code == errCancelled:
-		why := counted(left, "was changed since and stays", "were changed since and stay")
+		why := saidStays(&plan)
 		if err.Code == errCancelled {
 			why = "It was stopped, so the rest stays"
-		} else if left == 0 {
-			// only a new folder is left, with something in it now
-			why = "A new folder has something in it and stays"
 		}
 		result = jobResult{Code: "failed", Said: fmt.Sprintf("%d of %s. %s", total-left, counted(total, one, many), why), Undo: id}
 	default:

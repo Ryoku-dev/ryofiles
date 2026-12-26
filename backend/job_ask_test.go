@@ -100,7 +100,7 @@ func TestAskFromPlanToUndo(t *testing.T) {
 	b.ask("", "apply", id)
 	b.write("d/a.txt")
 	code, out = b.ask("", "undo", id)
-	if code != 1 || !strings.Contains(out, `1 of 2 files are back. 1 was changed since and stays`) || !strings.Contains(out, `"undo":"`+id+`"`) {
+	if code != 1 || !strings.Contains(out, `1 of 2 files are back. 1 stays. y 1.txt: its old name is taken`) || !strings.Contains(out, `"undo":"`+id+`"`) {
 		t.Fatal(out)
 	}
 }

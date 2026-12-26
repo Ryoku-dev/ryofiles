@@ -8,9 +8,12 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 // trashLocation is the virtual listing path the frontend uses for the merged
@@ -71,29 +74,92 @@ func unescapeMountPoint(raw string) string {
 	return b.String()
 }
 
-// mountTrashFilesRoot applies the freedesktop trash spec's safety rules to
-// one mount's top-level trash directory: a real directory, never a symlink,
-// owned by this user, mode 0700, with a files subdirectory. This extends the
-// refusal a redirected home Trash root already gets (8bf56d5) to every root
-// the app lists or deletes from.
-func mountTrashFilesRoot(mount string, uid int) string {
-	top := filepath.Join(mount, ".Trash-"+strconv.Itoa(uid))
-	info, err := os.Lstat(top)
-	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return ""
+// plainDrive tells a FAT or exFAT drive, as most sticks are. Every file on one
+// shows the same access, and files get new inode numbers when it is mounted
+// again. A var for tests.
+var plainDrive = func(path string) bool {
+	var drive unix.Statfs_t
+	return unix.Statfs(path, &drive) == nil && (drive.Type == unix.MSDOS_SUPER_MAGIC || drive.Type == unix.EXFAT_SUPER_MAGIC)
+}
+
+// deviceAt is the disk a file is on, 0 when it cannot be told. A var for tests.
+var deviceAt = func(path string) uint64 {
+	at, _, _ := stampAt(path)
+	return at.Dev
+}
+
+// trashTops are the two places the freedesktop spec gives a user's Trash on a
+// drive, in the order gio takes them. An administrator's shared folder counts
+// only with the sticky bit, or others could take a Trash away.
+func trashTops(mount string, uid int) []string {
+	own := strconv.Itoa(uid)
+	tops := []string{filepath.Join(mount, ".Trash-"+own)}
+	shared := filepath.Join(mount, ".Trash")
+	if info, err := os.Lstat(shared); err == nil && info.IsDir() && info.Mode()&os.ModeSticky != 0 {
+		tops = append([]string{filepath.Join(shared, own)}, tops...)
 	}
-	if info.Mode().Perm() != 0o700 {
-		return ""
+	return tops
+}
+
+// safeTrashTop applies the spec's safety rules to one of those places: a real
+// directory, never a symlink, owned by this user, mode 0700. A plain drive
+// cannot keep that mode, so there it is enough that no one else may write.
+func safeTrashTop(top string, uid int) bool {
+	info, err := os.Lstat(top)
+	if err != nil || !info.IsDir() {
+		return false
 	}
 	if stat, ok := info.Sys().(*syscall.Stat_t); ok && stat.Uid != uint32(uid) {
-		return ""
+		return false
 	}
-	files := filepath.Join(top, "files")
-	info, err = os.Lstat(files)
-	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return ""
+	mode := info.Mode().Perm()
+	return mode == 0o700 || mode&0o022 == 0 && plainDrive(top)
+}
+
+// mountTrashFilesRoots are the files directories of one mount's Trash. This
+// extends the refusal a redirected home Trash root already gets (8bf56d5) to
+// every root the app lists or deletes from.
+func mountTrashFilesRoots(mount string, uid int) []string {
+	var roots []string
+	for _, top := range trashTops(mount, uid) {
+		files := filepath.Join(top, "files")
+		if info, err := os.Lstat(files); err == nil && info.IsDir() && safeTrashTop(top, uid) {
+			roots = append(roots, files)
+		}
 	}
-	return files
+	return roots
+}
+
+// trashInSight tells whether what gio takes from this folder will lie in a
+// Trash that trashRoots looks into. Only then can it be brought back.
+func trashInSight(dir string) bool {
+	disk := deviceAt(dir)
+	if disk == deviceAt(realHome()) {
+		return true
+	}
+	// gio walks up to where the disk begins
+	top := dir
+	for top != "/" && deviceAt(filepath.Dir(top)) == disk {
+		top = filepath.Dir(top)
+	}
+	data, err := os.ReadFile(mountinfoPath)
+	if disk == 0 || err != nil || !slices.Contains(parseMountPoints(data), top) {
+		return false
+	}
+	uid := os.Getuid()
+	for _, place := range trashTops(top, uid) {
+		info, err := os.Lstat(place)
+		if err == nil && (!info.IsDir() || info.Sys().(*syscall.Stat_t).Uid != uint32(uid)) || err != nil && unix.Access(filepath.Dir(place), unix.W_OK) != nil {
+			continue // gio takes the other one
+		}
+		if err == nil {
+			return safeTrashTop(place, uid)
+		}
+		// it will be made, private where the drive can keep that
+		above, err := os.Stat(top)
+		return err == nil && (above.Mode().Perm()&0o022 == 0 || !plainDrive(top))
+	}
+	return false
 }
 
 // trashRoots returns every Trash files directory this user can see (OB-036):
@@ -106,10 +172,15 @@ func trashRoots() []string {
 	roots := make([]string, 0, 4)
 	seen := make(map[string]bool)
 	add := func(root string) {
-		if root == "" || seen[root] {
+		// one Trash can be reached by two names, when a folder above it is a link
+		real, err := filepath.EvalSymlinks(root)
+		if err != nil {
+			real = root
+		}
+		if seen[real] {
 			return
 		}
-		seen[root] = true
+		seen[real] = true
 		roots = append(roots, root)
 	}
 	if home, err := trashFilesRoot(); err == nil {
@@ -125,7 +196,9 @@ func trashRoots() []string {
 		return roots
 	}
 	for _, mount := range parseMountPoints(data) {
-		add(mountTrashFilesRoot(mount, uid))
+		for _, root := range mountTrashFilesRoots(mount, uid) {
+			add(root)
+		}
 	}
 	return roots
 }

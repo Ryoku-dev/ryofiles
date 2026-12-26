@@ -164,5 +164,7 @@ const (
 	msgJobPartly          = "Something could not be put back. Look at the folder before you go on"
 	msgJobStayed          = "Some files were changed since and stay as they are"
 	msgJobTrash           = "Those files could not be moved to the Trash"
+	msgTrashUnseen        = "What goes to the Trash of that drive could not be put back from here. Move it in the window instead"
+	msgTrashLost          = "Something went to a Trash that Ryofiles cannot look into, so it cannot be put back from here. Look in the Trash of that drive"
 	msgCannotMake         = "A smaller copy could not be made"
 )
