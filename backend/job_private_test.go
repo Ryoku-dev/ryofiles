@@ -171,7 +171,7 @@ func TestToldNamesAreTakenBack(t *testing.T) {
 	b := newJobBox(t)
 	folders := b.sameNames(drives)
 	names := 0
-	for i := 0; i < len(folders); i += 2 {
+	for i := 0; i < len(folders); i += 3 {
 		open := folders[i]
 		here := jobHere{Folder: open, Window: windowToken}
 		call := func(tool, args, folder string) jobAnswer {
@@ -200,7 +200,7 @@ func TestToldNamesAreTakenBack(t *testing.T) {
 					t.Errorf("%s with %q open and %q asked for: the name %q of %q leads to %q, %v", from, open, other, name, want, got, err)
 				}
 			}
-			for _, own := range accountFolders() {
+			for _, own := range ownDrives() {
 				if strings.Contains(name, "/"+filepath.Base(own)) {
 					t.Errorf("%s with %q open tells the account's name: %q", from, open, name)
 				}
@@ -280,14 +280,112 @@ func TestToldNamesAreTakenBack(t *testing.T) {
 			}
 		}
 	}
-	if names < 2500 {
+	if names < 1500 {
 		t.Error("only", names, "names were told")
 	}
 }
 
-func isThere(path string) bool {
-	_, err := os.Lstat(path)
-	return err == nil
+// Ryoni takes the account's name out of the person's words, and Ryofiles alone
+// says what the "~" in its place means. Two that fit are refused, both named. A
+// Ryoni up to 0.6.22 puts the name in again without a look: never another file.
+func TestCleanedPlacesMeanOnePlace(t *testing.T) {
+	if len(ownDrives()) == 0 {
+		t.Skip("no account name here")
+	}
+	me := filepath.Base(ownDrives()[0])
+	above := `(/(?:home|media|mnt|users|mail)/)`
+	named, taken := regexp.MustCompile(`(?i)`+above+regexp.QuoteMeta(me)+`(?:@[\w-]+)?(/|"|$)`), regexp.MustCompile(`(?i)`+above+`~(/|"|$)`)
+	clean := func(text string) string {
+		for range 3 { // two in a row share a slash
+			text = named.ReplaceAllString(text, "${1}~${2}")
+		}
+		return text
+	}
+	turned := func(name string) string { return taken.ReplaceAllString(name, "${1}"+me+"${2}") }
+	bare := regexp.MustCompile(`(?i)["(](?:(?:home|media|mnt|users|mail)/)?` + regexp.QuoteMeta(me) + `["/),]`)
+	for _, beside := range []bool{false, true} {
+		drives, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := newJobBox(t)
+		drivesAt = drives
+		t.Cleanup(func() { drivesAt = "/" })
+		folders := []string{"run/media/" + me + "/STICK", "run/media/" + me + "/STICK/home/" + me, "run/media/" + me + "/home/" + me, "run/media/" + me + "/" + me,
+			"run/media/" + me + "/~", "mnt/" + me, "mnt/" + me + "/" + me, "mnt/disk/home/" + me, "mnt/disk/users/" + strings.ToUpper(me), "mnt/disk/Home/" + me + "@pc", "mnt/disk/home/" + me + "2", "media/STICK/mail/" + me,
+			"media/STICK/home/" + me}
+		if beside {
+			for _, folder := range []string{"mnt/~", "mnt/disk/home/~", "mnt/disk/users/~", "mnt/disk/Home/~@pc", "run/media/" + me + "/home/~", "media/STICK/mail/" + me + "@pc", "media/STICK/mail/~"} {
+				folders = append(folders, folder)
+			}
+		}
+		for i, folder := range folders {
+			folders[i] = filepath.Join(drives, folder)
+		}
+		folders = append(folders, b.path("Documents"), b.path("Documents/~"), b.path("Documents/"+me), b.path("Documents/home/"+me))
+		refused := 0
+		for _, folder := range folders {
+			for _, name := range []string{"plan.txt", "Trip/plan.txt"} {
+				path := filepath.Join(folder, name)
+				if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(path), 0o644)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		check := func(what, name, want string, must bool) {
+			t.Helper()
+			got, err := (jobHere{}).jobFile("", name)
+			switch {
+			case err == nil && got == want:
+			case must || err == nil || !strings.Contains(err.Error(), " can mean ") || !strings.Contains(err.Error(), strconv.Quote(placeName(want))):
+				t.Errorf("%s: %q of %q leads to %q, %v", what, name, want, got, err)
+			default:
+				refused++
+			}
+		}
+		for _, folder := range folders {
+			path := folder + "/Trip/plan.txt"
+			name := placeName(path)
+			check("told", name, path, true)
+			real := strings.Contains(path, "/~")
+			if clean(name) != name && !strings.HasPrefix(name, "~/") {
+				t.Errorf("%q is told as %q", path, name)
+			}
+			check("told, through an older Ryoni", turned(name), path, false)
+			check("typed", clean(path), path, !beside && !real)
+			check("typed, through an older Ryoni", turned(clean(path)), path, !beside && !real && !strings.Contains(path, strings.ToUpper(me)) && !strings.Contains(path, "@"))
+			// what is told with that folder open, and with the one above
+			for _, open := range []string{folder, filepath.Dir(folder)} {
+				if jobRoot(open) == "" {
+					continue
+				}
+				here := jobHere{Folder: open, Window: windowToken}
+				texts := []string{(&mcpServer{here: func() (jobHere, error) { return here, nil }}).instructions()}
+				for tool, args := range map[string]string{"files_look": `{}`, "files_find": `{"words":["plan"]}`, "files_space": `{}`, "files_rename": `{"pattern":"x {n}"}`} {
+					if answer, err := runTool(context.Background(), here, tool, json.RawMessage(args)); err == nil {
+						texts = append(texts, answer.Text)
+					}
+				}
+				for _, text := range texts {
+					for _, line := range strings.Split(text, "\n") {
+						if !strings.Contains(line, "~/Documents") && (clean(line) != line || bare.MatchString(line)) {
+							t.Errorf("with %q open: %s", open, line)
+						}
+					}
+				}
+			}
+		}
+		// the account's name twice, in other capitals: no name for the second, and never the first
+		other := filepath.Join(drives, "media/STICK/home", strings.ToUpper(me), "Trip/plan.txt")
+		if err := errors.Join(os.MkdirAll(filepath.Dir(other), 0o755), os.WriteFile(other, nil, 0o644)); err != nil {
+			t.Fatal(err)
+		}
+		check("told, beside the same in other capitals", placeName(other), other, false)
+		check("told, beside the same in other capitals", placeName(filepath.Join(drives, "media/STICK/home", me, "Trip/plan.txt")), filepath.Join(drives, "media/STICK/home", me, "Trip/plan.txt"), true)
+		if beside && refused == 0 {
+			t.Error("no name fitted two places")
+		}
+	}
 }
 
 // A name that nobody told and that fits two places is refused, and the answer

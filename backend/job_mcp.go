@@ -68,7 +68,9 @@ func serveMCP(ctx context.Context, in io.Reader, out io.Writer, here func() (job
 			if slices.Contains(mcpVersions, r.Params.ProtocolVersion) {
 				speak = r.Params.ProtocolVersion
 			}
-			s.reply(r.ID, map[string]any{"protocolVersion": speak, "capabilities": map[string]any{"tools": map[string]any{}},
+			s.reply(r.ID, map[string]any{"protocolVersion": speak, "capabilities": map[string]any{"tools": map[string]any{},
+				// Ryoni then leaves the "~" in a place to toldPlaces
+				"experimental": map[string]any{"ryoku/places": map[string]any{}}},
 				"serverInfo": map[string]any{"name": "ryofiles", "title": "Ryofiles", "version": "1"}, "instructions": s.instructions()}, 0, "")
 		case "ping":
 			s.reply(r.ID, map[string]any{}, 0, "")

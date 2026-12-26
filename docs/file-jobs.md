@@ -122,6 +122,25 @@ every name that fits two places, such as `STICK/a.jpg`, which nobody told
 `pictures`, always mean the folder that is asked for, so a file or folder called like
 one is told with its whole place.
 
+**Ryofiles alone says what a cleaned place means.** Ryoni takes the account's name out
+of the person's words before a model reads them: a folder called like the account, in
+any capitals, or like it at a computer (`NAME@pc`), right after `home`, `media`, `mnt`,
+`users` or `mail`, becomes `~` (`~@pc`). `placeName` hands out the same form, and
+`toldPlaces` takes it back: a `~` further on in a place is a folder really called `~`
+or any that stands for the account, looked up in the folder it is in. One fits: that
+is the place. More fit: the answer names them and nothing is planned. So nobody else
+has to turn it back, and `initialize` says so with
+`capabilities.experimental["ryoku/places"]`. A Ryoni that knows it passes places on as
+written, `/./` too; one that does not puts the account's name in, which is read like `~`.
+
+| Folder | It is told as |
+| --- | --- |
+| `/mnt/NAME/x` | `/mnt/~/x` |
+| `/mnt/NAME/x`, beside a folder called `~` | `/mnt/~/./x` |
+| `/mnt/~/x`, a folder really called `~` | `/mnt/./~/x` |
+| `/mnt/disk/home/NAME@pc/x` | `/mnt/disk/home/~@pc/x` |
+| `/run/media/NAME/NAME/x`, a stick with that label | `/run/media/~/NAME/x` |
+
 Plans lie in `$XDG_STATE_HOME/ryofiles/jobs`, one JSON file each and beside it a list
 of what is done, one line for each change.
 

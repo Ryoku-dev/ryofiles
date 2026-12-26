@@ -533,23 +533,13 @@ func realHome() string {
 
 var homeReal sync.Map // $HOME to where it really is
 
-// accountFolders are the folders beside other drives that carry the account's name.
-func accountFolders() []string {
+// ownDrives are the folders of drives that carry the account's name.
+func ownDrives() []string {
 	me, err := user.Current()
 	if err != nil || me.Username == "" || strings.Contains(me.Username, "/") {
 		return nil
 	}
-	var own []string
-	for _, base := range []string{"run/media", "media", "mnt"} {
-		own = append(own, filepath.Join(drivesAt, base, me.Username))
-	}
-	return own
-}
-
-// ownDrives are the ones of them that a system puts the person's drives in.
-func ownDrives() []string {
-	own := accountFolders()
-	return own[:min(2, len(own))]
+	return []string{filepath.Join(drivesAt, "run/media", me.Username), filepath.Join(drivesAt, "media", me.Username)}
 }
 
 var drivesAt = "/" // a test has its own
@@ -941,7 +931,7 @@ func (h jobHere) foldersCalled(name string) []string {
 	may, told := toldPlaces(name)
 	if open := h.open(); !told {
 		if open != "" {
-			may = append(may, filepath.Join(open, name))
+			may = append(may, placesBelow(open, name, false)...)
 		}
 		for _, known := range []string{open, realHome()} {
 			if known != "" && strings.TrimSuffix(name, "/") == shownName(known) {
@@ -974,10 +964,10 @@ func (h jobHere) filesCalled(dir, name string) []string {
 	may, told := toldPlaces(name)
 	if !told {
 		if dir != "" {
-			may = append(may, filepath.Join(dir, name))
+			may = append(may, placesBelow(dir, name, false)...)
 		}
 		if open := h.open(); open != "" && !standsForMany(name) {
-			may = append(may, filepath.Join(open, name))
+			may = append(may, placesBelow(open, name, false)...)
 		}
 		if strings.Contains(strings.TrimSuffix(name, "/"), "/") {
 			may = append(may, drivePlaces(name)...)
@@ -1024,6 +1014,12 @@ func (h jobHere) called(dir, path string) string {
 	open := h.open()
 	name, err := filepath.Rel(open, path)
 	if err != nil || dir != open || path == open || !within(path, open) || standsForMany(name) {
+		return placeName(path)
+	}
+	// Ryoni takes the account's name out of a short name too, and up to 0.6.22 puts
+	// another folder there
+	parts := strings.Split(name, "/")
+	if _, account := accountPart(parts[0]); account || !slices.Equal(cleaned(parts, true, false), parts) {
 		return placeName(path)
 	}
 	files := h.filesCalled(open, name)

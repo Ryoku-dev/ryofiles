@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -276,22 +277,68 @@ func shownName(path string) string {
 // is "~" in it, on a drive as well (/run/media/~/STICK/a.jpg): a model must not
 // learn its name.
 func placeName(path string) string {
-	home := realHome()
-	if path == home {
+	if home := realHome(); path == home {
 		return "~"
-	}
-	if within(path, home) {
-		return "~/" + strings.TrimPrefix(path, home+"/")
+	} else if within(path, home) {
+		return "~/" + strings.Join(cleaned(strings.Split(path[len(home)+1:], "/"), false, false), "/")
 	}
 	if jobRoot(path) == "" {
 		return shownName(path)
 	}
-	for _, own := range accountFolders() {
-		if within(path, own) {
-			return filepath.Dir(own) + "/~" + strings.TrimPrefix(path, own)
+	parts := strings.Split(path[1:], "/")
+	plain := "/" + strings.Join(cleaned(parts, true, false), "/")
+	for _, name := range []string{plain, "/" + strings.Join(cleaned(parts, true, true), "/")} {
+		if places, _ := toldPlaces(name); len(places) == 1 && places[0] == path {
+			return name
 		}
 	}
-	return path
+	return plain // "NAME" beside "Name": refused, never the other one
+}
+
+// cleaned puts "~" for the account's folders. A folder really called "~" is told
+// as "./~", and with exact the account's own is "~/.": both are ways that lead
+// there, and that toldPlaces tells apart.
+func cleaned(parts []string, account, exact bool) (names []string) {
+	for i, part := range parts {
+		if host, ok := accountPart(part); ok && account && i > 0 && holdsAccounts(parts[i-1]) {
+			names = append(names, "~"+host)
+			if exact {
+				names = append(names, ".")
+			}
+			continue
+		}
+		if part == "~" || strings.HasPrefix(part, "~@") {
+			names = append(names, ".")
+		}
+		names = append(names, part)
+	}
+	return names
+}
+
+// accountNames are what a system or Ryoni takes for the account's name.
+func accountNames() (names []string) {
+	if me, err := user.Current(); err == nil {
+		names = append(names, me.Username)
+	}
+	names = append(names, filepath.Base(realHome()))
+	return slices.DeleteFunc(names, func(name string) bool { return name == "" || name == "." || strings.Contains(name, "/") })
+}
+
+// accountPart tells of a folder called like the account, in any capitals, or like
+// it at a computer: "NAME@pc", where host is "@pc".
+func accountPart(part string) (host string, ok bool) {
+	for _, name := range accountNames() {
+		if len(part) >= len(name) && strings.EqualFold(part[:len(name)], name) && (len(part) == len(name) || part[len(name)] == '@') {
+			return part[len(name):], true
+		}
+	}
+	return "", false
+}
+
+// holdsAccounts tells of a folder with one folder for each account. Ryoni takes
+// the name out after the same ones (`above` in its context.ts).
+func holdsAccounts(part string) bool {
+	return slices.ContainsFunc([]string{"home", "media", "mnt", "users", "mail"}, func(name string) bool { return strings.EqualFold(part, name) })
 }
 
 // plainPlace is a place as the person would write it: a drive by its name.
@@ -302,23 +349,84 @@ func plainPlace(path string) string {
 	return placeName(path)
 }
 
-// toldPlaces are the places a whole way can mean, the way back from placeName.
-// told is false for a name that is no whole way.
-func toldPlaces(name string) (may []string, told bool) {
-	if name == "~" || strings.HasPrefix(name, "~/") {
-		return []string{filepath.Join(realHome(), name[1:])}, true
-	}
-	if !filepath.IsAbs(name) {
+// toldPlaces are the places a whole way can mean, the way back from placeName and
+// from what Ryoni makes of the person's own words. told is false for a name that
+// is no whole way.
+func toldPlaces(name string) (places []string, told bool) {
+	home := realHome()
+	switch {
+	case name == "~" || strings.HasPrefix(name, "~/"):
+		return placesBelow(home, name[1:], false), true
+	case !filepath.IsAbs(name):
 		return nil, false
+	case name == home || strings.HasPrefix(name, home+"/"):
+		return placesBelow(home, name[len(home):], false), true
 	}
-	name = filepath.Clean(name)
-	may = []string{name}
-	for _, own := range accountFolders() {
-		if short := filepath.Dir(own) + "/~"; within(name, short) {
-			may = append(may, own+strings.TrimPrefix(name, short))
+	return placesBelow("/", name, true), true
+}
+
+// placesBelow are the places a way from root can mean. A part "~" is a folder
+// called so or any that stands for the account, looked up where it stands. With
+// turned a part with the account's name is too: Ryoni up to 0.6.22 puts it in for
+// "~" without a look.
+func placesBelow(root, way string, turned bool) []string {
+	places, parts := []string{root}, strings.Split(way, "/")
+	for i := 0; i < len(parts); i++ {
+		part, exact := parts[i], i+1 < len(parts) && parts[i+1] == "."
+		host, account := accountPart(part)
+		account = account && turned && i > 0 && holdsAccounts(parts[i-1])
+		if part == "~" || strings.HasPrefix(part, "~@") {
+			host, account = part[1:], true
+		}
+		if i > 0 && parts[i-1] == "." && part != "" && part[0] == '~' {
+			account = false // "./~" is a folder called so
+		}
+		var next []string
+		for _, place := range places {
+			switch {
+			case !account:
+				next = append(next, filepath.Join(place, part))
+			case !exact:
+				next = append(next, accountFolders(place, host)...)
+			default: // "~/." is not the one called so, and the plain name comes first
+				only := slices.DeleteFunc(accountFolders(place, host), func(path string) bool { return filepath.Base(path)[0] == '~' })
+				for _, name := range accountNames() {
+					if path := filepath.Join(place, name+host); slices.Contains(only, path) {
+						only = []string{path}
+					}
+				}
+				next = append(next, only...)
+			}
+		}
+		slices.Sort(next)
+		places = slices.Compact(next)
+	}
+	return places
+}
+
+func isThere(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+// accountFolders are what "~" can stand for in dir, with host only at that one.
+func accountFolders(dir, host string) (found []string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil { // its list may be closed where the person's own folder is not
+		for _, name := range append(accountNames(), "~") {
+			if path := filepath.Join(dir, name+host); isThere(path) {
+				found = append(found, path)
+			}
+		}
+		return found
+	}
+	for _, entry := range entries {
+		at, ok := accountPart(entry.Name())
+		if ok && (host == "" || strings.EqualFold(at, host)) || entry.Name() == "~"+host {
+			found = append(found, filepath.Join(dir, entry.Name()))
 		}
 	}
-	return may, true
+	return found
 }
 
 // drivePlaces are the places on a drive that a name without the way can mean.
@@ -327,8 +435,10 @@ func drivePlaces(name string) (may []string) {
 		return nil
 	}
 	for _, base := range driveBases() {
-		if path := filepath.Join(base, name); jobRoot(path) == base {
-			may = append(may, path)
+		for _, path := range placesBelow(base, name, false) {
+			if jobRoot(path) == base {
+				may = append(may, path)
+			}
 		}
 	}
 	return may
