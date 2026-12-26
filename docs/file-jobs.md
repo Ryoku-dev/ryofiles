@@ -1,0 +1,59 @@
+<!--
+SPDX-FileCopyrightText: 2026 Ryofiles contributors
+SPDX-License-Identifier: GPL-3.0-only
+-->
+
+# File jobs
+
+A file job is work somebody asks for in words: "rename these by date", "sort this
+folder". A helper turns the words into one call of one tool here. The tool changes
+nothing. It works out a plan, keeps it, and answers with its number. The window
+draws the plan in the file view, the person says yes, and only then the backend
+does it. One press puts everything back.
+
+## Rules
+
+1. **A tool never changes a file.** Tools look or plan. Doing a plan is a command of
+   its own (`job apply`), for the button a person presses. No tool can call it.
+2. **The plan is exact.** It names every file, its new place and its new name. What
+   cannot be known before, the size of a smaller film, is a limit that is kept.
+3. **What was planned is what happens, or nothing does.** Each file is looked at again
+   before the first change: another size, date or file under that name stops the job.
+4. **All or nothing** for new names, moves and the Trash. If one fails, or the person
+   stops it, those already done are put back. Smaller copies stand alone: one that
+   fails is named and the others stay, since nothing old was touched.
+5. **Nothing is written over and nothing is deleted.** Away means the Trash.
+6. **Every job can be put back**, also after the window was closed or the backend was
+   killed halfway. What the person changed since then is left alone and named.
+7. **A job stays where the person is**: the open folder and what is chosen in it. A
+   folder elsewhere has to be named, and the plan then says that it is elsewhere.
+8. **Never in the way of programs**: no system folders, no hidden files unless that
+   folder is the open one, never a project taken apart, never a download that runs.
+9. Plain words, no paths of others, and no words out of files: a tool tells names,
+   sizes and dates, never what is written in a file.
+
+## The parts
+
+| File | What it holds |
+|---|---|
+| `backend/job.go` | what a plan is, where plans are kept, what a job may touch |
+| `backend/job_run.go` | doing a plan and putting it back |
+| `backend/job_tools.go` | the list of tools, their arguments, the command line |
+| `backend/job_mcp.go` | the same tools over the Model Context Protocol |
+| `backend/job_rename.go` and so on | one file for each tool |
+
+Plans lie in `$XDG_STATE_HOME/ryofiles/jobs`, one JSON file each and beside it a list
+of what is done, one line for each change.
+
+## By hand
+
+```
+ryofiles-backend tools --here FILE            the tool server, JSON-RPC lines on stdin and stdout
+ryofiles-backend tool --folder DIR NAME JSON  one call, for tests and scripts
+ryofiles-backend job show ID                  the whole plan as JSON
+ryofiles-backend job apply ID                 does it, with lines of progress
+ryofiles-backend job back ID                  puts it back
+```
+
+`FILE` holds `{"folder": "/home/me/Downloads", "chosen": ["/home/me/Downloads/a.jpg"]}`.
+It is read again for each call, so the window can keep it up to date.
