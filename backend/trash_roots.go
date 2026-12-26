@@ -115,6 +115,10 @@ func trashRoots() []string {
 	if home, err := trashFilesRoot(); err == nil {
 		add(home)
 	}
+	// gio puts things here when the person's data folder is elsewhere
+	if data := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(data) {
+		add(filepath.Join(filepath.Clean(data), "Trash", "files"))
+	}
 	uid := os.Getuid()
 	data, err := os.ReadFile(mountinfoPath)
 	if err != nil {

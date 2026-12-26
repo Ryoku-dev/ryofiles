@@ -45,6 +45,8 @@ type JobShowItem struct {
 
 var jobTools = []jobTool{renameTool, smallerTool}
 
+const jobFilesSay = "Names in the folder, patterns like *.jpg, or whole paths"
+
 const (
 	planRows  = 50
 	showItems = 20

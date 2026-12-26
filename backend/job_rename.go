@@ -29,7 +29,7 @@ var renameTool = jobTool{
 	says: "Plans new names for files. Endings stay. Give either a rule (pattern, find and replace, letters) " +
 		"or names, one for each file. Without files it takes the chosen ones, else all files in the folder.",
 	schema: object(map[string]any{
-		"files":     list("string", "Names in the folder, or whole paths"),
+		"files":     list("string", jobFilesSay),
 		"folder":    text("Folder to work in, if not the open one"),
 		"pattern":   text("New name without ending. May hold {name} {n} {date} {time} {year} {month} {day}"),
 		"find":      text("Words to replace in the old names"),

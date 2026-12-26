@@ -455,8 +455,10 @@ func jobPlaceWhy(path string) string {
 	if jobRoot(path) == "" {
 		return "is outside your home folder and drives"
 	}
-	if home := realHome(); within(path, filepath.Join(home, ".local", "share", "Trash")) {
-		return "is in the Trash"
+	for _, data := range []string{filepath.Join(realHome(), ".local", "share"), os.Getenv("XDG_DATA_HOME")} {
+		if filepath.IsAbs(data) && within(path, filepath.Join(data, "Trash")) {
+			return "is in the Trash"
+		}
 	}
 	for _, part := range strings.Split(path, "/") {
 		if part == ".Trash" || strings.HasPrefix(part, ".Trash-") {
@@ -665,16 +667,43 @@ func (h jobHere) files(dir, folderArg string, names []string) ([]string, error) 
 	paths := make([]string, 0, len(names))
 	seen := map[string]bool{}
 	for _, name := range names {
+		found := []string{}
 		path, err := jobFile(dir, name)
-		if err != nil {
+		if err == nil {
+			found = append(found, path)
+		} else if matched := jobMatches(dir, name); len(matched) > 0 {
+			found = matched
+		} else {
 			return nil, err
 		}
-		if !seen[path] {
-			seen[path] = true
-			paths = append(paths, path)
+		for _, path := range found {
+			if !seen[path] {
+				seen[path] = true
+				paths = append(paths, path)
+			}
 		}
 	}
 	return paths, nil
+}
+
+// jobMatches finds what a pattern like *.jpg stands for in one folder, so a
+// model need not name a thousand files. Capitals make no difference.
+func jobMatches(dir, pattern string) []string {
+	if !strings.ContainsAny(pattern, "*?[") || strings.Contains(pattern, "/") {
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var paths []string
+	for _, entry := range entries {
+		ok, err := filepath.Match(strings.ToLower(pattern), strings.ToLower(entry.Name()))
+		if ok && err == nil && !strings.HasPrefix(entry.Name(), ".") {
+			paths = append(paths, filepath.Join(dir, entry.Name()))
+		}
+	}
+	return paths
 }
 
 // picks tells whether what is chosen is what a tool without names works on. A

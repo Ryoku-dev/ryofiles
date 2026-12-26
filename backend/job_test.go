@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -646,5 +647,40 @@ func TestJobHereScope(t *testing.T) {
 	here.Chosen = nil
 	if got := names(""); got != "Downloads/a Downloads/b Downloads/sub" {
 		t.Errorf("all: %q", got)
+	}
+}
+
+func TestJobFilesByPattern(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a.JPG", "b.jpg", "c.txt", ".hidden.jpg", "[x].jpg"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base := func(names ...string) (got []string, err error) {
+		paths, err := jobHere{Folder: dir}.files(dir, "", names)
+		for _, path := range paths {
+			got = append(got, filepath.Base(path))
+		}
+		return got, err
+	}
+	// a file that is really called [x].jpg is meant before the pattern
+	for asked, want := range map[string][]string{"*.jpg": {"[x].jpg", "a.JPG", "b.jpg"}, "[x].jpg": {"[x].jpg"}} {
+		if got, err := base(asked, asked); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: %v, %v", asked, got, err)
+		}
+	}
+	for _, asked := range []string{"*.png", "../*", "*/*"} {
+		if got, err := base(asked); err == nil {
+			t.Errorf("%s gave %v", asked, got)
+		}
+	}
+}
+
+func TestTrashElsewhere(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", data)
+	if !slices.Contains(trashRoots(), filepath.Join(data, "Trash", "files")) {
+		t.Fatal("what gio puts into another data folder cannot be found again")
 	}
 }

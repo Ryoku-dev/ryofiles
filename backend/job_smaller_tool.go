@@ -31,7 +31,7 @@ var smallerTool = jobTool{
 	says: "Plans smaller copies of pictures, films, sound and PDFs, to send them. The old files stay. " +
 		"Give to_mb or place. Without files it takes the chosen ones, else all files in the folder.",
 	schema: object(map[string]any{
-		"files":    list("string", "Names in the folder, or whole paths"),
+		"files":    list("string", jobFilesSay),
 		"folder":   text("Folder to work in, if not the open one"),
 		"to_mb":    map[string]any{"type": "number", "description": "Largest size in MB"},
 		"place":    choice("Where they are to be sent, if no size was said", slices.Sorted(maps.Keys(smallerPlaces))...),
