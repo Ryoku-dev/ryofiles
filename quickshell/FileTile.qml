@@ -221,7 +221,7 @@ Item {
         // needs first: the new name over the old one, the smaller copy over its film.
         readonly property real kept: tile.nameRoom * (tile.fresh !== "" ? 0.3 : 0.6)
         width: !tile.row || !second.item ? tile.nameRoom
-            : tile.nameRoom - 10 - Math.min(second.item.implicitWidth, Math.max(kept, tile.nameRoom - 10 - Math.ceil(whole.advanceWidth) - 2))
+            : tile.nameRoom - 10 - Math.min(Math.ceil(beside.advanceWidth) + 2, Math.max(kept, tile.nameRoom - 10 - Math.ceil(whole.advanceWidth) - 2))
         height: Config.viewMetrics.labelLine * tile.lines
         // a name that leaves room for more words keeps to its own end
         transform: Translate { x: label.end ? tile.nameRoom - label.width : 0 }
@@ -244,6 +244,7 @@ Item {
     }
     // the name's own width, which a cut label does not tell
     TextMetrics { id: whole; font: label.font; text: tile.row && tile.under !== "" ? label.text : "" }
+    TextMetrics { id: beside; font: second.item ? second.item.font : label.font; text: tile.row && second.item ? second.item.text : "" }
     Loader {
         id: second
         active: tile.under !== "" && tile.modelData !== null

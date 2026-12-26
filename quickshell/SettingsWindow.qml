@@ -1134,7 +1134,7 @@ FloatingWindow {
                                 SettingsPageHeader {
                                     width: parent.width
                                     title: I18n.tr("Ask")
-                                    lead: I18n.tr("What a question about your files may look at.")
+                                    lead: I18n.tr("Ask is the button beside the views: say there what you want done with your files. It needs Oni Helper, where you also choose the model.")
                                     stateLine: settingsWin.documentsInside ? I18n.tr("Names, dates, sizes and words in documents") : I18n.tr("Names, dates and sizes")
                                     gloss: "質問"
                                     facts: [{ label: I18n.tr("Documents"), value: settingsWin.documentsInside ? I18n.tr("Looked into") : I18n.tr("Not opened"), lit: settingsWin.documentsInside }]
