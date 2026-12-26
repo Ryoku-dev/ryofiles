@@ -1,0 +1,226 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+package main
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// datedJPEG is the start of a JPEG that holds the day it was taken.
+func datedJPEG(when string) []byte {
+	le := binary.LittleEndian
+	tiff := []byte("II*\x00\x08\x00\x00\x00")
+	tiff = le.AppendUint16(tiff, 1)
+	tiff = le.AppendUint16(tiff, 0x0132)
+	tiff = le.AppendUint16(tiff, 2)
+	tiff = le.AppendUint32(tiff, uint32(len(when)+1))
+	tiff = le.AppendUint32(tiff, 26)
+	tiff = le.AppendUint32(tiff, 0)
+	tiff = append(append(tiff, when...), 0)
+	body := append([]byte("Exif\x00\x00"), tiff...)
+	out := binary.BigEndian.AppendUint16([]byte{0xff, 0xd8, 0xff, 0xe1}, uint16(len(body)+2))
+	return append(append(out, body...), 0xff, 0xd9)
+}
+
+func TestRenameNames(t *testing.T) {
+	for name, c := range map[string]struct {
+		files []string
+		args  map[string]any
+		want  []string // "old>new"
+	}{
+		"numbers, padded, in natural order": {
+			[]string{"IMG_10.JPG", "IMG_2.jpg", "IMG_1.jpg"}, map[string]any{"pattern": "Trip {n}", "start": 9},
+			[]string{"IMG_1.jpg>Trip 09.jpg", "IMG_2.jpg>Trip 10.jpg", "IMG_10.JPG>Trip 11.JPG"},
+		},
+		"a pattern without name or number gets a number": {
+			[]string{"a.txt", "b.tar.gz"}, map[string]any{"pattern": "note"},
+			[]string{"a.txt>note 1.txt", "b.tar.gz>note 2.tar.gz"},
+		},
+		"find and replace takes no notice of capitals": {
+			[]string{"Old report.pdf", "old.old.pdf"}, map[string]any{"find": "OLD", "replace": "new $1"},
+			[]string{"Old report.pdf>new $1 report.pdf", "old.old.pdf>new $1.new $1.pdf"},
+		},
+		"regex groups": {
+			[]string{"2024-07 trip.md"}, map[string]any{"find": `(\d+)-(\d+)`, "replace": "$2.$1x$$", "regex": true},
+			[]string{"2024-07 trip.md>07.2024x$ trip.md"},
+		},
+		"title letters": {
+			[]string{"the_big-DAY (one).MP4"}, map[string]any{"letters": "title"},
+			[]string{"the_big-DAY (one).MP4>The_Big-Day (one).MP4"},
+		},
+		"belonging files share a stem": {
+			[]string{"a.jpg", "a.raw", "a.jpg.xmp", "b.jpg"}, map[string]any{"pattern": "p{n}"},
+			[]string{"a.jpg>p1.jpg", "a.raw>p1.raw", "a.jpg.xmp>p1.jpg.xmp", "b.jpg>p2.jpg"},
+		},
+		"one name from a pattern is numbered": {
+			[]string{"x1.txt", "x2.txt"}, map[string]any{"find": `x\d`, "replace": "y", "regex": true},
+			[]string{"x1.txt>y.txt", "x2.txt>y (1).txt"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newJobBox(t)
+			b.write(c.files...)
+			plan, err := b.renamePlan(jobHere{}, c.args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, change := range plan.Changes {
+				got = append(got, filepath.Base(change.Path)+">"+filepath.Base(change.To))
+			}
+			slices.Sort(got)
+			slices.Sort(c.want)
+			if !slices.Equal(got, c.want) {
+				t.Fatalf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestRenameTakenNamesAndRings(t *testing.T) {
+	b := newJobBox(t)
+	b.write("d/one.txt", "d/two.txt", "d/right.txt", "d/new.txt")
+	here := jobHere{Folder: b.path("d"), Chosen: []string{b.path("d/one.txt"), b.path("d/two.txt"), b.path("d/right.txt")}}
+	list := func(pairs ...string) map[string]any {
+		var names []map[string]string
+		for i := 0; i < len(pairs); i += 2 {
+			names = append(names, map[string]string{"file": pairs[i], "name": pairs[i+1]})
+		}
+		return map[string]any{"names": names}
+	}
+
+	// taken by one outside the job: numbered, and it says so
+	plan, err := b.renamePlan(here, list("one.txt", "new", "right.txt", "right.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Changes) != 1 || filepath.Base(plan.Changes[0].To) != "new (1).txt" || len(plan.Left) != 1 || len(plan.Notes) != 2 {
+		t.Fatalf("%+v", plan)
+	}
+
+	// an ending that is changed or missing is put back
+	plan, err = b.renamePlan(here, list("one.txt", "uno.pdf", "two.txt", "St. Moritz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(plan.Changes[0].To) != "uno.txt" || filepath.Base(plan.Changes[1].To) != "St. Moritz.txt" {
+		t.Fatalf("%+v", plan.Changes)
+	}
+
+	// two names that swap
+	plan, err = b.renamePlan(here, list("one.txt", "two.txt", "two.txt", "one.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := b.tree()
+	if _, apiErr := applyJob(context.Background(), plan.ID); apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	if b.read("d/one.txt") != "content of d/two.txt" || b.read("d/two.txt") != "content of d/one.txt" {
+		t.Fatal(b.tree())
+	}
+	if _, apiErr := backJob(context.Background(), plan.ID); apiErr != nil || b.tree() != before {
+		t.Fatal(apiErr, b.tree())
+	}
+
+	for name, args := range map[string]any{
+		"both one name": list("one.txt", "z", "two.txt", "z"),
+		"a slash":       list("one.txt", "../z"),
+		"blank":         list("one.txt", "  "),
+		"too long":      list("one.txt", strings.Repeat("é", 130)),
+		"not there":     list("nine.txt", "z"),
+		"above":         list("../d/one.txt", "z"),
+		"twice":         list("one.txt", "y", "one.txt", "z"),
+		"made up":       map[string]any{"pattern": "x", "recursive": true},
+		"both ways":     map[string]any{"pattern": "x", "names": []any{map[string]string{"file": "one.txt", "name": "z"}}},
+		"no rule":       map[string]any{},
+		"slash pattern": map[string]any{"pattern": "a/{name}"},
+		"bad regex":     map[string]any{"find": "(", "regex": true},
+		"nothing to do": map[string]any{"pattern": "{name}"},
+	} {
+		if plan, err := b.renamePlan(here, args); err == nil {
+			t.Errorf("%s: %+v", name, plan.Changes)
+		}
+	}
+}
+
+func TestRenameByDate(t *testing.T) {
+	b := newJobBox(t)
+	b.write("IMG_20240714_153012.png", "PXL_20240714_153059123.jpg", "Screenshot_2024-07-15-08-05-00.png", "plain.jpg", "exif.jpg", "exif2.jpg")
+	mtime := time.Date(2023, 1, 2, 3, 4, 0, 0, time.Local)
+	for _, name := range []string{"exif.jpg", "exif2.jpg"} {
+		os.WriteFile(b.path(name), datedJPEG("2022:05:06 07:08:09"), 0o600)
+	}
+	for _, name := range []string{"plain.jpg", "exif.jpg", "exif2.jpg", "IMG_20240714_153012.png"} {
+		os.Chtimes(b.path(name), mtime, mtime)
+	}
+	plan := func() string {
+		plan, err := b.renamePlan(jobHere{}, map[string]any{"pattern": "{date} {time}", "order": "date"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var lines []string
+		for _, c := range plan.Changes {
+			lines = append(lines, filepath.Base(c.Path)+">"+filepath.Base(c.To)+" "+c.Why)
+		}
+		return strings.Join(append(lines, plan.Notes...), "\n")
+	}
+	first := plan()
+	for _, want := range []string{
+		"exif.jpg>2022-05-06 07.08 1.jpg \n", "exif2.jpg>2022-05-06 07.08 2.jpg",
+		"plain.jpg>2023-01-02 03.04 3.jpg date it last changed",
+		"IMG_20240714_153012.png>2024-07-14 15.30 4.png date from the name",
+		"PXL_20240714_153059123.jpg>2024-07-14 15.30 5.jpg date from the name",
+		"Screenshot_2024-07-15-08-05-00.png>2024-07-15 08.05 6.png",
+		"1 file holds no date, so the day it last changed is used",
+	} {
+		if !strings.Contains(first, want) {
+			t.Errorf("no %q in:\n%s", want, first)
+		}
+	}
+	if again := plan(); again != first {
+		t.Errorf("another plan:\n%s", again)
+	}
+	for name, want := range map[string]bool{"2024-07-14": true, "20240431": false, "123456789012": false, "2024-07_14": false, "v2024": false} {
+		if _, _, ok := dateInName(name); ok != want {
+			t.Errorf("date in %q = %v", name, ok)
+		}
+	}
+}
+
+func TestRenamePlanTextIsShort(t *testing.T) {
+	b := newJobBox(t)
+	for i := range 60 {
+		b.write("f" + strings.Repeat("i", i+1))
+	}
+	b.write("p/go.mod")
+	answer, err := runTool(context.Background(), jobHere{}, "files_rename", json.RawMessage(`{"pattern":"n {n}"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(answer.Text, "\n") > 14 || !strings.Contains(answer.Text, "and 52 more") || !strings.Contains(answer.Text, "Nothing has changed") {
+		t.Fatal(answer.Text)
+	}
+	view := planView(answer.Plan)
+	if len(view["rows"].([]map[string]string)) != planRows || view["total"] != 60 || view["yes"] != "Rename" {
+		t.Fatalf("%+v", view)
+	}
+}
+
+func (b *jobBox) renamePlan(here jobHere, args any) (*JobPlan, error) {
+	raw, err := json.Marshal(args)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	answer, err := runTool(context.Background(), here, "files_rename", raw)
+	return answer.Plan, err
+}
