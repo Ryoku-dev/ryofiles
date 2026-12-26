@@ -31,6 +31,12 @@ check("a new command raises the number", () => {
     assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "5 c33d40011f76");
 });
 
+check("a file job says how far it is, and nothing else passes as one", () => {
+    assert.deepEqual(parseLine('{"id":0,"event":"job","job":"AAAAAAAAAAAA","state":"done"}'), { id: 0, ok: true, event: "job", job: "AAAAAAAAAAAA", state: "done" });
+    for (const line of ['{"id":0,"event":"job","job":"","state":"done"}', '{"id":0,"event":"job","job":"A","state":"half"}', '{"id":0,"event":"job","state":"done"}'])
+        assert.equal(parseLine(line), null);
+});
+
 check("parses a successful reply", () => {
     const reply = parseLine('{"id":1,"ok":true,"result":{"path":"/home/clem","entries":[]}}');
     assert.equal(reply.id, 1);

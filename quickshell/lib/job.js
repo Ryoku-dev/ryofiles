@@ -75,7 +75,10 @@ function draw(view, files) {
     const pale = {};
     const out = { order: all, groups: null, marks: marks, pale: pale, first: "" };
     if (!grouped) {
-        for (const entry of all) if (!marks[entry.path]) pale[entry.path] = true;
+        // what the job is making has its part, also once it is there
+        const made = {};
+        for (const raw of view.marks) if (raw.do === "make") made[join(above(raw.path), raw.name || "")] = true;
+        for (const entry of all) if (!marks[entry.path] && !made[entry.path]) pale[entry.path] = true;
     } else {
         const taken = {}, order = [], groups = [];
         const put = entry => { order.push(entry); taken[entry.path] = true; };
@@ -122,6 +125,9 @@ function draw(view, files) {
     return out;
 }
 
+// What a job does, for the words about it: rename, move, trash or make.
+function kindOf(view) { return view.marks.length ? view.marks[0].do : "rename"; }
+
 // Where the files of a job are once it is done: moved, { old: new }, and fresh,
 // what was made or renamed (for a move, the folders that hold them).
 function outcome(view) {
@@ -146,4 +152,4 @@ function back(moved) {
 }
 
 if (typeof module !== "undefined" && module.exports)
-    module.exports = { valid, draw, outcome, back };
+    module.exports = { valid, draw, kindOf, outcome, back };

@@ -315,3 +315,21 @@ assert.equal(full.undo[0].items[0].from, "/d/10");
     assert.equal(History.canUndo(History.push(History.make(), { kind: "shrink", items: [{ from: "/p/a.jpg", to: "/p/b.jpg" }] })), false);
 }
 console.log("ok history");
+
+// a file job stands once, moves between the sides, and another may put it back
+{
+    const History = createRequire(import.meta.url)("./history.js");
+    const job = { kind: "job", id: "AAAAAAAAAAAA", what: "rename" };
+    let state = History.push(History.push(History.make(), job), job);
+    assert.equal(state.undo.length, 1);
+    assert.equal(History.push(History.make(), { kind: "job", id: "" }).undo.length, 0);
+    assert.equal(History.stepsFor(job, "undo"), null);
+    state = History.moveJob(state, "undo", job);
+    assert.deepEqual([state.undo.length, state.redo[0].id], [0, job.id]);
+    state = History.moveJob(state, "redo", { ...job, id: "BBBBBBBBBBBB" });
+    assert.deepEqual([state.undo[0].id, state.redo.length], ["BBBBBBBBBBBB", 0]);
+    state = History.putBack(state, "BBBBBBBBBBBB");
+    assert.deepEqual([state.undo.length, state.redo.length], [0, 1]);
+    assert.equal(History.putBack(state, "BBBBBBBBBBBB"), state);
+    console.log("ok a file job in the history");
+}

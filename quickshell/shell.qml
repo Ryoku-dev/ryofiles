@@ -48,6 +48,8 @@ ShellRoot {
     IpcHandler {
         target: "files"
         function open(path: string): void { if (stage.main) stage.main.openFromOutside(path); }
+        // where the person is, for `ryofiles ask context`; "" until the window is up
+        function context(): string { return stage.main ? JSON.stringify(stage.main.askContext()) : ""; }
     }
 
     Component.onCompleted: Quickshell.watchFiles = Update.reloads(Quickshell.shellDir, root.configHome)

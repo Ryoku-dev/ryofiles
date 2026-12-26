@@ -35,6 +35,10 @@ function parseLine(line) {
             };
         }
         if (value.event === "gitChanged") return { id: 0, ok: true, event: "gitChanged" };
+        // a file job of this window was planned, is running, done, put back or gone
+        if (value.event === "job")
+            return typeof value.job === "string" && value.job !== "" && ["planned", "running", "done", "back", "gone"].includes(value.state)
+                ? { id: 0, ok: true, event: "job", job: value.job, state: value.state } : null;
         if (value.event === "progress") {
             const whole = number => Number.isSafeInteger(number) && number >= 0;
             return whole(value.request) && whole(value.done) && whole(value.total) && value.total > 0
