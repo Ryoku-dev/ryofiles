@@ -189,10 +189,10 @@ func TestRenameByDate(t *testing.T) {
 	first := plan()
 	for _, want := range []string{
 		"exif.jpg>2022-05-06 07.08 1.jpg \n", "exif2.jpg>2022-05-06 07.08 2.jpg",
-		"plain.jpg>2023-01-02 03.04 3.jpg date it last changed",
-		"IMG_20240714_153012.png>2024-07-14 15.30 4.png date from the name",
-		"PXL_20240714_153059123.jpg>2024-07-14 15.30 5.jpg date from the name",
-		"Screenshot_2024-07-15-08-05-00.png>2024-07-15 08.05 6.png",
+		"plain.jpg>2023-01-02 03.04.jpg date it last changed",
+		"IMG_20240714_153012.png>2024-07-14 15.30 1.png date from the name",
+		"PXL_20240714_153059123.jpg>2024-07-14 15.30 2.jpg date from the name",
+		"Screenshot_2024-07-15-08-05-00.png>2024-07-15 08.05.png",
 		"1 file holds no date, so the day it last changed is used",
 	} {
 		if !strings.Contains(first, want) {
@@ -205,6 +205,31 @@ func TestRenameByDate(t *testing.T) {
 	for name, want := range map[string]bool{"2024-07-14": true, "20240431": false, "123456789012": false, "2024-07_14": false, "v2024": false} {
 		if _, _, ok := dateInName(name); ok != want {
 			t.Errorf("date in %q = %v", name, ok)
+		}
+	}
+}
+
+// Beside a date the numbers begin again each day, in the order the photos were taken.
+func TestRenameCountsEachDay(t *testing.T) {
+	for pattern, want := range map[string]string{
+		"{date}-{n}": "b.jpg>2022-05-06-1.jpg c.jpg>2022-05-06-2.jpg a.jpg>2022-05-07-1.jpg",
+		"{date}":     "b.jpg>2022-05-06 1.jpg c.jpg>2022-05-06 2.jpg a.jpg>2022-05-07.jpg",
+		"Trip {n}":   "a.jpg>Trip 1.jpg b.jpg>Trip 2.jpg c.jpg>Trip 3.jpg",
+	} {
+		b := newJobBox(t)
+		for name, when := range map[string]string{"a.jpg": "2022:05:07 10:00:00", "b.jpg": "2022:05:06 09:00:00", "c.jpg": "2022:05:06 11:00:00"} {
+			os.WriteFile(b.path(name), datedJPEG(when), 0o600)
+		}
+		plan, err := b.renamePlan(jobHere{}, map[string]any{"pattern": pattern})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, c := range plan.Changes {
+			got = append(got, filepath.Base(c.Path)+">"+filepath.Base(c.To))
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s: %s", pattern, strings.Join(got, " "))
 		}
 	}
 }

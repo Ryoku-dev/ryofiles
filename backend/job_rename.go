@@ -31,7 +31,7 @@ var renameTool = jobTool{
 	schema: object(map[string]any{
 		"files":     list("string", jobFilesSay),
 		"folder":    text("Folder to work in, if not the open one"),
-		"pattern":   text("New name without ending. May hold {name} {n} {date} {time} {year} {month} {day}. {nn} is 01"),
+		"pattern":   text("New name without ending. May hold {name} {n} {date} {time} {year} {month} {day}. {nn} is 01. Beside a date {n} counts anew for each day"),
 		"find":      text("Words to replace in the old names. A space is written {space}"),
 		"replace":   text("What to put there instead"),
 		"regex":     map[string]any{"type": "boolean", "description": "find is a regular expression"},
@@ -432,7 +432,8 @@ func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnsw
 	if strings.TrimSpace(pattern) == "" {
 		pattern = "{name}"
 	}
-	if len(units) > 1 && !strings.Contains(pattern, "{name}") && !numberWord.MatchString(pattern) {
+	added := len(units) > 1 && !strings.Contains(pattern, "{name}") && !numberWord.MatchString(pattern)
+	if added {
 		pattern = strings.TrimRightFunc(pattern, unicode.IsSpace) + " {n}"
 	}
 	dated := slices.ContainsFunc([]string{"{date}", "{time}", "{year}", "{month}", "{day}"}, func(word string) bool { return strings.Contains(pattern, word) })
@@ -455,7 +456,7 @@ func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnsw
 			return cmp.Or(naturally(x.items[0].name, y.items[0].name), cmp.Compare(x.items[0].path, y.items[0].path))
 		}
 		switch {
-		case a.Order == "date":
+		case a.Order == "date", a.Order == "" && dated && len(a.Files) == 0:
 			slices.SortStableFunc(units, func(x, y *renameUnit) int { return cmp.Or(x.when.Compare(y.when), byName(x, y)) })
 		case a.Order == "name" || len(a.Files) == 0:
 			slices.SortStableFunc(units, byName)
@@ -466,11 +467,27 @@ func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnsw
 	if a.Start != nil {
 		start = *a.Start
 	}
-	width := len(strconv.Itoa(start + max(0, len(units)-1)))
+	width := 1
 	pattern = numberWord.ReplaceAllStringFunc(pattern, func(word string) string {
 		width = max(width, min(len(word)-2, 9)) // as many digits as it has letters
 		return "{n}"
 	})
+	// Beside a date the count begins again with every other one: a 5 after the 12th
+	// would say nothing, and look like an hour.
+	dates := func(u *renameUnit) []string {
+		w := u.when
+		return []string{"{date}", w.Format(time.DateOnly), "{time}", w.Format("15.04"),
+			"{year}", w.Format("2006"), "{month}", w.Format("01"), "{day}", w.Format("02")}
+	}
+	numbers, keys, counted := make([]int, len(units)), make([]string, len(units)), map[string]int{}
+	for i, u := range units {
+		if dated {
+			keys[i] = strings.NewReplacer(dates(u)...).Replace(pattern)
+		}
+		numbers[i] = start + counted[keys[i]]
+		counted[keys[i]]++
+		width = max(width, len(strconv.Itoa(numbers[i])))
+	}
 	var fromName, fromChanged int
 	if !listed {
 		kept := units[:0]
@@ -482,13 +499,15 @@ func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnsw
 				continue
 			}
 			first := u.items[0]
-			words := []string{"{name}", changeLetters(replace(first.stem), a.Letters), "{n}", fmt.Sprintf("%0*d", width, start+i)}
+			words := []string{"{name}", changeLetters(replace(first.stem), a.Letters), "{n}", fmt.Sprintf("%0*d", width, numbers[i])}
 			if dated {
-				w := u.when
-				words = append(words, "{date}", w.Format(time.DateOnly), "{time}", w.Format("15.04"),
-					"{year}", w.Format("2006"), "{month}", w.Format("01"), "{day}", w.Format("02"))
+				words = append(words, dates(u)...)
 			}
-			u.stem = strings.TrimSpace(strings.NewReplacer(words...).Replace(pattern))
+			shape := pattern
+			if added && counted[keys[i]] == 1 {
+				shape = strings.TrimSuffix(pattern, " {n}") // the only one of its day needs no number
+			}
+			u.stem = strings.TrimSpace(strings.NewReplacer(words...).Replace(shape))
 			items := u.items[:0]
 			for _, it := range u.items {
 				if why := badName(u.stem+it.ending, u.stem, it.name); why != "" {
