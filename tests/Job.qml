@@ -373,6 +373,24 @@ ShellRoot {
                 keyClick(Qt.Key_Z, Qt.ControlModifier);
                 tryVerify(() => here().includes("IMG_3.jpg"), 5000, here());
                 wait(400);
+                // and the reader opens another folder in that moment
+                Backend.unwatchDir();
+                plan("AWAY");
+                Quickshell.execDetached([backend, "apply", "AWAY"]);
+                Backend.jobChanged("AWAY", "running");
+                wait(300);
+                Backend.jobChanged("AWAY", "done");
+                tryVerify(() => !Backend.ready, 3000, "it did not die");
+                main.navigate(home + "/B");
+                tryCompare(main, "currentPath", home + "/B");
+                wait(600);
+                compare(main.currentPath, home + "/B", "the click was lost");
+                compare(here(), "x.txt");
+                main.navigate(home + "/A");
+                tryVerify(() => main.planView === null && here().includes("away.jpg"), 5000, here());
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => here().includes("IMG_3.jpg"), 5000, here());
+                wait(400);
                 // with the keys in the second folder Ask is about that one
                 main.openBeside(home + "/B");
                 tryCompare(main, "drawer", "beside");
