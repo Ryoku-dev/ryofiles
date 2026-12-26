@@ -132,6 +132,7 @@ type JobPlan struct {
 	Window  string      `json:"window,omitempty"` // the token of the window that was asked from
 	Drawn   bool        `json:"drawn,omitempty"`  // that window draws it, so nobody lists it
 	Asks    string      `json:"asks,omitempty"`   // a question to the person instead of changes
+	Again   bool        `json:"again,omitempty"`  // Redo made it: the yes was given with it
 }
 
 // jobHere is where the person is: the open folder and what is chosen in it.

@@ -37,7 +37,7 @@ function parseLine(line) {
         if (value.event === "gitChanged") return { id: 0, ok: true, event: "gitChanged" };
         if (value.event === "job") {
             return typeof value.job === "string" && value.job !== "" && ["planned", "running", "done", "back", "gone"].includes(value.state)
-                ? { id: 0, ok: true, event: "job", job: value.job, state: value.state } : null;
+                ? { id: 0, ok: true, event: "job", job: value.job, state: value.state, old: value.old === true } : null;
         }
         if (value.event === "progress") {
             const whole = number => Number.isSafeInteger(number) && number >= 0;

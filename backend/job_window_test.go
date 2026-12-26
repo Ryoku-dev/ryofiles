@@ -590,7 +590,7 @@ func TestWindowAfterTrouble(t *testing.T) {
 		}
 	})
 
-	t.Run("a backend started again tells nothing old", func(t *testing.T) {
+	t.Run("a backend started again tells the old ones as old", func(t *testing.T) {
 		b := newJobBox(t)
 		b.write("a", "b")
 		done, open := b.plan(rename("a", "z")), b.plan(rename("b", "y"))
@@ -599,9 +599,26 @@ func TestWindowAfterTrouble(t *testing.T) {
 		if _, err := applyJob(ctx, done); err != nil {
 			t.Fatal(err)
 		}
-		told := make(chan string, 9)
-		w := watchJobs(windowToken, true, func(e jobEvent) { told <- e.Job + e.State })
+		again := b.plan(rename("b", "x")) // Redo, and the backend died before it began
+		mine(b, again)
+		p, _ := loadPlan(again)
+		p.Again = true
+		_ = savePlan(p)
+		told, old := make(chan string, 9), map[string]string{}
+		w := watchJobs(windowToken, true, func(e jobEvent) {
+			if e.Old {
+				old[e.Job] = e.State
+			} else {
+				told <- e.Job + e.State
+			}
+		})
 		defer w.close()
+		if len(old) != 2 || old[done] != jobDone || old[open] != jobPlanned {
+			t.Fatal("told as old: ", old)
+		}
+		if _, err := loadPlan(again); err == nil {
+			t.Fatal("the Redo still waits for a yes")
+		}
 		for _, id := range []string{done, open} { // touched, and still as they were
 			p, _ := loadPlan(id)
 			_ = savePlan(p)

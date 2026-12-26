@@ -151,7 +151,8 @@ for up to 5 seconds. A start in that time waits for it and then opens a new wind
 (`files open` answers "leaving"). An ordinary move of many files is not waited for: the window
 sends its files a few at a time, so what was not sent stays where it was, and
 nothing is lost. A backend that had to be started again looks what became of the
-plan that is drawn.
+plan that is drawn. It also tells of the window's plans that are there, with `"old":true`,
+and the window takes those it never heard of. A Redo that had not begun is dropped.
 
 `ask context` asks the running window with `qs ipc ... call files context`. The
 window answers one JSON line `{path, paths, name, mode, box, window}`; `window`

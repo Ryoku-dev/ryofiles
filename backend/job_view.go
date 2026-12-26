@@ -26,6 +26,7 @@ type jobEvent struct {
 	Event string `json:"event"`
 	Job   string `json:"job"`
 	State string `json:"state"`
+	Old   bool   `json:"old,omitempty"` // from before this backend, the window may know it
 }
 
 // jobsSeen remembers each plan's state, so that only the file an event names is
@@ -36,6 +37,7 @@ type jobsSeen struct {
 	window string
 	states map[string]string // id to state, "" for another window's
 	emit   func(jobEvent)
+	old    bool // the plans that were there are being read
 }
 
 const otherWindow = ""
@@ -62,9 +64,13 @@ func (s *jobsSeen) look(id string) {
 		if known {
 			s.emit(jobEvent{Event: "job", Job: id, State: "gone"})
 		}
+	case s.old && plan.Again && plan.State == jobPlanned:
+		// the backend that Redo was pressed in died before it began: no yes comes for it
+		dropJob(id)
+		s.states[id] = otherWindow
 	case plan.State != state && slices.Contains([]string{jobPlanned, jobRunning, jobDone, jobBack}, plan.State):
 		s.states[id] = plan.State
-		s.emit(jobEvent{Event: "job", Job: id, State: plan.State})
+		s.emit(jobEvent{Event: "job", Job: id, State: plan.State, Old: s.old})
 	}
 }
 
@@ -95,12 +101,12 @@ func (s *jobsSeen) lookAt(names []string) {
 }
 
 // watchJobs tells of the plans that carry this window's token. Without a jobs
-// folder there is nothing to tell. again: the window had a backend before. It heard
-// of the plans that are there and asks for the open ones, so they are remembered
-// and not told, and that before it can ask: what changes after its answer is told.
+// folder there is nothing to tell. again: the window had a backend before. The plans
+// that are there are told as old ones, for it to take those it never heard of, and
+// that before it can ask for the open ones: what changes after its answer is told.
 func watchJobs(window string, again bool, emit func(jobEvent)) *dirWatcher {
 	dir, err := jobsDir()
-	seen := &jobsSeen{dir: dir, window: window, states: map[string]string{}, emit: func(jobEvent) {}}
+	seen := &jobsSeen{dir: dir, window: window, states: map[string]string{}, emit: emit}
 	seen.mu.Lock()
 	defer seen.mu.Unlock()
 	w := newDirWatcher(func(ev dirEvent) { seen.changed(ev.Names) })
@@ -108,9 +114,10 @@ func watchJobs(window string, again bool, emit func(jobEvent)) *dirWatcher {
 		_, _ = w.watch(dir)
 	}
 	if again {
+		seen.old = true
 		seen.lookAt(nil)
+		seen.old = false
 	}
-	seen.emit = emit
 	return w
 }
 
@@ -272,6 +279,7 @@ func jobAgain(ctx context.Context, id string) (any, *APIError) {
 		c.Was, c.Held, c.LikeWas, c.Made = jobStamp{}, jobHeld{}, jobStamp{}, jobStamp{}
 		c.Done, c.Back, c.Now, c.Failed = false, false, "", ""
 	}
+	plan.Again = true
 	if newPlan(&plan) != nil {
 		return AgainResult{Code: "failed", Said: msgJobRefused}, nil
 	}

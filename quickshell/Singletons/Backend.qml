@@ -20,6 +20,7 @@ Singleton {
     signal started()
     // a file job of this window: planned, running, done, back or gone
     signal jobChanged(string job, string state)
+    property var _jobsHeard: ({})
 
     property bool _started: false
     readonly property bool ready: _started && process.running
@@ -686,6 +687,9 @@ Singleton {
                 return;
             }
             if (reply.event === "job") {
+                // of the plans from before a restart, those nobody listened to are news
+                if (reply.old && backend._jobsHeard[reply.job]) return;
+                backend._jobsHeard[reply.job] = true;
                 backend.jobChanged(reply.job, reply.state);
                 return;
             }

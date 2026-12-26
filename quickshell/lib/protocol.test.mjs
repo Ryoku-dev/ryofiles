@@ -34,6 +34,8 @@ check("a new command raises the number", () => {
 check("validates the ask button's answers and a plan to draw", () => {
     assert.deepEqual(validatePingResult({ api: 6, window: "ABC" }), { api: 6, window: "ABC" });
     assert.equal(parseLine('{"id":0,"event":"job","job":"ABC","state":"gone"}').state, "gone");
+    assert.equal(parseLine('{"id":0,"event":"job","job":"ABC","state":"done"}').old, false);
+    assert.equal(parseLine('{"id":0,"event":"job","job":"ABC","state":"done","old":true}').old, true);
     for (const bad of ['{"id":0,"event":"job","job":"","state":"done"}', '{"id":0,"event":"job","job":"A","state":"spent"}'])
         assert.equal(parseLine(bad), null);
     assert.deepEqual(validateJobAskResult({ status: "off" }), { status: "off", said: "" });

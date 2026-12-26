@@ -25,6 +25,12 @@ ShellRoot {
                 tool.running = true;
             }
         }
+        Connections {
+            id: heard
+            property var told: []
+            target: Backend
+            function onJobChanged(id, state) { heard.told.push(state); }
+        }
         TestCase {
             when: main.usingBackend && main.shownFiles.length === 6 && Backend.windowToken !== ""
 
@@ -52,8 +58,10 @@ ShellRoot {
                     run([tool.backend, "ask", "apply", plan(letter)]);
                     tryVerify(() => first() === letter && main.planView === null);
                 }
+                heard.told = [];
                 kill();
                 wait(1500);
+                compare(heard.told.join(), "", "told again of old jobs");
                 for (const want of "BAf") undo(want);
                 compare(main.operationHistory.undo.length, 0);
 
@@ -75,6 +83,29 @@ ShellRoot {
                 kill();
                 run([tool.backend, "ask", "undo", id]);
                 tryVerify(() => !main.canUndo && first() === "f", 5000, "Undo of a job that was put back");
+                wait(400);
+
+                // 4. A plan, or a plan and its yes, while there is no backend.
+                for (const yes of ["", " yes"]) {
+                    let seen = 0;
+                    for (let i = 0; i < 12 && seen < 3; i++) {
+                        tool.run(["sh", "-c", 'pkill -KILL -fx -- "$0"; id=$("$0" ask call files_rename \'{"pattern":"V {n}"}\' | sed -n "s/^Plan \\([A-Z0-9]*\\):.*/\\1/p"); [ -z "$1" ] || "$0" ask apply "$id"', tool.backend, yes]);
+                        tryVerify(() => !Backend.ready);
+                        while (tool.running && !Backend.ready) wait(5);
+                        const alone = !tool.running;
+                        tryVerify(() => !tool.running && Backend.ready);
+                        if (alone) seen++;
+                        if (yes) {
+                            tryVerify(() => first() === "V" && main.canUndo && main.planView === null, 5000, "a job of the gap: " + first() + " Undo " + main.canUndo);
+                            undo("f");
+                        } else {
+                            tryVerify(() => main.planView !== null && main.job !== null, 5000, "a plan of the gap is not drawn");
+                            run([tool.backend, "ask", "drop", main.planView.id]);
+                            tryVerify(() => main.planView === null);
+                        }
+                    }
+                    compare(seen, 3, "never all in the gap");
+                }
                 console.log("BackendRestart passed");
             }
         }
