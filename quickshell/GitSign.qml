@@ -18,14 +18,14 @@ Item {
     property bool ringed: false
     readonly property string word: ({
         changed: I18n.tr("Changed"), "new": I18n.tr("New"), gone: I18n.tr("Deleted"), moved: I18n.tr("Moved"),
-        clash: I18n.tr("In conflict"), inside: I18n.tr("Changes inside")
+        clash: I18n.tr("In conflict"), inside: I18n.tr("Changes inside"), trash: I18n.tr("To the Trash")
     })[root.state_] || ""
     // it keeps its look while it goes
     property string _shown: ""
     onState_Changed: if (state_ !== "") _shown = state_
     Component.onCompleted: _shown = state_
     readonly property bool dot: _shown === "inside"
-    readonly property color tone: _shown === "new" ? Lithic.jade : _shown === "gone" || _shown === "clash" ? Lithic.jasper
+    readonly property color tone: _shown === "new" ? Lithic.jade : _shown === "gone" || _shown === "clash" || _shown === "trash" ? Lithic.jasper
         : _shown === "moved" ? Lithic.lapis : Lithic.amber
 
     implicitWidth: size
@@ -63,7 +63,7 @@ Item {
         id: ink
         visible: !root.dot && root._shown !== "changed" && root._shown !== ""
         anchors.centerIn: parent
-        name: Git.signs[root._shown] || ""
+        name: root._shown === "trash" ? "delete" : Git.signs[root._shown] || ""
         size: Math.round(root.size * 0.82)
         font.weight: Font.Bold
         ink: Lithic.inkOn(root.tone)

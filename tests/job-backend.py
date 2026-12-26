@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+"""The backend of job.sh: the real one, with the four job messages answered here.
+
+The window is what is tested, so a job is a file views/<id>.json as jobView would
+answer it, and doing it is renaming those files. `ryofiles-backend apply ID` does
+what a yes in the bubble would do.
+"""
+import json, os, subprocess, sys, threading
+
+here = os.path.dirname(os.path.abspath(__file__))
+views = os.path.join(here, "views")
+
+
+def view(name):
+    with open(os.path.join(views, name + ".json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def apply(plan, back=False):
+    made = []
+    for mark in plan["marks"]:
+        old = mark["path"]
+        name = mark.get("name") or os.path.basename(old)
+        if mark["do"] == "rename":
+            new = os.path.join(os.path.dirname(old), name)
+        elif mark["do"] == "move":
+            made.append(os.path.join(plan["folder"], mark["into"]))
+            new = os.path.join(made[-1], name)
+        else:
+            continue
+        if back:
+            old, new = new, old
+        os.makedirs(os.path.dirname(new), exist_ok=True)
+        os.rename(old, new)
+    if back:
+        for folder in set(made):
+            try:
+                if any(m.get("isNew") and os.path.join(plan["folder"], m["into"]) == folder for m in plan["marks"]):
+                    os.rmdir(folder)
+            except OSError:
+                pass
+
+
+if sys.argv[1:2] == ["apply"]:
+    apply(view(sys.argv[2]))
+    sys.exit()
+
+real = subprocess.Popen([os.path.join(here, "real")], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+lock = threading.Lock()
+
+
+def say(line):
+    with lock:
+        sys.stdout.buffer.write(line)
+        sys.stdout.buffer.flush()
+
+
+def answers():
+    for line in real.stdout:
+        say(line)
+
+
+threading.Thread(target=answers, daemon=True).start()
+
+
+def reply(request, result):
+    say((json.dumps({"id": request["id"], "ok": True, "result": result}) + "\n").encode())
+
+
+for line in sys.stdin.buffer:
+    request = json.loads(line)
+    cmd = request.get("cmd", "")
+    if not cmd.startswith("job"):
+        real.stdin.write(line)
+        real.stdin.flush()
+        continue
+    with open(os.path.join(here, "asked"), "ab") as log:
+        log.write(line)
+    if cmd == "jobAsk":
+        reply(request, {"status": "open", "said": ""})
+        say(b'{"id":0,"event":"job","job":"ASKED","state":"planned"}\n')
+    elif cmd == "jobView":
+        reply(request, view(request["name"]))
+    elif cmd == "jobUndo":
+        apply(view(request["name"]), back=True)
+        reply(request, {"ok": True, "code": "", "said": "Put back", "undone": len(view(request["name"])["marks"])})
+    elif cmd == "jobAgain":
+        again = request["name"] + "2"
+        apply(view(request["name"]))
+        with open(os.path.join(views, again + ".json"), "w", encoding="utf-8") as f:
+            json.dump(dict(view(request["name"]), id=again), f)
+        reply(request, {"ok": True, "code": "", "said": "Done again", "id": again})
+real.stdin.close()
+real.wait()

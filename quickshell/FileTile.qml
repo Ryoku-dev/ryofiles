@@ -28,6 +28,15 @@ Item {
     property bool carried: false
     // how it differs from the last commit of its repository, "" for not at all
     property string mark: ""
+    // While a job is drawn on the files: the new name, a second line, whether
+    // that line is what is new, and a file that goes or has no part in it.
+    property string fresh: ""
+    property string said: ""
+    property bool made: false
+    // the most a smaller copy will weigh, under its name
+    property string limit: ""
+    property bool goes: false
+    property bool pale: false
     // one line of a list, with its facts at the end
     property bool row: false
     property var facts: ["", "", ""]
@@ -65,6 +74,11 @@ Item {
 
     readonly property bool hovered: pointer.containsMouse || pointer.dropping
     readonly property real faded: modelData ? Files.contentOpacity(modelData.hidden) : 1
+    // how far a file without a part steps back; a page on light paper has less to lose
+    readonly property real back: Lithic.dark ? 0.55 : 0.68
+    // the old name stands struck through where the new one took its place
+    readonly property string under: fresh !== "" && modelData ? Files.fileName(modelData) : said
+    readonly property string shownName: fresh !== "" ? fresh : modelData ? Files.fileName(modelData) : ""
 
     // tall: how high every art is drawn. place() scales it to its cell, so a tile
     // that is used again for another file has no outline to cut and no font to load.
@@ -162,7 +176,7 @@ Item {
                 chosen: tile.isSelected
                 nearViewport: !tile.idle
                 priority: tile.priority
-                opacity: tile.faded * (tile.carried ? 0.34 : 1) * (1 - tile.signed)
+                opacity: tile.faded * (tile.carried ? 0.34 : tile.goes || tile.pale ? tile.back : 1) * (1 - tile.signed)
                 onShaped: ratio => tile.shaped(ratio)
                 // a half faded folder must not show its pictures through the flap
                 layer.enabled: preview.isFolder && (opacity < 1 || tile.opacity < 1)
@@ -170,7 +184,7 @@ Item {
             Loader {
                 active: tile.signed > 0
                 anchors.centerIn: parent
-                opacity: tile.signed * tile.faded * (tile.carried ? 0.34 : 1)
+                opacity: tile.signed * tile.faded * (tile.carried ? 0.34 : tile.goes || tile.pale ? tile.back : 1)
                 sourceComponent: Glyph {
                     name: preview.isFolder ? "folder" : Files.glyphFor(preview.baseKind)
                     size: Math.round(20 * Config.viewMetrics.labelSize / 14)
@@ -201,20 +215,71 @@ Item {
 
     Label {
         id: label
-        width: tile.nameRoom
+        objectName: "tileName"
+        // on a line the second words stand after the name, which leaves them room
+        width: tile.row && second.item ? tile.nameRoom - 10 - Math.min(second.item.implicitWidth, tile.nameRoom * 0.4) : tile.nameRoom
         height: Config.viewMetrics.labelLine * tile.lines
+        // a name that leaves room for more words keeps to its own end
+        transform: Translate { x: label.end ? tile.nameRoom - label.width : 0 }
+        // a name reads from its own side also right to left, and what goes with it follows
+        readonly property bool end: effectiveHorizontalAlignment === Text.AlignRight
         verticalAlignment: tile.lines > 1 ? Text.AlignTop : Text.AlignVCenter
         maximumLineCount: tile.lines
         lineHeight: Config.viewMetrics.labelLine
         wrapMode: tile.lines > 1 ? Text.WrapAtWordBoundaryOrAnywhere : Text.NoWrap
         elide: tile.lines > 1 ? Text.ElideRight : Text.ElideMiddle
         textFormat: Text.PlainText
-        text: !tile.modelData ? "" : tile.row ? Files.rowName(tile.modelData) : Plan.shortened(Files.fileName(tile.modelData), tile.nameRoom, tile.lines, tile.letter)
+        text: !tile.modelData ? "" : tile.row ? (tile.fresh !== "" ? tile.fresh : Files.rowName(tile.modelData))
+            : Plan.shortened(tile.shownName, tile.nameRoom, tile.lines, tile.letter)
         typeRole: "row"
         font.pixelSize: Config.viewMetrics.labelSize + (tile.row ? 1 : 0)
         font.weight: tile.isSelected ? Font.DemiBold : Font.Normal
-        ink: tile.isSelected ? (tile.row && !Tone.engraved ? Tone.rowOnInk : Lithic.goldInk) : tile.row || tile.hovered ? Lithic.fg : Lithic.fg2
+        ink: tile.isSelected ? (tile.row && !Tone.engraved ? Tone.rowOnInk : tile.fresh !== "" ? Tone.accent : Lithic.goldInk)
+            : tile.fresh !== "" ? Tone.accent : tile.pale || tile.goes ? Lithic.fg3 : tile.row || tile.hovered ? Lithic.fg : Lithic.fg2
         opacity: tile.words * tile.faded * (tile.carried ? 0.34 : 1)
+    }
+    Loader {
+        id: second
+        active: tile.under !== "" && tile.modelData !== null
+        readonly property real after: label.contentWidth + 10
+        x: !tile.row ? label.x : label.end ? label.x + tile.nameRoom - after - width : label.x + after
+        // by the baselines: some scripts draw a name lower in its line than others.
+        // Under the last line of the name, on a line beside it.
+        readonly property real base: label.y + label.baselineOffset + (tile.row ? 0 : (label.lineCount - 1) * Config.viewMetrics.labelLine + Config.viewMetrics.captionLine + 1)
+        y: item ? base - item.baselineOffset : label.y
+        width: tile.row ? Math.max(0, tile.nameRoom - after) : label.width
+        height: Config.viewMetrics.captionLine
+        opacity: tile.words * tile.faded
+        sourceComponent: Label {
+            objectName: "tileSaid"
+            text: tile.row && tile.limit !== "" ? tile.under + ", " + tile.limit : tile.under
+            textFormat: Text.PlainText
+            typeRole: "caption"
+            font.pixelSize: Config.viewMetrics.captionSize
+            font.strikeout: tile.fresh !== ""
+            ink: tile.isSelected && tile.row && !Tone.engraved ? Tone.rowOnInk : tile.made ? Tone.accent : Lithic.fg3
+            verticalAlignment: Text.AlignVCenter
+            LayoutMirroring.enabled: false
+            horizontalAlignment: label.effectiveHorizontalAlignment
+            elide: Text.ElideMiddle
+        }
+    }
+    Loader {
+        active: !tile.row && tile.limit !== "" && second.item !== null
+        x: second.x
+        y: second.y + second.height
+        width: second.width
+        sourceComponent: Label {
+            text: tile.limit
+            textFormat: Text.PlainText
+            typeRole: "caption"
+            font.pixelSize: Config.viewMetrics.captionSize
+            ink: Tone.accent
+            opacity: tile.words
+            LayoutMirroring.enabled: false
+            horizontalAlignment: label.effectiveHorizontalAlignment
+            elide: Text.ElideRight
+        }
     }
     Loader {
         active: tile.places && !tile.row && tile.modelData !== null

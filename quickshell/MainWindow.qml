@@ -21,6 +21,7 @@ import "lib/ask.js" as Ask
 import "lib/search.js" as FileSearch
 import "lib/clipboard.js" as Clipboard
 import "lib/history.js" as History
+import "lib/job.js" as Job
 import "lib/git.js" as Git
 import "lib/conflict.js" as Conflict
 import "lib/selection.js" as Selection
@@ -207,6 +208,10 @@ DesignScope {
         window._noteLeftOff();
         window.typedName = "";
         window._syncActiveTab();
+        if (window._landing && window._landing.folder !== window.currentPath) {
+            window._landing = null;
+            window.planView = null;
+        }
         // a drawer over the files would hide the folder that was just opened
         if (window.drawerOver && window.drawer !== "beside" && !textPane.dirty) window._drawBack();
         else if (window.drawer === "beside" && !window.atBeside) Qt.callLater(window._shareRoom);
@@ -387,6 +392,12 @@ DesignScope {
             return undo ? I18n.tr("Undo Compress") : I18n.tr("Redo Compress");
         if (entry.kind === "recipe")
             return (undo ? I18n.tr("Undo %1") : I18n.tr("Redo %1")).arg(entry.name || I18n.tr("Recipe"));
+        if (entry.kind === "job") {
+            if (entry.what === "rename") return undo ? I18n.tr("Undo Rename") : I18n.tr("Redo Rename");
+            if (entry.what === "move") return undo ? I18n.tr("Undo Move") : I18n.tr("Redo Move");
+            if (entry.what === "trash") return undo ? I18n.tr("Undo Trash") : I18n.tr("Redo Trash");
+            return undo ? I18n.tr("Undo Smaller copies") : I18n.tr("Redo Smaller copies");
+        }
         if (entry.kind === "commit")
             return undo ? I18n.tr("Undo Commit") : I18n.tr("Redo Commit");
         if (entry.kind === "branch")
@@ -1834,6 +1845,7 @@ DesignScope {
             : History.peekRedo(window.operationHistory);
         if (entry && (entry.kind === "commit" || entry.kind === "branch")) return window._applyGit(direction, entry.kind, entry.items[0]);
         if (entry && entry.kind === "recipe") return window._applyRecipe(direction, entry);
+        if (entry && entry.kind === "job") return window._applyJob(direction, entry);
         const plan = History.stepsFor(entry, direction);
         if (!plan || !plan.steps.length) return;
 
@@ -2037,6 +2049,153 @@ DesignScope {
         const away = command === "move" ? paths.filter(path => Files.dirname(path) !== target) : paths;
         if (!away.length) return window.setNotice(I18n.tr("Those items are already in this folder"), true);
         window.transferFiles(command, away, target, after);
+    }
+
+    // ── a file job, drawn on the files (docs/file-jobs.md) ──
+    // What jobView answered, while the job is planned or running.
+    property var planView: null
+    readonly property bool jobDraws: window.usingBackend && !window.overview && !window.showsResults && !window.atTrash && !window.detailsView
+    readonly property var job: window.planView && window.jobDraws && window.planView.folder === window.currentPath
+        ? Job.draw(window.planView, window._orderedFiles) : null
+    // the one asked about last, and the one the sheet has moved to
+    property string _jobWanted: ""
+    property string _jobShown: ""
+    // the one this window takes back or does again: its events are its own work
+    property string _jobMine: ""
+    // by job: where its files went, for them to glide back and forth
+    property var _jobMoved: ({})
+    // names that change with the next listing: { folder, moved, select }
+    property var _landing: null
+    onJobChanged: {
+        if (!window.job || window.planView.state !== "planned" || window._jobShown === window.planView.id) return;
+        window._jobShown = window.planView.id;
+        Qt.callLater(() => {
+            const at = window.job ? stage.board.indexOf(window.job.first) : -1;
+            if (at >= 0) window.revealIndex(at);
+        });
+    }
+
+    // Where the person is, as the helper is told. mode "draws": a plan can be shown here.
+    function askContext() {
+        const at = askButton.mapToItem(null, 0, 0);
+        return {
+            path: window.atTrash ? Protocol.trashLocation : window.currentPath,
+            paths: Selection.visibleOnly(window.selectedPaths, window.visiblePaths()),
+            name: window.folderTitle,
+            mode: window.jobDraws ? "draws" : "",
+            box: [Math.round(at.x), Math.round(at.y), Math.round(askButton.width), Math.round(askButton.height)]
+        };
+    }
+    function ask() {
+        Backend.operation("jobAsk", Object.assign({ text: "" }, window.askContext()), (ok, code, message, result) => {
+            if (!ok) window.setNotice(message, true);
+            else if (result && result.said) window.setNotice(result.said, result.status === "failed");
+        });
+    }
+    function _viewJob(id, then) {
+        Backend.operation("jobView", { name: id }, (ok, code, message, result) => {
+            const view = ok ? Job.valid(result) : null;
+            if (view) then(view);
+        });
+    }
+    function _jobPlanned(id) {
+        window._jobWanted = id;
+        window._viewJob(id, view => {
+            if (window._jobWanted !== id || view.state !== "planned") return;
+            window.planView = view;
+            // the drawing is on that folder's files
+            if ((view.folder !== window.currentPath || window.showsResults) && !window.detailsView && !(Config.homeOverview && view.folder === window.homePath))
+                window.navigate(view.folder);
+        });
+    }
+    function _jobWords(view) {
+        if (view.said) return view.said;
+        const count = view.marks.length, what = Job.kindOf(view);
+        if (what === "make") return count === 1 ? I18n.tr("Made 1 smaller copy") : I18n.tr("Made %1 smaller copies").arg(count);
+        if (what === "trash") return count === 1 ? I18n.tr("Moved 1 item to trash") : I18n.tr("Moved %1 items to trash").arg(count);
+        if (what === "move") return count === 1 ? I18n.tr("Moved 1 item") : I18n.tr("Moved %1 items").arg(count);
+        return count === 1 ? I18n.tr("Renamed 1 item") : I18n.tr("Renamed %1 items").arg(count);
+    }
+    // Done, by the yes in the bubble: it is the reader's own work from here on.
+    function _jobDone(id) {
+        const top = History.peekUndo(window.operationHistory);
+        if (window._jobMine !== "" || top && top.id === id) return;
+        const over = view => {
+            const out = Job.outcome(view);
+            window._jobMoved[id] = out.moved;
+            const gone = view.marks.filter(mark => mark.do === "trash").map(mark => mark.path);
+            const names = Object.keys(out.moved).map(from => ({ from: from, to: out.moved[from] }));
+            if (names.length) shelf.follow(names);
+            if (gone.length || names.length) window.pruneClipboard(gone.concat(names.map(one => one.from)));
+            window.record({ kind: "job", id: id, what: Job.kindOf(view) });
+            window._land(view.folder, out.moved, out.fresh);
+            window.setNotice(window._jobWords(view), false);
+        };
+        if (window.planView && window.planView.id === id) over(window.planView);
+        else window._viewJob(id, over);
+    }
+    // The drawing stays until the folder is read again, so no name goes back and forth.
+    function _land(folder, moved, select) {
+        besidePane.load();
+        if (folder !== window.currentPath || window.showsResults) {
+            window.planView = null;
+            window.refreshCurrentView(true);
+            return;
+        }
+        window._landing = { folder: folder, moved: moved, select: select };
+        window.refreshCurrentView(true);
+    }
+    function _jobBack(id) {
+        if (window._jobMine === id) return;
+        window.operationHistory = History.putBack(window.operationHistory, id);
+        if (window.planView && window.planView.id === id) window.planView = null;
+        window._land(window.currentPath, Job.back(window._jobMoved[id] || {}), []);
+    }
+    function _applyJob(direction, entry) {
+        const undo = direction === "undo";
+        let task = 0, request = 0, part = 0;
+        window.undoBusy = true;
+        window._jobMine = entry.id;
+        // a film takes its time, the rest is over before a row could be read
+        jobSlow.over = () => {
+            task = window.startTask("job", I18n.tr("Working"), 1);
+            window.tasks = Progress.share(window.tasks, task, part);
+            window._taskStops[task] = () => Backend.stop(request);
+        };
+        jobSlow.restart();
+        request = Backend.operation(undo ? "jobUndo" : "jobAgain", { name: entry.id }, (ok, code, message, result) => {
+            jobSlow.stop();
+            const good = ok && !!result && result.ok === true;
+            if (task) {
+                delete window._taskStops[task];
+                window.finishTask(task, good);
+            }
+            window.undoBusy = false;
+            window._jobMine = "";
+            const moved = window._jobMoved[entry.id] || {};
+            const next = undo ? entry : { kind: "job", id: good ? result.id : "", what: entry.what };
+            if (good) {
+                if (!undo) window._jobMoved[result.id] = moved;
+                window.operationHistory = History.moveJob(window.operationHistory, direction, next);
+            } else if (result && result.code === "gone") window.operationHistory = History.moveJob(window.operationHistory, direction, null);
+            window._lateHistory.splice(0).forEach(window.record);
+            // also after a failure: part of it may have happened
+            window._land(window.currentPath, good ? undo ? Job.back(moved) : moved : {}, []);
+            window.setNotice(result && result.said || message, !good);
+        }, done => { part = done; if (task) window.tasks = Progress.share(window.tasks, task, done); });
+    }
+    Timer { id: jobSlow; property var over: null; interval: 400; onTriggered: over() }
+    Connections {
+        target: Backend
+        function onJobChanged(id, state) {
+            const drawn = !!window.planView && window.planView.id === id;
+            if (state === "planned") return window._jobPlanned(id);
+            if (window._jobWanted === id) window._jobWanted = "";
+            if (state === "running" && drawn) window.planView = Object.assign({}, window.planView, { state: state });
+            else if (state === "done") window._jobDone(id);
+            else if (state === "back") window._jobBack(id);
+            else if (state === "gone" && drawn) window.planView = null;
+        }
     }
 
     // ── a second folder beside the first ──
@@ -3165,6 +3324,14 @@ DesignScope {
         }
         window.lastListingId = id;
         const samePlace = window.currentPath === path;
+        const landing = window._landing;
+        if (landing && landing.folder === path) {
+            window._landing = null;
+            // the tiles take their new names before the files are listed under them
+            if (samePlace) stage.board.became(landing.moved);
+            window.planView = null;
+            if (samePlace && landing.select.length) window.arrival = { select: landing.select };
+        }
         // what came into a folder shows on its card
         if (samePlace) Backend.lookAgain();
         if (!samePlace) fileMenu.visible = false;
@@ -3353,7 +3520,8 @@ DesignScope {
         repeat: false
         // New files under the hand would end a drag, so they wait for it.
         // What a recipe has half done is not shown, the folder is read when it is through.
-        onTriggered: selectionBox.tracking || fileDrag.active || dropMenu.visible || recipeRunner.running ? restart() : window.applyLiveRefresh()
+        onTriggered: selectionBox.tracking || fileDrag.active || dropMenu.visible || recipeRunner.running
+            || window.job && window.planView.state === "running" && Job.kindOf(window.planView) !== "make" ? restart() : window.applyLiveRefresh()
     }
 
     Timer {
@@ -3688,7 +3856,9 @@ DesignScope {
     // What changed lately comes newest first, unless another order was chosen.
     readonly property string recentDate: window.showsResults && !window.searchText
         ? window.searchFilters.date || "" : ""
-    readonly property var shownFiles: window.daysView ? fileDetails.ordered : !window.detailsView && Config.sortKey === "name"
+    // a job that is drawn has its own order, so every view and key agrees on it
+    readonly property var shownFiles: window.job ? window.job.order : window._orderedFiles
+    readonly property var _orderedFiles: window.daysView ? fileDetails.ordered : !window.detailsView && Config.sortKey === "name"
             && window.recentDate && window.recentDate !== "any" ? window.filteredFiles
         : window.detailsView || Config.sortKey !== "name" ? fileDetails.ordered
         : Details.sort(window.filteredFiles, "name", window.sortAscending, null)
@@ -3908,6 +4078,7 @@ DesignScope {
                 windowWidth: window.width
                 overview: window.overview
                 entries: window.detailsView || window.overview ? [] : window.shownFiles
+                drawn: window.job
                 marked: window.highlighted
                 cut: window.fadedPaths
                 signs: besidePane.verdict ? besidePane.verdict.there : repository.marks
@@ -4175,6 +4346,14 @@ DesignScope {
                 accessibleName: window.drawer === "beside" ? I18n.tr("Close the second folder") : I18n.tr("A second folder beside this one")
                 onClicked: window.toggleBeside()
                 Sign { anchors.centerIn: parent; name: "beside"; size: 18; ink: parent.ink }
+            }
+            BarButton {
+                id: askButton
+                objectName: "askButton"
+                glyph: "chat_bubble"
+                accessibleName: I18n.tr("Ask")
+                focusPolicy: Qt.TabFocus
+                onClicked: window.ask()
             }
             BarButton {
                 id: menuButton
@@ -5000,6 +5179,12 @@ DesignScope {
             && !dropMenu.visible && !dialogVisible && !createMenu.visible
             && !findBar.filterPopupVisible
         onActivated: {
+            // a drawn plan is what Escape says no to
+            if (window.job && window.planView.state === "planned") {
+                Quickshell.execDetached(["oni-helper", "decide", window.planView.id, "no"]);
+                window.planView = null;
+                return;
+            }
             if (selectionBox.tracking) {
                 selectionBox.cancel();
                 return;

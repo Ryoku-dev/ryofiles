@@ -6,14 +6,14 @@
 // undo or redo command runs.
 var MAX_ENTRIES = 50;
 
-var KINDS = ["rename", "move", "trash", "restore", "copy", "link", "create", "permissions", "extract", "compress", "commit", "branch", "shrink", "recipe"];
+var KINDS = ["rename", "move", "trash", "restore", "copy", "link", "create", "permissions", "extract", "compress", "commit", "branch", "shrink", "recipe", "job"];
 
 // what these made says how in its fields
 var MADE = ["extract", "compress", "commit", "branch", "shrink"];
 
 // A recipe is the parts of its steps, each one the entry that step would have made
 // by itself. Git is no part of one, nor is a recipe.
-function inRecipe(kind) { return kind !== "recipe" && kind !== "commit" && kind !== "branch"; }
+function inRecipe(kind) { return kind !== "recipe" && kind !== "commit" && kind !== "branch" && kind !== "job"; }
 
 function make() {
     return { undo: [], redo: [] };
@@ -57,6 +57,9 @@ function normalizeItem(kind, item) {
 
 function normalizeEntry(entry) {
     if (!entry || KINDS.indexOf(entry.kind) < 0) return null;
+    // a file job keeps its own record: its number, and what it did for the words
+    if (entry.kind === "job")
+        return isPath(entry.id) && isPath(entry.what) ? { kind: "job", id: entry.id, what: entry.what } : null;
     if (!entry.items || typeof entry.items.length !== "number") return null;
     if (entry.kind === "recipe") {
         var made = [];
@@ -81,6 +84,8 @@ function push(state, entry) {
     var normalized = normalizeEntry(entry);
     if (!normalized) return base;
     var nextUndo = base.undo.slice();
+    // one job stands there once, however often it is told of
+    if (normalized.kind === "job") nextUndo = nextUndo.filter(function (other) { return other.id !== normalized.id; });
     nextUndo.push(normalized);
     if (nextUndo.length > MAX_ENTRIES)
         nextUndo = nextUndo.slice(nextUndo.length - MAX_ENTRIES);
@@ -134,7 +139,7 @@ function stepsFor(entry, direction) {
 
     var kind = normalized.kind;
     // git does and undoes these, not a file operation
-    if (kind === "commit" || kind === "branch") return null;
+    if (kind === "commit" || kind === "branch" || kind === "job") return null;
     // the last thing done is the first to be taken back
     if (kind === "recipe") {
         var order = isUndo ? normalized.items.slice().reverse() : normalized.items;
@@ -326,6 +331,29 @@ function applyRecipe(state, direction, done, left) {
         : { undo: nextTarget, redo: nextSource };
 }
 
+// The job on top of one side was taken back or done again: entry goes to the
+// other side, a new one for a job that was made anew, none for one that is lost.
+function moveJob(state, direction, entry) {
+    var base = state || make();
+    var isUndo = direction === "undo";
+    var source = (isUndo ? base.undo : base.redo).slice();
+    var target = (isUndo ? base.redo : base.undo).slice();
+    var top = source[source.length - 1];
+    if (!top || top.kind !== "job") return base;
+    source.pop();
+    var next = normalizeEntry(entry);
+    if (next) target.push(next);
+    return isUndo ? { undo: source, redo: target } : { undo: target, redo: source };
+}
+
+// Somebody else put a job back: it is one to do again, wherever it stood.
+function putBack(state, id) {
+    var base = state || make();
+    var gone = base.undo.filter(function (entry) { return entry.id === id; });
+    if (!gone.length) return base;
+    return { undo: base.undo.filter(function (entry) { return entry.id !== id; }), redo: base.redo.concat(gone) };
+}
+
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         MAX_ENTRIES: MAX_ENTRIES,
@@ -337,6 +365,8 @@ if (typeof module !== "undefined" && module.exports) {
         peekRedo: peekRedo,
         stepsFor: stepsFor,
         applyResult: applyResult,
-        applyRecipe: applyRecipe
+        applyRecipe: applyRecipe,
+        moveJob: moveJob,
+        putBack: putBack
     };
 }

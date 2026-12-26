@@ -78,9 +78,10 @@ function _rows(ratios, look, top, first, out) {
     return y;
 }
 
-// tiles: all files in one run.   groups: [{ title, count, wide }], each under
-// its heading, which is wide pixels long. Groups that need less than a row
-// stand side by side, so a day with one file does not take the whole width.
+// tiles: all files in one run.   groups: [{ title, count, wide, isNew, alone }],
+// each under its heading, which is wide pixels long. Groups that need less than
+// a row stand side by side, so a day with one file does not take the whole width.
+// alone: it has its rows to itself.
 function tiles(ratios, look, groups) {
     const out = { cells: [], rows: [], heads: [], height: 0 };
     let y = look.top;
@@ -91,15 +92,16 @@ function tiles(ratios, look, groups) {
         const all = groups.map(group => {
             const own = ratios.slice(first, first + group.count).reduce((sum, ratio) => sum + Math.max(ratio, look.least / look.tall), 0) * look.tall
                 + look.gap * (group.count - 1);
-            const at = { title: group.title, count: group.count, first: first, own: own, wide: Math.max(own, group.wide || 0) };
+            const at = { title: group.title, isNew: !!group.isNew, alone: !!group.alone, count: group.count, first: first, own: own,
+                wide: Math.max(own, group.wide || 0) };
             first += group.count;
             return at;
         });
         for (let i = 0; i < all.length;) {
             let to = i, room = wide;
-            while (to < all.length && all[to].wide <= room) room -= all[to++].wide + apart;
+            while (to < all.length && (to === i || !all[i].alone && !all[to].alone) && all[to].wide <= room) room -= all[to++].wide + apart;
             if (to - i < 2) {
-                out.heads.push({ title: all[i].title, x: look.inset, y: y, first: all[i].first });
+                out.heads.push({ title: all[i].title, isNew: all[i].isNew, x: look.inset, y: y, first: all[i].first });
                 y = _rows(ratios.slice(all[i].first, all[i].first + all[i].count), look, y + look.head, all[i].first, out) + look.after;
                 i++;
                 continue;
@@ -109,7 +111,7 @@ function tiles(ratios, look, groups) {
             const extra = _extra(ratios.slice(all[i].first, end), look, look.tall, all[i].first);
             for (let g = i; g < to; g++) {
                 const group = all[g];
-                out.heads.push({ title: group.title, x: x, y: y, first: group.first });
+                out.heads.push({ title: group.title, isNew: group.isNew, x: x, y: y, first: group.first });
                 let left = x;
                 for (let k = group.first; k < group.first + group.count; k++) {
                     const cell = _cell(ratios[k], look.tall, look, left, at, row, extra);
@@ -141,23 +143,33 @@ function fitting(ratios, look, room) {
 // One file to a line: its art small, its name, and room for the facts. A wide
 // sheet has two files to a line, and is read across like the tiles.
 // look adds: { line, step, thumb: [width, height], facts, label, across }
-function lines(ratios, look) {
+// groups are as for tiles, each with its own lines under its heading.
+function lines(ratios, look, groups) {
     const out = { cells: [], rows: [], heads: [], height: 0 };
     // the scroll bar has the end of the sheet to itself
     const left = look.inset / 2, across = look.across || 1, apart = 24;
     const w = Math.max(1, (look.width - left - look.inset - apart * (across - 1)) / across);
     const at = look.thumb[0] + 22;
-    for (let i = 0; i < ratios.length; i++) {
-        const k = Math.min(look.thumb[0] / ratios[i], look.thumb[1]);
-        const aw = ratios[i] * k, row = Math.floor(i / across), y = look.top / 2 + row * look.step;
-        out.cells[i] = {
-            x: left + (i % across) * (w + apart), y: y, w: w, h: look.line, ax: 10 + (look.thumb[0] - aw) / 2, ay: (look.line - k) / 2, aw: aw, ah: k,
-            nx: at, ny: (look.line - look.label) / 2, nw: Math.max(20, w - at - look.facts - 12), nh: look.label, row: row
-        };
-        if (out.rows.length === row) out.rows.push({ first: i, last: i, y: y, height: look.line });
-        else out.rows[row].last = i;
+    let top = look.top / 2, i = 0;
+    for (const group of groups || [{ count: ratios.length }]) {
+        if (groups) {
+            out.heads.push({ title: group.title, isNew: !!group.isNew, x: left + 10, y: top, first: i });
+            top += look.head;
+        }
+        const before = out.rows.length;
+        for (let k = 0; k < group.count; k++, i++) {
+            const fit = Math.min(look.thumb[0] / ratios[i], look.thumb[1]);
+            const aw = ratios[i] * fit, row = before + Math.floor(k / across), y = top + Math.floor(k / across) * look.step;
+            out.cells[i] = {
+                x: left + (k % across) * (w + apart), y: y, w: w, h: look.line, ax: 10 + (look.thumb[0] - aw) / 2, ay: (look.line - fit) / 2, aw: aw, ah: fit,
+                nx: at, ny: (look.line - look.label) / 2, nw: Math.max(20, w - at - look.facts - 12), nh: look.label, row: row
+            };
+            if (out.rows.length === row) out.rows.push({ first: i, last: i, y: y, height: look.line });
+            else out.rows[row].last = i;
+        }
+        top += Math.ceil(group.count / across) * look.step + (groups ? look.between : 0);
     }
-    out.height = look.top + out.rows.length * look.step;
+    out.height = top + look.top / 2;
     return out;
 }
 
