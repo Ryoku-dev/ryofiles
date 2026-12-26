@@ -54,7 +54,7 @@ func TestTrashCopies(t *testing.T) {
 			t.Errorf("%s does not name what stays", c.Path)
 		}
 	}
-	if plan.Says != "4 files move to the Trash" || plan.Frees != 4*copiesLeast || !slices.Contains(plan.Notes, "Frees 4.2 MB once you empty the Trash") {
+	if plan.Says != "4 files move to the Trash" || plan.Frees != 4*copiesLeast || !slices.Contains(plan.Notes, "Frees 4.0 MB once you empty the Trash") {
 		t.Errorf("%q %d %q", plan.Says, plan.Frees, plan.Notes)
 	}
 	if !strings.Contains(answer.Text, "Trash, the same as ") {

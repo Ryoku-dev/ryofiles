@@ -44,19 +44,6 @@ type trashFound struct {
 	size            int64 // what it takes on the disk
 }
 
-// roomWords is a size as a person says it.
-func roomWords(bytes int64) string {
-	switch {
-	case bytes >= 999.5e6:
-		return fmt.Sprintf("%.1f GB", float64(bytes)/1e9)
-	case bytes >= 99.5e6:
-		return fmt.Sprintf("%.0f MB", float64(bytes)/1e6)
-	case bytes >= 999.5e3:
-		return fmt.Sprintf("%.1f MB", float64(bytes)/1e6)
-	}
-	return fmt.Sprintf("%d kB", (bytes+999)/1000)
-}
-
 // taking is what a file gives back when it is gone: nothing while it has
 // another name, and only its data when it has holes.
 func taking(path string) int64 {
@@ -416,7 +403,7 @@ func planTrash(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 			inside += there.Files
 			big = max(big, there.Files)
 			size = there.Size
-			c.Why = counted(there.Files, "file", "files") + ", " + roomWords(size)
+			c.Why = counted(there.Files, "file", "files") + ", " + sizeText(size)
 		case info.Mode().IsRegular():
 			files++
 			size = taking(path)
@@ -458,7 +445,7 @@ func planTrash(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 	}
 	plan.Says = strings.Join(things, " and ") + " " + verb + " to the Trash"
 	if plan.Frees > 0 {
-		plan.Notes = append(plan.Notes, "Frees "+roomWords(plan.Frees)+" once you empty the Trash")
+		plan.Notes = append(plan.Notes, "Frees "+sizeText(plan.Frees)+" once you empty the Trash")
 	}
 	if total := files + inside; total > 1000 || big > 1000 {
 		plan.Notes = append(plan.Notes, fmt.Sprintf("That is %d files", total))
@@ -509,9 +496,9 @@ func tellSpace(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 	var lines []string
 	var disk unix.Statfs_t
 	if unix.Statfs(dir, &disk) == nil {
-		lines = append(lines, fmt.Sprintf("Free on this disk: %s of %s", roomWords(int64(disk.Bavail)*disk.Bsize), roomWords(int64(disk.Blocks)*disk.Bsize)))
+		lines = append(lines, fmt.Sprintf("Free on this disk: %s of %s", sizeText(int64(disk.Bavail)*disk.Bsize), sizeText(int64(disk.Blocks)*disk.Bsize)))
 	}
-	title := fmt.Sprintf("%q holds %s", shownName(dir), roomWords(all.Size))
+	title := fmt.Sprintf("%q holds %s", shownName(dir), sizeText(all.Size))
 	lines = append(lines, title+". Largest first:")
 	show := &JobShow{Title: title, Items: []JobShowItem{}}
 	var hidden int64
@@ -524,7 +511,7 @@ func tellSpace(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 		if part.Size == 0 || len(show.Items) == 10 {
 			continue
 		}
-		label, detail := part.Name, roomWords(part.Size)
+		label, detail := part.Name, sizeText(part.Size)
 		if part.Kind == KindDir {
 			label, detail = label+"/", detail+", "+counted(part.Files, "file", "files")
 		}
@@ -533,7 +520,7 @@ func tellSpace(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 	}
 
 	if hidden > 0 {
-		lines = append(lines, "Hidden files and folders: "+roomWords(hidden))
+		lines = append(lines, "Hidden files and folders: "+sizeText(hidden))
 	}
 
 	found, err := findTrash(ctx, here, dir, trashWhat, map[string]bool{})
@@ -546,7 +533,7 @@ func tellSpace(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 			size += one.size
 		}
 		if n := len(found[kind]); n > 0 {
-			lines = append(lines, fmt.Sprintf("%s: %s, %s. For files_trash: what %q", spaceTitles[kind], counted(n, "file", "files"), roomWords(size), kind))
+			lines = append(lines, fmt.Sprintf("%s: %s, %s. For files_trash: what %q", spaceTitles[kind], counted(n, "file", "files"), sizeText(size), kind))
 		}
 	}
 	var trashed int64
@@ -558,6 +545,6 @@ func tellSpace(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 			trashed += there.Size
 		}
 	}
-	lines = append(lines, "In the Trash already: "+roomWords(trashed))
+	lines = append(lines, "In the Trash already: "+sizeText(trashed))
 	return jobAnswer{Text: strings.Join(lines, "\n"), Show: show}, ctx.Err()
 }

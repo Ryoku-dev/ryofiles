@@ -248,8 +248,8 @@ func TestLook(t *testing.T) {
 	b.put("Documents/Über/c.txt", []byte("zebra"), "2025-01-01")
 	b.put("Documents/.secret", []byte("x"), "2025-01-01")
 	text := b.looked("files_look", `{}`).Text
-	for _, want := range []string{`"Documents": 2 files and 1 folder, 1 hidden`, "pictures 1 (10 B), documents 1 (2 KB)",
-		"b.jpg, 10 B, 2025-06-03", "a.pdf, 2 KB, 2024-03-01", "Über/, "} {
+	for _, want := range []string{`"Documents": 2 files and 1 folder, 1 hidden`, "pictures 1 (10 B), documents 1 (2.0 KB)",
+		"b.jpg, 10 B, 2025-06-03", "a.pdf, 2.0 KB, 2024-03-01", "Über/, "} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in\n%s", want, text)
 		}

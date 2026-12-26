@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -216,16 +217,21 @@ func sortOf(name string, mode fs.FileMode) string {
 	return "other"
 }
 
+// sizeText counts as the window does: two sizes of one file side by side would
+// look like a mistake. Limits (sizeWords) are what a person or a site means by MB.
 func sizeText(size int64) string {
-	switch {
-	case size < 1000:
-		return fmt.Sprintf("%d B", size)
-	case size < 999500:
-		return fmt.Sprintf("%.0f KB", float64(size)/1e3)
-	case size < 999500000:
-		return fmt.Sprintf("%.3g MB", float64(size)/1e6)
+	if size < 1024 {
+		return fmt.Sprintf("%d B", max(0, size))
 	}
-	return fmt.Sprintf("%.3g GB", float64(size)/1e9)
+	value, unit := float64(size)/1024, 0
+	for value >= 1024 && unit < 3 {
+		value, unit = value/1024, unit+1
+	}
+	name := []string{"KB", "MB", "GB", "TB"}[unit]
+	if value < 10 {
+		return fmt.Sprintf("%.1f %s", value, name)
+	}
+	return fmt.Sprintf("%.0f %s", math.Round(value), name)
 }
 
 // ── files_look ──
