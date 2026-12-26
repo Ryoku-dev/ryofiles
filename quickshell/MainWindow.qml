@@ -3520,6 +3520,8 @@ DesignScope {
         function onStarted() {
             window.watchedPath = "";
             if (window.usingBackend) window.syncWatch();
+            // the reading that a job waited for ended with the last one
+            if (window._landing) window.refreshCurrentView(true);
             // nobody said what became of the plan while there was no backend
             const done = window.operationHistory.undo.filter(entry => entry.kind === "job").map(entry => entry.id);
             for (const id of Object.keys(window._jobOpen).concat(done)) Backend.operation("jobView", { name: id }, (ok, code, message, result) => {

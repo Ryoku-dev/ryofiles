@@ -50,6 +50,7 @@ keep("TRASH", [{"path": f"{a}/copy.pdf", "do": "trash", "like": f"{a}/report.pdf
 keep("SMALL", [{"path": f"{a}/film.mp4", "do": "make", "name": "film smaller.mp4", "note": "at most 10 MB"}])
 keep("SLOW", [{"path": f"{a}/IMG_3.jpg", "do": "rename", "name": "slow.jpg"}])
 keep("CRASH", [{"path": f"{a}/IMG_3.jpg", "do": "rename", "name": "crash.jpg"}])
+keep("LOST", [{"path": f"{a}/IMG_3.jpg", "do": "rename", "name": "lost.jpg"}])
 two = [{"path": f"{a}/{name}", "do": "make", "name": f"{name} smaller"} for name in ("film.mp4", "report.pdf")]
 keep("PART", two)
 keep("KILLED", [{"path": f"{a}/IMG_1.jpg", "do": "move", "into": "Old", "name": "IMG_1.jpg"}])

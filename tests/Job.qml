@@ -360,6 +360,19 @@ ShellRoot {
                 keyClick(Qt.Key_Z, Qt.ControlModifier);
                 tryVerify(() => here().includes("IMG_3.jpg"), 5000, here());
                 wait(400);
+                // it dies with the reading of the folder after a job
+                Backend.unwatchDir();
+                plan("LOST");
+                Quickshell.execDetached([backend, "apply", "LOST"]);
+                Backend.jobChanged("LOST", "running");
+                wait(300);
+                Backend.jobChanged("LOST", "done");
+                tryVerify(() => main.planView === null && here().includes("lost.jpg"), 5000, "the old names stay: " + here());
+                tryVerify(() => main.operationHistory.undo.slice(-1)[0].id === "LOST");
+                wait(400);
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => here().includes("IMG_3.jpg"), 5000, here());
+                wait(400);
                 // with the keys in the second folder Ask is about that one
                 main.openBeside(home + "/B");
                 tryCompare(main, "drawer", "beside");

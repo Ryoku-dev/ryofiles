@@ -99,10 +99,15 @@ def again(request):
 
 
 killed = False  # asked for a second time it is
+lost = False  # the next listing dies with the backend
 for line in sys.stdin.buffer:
     request = json.loads(line)
     cmd = request.get("cmd", "")
     if not cmd.startswith("job"):
+        if lost and cmd == "listDir":
+            open(os.path.join(here, "lost"), "w").close()
+            real.kill()
+            os._exit(1)
         real.stdin.write(line)
         real.stdin.flush()
         continue
@@ -122,6 +127,7 @@ for line in sys.stdin.buffer:
         if request["name"] == "KILLED" and killed:
             said["state"] = "halted"
         killed = killed or request["name"] == "KILLED"
+        lost = request["name"] == "LOST" and not os.path.exists(os.path.join(here, "lost"))
         reply(request, said)
     elif cmd == "jobUndo":
         if request["name"] == "SLOW":
