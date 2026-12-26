@@ -218,6 +218,19 @@ ShellRoot {
                 tryVerify(() => here() === start, 5000, here());
                 wait(600);
 
+                // Another one that is done before the folder is read again takes the
+                // drawing of the first along.
+                plan("RENAME");
+                Backend.jobChanged("RENAME", "done");
+                Backend.jobChanged("TRASH", "done");
+                tryVerify(() => main.operationHistory.undo.length === 2);
+                tryVerify(() => main.planView === null, 2000, "the plan is still drawn");
+                Backend.jobChanged("TRASH", "back");
+                Backend.jobChanged("RENAME", "back");
+                tryVerify(() => main.operationHistory.undo.length === 0);
+                main.operationHistory = { undo: [], redo: [] };
+                wait(600);
+
                 // The count, the kinds and what changed last are true as soon as the
                 // job says it is over, also in a folder that nobody watches, and
                 // again when it is put back.

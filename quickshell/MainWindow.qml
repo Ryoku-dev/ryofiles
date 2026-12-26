@@ -2158,6 +2158,8 @@ DesignScope {
     function _undraw(id) { if (window.planView && window.planView.id === id) window.planView = null; }
     function _land(id, folder, moved, select) {
         besidePane.load();
+        // one that still waits for its listing gives way
+        if (window._landing && window._landing.id !== id) window._undraw(window._landing.id);
         if (folder !== window.currentPath || window.showsResults) {
             window._undraw(id);
             window.refreshCurrentView(true);
