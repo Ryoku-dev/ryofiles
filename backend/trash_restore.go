@@ -26,8 +26,7 @@ func restoreTrashItem(ctx context.Context, path string) (string, *APIError) {
 	if pathErr != nil {
 		return "", pathErr
 	}
-	roots := trashRoots()
-	rootPath := matchingTrashRootIn(roots, clean)
+	rootPath := matchingTrashRoot(clean)
 	if rootPath == "" {
 		return "", apiError(errBadTarget, msgNotInTrash)
 	}
@@ -48,7 +47,7 @@ func restoreTrashItem(ctx context.Context, path string) (string, *APIError) {
 	}
 	defer infoDir.Close()
 	info, ok := readTrashInfoAt(infoDir, relative, rootPath)
-	if !ok || inTrashStorageAmong(roots, info.OriginalPath) {
+	if !ok || inTrashStorage(info.OriginalPath) {
 		return "", apiError(errTrashInfo, msgTrashInfo)
 	}
 	original := info.OriginalPath
