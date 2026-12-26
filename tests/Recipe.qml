@@ -184,6 +184,7 @@ ShellRoot {
                 main._recipeFor = main.recipeFiles;
                 Backend.operation("trash", { path: home + "/P/c.png" }, () => {});
                 tryVerify(() => list(home + "/P") === "a.jpg,b.jpg,notes.txt", 5000);
+                tryVerify(() => main.files.length === 3, 5000); // read again before it has to keep still
                 pane.enter();
                 tryVerify(() => part("recipeRun").enabled);
                 // the folder keeps still while it runs, and the bar counts the files
