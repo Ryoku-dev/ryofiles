@@ -459,8 +459,8 @@ func undoJob(ctx context.Context, id string) (result jobResult, undone int) {
 // openTarget shows a found file in its folder. The window only selects it;
 // nothing is run, and without the window just the folder is opened.
 func openTarget(ctx context.Context, path string) error {
-	path = fromPlace(path, "")
-	if path == "" {
+	path, err := (jobHere{}).jobFile("", path)
+	if err != nil {
 		return errors.New(msgSourceGone)
 	}
 	info, err := os.Lstat(path)

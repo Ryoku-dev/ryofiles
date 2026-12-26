@@ -350,7 +350,7 @@ func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnsw
 	if listed {
 		seen, wanted := map[string]bool{}, map[string]bool{}
 		for _, n := range a.Names {
-			path, err := jobFile(dir, n.File)
+			path, err := here.jobFile(dir, n.File)
 			if err != nil {
 				return jobAnswer{}, err
 			}

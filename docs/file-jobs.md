@@ -105,12 +105,19 @@ it, and a file that is missing or damaged is no yes.
   column for it. **A password that stands in a text without such a word is not
   recognised**, and neither are many that are called one in an unusual way.
 - Never the name of the account: the bubble, the window and a model get the same
-  answer, and every place in it is told as `~/x` or `STICK/x` (`placeName`).
-  `ask open` takes both, and so does every tool: a name that a model was told
-  leads back to that file (`nameOrPlace`). A file outside the open folder is told
-  with its whole place, since its bare name would mean the one in the open folder.
-  Of two drives with one name the open one is meant; with neither open it is not
-  found, rather than guessed.
+  answer, and `~` stands for the account in every place (`placeName`).
+
+**A name a model is told means one place, and leads back to it.** A whole way is
+`~/Pictures/a.jpg`, `/run/media/~/STICK/a.jpg` or `/mnt/data/a.jpg`. It says where
+the place is, so two drives, or a drive and a folder, can be called the same. A name
+is only shortened (`a.jpg`, `Sea/a.jpg`) for what is in the open folder, and only
+where the short name leads back to that file alone (`jobHere.called`). Every name in
+an answer comes from there or from `placeName`.
+
+A name that nobody told, such as `STICK/a.jpg`, is read in every way it can be meant
+(`filesCalled`, `foldersCalled`). If two places fit, the answer names both and
+nothing is planned. A file's name alone is only ever one in the folder that is
+worked in, so a stick called "Music" does not stand in the way of the sound files.
 
 Plans lie in `$XDG_STATE_HOME/ryofiles/jobs`, one JSON file each and beside it a list
 of what is done, one line for each change.

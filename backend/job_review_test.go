@@ -29,7 +29,7 @@ func TestPlanSaysWhenAFileIsElsewhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !answer.Plan.Away || !strings.Contains(answer.Text, "Not all of this is in the folder you have open") ||
-		!strings.Contains(answer.Text, "~/Other/deep/report.txt -> gone.txt") {
+		!strings.Contains(answer.Text, "~/Other/deep/report.txt -> ~/Other/deep/gone.txt") {
 		t.Fatal(answer.Text)
 	}
 	answer, err = b.tool("files_trash", "open", nil, map[string]any{"files": []string{"sub/c.txt"}})

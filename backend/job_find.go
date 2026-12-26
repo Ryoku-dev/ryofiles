@@ -251,7 +251,7 @@ func runLook(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return jobAnswer{}, fmt.Errorf("the folder %q cannot be opened", shownName(dir))
+		return jobAnswer{}, fmt.Errorf("the folder %q cannot be opened", here.told(dir))
 	}
 	most := min(a.Most, lookMost)
 	if most <= 0 {
@@ -323,7 +323,7 @@ func runLook(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 		lines = append(lines, "Dated "+all[len(all)-1].when.Format(time.DateOnly)+" to "+all[0].when.Format(time.DateOnly)+". Newest first:")
 	}
 	for _, it := range all[:min(most, len(all))] {
-		line := oneLine(it.name)
+		line := oneLine(here.called(filepath.Join(dir, it.name)))
 		if it.kind == "folder" {
 			line += "/"
 		} else {
@@ -537,7 +537,7 @@ func findFiles(ctx context.Context, here jobHere, a findArgs) (jobAnswer, error)
 		return jobAnswer{}, ctx.Err()
 	}
 	if err != nil {
-		return jobAnswer{}, fmt.Errorf("the folder %q cannot be opened", shownName(dir))
+		return jobAnswer{}, fmt.Errorf("the folder %q cannot be opened", here.told(dir))
 	}
 	newer := func(x, y *findHit) int { return cmp.Or(y.when.Compare(x.when), cmp.Compare(x.path, y.path)) }
 	slices.SortFunc(hits, newer)
@@ -622,11 +622,7 @@ func findFiles(ctx context.Context, here jobHere, a findArgs) (jobAnswer, error)
 				met = append(met, words[i])
 			}
 		}
-		line := oneLine(hit.rel) + ", " + facts
-		if dir != here.open() {
-			// a bare name would mean the file of that name in the open folder
-			line = oneLine(placeName(hit.path)) + ", " + facts
-		}
+		line := oneLine(here.called(hit.path)) + ", " + facts
 		if len(met) > 0 {
 			line += ", holds: " + strings.Join(met, ", ")
 		}

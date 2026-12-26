@@ -143,7 +143,7 @@ func planSmallerTool(ctx context.Context, here jobHere, raw json.RawMessage) (jo
 			}
 			leave(it.path, why)
 			if together && why != whySmallEnough {
-				without = append(without, filepath.Base(it.path))
+				without = append(without, it.path)
 			}
 			continue
 		}
@@ -156,7 +156,7 @@ func planSmallerTool(ctx context.Context, here jobHere, raw json.RawMessage) (jo
 		switch ext := strings.ToLower(filepath.Ext(it.path)); it.how.What {
 		case smallerPDF:
 			c.Why = ""
-			mayNot = append(mayNot, filepath.Base(it.path))
+			mayNot = append(mayNot, it.path)
 		case smallerVideo:
 			c.Why = cmp.Or(c.Why, "same size, less detail")
 		case smallerSound:
@@ -180,14 +180,14 @@ func planSmallerTool(ctx context.Context, here jobHere, raw json.RawMessage) (jo
 	plan.Says = counted(n, "smaller copy", "smaller copies") + ", " + rule + sizeWords(limit)
 	plan.Notes = []string{"The files you have stay as they are"}
 	if len(without) > 0 {
-		names := oneLine(without[0])
+		names := oneLine(here.called(without[0]))
 		if len(without) > 1 {
 			names += " and " + strconv.Itoa(len(without)-1) + " more"
 		}
 		plan.Notes = append(plan.Notes, "Not everything fits: "+names+" is not counted in the "+sizeWords(limit))
 	}
 	if len(mayNot) == 1 {
-		plan.Notes = append(plan.Notes, oneLine(mayNot[0])+" may not fit, which shows while it is made")
+		plan.Notes = append(plan.Notes, oneLine(here.called(mayNot[0]))+" may not fit, which shows while it is made")
 	} else if len(mayNot) > 1 {
 		plan.Notes = append(plan.Notes, fmt.Sprintf("%d PDF files may not fit, which shows while they are made", len(mayNot)))
 	}
@@ -211,7 +211,7 @@ func shareLimit(items []*smallerItem, limit int64, leave func(path, why string))
 			leave(it.path, whyCannot+", so it goes as it is")
 		} else {
 			leave(it.path, whyCannot+" and does not fit")
-			without = append(without, filepath.Base(it.path))
+			without = append(without, it.path)
 		}
 	}
 	// smallest first: each one kept leaves a larger share for those after it

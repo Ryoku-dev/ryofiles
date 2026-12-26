@@ -133,7 +133,7 @@ func runTool(ctx context.Context, here jobHere, name string, raw json.RawMessage
 				return jobAnswer{}, plainWhy(why)
 			}
 			// this is said as it stands: the reason of each file, or that there was none
-			if left := leftText(plan); left != "" {
+			if left := leftText(plan, here.called); left != "" {
 				return jobAnswer{}, plainWhy(left)
 			}
 			return jobAnswer{}, plainWhy(map[string]string{"files_rename": "There is no file here to rename.", "files_sort": "There is no file here to sort.",
@@ -150,7 +150,7 @@ func runTool(ctx context.Context, here jobHere, name string, raw json.RawMessage
 		if err := newPlan(plan); err != nil {
 			return jobAnswer{}, err
 		}
-		answer.Text = planText(plan)
+		answer.Text = planText(plan, here)
 	}
 	return answer, nil
 }
@@ -190,6 +190,8 @@ func lockedWhy(dir string) string {
 	return ""
 }
 
+const theseAreIn = "These files are in "
+
 // sayWhere notes when a plan works outside the folder the person has open.
 func sayWhere(plan *JobPlan, open string) {
 	beside, outside := false, false // of the plan's folder, of the open one
@@ -201,9 +203,9 @@ func sayWhere(plan *JobPlan, open string) {
 	}
 	switch {
 	case plan.Away && !beside && plan.Drawn:
-		plan.Notes = append(plan.Notes, fmt.Sprintf("These files are in %q", shownName(plan.Folder)))
+		plan.Notes = append(plan.Notes, fmt.Sprintf(theseAreIn+"%q", shownName(plan.Folder)))
 	case plan.Away && !beside:
-		plan.Notes = append(plan.Notes, fmt.Sprintf("These files are in %q, not in the folder you have open", shownName(plan.Folder)))
+		plan.Notes = append(plan.Notes, fmt.Sprintf(theseAreIn+"%q, not in the folder you have open", shownName(plan.Folder)))
 	case outside:
 		plan.Away = true
 		plan.Notes = append(plan.Notes, "Not all of this is in the folder you have open")
@@ -289,14 +291,14 @@ func row(plan *JobPlan, c JobChange) (label, to string) {
 }
 
 // leftText groups what stays by why, with a few names for each.
-func leftText(plan *JobPlan) string {
+func leftText(plan *JobPlan, name func(path string) string) string {
 	var order []string
 	names := map[string][]string{}
 	for _, left := range plan.Left {
 		if names[left.Why] == nil {
 			order = append(order, left.Why)
 		}
-		names[left.Why] = append(names[left.Why], oneLine(shownName(left.Path)))
+		names[left.Why] = append(names[left.Why], oneLine(name(left.Path)))
 	}
 	var lines []string
 	for _, why := range order {
@@ -310,20 +312,37 @@ func leftText(plan *JobPlan) string {
 	return strings.Join(lines, "\n")
 }
 
-// planText is short whatever the size of the plan: every word of it is paid for.
-func planText(plan *JobPlan) string {
+// planText is what a model reads. Every file has a name in it that leads back to
+// that file alone. It is short whatever the size of the plan: every word of it
+// is paid for.
+func planText(plan *JobPlan, here jobHere) string {
 	lines := []string{"Plan " + plan.ID + ": " + plan.Says}
 	for _, note := range plan.Notes {
-		lines = append(lines, "Note: "+note)
+		lines = append(lines, "Note: "+strings.Replace(note, theseAreIn+strconv.Quote(shownName(plan.Folder)), theseAreIn+strconv.Quote(here.told(plan.Folder)), 1))
 	}
 	for _, c := range plan.Changes[:min(8, len(plan.Changes))] {
 		label, to := row(plan, c)
+		if c.Path != "" {
+			label = oneLine(here.called(c.Path))
+		}
+		switch c.Do {
+		case jobFolder:
+			label = oneLine(here.called(c.To))
+		case jobTrash:
+			if c.Like != "" {
+				to = "Trash, " + sameAs + oneLine(here.called(c.Like))
+			}
+		default:
+			if to = oneLine(here.called(c.To)); c.Most > 0 {
+				to += ", " + mostWords(c.Most)
+			}
+		}
 		lines = append(lines, label+" -> "+to)
 	}
 	if more := len(plan.Changes) - 8; more > 0 {
 		lines = append(lines, fmt.Sprintf("and %d more", more))
 	}
-	if left := leftText(plan); left != "" {
+	if left := leftText(plan, here.called); left != "" {
 		lines = append(lines, left)
 	}
 	lines = append(lines, "Nothing has changed yet. The person sees this plan and decides.")

@@ -239,7 +239,7 @@ func findTrash(ctx context.Context, here jobHere, dir string, what []string, gon
 					return cmp.Or(am-bm, al-bl, cmp.Compare(a.Modified, b.Modified), cmp.Compare(a.Path, b.Path))
 				})
 				for _, file := range same[min(1, len(same)):] {
-					take(kind, trashFound{path: file.Path, like: same[0].Path, why: "the same as " + seenFrom(dir, same[0].Path)})
+					take(kind, trashFound{path: file.Path, like: same[0].Path, why: sameAs + seenFrom(dir, same[0].Path)})
 				}
 			}
 		}
@@ -250,12 +250,14 @@ func findTrash(ctx context.Context, here jobHere, dir string, what []string, gon
 	return found, nil
 }
 
+const sameAs = "the same as "
+
 // seenFrom names a file as somebody in dir would.
 func seenFrom(dir, path string) string {
 	if rel, err := filepath.Rel(dir, path); err == nil && within(path, dir) {
 		return oneLine(rel)
 	}
-	return oneLine(placeName(path))
+	return oneLine(plainPlace(path))
 }
 
 // shownName is the name of a file or folder in a sentence. The home folder is
@@ -270,60 +272,77 @@ func shownName(path string) string {
 	return filepath.Base(path)
 }
 
-// told is what an answer calls a folder: by its name where that is enough to be
-// taken back, else with the way to it.
+// told is what an answer calls a folder: by its name where that leads back to it
+// alone, else with the way to it.
 func (h jobHere) told(dir string) string {
-	if dir == h.open() || dir == realHome() {
-		return shownName(dir)
+	name := shownName(dir)
+	may := append(h.foldersCalled(name), h.filesCalled(h.open(), name)...)
+	if one, err := onePlace(name, may); err == nil && one == dir {
+		return name
 	}
 	return placeName(dir)
 }
 
-// placeName is a place as the person would write it. The whole path would tell
-// a model the name of their account.
+// placeName is the whole way to a place, and means that place alone. The account
+// is "~" in it, on a drive as well (/run/media/~/STICK/a.jpg): a model must not
+// learn its name.
 func placeName(path string) string {
 	home := realHome()
 	if path == home {
 		return "~"
 	}
-	rel, err := filepath.Rel(jobRoot(path), path)
-	if err != nil {
+	if within(path, home) {
+		return "~/" + strings.TrimPrefix(path, home+"/")
+	}
+	if jobRoot(path) == "" {
 		return shownName(path)
 	}
-	if within(path, home) {
-		return "~/" + rel
-	}
-	return rel // on a drive: its name and the way from there
-}
-
-// fromPlace is the way back from placeName, "" for what is not there. Of two
-// drives with one name the one that holds near is meant, else neither.
-func fromPlace(place, near string) string {
-	if place == "~" || strings.HasPrefix(place, "~/") {
-		return filepath.Join(realHome(), place[1:])
-	}
-	if filepath.IsAbs(place) {
-		return filepath.Clean(place)
-	}
-	if place == "" || slices.Contains(strings.Split(place, "/"), "..") {
-		return ""
-	}
-	found := ""
-	var seen fs.FileInfo
-	for _, base := range driveBases() {
-		path := filepath.Join(base, place)
-		info, err := os.Lstat(path)
-		switch {
-		case err != nil || jobRoot(path) != base:
-		case base == jobRoot(near):
-			return path
-		case found == "":
-			found, seen = path, info
-		case !os.SameFile(seen, info):
-			return ""
+	for _, own := range accountFolders() {
+		if within(path, own) {
+			return filepath.Dir(own) + "/~" + strings.TrimPrefix(path, own)
 		}
 	}
-	return found
+	return path
+}
+
+// plainPlace is a place as the person would write it: a drive by its name.
+func plainPlace(path string) string {
+	if root := jobRoot(path); root != "" && root != realHome() {
+		return strings.TrimPrefix(path, root+"/")
+	}
+	return placeName(path)
+}
+
+// toldPlaces are the places a whole way can mean, the way back from placeName.
+// told is false for a name that is no whole way.
+func toldPlaces(name string) (may []string, told bool) {
+	if name == "~" || strings.HasPrefix(name, "~/") {
+		return []string{filepath.Join(realHome(), name[1:])}, true
+	}
+	if !filepath.IsAbs(name) {
+		return nil, false
+	}
+	name = filepath.Clean(name)
+	may = []string{name}
+	for _, own := range accountFolders() {
+		if short := filepath.Dir(own) + "/~"; within(name, short) {
+			may = append(may, own+strings.TrimPrefix(name, short))
+		}
+	}
+	return may, true
+}
+
+// drivePlaces are the places on a drive that a name without the way can mean.
+func drivePlaces(name string) (may []string) {
+	if slices.Contains(strings.Split(name, "/"), "..") {
+		return nil
+	}
+	for _, base := range driveBases() {
+		if path := filepath.Join(base, name); jobRoot(path) == base {
+			may = append(may, path)
+		}
+	}
+	return may
 }
 
 var trashTool = jobTool{
@@ -534,11 +553,11 @@ func tellSpace(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 		if part.Size == 0 || len(show.Items) == 10 {
 			continue
 		}
-		label, detail := part.Name, sizeText(part.Size)
+		label, detail, told := part.Name, sizeText(part.Size), here.called(filepath.Join(dir, part.Name))
 		if part.Kind == KindDir {
-			label, detail = label+"/", detail+", "+counted(part.Files, "file", "files")
+			label, told, detail = label+"/", told+"/", detail+", "+counted(part.Files, "file", "files")
 		}
-		lines = append(lines, detail+"  "+oneLine(label))
+		lines = append(lines, detail+"  "+oneLine(told))
 		show.Items = append(show.Items, JobShowItem{Label: label, Detail: detail, Target: filepath.Join(dir, part.Name)})
 	}
 

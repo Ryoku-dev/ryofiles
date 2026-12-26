@@ -84,7 +84,7 @@ func soundsSecret(path string) bool {
 			return r
 		}
 		return ' '
-	}, fold(placeName(path)))
+	}, fold(plainPlace(path)))
 	return slices.ContainsFunc(secretStems, func(word string) bool { return strings.Contains(name, word) }) ||
 		slices.ContainsFunc(secretWhole, func(word string) bool { return standsAlone(name, word) || numbered(name, word) })
 }

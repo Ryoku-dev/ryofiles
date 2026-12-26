@@ -17,9 +17,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -533,13 +533,23 @@ func realHome() string {
 
 var homeReal sync.Map // $HOME to where it really is
 
-// ownDrives are the folders of drives that carry the account's name.
-func ownDrives() []string {
+// accountFolders are the folders beside other drives that carry the account's name.
+func accountFolders() []string {
 	me, err := user.Current()
 	if err != nil || me.Username == "" || strings.Contains(me.Username, "/") {
 		return nil
 	}
-	return []string{filepath.Join(drivesAt, "run/media", me.Username), filepath.Join(drivesAt, "media", me.Username)}
+	var own []string
+	for _, base := range []string{"run/media", "media", "mnt"} {
+		own = append(own, filepath.Join(drivesAt, base, me.Username))
+	}
+	return own
+}
+
+// ownDrives are the ones of them that a system puts the person's drives in.
+func ownDrives() []string {
+	own := accountFolders()
+	return own[:min(2, len(own))]
 }
 
 var drivesAt = "/" // a test has its own
@@ -791,20 +801,9 @@ func (h jobHere) open() string {
 // means the plan has to say it is elsewhere.
 func (h jobHere) folder(arg string) (dir string, away bool, err error) {
 	open := h.open()
-	switch {
-	case arg == "" || open != "" && arg == placeName(open):
-		dir = open
-	case arg == "~" || strings.HasPrefix(arg, "~/"):
-		dir = filepath.Join(realHome(), strings.TrimPrefix(arg, "~"))
-	case filepath.IsAbs(arg):
-		dir = arg
-	default:
-		dir = nameOrPlace(open, arg)
-		// in a sentence a folder is only called by its name
-		for _, known := range []string{open, realHome()} {
-			if dir == "" && known != "" && arg == shownName(known) {
-				dir = known
-			}
+	if dir = open; arg != "" {
+		if dir, err = onePlace(arg, h.foldersCalled(arg)); err != nil {
+			return "", false, err
 		}
 	}
 	if dir != "" {
@@ -825,7 +824,7 @@ func (h jobHere) folder(arg string) (dir string, away bool, err error) {
 		why = jobHiddenWhy(open, dir)
 	}
 	if why != "" {
-		return "", false, fmt.Errorf("the folder %q %s, so it is left alone", shownName(dir), why)
+		return "", false, fmt.Errorf("the folder %q %s, so it is left alone", h.told(dir), why)
 	}
 	return dir, dir != open, nil
 }
@@ -838,7 +837,7 @@ func (h jobHere) files(dir, folderArg string, names []string) ([]string, error) 
 	if h.picks(dir, folderArg) {
 		for _, path := range h.Chosen {
 			// one that went away since is told as such by the tool, not hidden here
-			if real, err := jobFile(dir, path); err == nil {
+			if real, err := h.jobFile(dir, path); err == nil {
 				path = real
 			}
 			if !picked[path] {
@@ -853,7 +852,7 @@ func (h jobHere) files(dir, folderArg string, names []string) ([]string, error) 
 	if len(names) == 0 {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
-			return nil, fmt.Errorf("the folder %q cannot be opened", shownName(dir))
+			return nil, fmt.Errorf("the folder %q cannot be opened", h.told(dir))
 		}
 		var paths []string
 		for _, entry := range entries {
@@ -867,7 +866,7 @@ func (h jobHere) files(dir, folderArg string, names []string) ([]string, error) 
 	seen := map[string]bool{}
 	for _, name := range names {
 		found := []string{}
-		path, err := jobFile(dir, name)
+		path, err := h.jobFile(dir, name)
 		if err == nil {
 			found = append(found, path)
 		} else if matched := jobMatches(dir, name); len(matched) > 0 {
@@ -936,41 +935,113 @@ func (h jobHere) picks(dir, folderArg string) bool {
 	return len(h.Chosen) > 0 && (folderArg == "" || dir == h.open())
 }
 
-// nameOrPlace reads a name as one in dir, else as a place on a drive the way
-// placeName tells it, "" for what is not there.
-func nameOrPlace(dir, name string) string {
-	if path := filepath.Join(dir, name); dir != "" {
-		if _, err := os.Lstat(path); err == nil {
-			return path
+// foldersCalled are the folders a model can mean by a name: one in the open
+// folder, the open folder or the home folder by its own name, or a drive.
+func (h jobHere) foldersCalled(name string) []string {
+	may, told := toldPlaces(name)
+	if open := h.open(); !told {
+		if open != "" {
+			may = append(may, filepath.Join(open, name))
+		}
+		for _, known := range []string{open, realHome()} {
+			if known != "" && strings.TrimSuffix(name, "/") == shownName(known) {
+				may = append(may, known)
+			}
+		}
+		may = append(may, drivePlaces(name)...)
+	}
+	var folders []string
+	for _, path := range may {
+		if real, err := filepath.EvalSymlinks(path); err == nil && isFolder(real) {
+			folders = append(folders, real)
 		}
 	}
-	return fromPlace(name, dir)
+	return folders
+}
+
+func isFolder(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+// filesCalled are the files a model can mean by a name while it works in dir. A
+// name alone is always one in dir. One with a way in front may start in the open
+// folder or on a drive as well.
+func (h jobHere) filesCalled(dir, name string) []string {
+	if slices.Contains(strings.Split(name, "/"), "..") {
+		return nil
+	}
+	may, told := toldPlaces(name)
+	if !told {
+		if dir != "" {
+			may = append(may, filepath.Join(dir, name))
+		}
+		if strings.Contains(strings.TrimSuffix(name, "/"), "/") {
+			if open := h.open(); open != "" {
+				may = append(may, filepath.Join(open, name))
+			}
+			may = append(may, drivePlaces(name)...)
+		}
+	}
+	var files []string
+	for _, path := range may {
+		if real, err := jobResolve(path); err == nil {
+			if _, err := os.Lstat(real); err == nil {
+				files = append(files, real)
+			}
+		}
+	}
+	return files
+}
+
+// onePlace is the only place in may, "" for none. A name that fits two is never
+// guessed: the wrong files would stand in the plan.
+func onePlace(name string, may []string) (string, error) {
+	slices.Sort(may)
+	switch may = slices.Compact(may); len(may) {
+	case 0:
+		return "", nil
+	case 1:
+		return may[0], nil
+	}
+	var places []string
+	for _, path := range may {
+		places = append(places, strconv.Quote(placeName(path)))
+	}
+	return "", fmt.Errorf("%q can mean %s. Say which one, written like that", name, strings.Join(places, " or "))
+}
+
+// called is the name a model is told for path. It is short where that name leads
+// back to path alone, else it is the whole place.
+func (h jobHere) called(path string) string {
+	open := h.open()
+	name, err := filepath.Rel(open, path)
+	if err != nil || path == open || !within(path, open) {
+		return placeName(path)
+	}
+	files := h.filesCalled(open, name)
+	if isFolder(path) {
+		files = append(files, h.foldersCalled(name)...)
+	}
+	// nothing there yet: a file as it will be
+	if one, err := onePlace(name, files); err != nil || one != path && one != "" {
+		return placeName(path)
+	}
+	return name
 }
 
 // jobFile finds one named file. One that is not there is told, never skipped.
-func jobFile(dir, name string) (string, error) {
-	said := name
-	if filepath.IsAbs(name) {
-		said = placeName(name)
-	}
-	missing := fmt.Errorf("there is no file called %q in %q", said, shownName(dir))
-	path := name
-	switch {
-	case name == "" || slices.Contains(strings.Split(name, "/"), ".."):
-		return "", missing
-	case strings.HasPrefix(name, "~/"):
-		path = filepath.Join(realHome(), name[2:])
-	case !filepath.IsAbs(name):
-		if path = nameOrPlace(dir, name); path == "" {
-			return "", missing
+func (h jobHere) jobFile(dir, name string) (string, error) {
+	path, err := onePlace(name, h.filesCalled(dir, name))
+	if err == nil && (path == "" || name == "") {
+		said := name
+		if filepath.IsAbs(name) {
+			said = placeName(name)
 		}
+		err = fmt.Errorf("there is no file called %q in %q", said, h.told(dir))
 	}
-	real, err := jobResolve(path)
 	if err != nil {
-		return "", missing
+		return "", err
 	}
-	if _, err := os.Lstat(real); errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-		return "", missing
-	}
-	return real, nil
+	return path, nil
 }
