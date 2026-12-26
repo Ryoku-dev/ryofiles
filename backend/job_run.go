@@ -57,6 +57,9 @@ func applyJob(ctx context.Context, id string) (JobPlan, *APIError) {
 		return JobPlan{}, loadErr
 	}
 	if plan.Asks != "" || plan.State != jobPlanned || plan.Applied != 0 || time.Since(time.Unix(plan.Planned, 0)) > jobFresh {
+		if dir, err := jobsDir(); err == nil && plan.Asks == "" && plan.State == jobPlanned && plan.Applied == 0 {
+			removeJob(dir, id) // too old: a window that still draws it hears of it
+		}
 		return *plan, apiError(errJobGone, msgJobGone)
 	}
 	plan.Applied = time.Now().Unix()
@@ -613,7 +616,7 @@ func undo(ctx context.Context, plan *JobPlan) (left int) {
 	}
 	far.total.Store(total * 1000)
 	back := func(c *JobChange) {
-		c.Done, c.Failed, c.Now = false, "", ""
+		c.Done, c.Back, c.Failed, c.Now = false, true, "", ""
 		done++
 		far.at(done * 1000)
 	}

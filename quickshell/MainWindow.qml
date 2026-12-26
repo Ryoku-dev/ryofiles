@@ -209,8 +209,8 @@ DesignScope {
         window.typedName = "";
         window._syncActiveTab();
         if (window._landing && window._landing.folder !== window.currentPath) {
+            window._undraw(window._landing.id);
             window._landing = null;
-            window.planView = null;
         }
         // a drawer over the files would hide the folder that was just opened
         if (window.drawerOver && window.drawer !== "beside" && !textPane.dirty) window._drawBack();
@@ -2095,10 +2095,10 @@ DesignScope {
     function askContext() {
         const at = askButton.mapToItem(null, 0, 0);
         return {
-            path: window.atTrash ? Protocol.trashLocation : window.currentPath,
-            paths: Selection.visibleOnly(window.selectedPaths, window.visiblePaths()),
-            name: window.folderTitle,
-            mode: window.jobDraws ? "draws" : "",
+            path: window.atTrash ? Protocol.trashLocation : window.workPath,
+            paths: window.atBeside ? besidePane.chosen : Selection.visibleOnly(window.selectedPaths, window.visiblePaths()),
+            name: window.placeTitle(window.workPath),
+            mode: window.jobDraws && !window.atBeside ? "draws" : "",
             box: [Math.round(at.x), Math.round(at.y), Math.round(askButton.width), Math.round(askButton.height)]
         };
     }
@@ -2147,20 +2147,22 @@ DesignScope {
             if (names.length) shelf.follow(names);
             if (gone.length || names.length) window.pruneClipboard(gone.concat(names.map(one => one.from)));
             window.record({ kind: "job", id: id, what: Job.kindOf(view) });
-            window._land(view.folder, out.moved, out.fresh);
+            window._land(id, view.folder, out.moved, out.fresh);
             window.setNotice(window._jobWords(view), false);
             window._jobSaid = { id: id, words: window.notice };
         });
     }
     // The drawing stays until the folder is read again, so no name goes back and forth.
-    function _land(folder, moved, select) {
+    // Another plan that waits for its answer stays drawn.
+    function _undraw(id) { if (window.planView && window.planView.id === id) window.planView = null; }
+    function _land(id, folder, moved, select) {
         besidePane.load();
         if (folder !== window.currentPath || window.showsResults) {
-            window.planView = null;
+            window._undraw(id);
             window.refreshCurrentView(true);
             return;
         }
-        window._landing = { folder: folder, moved: moved, select: select };
+        window._landing = { id: id, folder: folder, moved: moved, select: select };
         window.refreshCurrentView(true);
     }
     function _jobBack(id) {
@@ -2168,8 +2170,8 @@ DesignScope {
         window.operationHistory = History.putBack(window.operationHistory, id);
         // the bubble says that it is back; what this window said of it is not true any more
         if (window._jobSaid.id === id && window._jobSaid.words === window.notice) window.setNotice("", false);
-        if (window.planView && window.planView.id === id) window.planView = null;
-        window._land(window.currentPath, Job.back(window._jobMoved[id] || {}), []);
+        window._undraw(id);
+        window._land(id, window.currentPath, Job.back(window._jobMoved[id] || {}), []);
     }
     function _applyJob(direction, entry) {
         const undo = direction === "undo";
@@ -2199,11 +2201,11 @@ DesignScope {
             // copies made before a stop are there, and there is a way back from them
             if (good || next.id !== entry.id && next.id !== "") {
                 if (good && !undo) window._jobMoved[result.id] = moved;
-                window.operationHistory = History.moveJob(window.operationHistory, direction, next);
-            } else if (result && result.code === "gone") window.operationHistory = History.moveJob(window.operationHistory, direction, null);
+                window.operationHistory = History.moveJob(window.operationHistory, direction, entry.id, next);
+            } else if (result && result.code === "gone") window.operationHistory = History.moveJob(window.operationHistory, direction, entry.id, null);
             window._lateHistory.splice(0).forEach(window.record);
             // also after a failure: part of it may have happened
-            window._land(window.currentPath, good ? undo ? Job.back(moved) : moved : {}, []);
+            window._land(entry.id, window.currentPath, good ? undo ? Job.back(moved) : moved : {}, []);
             window.setNotice(result && result.said || message, !good && !stopped);
             window._holdError = window.noticeIsError; // the folder is listed again right now
             window._jobSaid = { id: next.id, words: window.notice };
@@ -2211,6 +2213,16 @@ DesignScope {
         }, done => { part = done; if (task) window.tasks = Progress.share(window.tasks, task, done); });
     }
     Timer { id: jobSlow; property var over: null; interval: 400; onTriggered: over() }
+    // One that was killed says nothing any more: what it did can still be put back.
+    Timer {
+        interval: 2000; repeat: true
+        running: !!window.planView && window.planView.state === "running"
+        onTriggered: window._viewJob(window.planView.id, view => {
+            if (view.state !== "halted" || !window.planView || window.planView.id !== view.id) return;
+            window.record({ kind: "job", id: view.id, what: Job.kindOf(view) });
+            window._land(view.id, view.folder, {}, []);
+        })
+    }
     Connections {
         target: Backend
         function onJobChanged(id, state) {
@@ -3361,7 +3373,7 @@ DesignScope {
             window._landing = null;
             // the tiles take their new names before the files are listed under them
             if (samePlace) stage.board.became(landing.moved);
-            window.planView = null;
+            window._undraw(landing.id);
             if (samePlace && landing.select.length) window.arrival = { select: landing.select };
         }
         // what came into a folder shows on its card

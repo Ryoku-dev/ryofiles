@@ -236,6 +236,29 @@ ShellRoot {
                 verify(main.notice !== "" && !main.noticeIsError && main.tasks.length === 0);
                 compare(main.operationHistory.undo.slice(-1)[0].id, "PART2");
 
+                // a plan that waits stays drawn while the work before it is taken back
+                plan("SORT");
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => main.operationHistory.undo.length === 0 && main._landing === null && !main.undoBusy);
+                wait(600);
+                verify(main.planView && main.planView.id === "SORT" && main.job !== null, "the other plan is gone");
+                gone("SORT");
+                // a job that was killed is not drawn for ever, and can be taken back
+                plan("KILLED");
+                Backend.jobChanged("KILLED", "running");
+                tryCompare(main, "undoLabel", I18n.tr("Undo Move"), 5000);
+                tryVerify(() => main.job === null && main.planView === null);
+                // with the keys in the second folder Ask is about that one
+                main.openBeside(home + "/B");
+                tryCompare(main, "drawer", "beside");
+                wait(400);
+                main.besideLeads = true;
+                compare([main.askContext().path, main.askContext().name, main.askContext().mode].join(), home + "/B,B,");
+                main.besideLeads = false;
+                compare(main.askContext().path, home + "/A");
+                main._draw("");
+                wait(400);
+
                 // 9. The bubble left the files to this window, which went to the
                 // table meanwhile: it cannot draw, so it goes back to a list.
                 view(Config.detailsLayout);

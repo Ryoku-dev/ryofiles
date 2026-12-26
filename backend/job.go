@@ -90,6 +90,7 @@ type JobChange struct {
 	LikeWas jobStamp   `json:"likeWas,omitzero"`
 
 	Done   bool     `json:"done,omitempty"`
+	Back   bool     `json:"back,omitempty"`   // it was done and is put back
 	Now    string   `json:"now,omitempty"`    // where it went in the Trash
 	Made   jobStamp `json:"made,omitzero"`    // the file that was made
 	Failed string   `json:"failed,omitempty"` // why it could not be done or put back

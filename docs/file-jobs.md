@@ -164,8 +164,13 @@ A plan is `drawn` when the context said `draws`, every file of it lies in the pl
 folder and there are at most 5000. The window then goes to that folder; the home
 folder is drawn only when it is the open one, since it can also be the Home page. If
 the window went to the details table meanwhile, it changes to the list to draw it.
-Any other plan is listed in the bubble (`drawnHere`). A question without files, like
+Any other plan is listed in the bubble (`drawnHere`). A plan stays drawn while another
+one is done or taken back. When the person opens another folder meanwhile, it waits in its own. A question without files, like
 the one about documents, is always sent as `drawn`, so that nobody looks for rows.
+
+While a job runs the window asks for its view every two seconds. `state` is then
+`running`, or `halted` when nobody works on it any more: it was killed, or could not
+put everything back. The window stops drawing it and offers Undo.
 
 What was done is asked again with `jobView`: a job of copies may have made one of
 two, and then one is told and one can be put back. After a yes, an undo or a redo the

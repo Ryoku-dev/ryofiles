@@ -148,7 +148,15 @@ func jobView(id string) (any, *APIError) {
 			made[c.To] = true
 		}
 	}
-	view := JobView{ID: plan.ID, State: plan.State, Tool: plan.Tool, Says: plan.Says, Yes: plan.Yes, Folder: plan.Folder,
+	state := plan.State
+	if state == jobRunning {
+		// nobody holds its lock: it was killed, or could not put everything back
+		if log, err := lockJob(id); err == nil {
+			log.Close()
+			state = "halted"
+		}
+	}
+	view := JobView{ID: plan.ID, State: state, Tool: plan.Tool, Says: plan.Says, Yes: plan.Yes, Folder: plan.Folder,
 		Frees: plan.Frees, Marks: []JobMark{}, Stays: []string{}, Left: len(plan.Left), Drawn: plan.Drawn}
 	stays := map[string]bool{}
 	for _, c := range plan.Changes {
@@ -235,14 +243,15 @@ func jobAgain(ctx context.Context, id string) (any, *APIError) {
 		return gone, nil
 	}
 	plan := *old
-	plan.Applied, plan.Changes = 0, slices.Clone(old.Changes)
+	// only what was done and put back: a copy one stopped is not made after all
+	plan.Applied, plan.Changes = 0, slices.DeleteFunc(slices.Clone(old.Changes), func(c JobChange) bool { return !c.Back })
 	for i := range plan.Changes {
 		c := &plan.Changes[i]
 		if !sameAsPlanned(c) {
 			return AgainResult{Code: "stale", Said: saidChanged}, nil
 		}
 		c.Was, c.Held, c.LikeWas, c.Made = jobStamp{}, jobHeld{}, jobStamp{}, jobStamp{}
-		c.Done, c.Now, c.Failed = false, "", ""
+		c.Done, c.Back, c.Now, c.Failed = false, false, "", ""
 	}
 	if newPlan(&plan) != nil {
 		return AgainResult{Code: "failed", Said: msgJobRefused}, nil

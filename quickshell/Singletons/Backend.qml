@@ -74,6 +74,8 @@ Singleton {
     Process {
         id: process
         command: [backend._binary]
+        // one that is started again goes on with the window's plans
+        environment: ({ RYOFILES_WINDOW: backend.windowToken })
         running: true
         stdinEnabled: true
 

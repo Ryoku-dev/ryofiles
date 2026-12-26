@@ -331,16 +331,16 @@ function applyRecipe(state, direction, done, left) {
         : { undo: nextTarget, redo: nextSource };
 }
 
-// The job on top of one side was taken back or done again: entry goes to the
+// A job of one side was taken back or done again: entry goes to the
 // other side, a new one for a job that was made anew, none for one that is lost.
-function moveJob(state, direction, entry) {
+// By its id: the bubble may have put another one on top meanwhile.
+function moveJob(state, direction, id, entry) {
     var base = state || make();
     var isUndo = direction === "undo";
-    var source = (isUndo ? base.undo : base.redo).slice();
+    var from = isUndo ? base.undo : base.redo;
     var target = (isUndo ? base.redo : base.undo).slice();
-    var top = source[source.length - 1];
-    if (!top || top.kind !== "job") return base;
-    source.pop();
+    var source = from.filter(function (one) { return one.kind !== "job" || one.id !== id; });
+    if (source.length === from.length) return base;
     var next = normalizeEntry(entry);
     if (next) target.push(next);
     return isUndo ? { undo: source, redo: target } : { undo: target, redo: source };

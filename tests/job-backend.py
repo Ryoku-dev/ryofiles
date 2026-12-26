@@ -69,6 +69,7 @@ def reply(request, result):
     say((json.dumps({"id": request["id"], "ok": True, "result": result}) + "\n").encode())
 
 
+killed = False  # asked for a second time it is
 for line in sys.stdin.buffer:
     request = json.loads(line)
     cmd = request.get("cmd", "")
@@ -82,7 +83,11 @@ for line in sys.stdin.buffer:
         reply(request, {"status": "open", "said": ""})
         say(b'{"id":0,"event":"job","job":"ASKED","state":"planned"}\n')
     elif cmd == "jobView":
-        reply(request, view(request["name"]))
+        said = view(request["name"])
+        if request["name"] == "KILLED" and killed:
+            said["state"] = "halted"
+        killed = killed or request["name"] == "KILLED"
+        reply(request, said)
     elif cmd == "jobUndo":
         if request["name"] == "SLOW":
             time.sleep(1.5)

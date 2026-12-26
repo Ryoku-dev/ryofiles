@@ -18,13 +18,23 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
 
 // windowToken tells the plans asked from this window from all others. It is no
-// secret and gives no right.
-var windowToken = rand.Text()[:12]
+// secret and gives no right. A window whose backend had to be started again
+// hands its token on, so that its plans and its Undo stay its own.
+var windowToken = tokenOf(os.Getenv("RYOFILES_WINDOW"))
+
+func tokenOf(before string) string {
+	_ = os.Unsetenv("RYOFILES_WINDOW") // not for the apps opened from here
+	if jobIDPattern.MatchString(before) {
+		return before
+	}
+	return rand.Text()[:12]
+}
 
 const (
 	contextWords    = 80
@@ -140,8 +150,9 @@ func bubbleContext(window string, said Request) ([]byte, *APIError) {
 		return nil, apiError(errOperation, msgOperation)
 	}
 	c := askContext{Where: said.Name, Data: askData{Window: window, Here: file, Draws: said.Mode == "draws"}}
-	if c.Where == "" {
-		c.Where = filepath.Base(folder)
+	// the folder with the person's drives has the account's name
+	if folder != trashLocation && (c.Where == "" || slices.Contains(ownDrives(), folder)) {
+		c.Where = shownName(folder)
 	}
 	c.Where = fit(c.Where, contextWords)
 	switch n := len(here.Chosen); {

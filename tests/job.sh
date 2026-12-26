@@ -51,6 +51,7 @@ keep("SMALL", [{"path": f"{a}/film.mp4", "do": "make", "name": "film smaller.mp4
 keep("SLOW", [{"path": f"{a}/IMG_3.jpg", "do": "rename", "name": "slow.jpg"}])
 two = [{"path": f"{a}/{name}", "do": "make", "name": f"{name} smaller"} for name in ("film.mp4", "report.pdf")]
 keep("PART", two)
+keep("KILLED", [{"path": f"{a}/IMG_1.jpg", "do": "move", "into": "Old", "name": "IMG_1.jpg"}])
 keep("PARTDONE", two[:1])
 keep("THERE", [{"path": home + "/B/x.txt", "do": "rename", "name": "y.txt"}], home + "/B")
 keep("LISTED", [{"path": home + "/B/x.txt", "do": "rename", "name": "y.txt"}], home + "/B")

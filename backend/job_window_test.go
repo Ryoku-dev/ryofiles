@@ -523,3 +523,105 @@ func TestChosenFilesAreFollowed(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+// What an independent reviewer found in the window's half.
+func TestWindowAfterTrouble(t *testing.T) {
+	mine := func(b *jobBox, id string) {
+		p, _ := loadPlan(id)
+		p.Window = windowToken
+		if savePlan(p) != nil {
+			t.Fatal("not saved")
+		}
+	}
+	ctx := context.Background()
+
+	t.Run("redo makes no copy that was stopped", func(t *testing.T) {
+		b := newJobBox(t)
+		b.write("a", "b")
+		id := b.plan(shrink("a", "a.s"), shrink("b", "b.s"))
+		mine(b, id)
+		stop, cancel := context.WithCancel(ctx)
+		makeSmaller = func(_ context.Context, c JobChange) (string, *APIError) {
+			if c.To == b.path("b.s") && stop.Err() == nil {
+				cancel()
+				return "", apiError(errCancelled, msgCancelled)
+			}
+			_ = os.WriteFile(c.To, []byte("s"), 0o600)
+			return c.To, nil
+		}
+		_, _ = applyJob(stop, id)
+		if u, _ := jobUndo(ctx, id); !u.(UndoResult).OK {
+			t.Fatalf("undo: %+v", u)
+		}
+		again, _ := jobAgain(ctx, id)
+		if _, err := os.Stat(b.path("b.s")); err == nil || !again.(AgainResult).OK || b.read("a.s") != "s" {
+			t.Fatalf("%+v, b.s %v", again, err)
+		}
+	})
+
+	t.Run("a job nobody works on is halted", func(t *testing.T) {
+		b := newJobBox(t)
+		b.write("d/x")
+		id := b.plan(trash("d/x"))
+		mine(b, id)
+		useFakeGio(t, func(_ context.Context, args ...string) error { return os.Remove(args[2]) })
+		during := ""
+		log, _ := lockJob(id)
+		p, _ := loadPlan(id)
+		p.State = jobRunning
+		_ = savePlan(p)
+		if v, err := jobView(id); err == nil {
+			during = v.(JobView).State
+		}
+		log.Close()
+		p.State = jobPlanned
+		_ = savePlan(p)
+		_, _ = applyJob(ctx, id)
+		v, err := jobView(id)
+		if err != nil || during != jobRunning || v.(JobView).State != "halted" {
+			t.Fatalf("%v, during %q, after %+v", err, during, v)
+		}
+	})
+
+	t.Run("a plan that is too old goes", func(t *testing.T) {
+		b := newJobBox(t)
+		b.write("a")
+		id := b.plan(rename("a", "z"))
+		mine(b, id)
+		p, _ := loadPlan(id)
+		p.Planned -= int64(jobFresh/time.Second) + 1
+		_ = savePlan(p)
+		var states []string
+		dir, _ := jobsDir()
+		seen := &jobsSeen{dir: dir, window: windowToken, states: map[string]string{}, emit: func(e jobEvent) { states = append(states, e.State) }}
+		seen.look(id)
+		if _, err := applyJob(ctx, id); err == nil || err.Code != errJobGone {
+			t.Fatal(err)
+		}
+		if seen.look(id); strings.Join(states, " ") != "planned gone" || b.read("a") == "" {
+			t.Fatal(states)
+		}
+	})
+
+	t.Run("the token goes on, but not to other apps", func(t *testing.T) {
+		t.Setenv("RYOFILES_WINDOW", "ABCDEFGHIJKL")
+		if got := tokenOf(os.Getenv("RYOFILES_WINDOW")); got != "ABCDEFGHIJKL" || os.Getenv("RYOFILES_WINDOW") != "" {
+			t.Fatal(got)
+		}
+		if got := tokenOf("../x"); !jobIDPattern.MatchString(got) {
+			t.Fatal(got)
+		}
+	})
+
+	t.Run("no account name as the place", func(t *testing.T) {
+		newJobBox(t)
+		drives := ownDrives()
+		if len(drives) == 0 {
+			t.Skip("no account name here")
+		}
+		raw, err := bubbleContext(windowToken, Request{Path: drives[0], Name: filepath.Base(drives[0])})
+		if err != nil || !strings.Contains(string(raw), `"where":"your drives"`) {
+			t.Fatalf("%s %v", raw, err)
+		}
+	})
+}
