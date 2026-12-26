@@ -152,6 +152,12 @@ func sortTarget(dir, wanted string, entries []fs.DirEntry) (path string, isNew b
 	return filepath.Join(dir, wanted), true, nil
 }
 
+const (
+	whyNoFolder = "fits no folder"
+	// the person or the model named files, and this one was not among them
+	whyNamesake = "has the name of a file that moves, but was not asked for"
+)
+
 // sortUnit is the files that go together: one stem, one folder.
 type sortUnit struct {
 	paths []string
@@ -276,6 +282,10 @@ func planSort(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer
 		if ending == "" {
 			key = info.Name() + "/"
 		}
+		// a file that a group names goes there for itself, and takes no other along
+		if at := slices.IndexFunc(a.Groups, func(g sortGroup) bool { return slices.Contains(g.named, real) }); at >= 0 {
+			key += "/" + strconv.Itoa(at)
+		}
 		unit := together[key]
 		if unit == nil {
 			unit = &sortUnit{lead: real}
@@ -293,7 +303,29 @@ func planSort(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer
 		}
 	}
 
+	// the name of the folder a unit goes to, "" for none
+	wants := func(u *sortUnit) string {
+		switch a.By {
+		case "kind":
+			if k := sortKind(u.lead); k < len(sortKinds) {
+				return sortKinds[k].folder
+			}
+		case "month":
+			return sortDate(u).Format("2006-01")
+		case "year":
+			return sortDate(u).Format("2006")
+		default:
+			for i := range a.Groups {
+				if slices.ContainsFunc(u.paths, a.Groups[i].takes) {
+					return a.Groups[i].Folder
+				}
+			}
+		}
+		return a.Rest
+	}
+
 	targets := map[string]string{} // wanted folder name to its path
+	var along []string             // go only because of the name they share
 	taken, numbered := map[string]bool{}, 0
 	folders := map[string]bool{}
 	for _, u := range units {
@@ -306,29 +338,10 @@ func planSort(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer
 			}
 			continue
 		}
-		wanted := a.Rest
-		switch a.By {
-		case "kind":
-			if k := sortKind(u.lead); k < len(sortKinds) {
-				wanted = sortKinds[k].folder
-			}
-		case "month", "year":
-			when := sortDate(u)
-			wanted = when.Format("2006")
-			if a.By == "month" {
-				wanted = when.Format("2006-01")
-			}
-		default:
-			for i := range a.Groups {
-				if slices.ContainsFunc(u.paths, a.Groups[i].takes) {
-					wanted = a.Groups[i].Folder
-					break
-				}
-			}
-		}
+		wanted := wants(u)
 		if wanted == "" {
 			for _, path := range u.paths {
-				leave(path, "fits no folder")
+				leave(path, whyNoFolder)
 			}
 			continue
 		}
@@ -373,16 +386,35 @@ func planSort(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer
 			if filepath.Base(names[i]) != filepath.Base(path) {
 				c.Why, numbered = "numbered, the name was not free", numbered+1
 			}
+			if len(u.paths) > 1 && wants(&sortUnit{paths: []string{path}, lead: path}) != wanted {
+				along = append(along, path)
+			}
 			taken[names[i]] = true
 			plan.Changes = append(plan.Changes, c)
 		}
 	}
 
-	moved, into := 0, map[string]bool{}
+	moved, into, went := 0, map[string]bool{}, map[string]bool{}
 	for _, c := range plan.Changes {
 		if c.Do == jobMove {
 			moved++
 			into[filepath.Dir(c.To)] = true
+			stem, _ := splitName(filepath.Base(c.Path), false)
+			went[stem] = true
+		}
+	}
+	// what shares its name with one that moves is told, so that it can be asked for
+	for i, left := range plan.Left {
+		if stem, _ := splitName(filepath.Base(left.Path), false); left.Why == whyNoFolder && went[stem] {
+			plan.Left[i].Why = whyNamesake
+		}
+	}
+	if picked {
+		for _, entry := range entries {
+			path := filepath.Join(dir, entry.Name())
+			if stem, _ := splitName(entry.Name(), false); went[stem] && !entry.IsDir() && !slices.Contains(paths, path) {
+				leave(path, whyNamesake)
+			}
 		}
 	}
 	if moved == 0 {
@@ -399,6 +431,16 @@ func planSort(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer
 	plan.Says = fmt.Sprintf("%s %s into %s", counted(moved, "file", "files"), verb, counted(len(into), "folder", "folders"))
 	if numbered > 0 {
 		plan.Notes = append(plan.Notes, counted(numbered, "name is taken already, so a number is added", "names are taken already, so a number is added"))
+	}
+	if len(along) > 0 {
+		var some []string
+		for _, path := range along[:min(3, len(along))] {
+			some = append(some, noteFile(path))
+		}
+		if len(along) > 3 {
+			some = append(some, "...")
+		}
+		plan.Notes = append(plan.Notes, counted(len(along), "file goes along with another of the same name: ", "files go along with others of the same name: ")+strings.Join(some, ", "))
 	}
 	return jobAnswer{Plan: plan}, nil
 }

@@ -313,12 +313,26 @@ func leftText(plan *JobPlan, name func(path string) string) string {
 	return strings.Join(lines, "\n")
 }
 
+// noteFile stands for a file in a note. The person reads its name there, the model
+// the name that leads back to it. No path holds the sign around it.
+func noteFile(path string) string { return "\x00" + path + "\x00" }
+
+// noteText is a note with its files named by name.
+func noteText(note string, name func(path string) string) string {
+	parts := strings.Split(note, "\x00")
+	for i := 1; i < len(parts); i += 2 {
+		parts[i] = oneLine(name(parts[i]))
+	}
+	return strings.Join(parts, "")
+}
+
 // planText is what a model reads. Every file has a name in it that leads back to
 // that file alone. It is short whatever the size of the plan: every word of it
 // is paid for.
 func planText(plan *JobPlan, here jobHere) string {
 	lines := []string{"Plan " + plan.ID + ": " + plan.Says}
 	for _, note := range plan.Notes {
+		note = noteText(note, func(path string) string { return here.place(plan.Folder, path) })
 		lines = append(lines, "Note: "+strings.Replace(note, theseAreIn+strconv.Quote(shownName(plan.Folder)), theseAreIn+strconv.Quote(here.place(plan.Folder, plan.Folder)), 1))
 	}
 	for _, c := range plan.Changes[:min(8, len(plan.Changes))] {
@@ -357,7 +371,10 @@ func planView(plan *JobPlan) map[string]any {
 		label, to := row(plan, c)
 		rows = append(rows, map[string]string{"label": fit(label, 200), "from": "", "to": fit(to, 200)})
 	}
-	notes := slices.Clone(plan.Notes)
+	var notes []string
+	for _, note := range plan.Notes {
+		notes = append(notes, noteText(note, filepath.Base))
+	}
 	n := 0
 	for _, left := range plan.Left {
 		if left.Why != leftFolder { // nobody asked for the folders
