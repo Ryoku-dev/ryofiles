@@ -122,7 +122,10 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
   its tab, one line with a step for each folder and each a place to drop, `FindBar` the one bar at the
   foot and `Answer` the sheet it grows into. `lib/ask.js` reads what is typed.
   `lib/folio.js` holds every outline. The owner wants no panels, meters or
-  lists at the left. The right-click menu lies over the bar on purpose.
+  lists at the left unless the reader opens the sidebar (2026-12-26): it is
+  closed by default and `Config.sideOpen` and `sideShut` remember the choice.
+  `lib/side.js` says where each icon stands bare and as a row, and one item
+  travels between the two. The right-click menu lies over the bar on purpose.
 - The files: `Stage` holds two `Paper`s (a `Sheet` with its tab, bay and
   `Board`) and moves one into or out of the folder that was drawn on the other.
   `Board` places `FileTile`s by `lib/board.js`: tiles, list and days are three

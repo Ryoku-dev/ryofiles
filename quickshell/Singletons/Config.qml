@@ -8,6 +8,7 @@ import Quickshell
 import Lithic
 import "../lib/viewsize.js" as ViewSize
 import "../lib/places.js" as Places
+import "../lib/side.js" as Side
 
 QtObject {
     readonly property string version: "0.36.1"
@@ -51,6 +52,8 @@ QtObject {
         property bool autoUpdate: true
         property string searchScope: "here"
         property string sidebarIconColours: "wallpaper"
+        property bool sideOpen: false
+        property string sideShut: "[]"
         property string detailColumns: "name,type,size,modified"
         property string detailWidths: "{}"
         property string customPlaces: "[]"
@@ -98,6 +101,11 @@ QtObject {
             layout[name + "Changed"].connect(config._soon.restart);
         }
     }
+    // the side bar: open or bare icons, and its groups that are folded
+    readonly property bool sideOpen: layout.sideOpen
+    readonly property var sideShut: Side.shut(layout.sideShut)
+    function setSideOpen(open) { layout.sideOpen = !!open; }
+    function setSideShut(group, shut) { layout.sideShut = Side.toggled(layout.sideShut, group, shut); }
     readonly property var pinnedPlaces: Places.parse(layout.customPlaces)
     // the ways to look at a folder
     readonly property int tilesLayout: 0
