@@ -6,6 +6,27 @@
 # an unsafe lock path before flock(1) can follow it.
 set -uo pipefail
 
+# Everything after -- is a folder or file to show. The first launch passes it
+# on in the environment; a later one hands it to the running window instead.
+command=()
+while [ "$#" -gt 0 ] && [ "$1" != -- ]; do command+=("$1"); shift; done
+[ "$#" -gt 0 ] && shift
+
+usage="usage: ryofiles [FOLDER or FILE]
+  Opens a folder, or shows a file in its folder. An open window takes it in.
+  -h, --help    this text
+  --ask VERB    file jobs without a window; ryofiles --ask lists the verbs"
+case "${1:-}" in
+-h | --help) echo "$usage"; exit 0 ;;
+-*)
+	# asking for something this does not know must not put a window on the screen
+	if [ ! -e "$1" ]; then
+		printf 'ryofiles: unknown option %s\n%s\n' "$1" "$usage" >&2
+		exit 2
+	fi
+	;;
+esac
+
 runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 if [ ! -d "$runtime" ] || [ ! -O "$runtime" ]; then
 	echo "ryofiles: unsafe lock directory" >&2
@@ -18,11 +39,6 @@ if [ -L "$lock" ] || { [ -e "$lock" ] && [ ! -f "$lock" ]; }; then
 	exit 1
 fi
 
-# Everything after -- is a folder or file to show. The first launch passes it
-# on in the environment; a later one hands it to the running window instead.
-command=()
-while [ "$#" -gt 0 ] && [ "$1" != -- ]; do command+=("$1"); shift; done
-[ "$#" -gt 0 ] && shift
 target=""
 [ -n "${1:-}" ] && target="$(realpath -s -- "$1")"
 export RYOFILES_OPEN="$target"

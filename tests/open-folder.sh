@@ -40,6 +40,14 @@ seen() {
     return 1
 }
 
+# help and a wrong option answer in the terminal, and nothing is started
+for option in -h --help --hlep; do
+    env -i PATH="$PATH" ./ryoku-ryofiles-lock touch "$scratch/started" -- "$option" > "$scratch/said" 2>&1 && code=0 || code=$?
+    grep -q '^usage: ryofiles' "$scratch/said"
+    [ "$code" -eq "$([ "$option" = --hlep ] && echo 2 || echo 0)" ]
+    [ ! -e "$scratch/started" ]
+done
+
 launch "$scratch/home/one two" > "$scratch/log" 2>&1 &
 seen "At $scratch/home/one two tabs"
 launch "$scratch/home/three/alpha.txt"
