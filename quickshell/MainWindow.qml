@@ -2209,8 +2209,9 @@ DesignScope {
                 window.operationHistory = History.moveJob(window.operationHistory, direction, entry.id, next);
             } else if (result && result.code === "gone") window.operationHistory = History.moveJob(window.operationHistory, direction, entry.id, null);
             window._lateHistory.splice(0).forEach(window.record);
-            // also after a failure: part of it may have happened
-            window._land(entry.id, window.currentPath, good ? undo ? Job.back(moved) : moved : {}, []);
+            // Also after a failure: part of it may have happened. A Redo is a plan of
+            // its own and drawn like any other.
+            window._land(next.id || entry.id, window.currentPath, good ? undo ? Job.back(moved) : moved : {}, []);
             window.setNotice(result && result.said || message, !good && !stopped);
             window._holdError = window.noticeIsError; // the folder is listed again right now
             window._jobSaid = { id: next.id, words: window.notice };

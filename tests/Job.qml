@@ -194,6 +194,7 @@ ShellRoot {
                 wait(450);
                 Backend.jobChanged("RENAME2", "done");
                 wait(300);
+                compare(main.planView, null, "Redo is still drawn");
                 compare(main.operationHistory.undo.length, 1);
                 // put back from the bubble
                 Quickshell.execDetached(["sh", "-c", 'cd "$0" && mv "2026-05-01 harbour.jpg" IMG_1.jpg && mv "2026-05-02 harbour.jpg" IMG_2.jpg', home + "/A"]);
@@ -217,6 +218,38 @@ ShellRoot {
                 keyClick(Qt.Key_Z, Qt.ControlModifier);
                 tryVerify(() => here() === start, 5000, here());
                 wait(600);
+
+                // Redo is a new plan: it is drawn and it goes again, in every view.
+                // New files are seen after it.
+                for (const [layout, id, name] of [[Config.tilesLayout, "RENAME", "2026-05-01 harbour.jpg"], [Config.listLayout, "RENAME", "2026-05-01 harbour.jpg"],
+                                                  [Config.daysLayout, "RENAME", "2026-05-01 harbour.jpg"], [Config.tilesLayout, "SORT", "2026-05"]]) {
+                    const what = "Redo of " + id + " in " + layout;
+                    view(layout);
+                    plan(id);
+                    Quickshell.execDetached([backend, "apply", id]);
+                    wait(200);
+                    Backend.jobChanged(id, "done");
+                    tryVerify(() => main.job === null && here().includes(name), 5000, what);
+                    keyClick(Qt.Key_Z, Qt.ControlModifier);
+                    tryVerify(() => here().split(",").sort().join() === start.split(",").sort().join() && !main.undoBusy, 5000, here());
+                    wait(400);
+                    keyClick(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier);
+                    tryVerify(() => main.planView && main.planView.id === id + "2" && main.job !== null, 5000, what + " is not drawn");
+                    tryVerify(() => here().includes(name) && !main.undoBusy, 5000, what + ": " + here());
+                    wait(1200);
+                    compare(main.planView, null, what + " is still drawn");
+                    compare(main.shownFiles.length, id === "SORT" ? 5 : 8, what + ": " + here());
+                    Quickshell.execDetached(["touch", home + "/A/outside.txt"]);
+                    tryVerify(() => here().includes("outside.txt"), 3000, what + ": the folder is not followed");
+                    Quickshell.execDetached(["rm", home + "/A/outside.txt"]);
+                    tryVerify(() => !here().includes("outside.txt"), 3000);
+                    keyClick(Qt.Key_Z, Qt.ControlModifier);
+                    tryVerify(() => here().split(",").sort().join() === start.split(",").sort().join() && !main.undoBusy, 5000, here());
+                    main.operationHistory = { undo: [], redo: [] };
+                    wait(400);
+                }
+                view(Config.tilesLayout);
+                tryVerify(() => here() === start);
 
                 // Another one that is done before the folder is read again takes the
                 // drawing of the first along.

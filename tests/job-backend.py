@@ -77,6 +77,27 @@ def reply(request, result):
     say((json.dumps({"id": request["id"], "ok": True, "result": result}) + "\n").encode())
 
 
+def again(request):
+    """Redo as the real one does it: a new plan that is told of like any other."""
+    old, new = view(request["name"]), request["name"] + "2"
+
+    def tell(state):
+        with open(os.path.join(views, new + ".tmp"), "w", encoding="utf-8") as f:
+            json.dump(dict(old, id=new, state=state), f)
+        os.replace(os.path.join(views, new + ".tmp"), os.path.join(views, new + ".json"))
+        say((json.dumps({"id": 0, "event": "job", "job": new, "state": state}) + "\n").encode())
+
+    tell("planned")
+    time.sleep(1.5 if request["name"] == "PART" else 0.4)
+    tell("running")
+    apply(old)
+    if request["name"] == "PART":  # stopped after one of two
+        reply(request, {"ok": False, "code": "failed", "said": "Stopped. 1 smaller copy made", "id": new})
+    else:
+        reply(request, {"ok": True, "code": "", "said": "Done again", "id": new})
+    tell("done")
+
+
 killed = False  # asked for a second time it is
 for line in sys.stdin.buffer:
     request = json.loads(line)
@@ -108,15 +129,6 @@ for line in sys.stdin.buffer:
         apply(view(request["name"]), back=True)
         reply(request, {"ok": True, "code": "", "said": "Put back", "undone": len(view(request["name"])["marks"])})
     elif cmd == "jobAgain":
-        again = request["name"] + "2"
-        if request["name"] == "PART":  # stopped after one of two
-            time.sleep(1.5)
-        apply(view(request["name"]))
-        with open(os.path.join(views, again + ".json"), "w", encoding="utf-8") as f:
-            json.dump(dict(view(request["name"]), id=again), f)
-        if request["name"] == "PART":
-            reply(request, {"ok": False, "code": "failed", "said": "Stopped. 1 smaller copy made", "id": again})
-        else:
-            reply(request, {"ok": True, "code": "", "said": "Done again", "id": again})
+        threading.Thread(target=again, args=(request,), daemon=True).start()
 real.stdin.close()
 real.wait()
