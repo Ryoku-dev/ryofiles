@@ -1,0 +1,203 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Loaded only in the disposable checkout made by job.sh.
+import QtQuick
+import QtTest
+import Quickshell
+import Ryoku.Ui.Singletons
+import "Singletons"
+
+ShellRoot {
+    FloatingWindow {
+        implicitWidth: 1280
+        implicitHeight: 800
+        MainWindow {
+            id: main
+            anchors.fill: parent
+        }
+        // the longest the window stood still while a drawing came
+        FrameAnimation { id: frames; property real stood: 0; property bool counting: false; running: true; onTriggered: if (counting) stood = Math.max(stood, frameTime) }
+
+        TestCase {
+            when: main.usingBackend && main.shownFiles.length === 8
+
+            property var stage
+            readonly property string home: Quickshell.env("HOME")
+            readonly property string backend: Quickshell.shellDir + "/../backend/ryofiles-backend"
+            function here() { return main.shownFiles.map(file => file.name).join(); }
+            function tile(name) { const board = stage.board; return board.itemAtIndex(board.indexOf(main.currentPath + "/" + name)); }
+            function heads() { return stage.board.plan.heads.map(head => head.title).join(); }
+            function at(name) { return main.shownFiles.findIndex(file => file.name === name); }
+            function plan(id) {
+                Backend.jobChanged(id, "planned");
+                tryVerify(() => main.planView && main.planView.id === id && main.job !== null, 5000, "no drawing for " + id);
+                wait(450);
+            }
+            function gone(id) {
+                Backend.jobChanged(id, "gone");
+                tryVerify(() => main.job === null);
+                wait(350);
+            }
+            function view(layout) { main.chooseView(layout); wait(450); }
+
+            function test_job() {
+                stage = findChild(main, "stage");
+                main.Window.window.requestActivate();
+                tryCompare(main.Window.window, "active", true);
+                wait(600);
+                const start = here();
+
+                // 1. The button tells where the reader is, and the plan that
+                // comes of it is drawn: new names over the old ones.
+                mouseClick(findChild(main, "askButton"));
+                tryVerify(() => main.job !== null);
+                wait(450);
+                compare(here(), start);
+                compare(tile("IMG_1.jpg").fresh, "2026-05-01 harbour.jpg");
+                compare(tile("IMG_1.jpg").under, "IMG_1.jpg");
+                verify(tile("notes.txt").pale && !tile("IMG_2.jpg").pale);
+                const context = main.askContext();
+                compare(context.path, home + "/A");
+                compare(context.mode, "draws");
+                verify(context.box[2] > 0 && context.box[0] >= 0);
+                gone("ASKED");
+                compare(tile("IMG_1.jpg").fresh, "");
+                verify(!tile("notes.txt").pale);
+
+                // 2. Every kind of plan, in tiles, list and days.
+                for (const layout of [Config.tilesLayout, Config.listLayout, Config.daysLayout]) {
+                    view(layout);
+                    const plain = here();
+                    plan("RENAME");
+                    compare(here(), plain);
+                    compare(tile("IMG_2.jpg").fresh, "2026-05-02 harbour.jpg");
+                    gone("RENAME");
+
+                    plan("SORT");
+                    compare(heads(), ["2026-05", "Old", I18n.tr("Stays here")].join());
+                    verify(at("IMG_1.jpg") === 0 && at("notes.txt") === 3 && main.shownFiles.length === 8, here());
+                    verify(tile("Old").pale);
+                    // the keys walk the order of the sheet
+                    main.selectedPaths = [];
+                    main.moveCursor("home", false);
+                    compare(main.selectedPaths[0], home + "/A/IMG_1.jpg");
+                    main.selectedPaths = [];
+                    gone("SORT");
+                    compare(here(), plain);
+
+                    plan("TRASH");
+                    compare(heads(), [I18n.tr("To the Trash"), I18n.tr("Stays here")].join());
+                    verify(tile("notes.txt").goes && tile("notes.txt").mark === "trash");
+                    compare(tile("copy.pdf").said, I18n.tr("the same as report.pdf"));
+                    compare(tile("report.pdf").said, I18n.tr("stays"));
+                    verify(!tile("report.pdf").goes && !tile("report.pdf").pale);
+                    compare(at("copy.pdf"), at("report.pdf") + 1);
+                    gone("TRASH");
+                    compare(tile("notes.txt").mark, "");
+
+                    plan("SMALL");
+                    compare(tile("film.mp4").said, "+ film smaller.mp4");
+                    compare(tile("film.mp4").limit, I18n.tr("at most 10 MB"));
+                    verify(tile("film.mp4").made && tile("notes.txt").pale);
+                    gone("SMALL");
+                }
+                view(Config.tilesLayout);
+                // the old name lies under the new one, also where a script sits low
+                plan("RENAME");
+                const named = tile("IMG_1.jpg"), name = findChild(named, "tileName"), old = findChild(named, "tileSaid");
+                const words = old.mapToItem(named, 0, 0).y;
+                verify(words >= name.y + name.baselineOffset + 1, words + " over " + (name.y + name.baselineOffset));
+                gone("RENAME");
+                // right to left begins at the right
+                verify(I18n.rtl ? tile("IMG_1.jpg").x > tile("IMG_2.jpg").x : tile("IMG_1.jpg").x < tile("IMG_2.jpg").x);
+
+                // 3. Escape says no to the bubble.
+                plan("SORT");
+                keyClick(Qt.Key_Escape);
+                tryVerify(() => main.job === null);
+                wait(300);
+
+                // 4. Elsewhere the drawing is not there, and it is when the reader
+                // comes back. A plan for another folder takes the window there.
+                plan("RENAME");
+                main.navigate(home + "/B");
+                tryVerify(() => main.currentPath === home + "/B" && main.job === null);
+                main.navigate(home + "/A");
+                tryVerify(() => main.job !== null);
+                gone("RENAME");
+                plan("THERE");
+                compare(main.currentPath, home + "/B");
+                gone("THERE");
+                main.navigate(home + "/A");
+                tryVerify(() => here() === start);
+                wait(600);
+
+                // 5. Done: the same tiles glide to the new names, chosen, and one
+                // Undo takes it back. Redo does it again.
+                plan("RENAME");
+                const kept = tile("IMG_1.jpg");
+                Quickshell.execDetached([backend, "apply", "RENAME"]);
+                Backend.jobChanged("RENAME", "running");
+                wait(400);
+                Backend.jobChanged("RENAME", "done");
+                tryVerify(() => main.job === null && here().includes("2026-05-01 harbour.jpg"), 5000, here());
+                wait(450);
+                verify(tile("2026-05-01 harbour.jpg") === kept, "the tile was made anew");
+                compare(main.selectedPaths.length, 2);
+                verify(main.notice !== "" && main.noticeUndo, main.notice);
+                compare(main.undoLabel, I18n.tr("Undo Rename"));
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => here() === start, 5000, here());
+                wait(450);
+                compare(main.redoLabel, I18n.tr("Redo Rename"));
+                // the event that follows one's own undo counts once
+                Backend.jobChanged("RENAME", "back");
+                wait(300);
+                compare(main.operationHistory.redo.length, 1);
+                compare(main.operationHistory.undo.length, 0);
+                keyClick(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier);
+                tryVerify(() => here().includes("2026-05-02 harbour.jpg"), 5000, here());
+                wait(450);
+                Backend.jobChanged("RENAME2", "done");
+                wait(300);
+                compare(main.operationHistory.undo.length, 1);
+                // put back from the bubble
+                Quickshell.execDetached(["sh", "-c", 'cd "$0" && mv "2026-05-01 harbour.jpg" IMG_1.jpg && mv "2026-05-02 harbour.jpg" IMG_2.jpg', home + "/A"]);
+                wait(100);
+                Backend.jobChanged("RENAME2", "back");
+                tryVerify(() => here() === start, 5000, here());
+                compare(main.operationHistory.undo.length, 0);
+                compare(main.operationHistory.redo.length, 1);
+                wait(600);
+
+                // 6. A sort that is done leaves its folders chosen.
+                plan("SORT");
+                Quickshell.execDetached([backend, "apply", "SORT"]);
+                wait(200);
+                Backend.jobChanged("SORT", "done");
+                tryVerify(() => main.job === null && main.shownFiles.length === 5, 5000, here());
+                tryVerify(() => main.selectedPaths.length === 2, 5000, main.selectedPaths.join());
+                compare(main.undoLabel, I18n.tr("Undo Move"));
+                keyClick(Qt.Key_Z, Qt.ControlModifier);
+                tryVerify(() => here() === start, 5000, here());
+                wait(600);
+
+                // 7. 1500 files, without the window standing still.
+                main.navigate(home + "/Big");
+                tryVerify(() => main.shownFiles.length === 1500, 10000);
+                wait(1500);
+                for (const id of ["BIG", "BIGSORT"]) {
+                    frames.stood = 0;
+                    frames.counting = true;
+                    plan(id);
+                    frames.counting = false;
+                    console.log(id + " stood still at most " + Math.round(frames.stood * 1000) + " ms");
+                    verify(frames.stood < 0.5, "the window stood still for " + frames.stood + " s");
+                    gone(id);
+                }
+                console.log("Job passed, right to left " + I18n.rtl);
+            }
+        }
+    }
+}

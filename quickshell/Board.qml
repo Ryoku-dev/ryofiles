@@ -30,12 +30,19 @@ Flickable {
     property var signs: ({})
     function _sign(entry) { return board.places ? "" : Git.markOf(board.signs, entry.name); }
     // a second line under the tiles takes room, and they move to make it
-    readonly property bool saying: {
+    // how many caption lines: a smaller copy has its name and its limit
+    readonly property int saying: {
         const marks = board.drawn ? board.drawn.marks : null;
-        return !!marks && Object.keys(marks).some(path => marks[path].fresh || board._said(marks[path]));
+        if (!marks) return 0;
+        let lines = 0;
+        for (const path in marks) {
+            if (marks[path].do === "make") return 2;
+            if (!lines && (marks[path].fresh || board._said(marks[path]))) lines = 1;
+        }
+        return lines;
     }
     function _said(mark) {
-        if (mark.do === "make") return "+ " + mark.name + (mark.note ? ", " + I18n.tr(mark.note) : "");
+        if (mark.do === "make") return "+ " + mark.name;
         const words = [];
         if (mark.stays) words.push(I18n.tr("stays"));
         if (mark.under) words.push(I18n.tr("in %1").arg(mark.under));
@@ -47,6 +54,7 @@ Flickable {
         tile.fresh = mark ? mark.fresh || "" : "";
         tile.said = mark && !board.places ? board._said(mark) : "";
         tile.made = !!mark && mark.do === "make";
+        tile.limit = tile.made && !board.places && mark.note ? I18n.tr(mark.note) : ""
         tile.goes = !!mark && mark.do === "trash";
         tile.pale = !!board.drawn && !!board.drawn.pale[path];
     }
@@ -89,7 +97,7 @@ Flickable {
         const look = {
             // the months on the scroll bar need the last pixels
             width: board.width - 4, inset: 20, gap: 16, tall: 122 * z, tallest: 158 * z, least: 9.2 * m.labelSize, top: 18,
-            name: 6, foot: 8 + m.labelLine + (board.places || board.saying ? m.captionLine : 0), between: 14, head: 30, after: 2, label: m.labelLine,
+            name: 6, foot: 8 + m.labelLine + m.captionLine * (board.places ? 1 : board.saying), between: 14, head: 30, after: 2, label: m.labelLine,
             line: Math.round(36 * l), step: Math.round(36 * l) + 1, thumb: [32 * l, 24 * l], across: board.twice ? 2 : 1,
             facts: board.slim ? 0 : board.narrow ? 160 : board.brief ? 260 : 370
         };
@@ -541,7 +549,8 @@ Flickable {
                 active: !!head.modelData.isNew
                 anchors.left: parent.right
                 anchors.leftMargin: 8
-                anchors.baseline: parent.baseline
+                // on the baseline of the heading
+                y: item ? head.baselineOffset - item.baselineOffset : 0
                 sourceComponent: Label { text: I18n.tr("New"); typeRole: "caption"; ink: Tone.accent }
             }
         }
