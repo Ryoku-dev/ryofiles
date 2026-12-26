@@ -43,7 +43,7 @@ type JobShowItem struct {
 	Target string `json:"target"` // the whole path, for `ask open`
 }
 
-var jobTools = []jobTool{renameTool, smallerTool, sortTool}
+var jobTools = []jobTool{renameTool, smallerTool, sortTool, spaceTool, trashTool}
 
 const jobFilesSay = "Names in the folder, patterns like *.jpg, or whole paths"
 
@@ -128,7 +128,10 @@ func row(plan *JobPlan, c JobChange) (label, to string) {
 	case jobMove:
 		to, _ = filepath.Rel(plan.Folder, c.To)
 	case jobTrash:
-		to = "Trash"
+		// what stays behind, or what a folder holds
+		if to = "Trash"; c.Why != "" {
+			to += ", " + c.Why
+		}
 	case jobMake:
 		to = filepath.Base(c.To)
 		if c.Most > 0 {
