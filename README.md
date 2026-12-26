@@ -265,6 +265,7 @@ when changing code instead of launching from the app menu.
 | Enter | Open; in the drawer, write in a text or enlarge a picture |
 | Ctrl+S | In the drawer: save the text |
 | Ctrl+I | Show or hide the details panel |
+| F9 | Expand or close the sidebar |
 | Ctrl+1 / Ctrl+2 / Ctrl+3 / Ctrl+4 | Tiles, List, By day, Details |
 | Ctrl+Scroll up / Ctrl+Scroll down | Increase / decrease item size |
 | Ctrl+A | Select all visible items |

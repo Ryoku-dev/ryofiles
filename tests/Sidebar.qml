@@ -1,0 +1,204 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Loaded only in the disposable checkout made by sidebar.sh.
+import QtQuick
+import QtTest
+import Quickshell
+import "Singletons"
+
+ShellRoot {
+    FloatingWindow {
+        implicitWidth: 1280
+        implicitHeight: 800
+        MainWindow {
+            id: main
+            anchors.fill: parent
+        }
+
+        TestCase {
+            when: main.usingBackend && main.devices.length > 0 && main.shownFiles.length > 0
+            property var bar
+            readonly property string home: Quickshell.env("HOME")
+
+            function part(name) { return findChild(bar, name); }
+            function row(name) { return findChild(bar, "place-" + name); }
+            function there(item) { return item.mapToItem(bar, 0, 0); }
+            function settled(open) { tryCompare(bar, "fold", open ? 1 : 0); wait(350); }
+
+            function test_sidebar() {
+                bar = findChild(main, "ryofilesSidebar");
+                const phase = Quickshell.env("SIDEBAR_PHASE");
+                if (phase !== "damaged" && phase !== "unknown") {
+                    main.navigate(home + "/Documents");
+                    tryCompare(main, "currentPath", home + "/Documents");
+                }
+                this["run_" + phase]();
+                Config.settle();
+                console.log("Sidebar " + phase + " passed");
+                Qt.quit();
+            }
+
+            // the icons, as they always were
+            function bare() {
+                compare(bar.open, false);
+                compare(bar.width, 38);
+                compare(there(row("~")).y, 0);
+                compare(there(row("~/Videos")).y, 220);
+                compare(row("~").width, 38);
+                compare(row("~").height, 38);
+                verify(!part("group-places").visible);
+                verify(!row("today").visible);
+                verify(row("today").activeFocusOnTab === undefined || !row("today").enabled);
+                compare(there(part("trashPlace")).y, bar.height - 38);
+                compare(there(part("newTabButton")).y, bar.height - 82);
+                compare(there(part("sideToggle")).y, bar.height - 126);
+            }
+
+            function run_first() {
+                bare();
+                const stage = findChild(main, "stage"), ask = findChild(main, "askButton");
+                const before = { sheet: stage.place.x, width: stage.place.width, ask: ask.mapToItem(null, 0, 0).x };
+
+                // the switch at the edge
+                mouseClick(part("sideToggle"));
+                settled(true);
+                compare(bar.width, FrameMetrics.sideWidth);
+                compare(Config.sideOpen, true);
+                compare(stage.place.x, before.sheet + FrameMetrics.sideWidth - 38);
+                compare(stage.place.x + stage.place.width, before.sheet + before.width, "the right edge stays");
+                compare(ask.mapToItem(null, 0, 0).x, before.ask, "the Ask button stays");
+                const order = ["group-places", "place-~", "place-~/Downloads", "place-~/Pictures", "place-~/Documents", "place-~/Videos",
+                    "group-remote", "place-/mnt", "group-recent", "place-today", "place-", "group-devices", "deviceRow"].map(part);
+                for (let i = 1; i < order.length; i++) verify(there(order[i]).y > there(order[i - 1]).y, order[i].objectName + " comes after " + order[i - 1].objectName);
+                order.forEach(item => verify(item.visible && item.opacity === 1, item.objectName + " shows"));
+                // no two rows share a line
+                for (let i = 1; i < order.length; i++) verify(there(order[i]).y >= there(order[i - 1]).y + order[i - 1].height, order[i].objectName + " stands clear");
+
+                // Tab and the arrows go by what the eye sees
+                part("group-places").forceActiveFocus(Qt.TabFocusReason);
+                for (let i = 1; i < order.length; i++) {
+                    keyClick(i % 2 ? Qt.Key_Down : Qt.Key_Tab);
+                    verify(order[i].activeFocus, order[i].objectName + " has the keys");
+                }
+                keyClick(Qt.Key_Backtab, Qt.ShiftModifier);
+                verify(part("group-devices").activeFocus);
+
+                // Left folds the group from any of its rows, Right unfolds it
+                row("~/Pictures").forceActiveFocus(Qt.TabFocusReason);
+                keyClick(Qt.Key_Left);
+                verify(part("group-places").activeFocus);
+                tryCompare(row("~/Pictures"), "visible", false);
+                verify(row("~/Documents").visible, "the open folder keeps its row");
+                keyClick(Qt.Key_Right);
+                tryCompare(row("~/Pictures"), "opacity", 1);
+                // the press that folds a group unfolds it again
+                mouseClick(part("group-places"));
+                tryCompare(row("~/Pictures"), "visible", false);
+                mouseClick(part("group-places"));
+                tryCompare(row("~/Pictures"), "opacity", 1);
+                mouseClick(part("group-recent"));
+                tryCompare(row("today"), "visible", false);
+                compare(Config.sideShut.join(), "recent");
+
+                // the key, also while a name is typed into the bar, which keeps it
+                const field = findChild(main, "searchField");
+                field.forceActiveFocus();
+                keyClick(Qt.Key_F9);
+                settled(false);
+                verify(field.activeFocus && field.text === "");
+                bare();
+                compare(stage.place.x, before.sheet);
+                keyClick(Qt.Key_F9);
+                settled(true);
+                // the menu says what it would do
+                const menu = findChild(main, "viewMenuItems");
+                compare(menu.items.find(item => item.menuAction === "toggleSide").label, "Close sidebar");
+                // it is stored as it is left: open, with Recent folded
+            }
+
+            // a new start
+            function run_kept() {
+                compare(bar.open, true);
+                compare(bar.width, FrameMetrics.sideWidth, "it is there at once, with no move");
+                compare(Config.sideShut.join(), "recent");
+                verify(!row("today").visible);
+                verify(row("~").visible);
+
+                // places
+                mouseClick(row("~/Pictures"));
+                tryCompare(main, "currentPath", home + "/Pictures");
+                compare(bar.open, true);
+                bar.pin(home + "/A folder with a very long name that no side bar has room for");
+                const pin = row(home + "/A folder with a very long name that no side bar has room for");
+                verify(pin !== null);
+                tryCompare(pin, "opacity", 1);
+                verify(pin.shortened && there(pin).x + pin.width <= FrameMetrics.sideWidth);
+
+                // drives: a stick with its buttons, and one that goes
+                const disk = main.devices.slice();
+                const stick = { name: "HOLIDAY", label: "HOLIDAY", device: "/dev/sdz1", drive: "/dev/sdz", path: "/run/media/me/HOLIDAY", mounted: true, removable: true, unmountable: true, free: "12.4 GB", size: "31 GB", kind: "partition" };
+                const same = row("~");
+                main.devices = disk.concat(stick);
+                compare(row("~"), same, "a new drive builds no place anew");
+                const all = [];
+                (function walk(item) { if (item.objectName === "deviceRow") all.push(item); for (const child of item.children) walk(child); })(bar);
+                compare(all.length, disk.length + 1);
+                const last = all.find(item => item.device.device === "/dev/sdz1");
+                tryCompare(last, "opacity", 1);
+                let gone = "";
+                bar.unmountRequested.connect(device => gone = device.device);
+                main.devicesBusy = true; // so that the window itself does nothing
+                mouseClick(findChild(last, "deviceUnmount"));
+                compare(gone, "/dev/sdz1");
+                compare(main.currentPath, home + "/Pictures", "the button is not the row");
+                mouseClick(findChild(last, "deviceEject"));
+                const eject = findChild(main, "ejectConfirm");
+                tryVerify(() => eject.opened);
+                keyClick(Qt.Key_Escape);
+                tryVerify(() => !eject.visible);
+                main.devicesBusy = false;
+                main.devices = disk;
+
+                // a narrow window: icons, and the side bar over the files for one pick
+                const stage = findChild(main, "stage");
+                main.Window.window.width = 900;
+                tryVerify(() => main.width === 900);
+                tryCompare(bar, "open", false);
+                tryCompare(bar, "width", 38);
+                const sheet = stage.place.x;
+                wait(200); // a key in the frame that changes the window's size is lost
+                keyClick(Qt.Key_F9);
+                settled(true);
+                compare(bar.width, FrameMetrics.sideWidth);
+                compare(stage.place.x, sheet, "nothing moves under it");
+                keyClick(Qt.Key_Escape);
+                settled(false);
+                compare(main.currentPath, home + "/Pictures", "Escape only put it away");
+                mouseClick(part("sideToggle"));
+                settled(true);
+                mouseClick(main, 700, 400);
+                settled(false);
+                mouseClick(part("sideToggle"));
+                settled(true);
+                mouseClick(row("~/Documents"));
+                tryCompare(main, "currentPath", home + "/Documents");
+                settled(false);
+                compare(Config.sideOpen, true, "none of that is the reader's choice");
+                main.Window.window.width = 1280;
+                tryVerify(() => main.width === 1280);
+                compare(bar.open, true);
+                Config.unpinPlace(home + "/A folder with a very long name that no side bar has room for");
+                mouseClick(part("sideToggle"));
+                settled(false);
+            }
+
+            // closed is remembered as well; files from before, damaged ones and
+            // ones with words nobody knows open closed
+            function run_closed() { bare(); }
+            function run_before() { bare(); compare(Config.showHidden, true, "the rest of the file is read"); }
+            function run_damaged() { bare(); wait(700); }
+            function run_unknown() { bare(); compare(Config.sideShut.length, 0); wait(700); }
+        }
+    }
+}

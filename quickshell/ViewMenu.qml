@@ -19,6 +19,7 @@ Popover {
     signal sortBy(string key)
     signal toggleHidden()
     signal togglePreview()
+    signal toggleSide()
     signal refresh()
     signal undo()
     signal redo()
@@ -30,6 +31,7 @@ Popover {
     property bool sortAscending: true
     property bool showHidden: false
     property bool showPreview: false
+    property bool sideOpen: false
     property bool canUndo: false
     property bool canRedo: false
     property string undoLabel: I18n.tr("Undo")
@@ -95,6 +97,11 @@ Popover {
             glyph: popup.showHidden ? "check" : "",
             shortcut: "Ctrl+H",
             menuAction: "toggleHidden"
+        }, {
+            label: popup.sideOpen ? I18n.tr("Close sidebar") : I18n.tr("Expand sidebar"),
+            glyph: "side_navigation",
+            shortcut: "F9",
+            menuAction: "toggleSide"
         }, {
             label: I18n.tr("Details panel"),
             glyph: popup.showPreview ? "check" : "",
@@ -166,6 +173,9 @@ Popover {
             } else if (item.menuAction === "toggleHidden") {
                 popup.close();
                 popup.toggleHidden();
+            } else if (item.menuAction === "toggleSide") {
+                popup.close();
+                popup.toggleSide();
             } else if (item.menuAction === "togglePreview") {
                 popup.close();
                 popup.togglePreview();

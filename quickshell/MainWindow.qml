@@ -67,6 +67,16 @@ DesignScope {
     // Below this the details panel gives its room to the files.
     readonly property bool isCompact: width < FrameMetrics.compactMax
 
+    // The side bar. In a narrow window it lies over the files for one pick, and
+    // that is never taken for the reader's choice.
+    property bool sideOver: false
+    onIsCompactChanged: window.sideOver = false
+    readonly property bool sideOpen: window.isCompact ? window.sideOver : Config.sideOpen
+    function toggleSide() {
+        if (window.isCompact) window.sideOver = !window.sideOver;
+        else Config.setSideOpen(!Config.sideOpen);
+    }
+
     // A design fixture, no longer rendered. A failed read leaves the pane
     // empty with a notice, so sample rows can never be mistaken for files.
     // The block stays because a backend test guards these sentinel paths.
@@ -4010,15 +4020,20 @@ DesignScope {
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            width: window.railWidth
+            width: window.railWidth + (FrameMetrics.sideWidth - window.railWidth) * fold
+            z: over ? 5 : 0
+            open: window.sideOpen
+            fold: sideAt.value / 1000
+            over: window.isCompact
             stage: window
             transfer: fileDrag
             currentPath: window.currentPath
             recent: window.recentDate
             devices: window.devices
-            onNavigate: path => window.navigate(path)
-            onNewTabRequested: path => window.newTab(path)
-            onRecentRequested: date => window.showRecent(date)
+            onToggled: window.toggleSide()
+            onNavigate: path => { window.sideOver = false; window.navigate(path); }
+            onNewTabRequested: path => { window.sideOver = false; window.newTab(path); }
+            onRecentRequested: date => { window.sideOver = false; window.showRecent(date); }
             onContextMenuOpened: window.closeOtherMenus()
             onMountRequested: device => window.mountDevice(device)
             onMountPromptRequested: device => window.requestMountDevice(device)
@@ -4026,10 +4041,24 @@ DesignScope {
             onEjectRequested: device => window.requestEjectDevice(device)
         }
 
+        Glide { id: sideAt; frame: window.width; target: window.sideOpen ? 1000 : 0 }
+        // a press beside a side bar that lies over the files puts it away
+        MouseArea {
+            anchors.fill: parent
+            anchors.margins: -window.windowPadding
+            z: 4.9
+            enabled: window.sideOver
+            visible: enabled
+            acceptedButtons: Qt.AllButtons
+            hoverEnabled: true
+            onPressed: window.sideOver = false
+            onWheel: event => event.accepted = true
+        }
+
         Spine {
             id: spine
-            anchors.left: placesSidebar.right
-            anchors.leftMargin: window.gap
+            anchors.left: parent.left
+            anchors.leftMargin: frame.sideRoom + window.gap
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             width: window.spineWidth
@@ -4048,7 +4077,11 @@ DesignScope {
 
         // Where the open folder lies when nothing moves. Everything that opens
         // or closes beside it changes this, and the sheet travels there.
-        readonly property real start: window.railWidth + window.gap + window.spineWidth + window.gap
+        readonly property real start: beside(window.sideOpen && !window.isCompact ? FrameMetrics.sideWidth : window.railWidth)
+        // and where it is by now, for what goes along with the side bar
+        readonly property real sideRoom: window.isCompact ? window.railWidth : placesSidebar.width
+        readonly property real begins: beside(sideRoom)
+        function beside(side) { return side + window.gap + window.spineWidth + window.gap; }
         readonly property real panelRoom: window.panelShown && !window.drawerOver ? window.drawerWidth + window.gap : 0
         readonly property rect place: Qt.rect(I18n.rtl ? panelRoom : start, 0, Math.max(60, width - start - panelRoom), height)
 
@@ -4107,8 +4140,8 @@ DesignScope {
                 id: home
                 // It keeps its place while a sheet grows out of it. Nothing stands
                 // beside it, so it has one width and is not built anew on the way back.
-                Binding { target: home; when: window.overview && !stage.fromHome; restoreMode: Binding.RestoreNone; property: "x"; value: I18n.rtl ? 0 : frame.start }
-                Binding { target: home; when: window.overview && !stage.fromHome; restoreMode: Binding.RestoreNone; property: "width"; value: Math.max(60, frame.width - frame.start) }
+                Binding { target: home; when: window.overview && !stage.fromHome; restoreMode: Binding.RestoreNone; property: "x"; value: I18n.rtl ? 0 : frame.begins }
+                Binding { target: home; when: window.overview && !stage.fromHome; restoreMode: Binding.RestoreNone; property: "width"; value: Math.max(60, frame.width - frame.begins) }
                 height: frame.place.height
                 root: window.homePath
                 entries: window.overview ? window.files : []
@@ -4317,7 +4350,7 @@ DesignScope {
         // ── the way to it, beside the sheet's tab ──
         PathStrip {
             id: pathStrip
-            readonly property real from: frame.start + FrameMetrics.tabWidth(window.width) + window.lid + 2
+            readonly property real from: frame.begins + FrameMetrics.tabWidth(window.width) + window.lid + 2
             readonly property real to: keepResults.edge - (keepResults.visible ? keepResults.width + 8 : 0)
             x: I18n.rtl ? frame.width - to : from
             width: Math.max(0, to - from)
@@ -4444,6 +4477,8 @@ DesignScope {
                     onSortOrder: ascending => Config.setSortAscending(ascending)
                     onToggleHidden: window.toggleHiddenFiles()
                     onTogglePreview: window.togglePreviewPane()
+                    sideOpen: window.sideOpen
+                    onToggleSide: window.toggleSide()
                     onRefresh: window.refreshFolder()
                     onUndo: window.undo()
                     onRedo: window.redo()
@@ -5051,6 +5086,12 @@ DesignScope {
         onActivated: window.toggleHiddenFiles()
     }
     Shortcut {
+        sequence: "F9"
+        context: Qt.WindowShortcut
+        enabled: !window.dialogVisible && !fileDrag.active && !selectionBox.tracking
+        onActivated: window.toggleSide()
+    }
+    Shortcut {
         sequence: "Ctrl+I"
         context: Qt.WindowShortcut
         enabled: window.fileShortcutsEnabled
@@ -5253,6 +5294,10 @@ DesignScope {
             }
             if (fileDrag.active) {
                 fileDrag.cancel();
+                return;
+            }
+            if (window.sideOver) {
+                window.sideOver = false;
                 return;
             }
             if (findBar.searchField.activeFocus) {
