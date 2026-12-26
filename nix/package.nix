@@ -39,6 +39,7 @@ let
   ffmpeg = lib.getExe' ffmpeg-headless "ffmpeg";
   ffprobe = lib.getExe' ffmpeg-headless "ffprobe";
   pdftoppm = lib.getExe' poppler-utils "pdftoppm";
+  pdftotext = lib.getExe' poppler-utils "pdftotext";
   bsdtar = lib.getExe' libarchive "bsdtar";
   bsdcat = lib.getExe' libarchive "bsdcat";
   git = lib.getExe' gitMinimal "git";
@@ -94,6 +95,7 @@ let
       "-X ${pkg}.ffmpegBin=${ffmpeg}"
       "-X ${pkg}.ffprobeBin=${ffprobe}"
       "-X ${pkg}.pdftoppmBin=${pdftoppm}"
+      "-X ${pkg}.pdftotextBin=${pdftotext}"
       "-X ${pkg}.bsdtarBin=${bsdtar}"
       "-X ${pkg}.bsdcatBin=${bsdcat}"
       "-X ${pkg}.gitBin=${git}"

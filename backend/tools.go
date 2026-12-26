@@ -17,8 +17,10 @@ var (
 	ffprobeBin  = "/usr/bin/ffprobe"
 	pdftoppmBin = "/usr/bin/pdftoppm"
 	bsdtarBin   = "/usr/bin/bsdtar"
-	bsdcatBin   = "/usr/bin/bsdcat"
-	gitBin      = "/usr/bin/git"
+	// files_find reads PDFs with it; poppler brings it, as pdftoppm.
+	pdftotextBin = "/usr/bin/pdftotext"
+	bsdcatBin    = "/usr/bin/bsdcat"
+	gitBin       = "/usr/bin/git"
 	// OB-018: gio is pinned like lsblk and the decoders.
 	gioBin = "/usr/bin/gio"
 	// Ghostscript makes PDFs smaller. It is not a dependency of the package, so
@@ -53,6 +55,8 @@ func decoderPath(tool string) string {
 		return ffprobeBin
 	case "pdftoppm":
 		return pdftoppmBin
+	case "pdftotext":
+		return pdftotextBin
 	case "bsdtar":
 		return bsdtarBin
 	case "bsdcat":

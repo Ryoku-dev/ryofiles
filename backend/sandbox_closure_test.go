@@ -61,7 +61,7 @@ func TestSandboxStoreBindsEmptyWithoutClosure(t *testing.T) {
 
 func TestDecoderPathOnlyKnowsPinnedDecoders(t *testing.T) {
 	if decoderPath("ffmpeg") != ffmpegBin || decoderPath("ffprobe") != ffprobeBin ||
-		decoderPath("pdftoppm") != pdftoppmBin {
+		decoderPath("pdftoppm") != pdftoppmBin || decoderPath("pdftotext") != pdftotextBin {
 		t.Fatal("decoder paths are not the pinned binaries")
 	}
 	for _, tool := range []string{"", "sh", "bash", "/usr/bin/ffmpeg", "../ffmpeg"} {
