@@ -245,6 +245,21 @@ ShellRoot {
                 verify(!Backend.thumbnailReady(photo, 288));
                 tryVerify(() => main.lastListingId > listing);
 
+                // Ask page: documents stay shut until the switch is set, and the
+                // backend's file is what counts, not the window.
+                settingsWin.openTab(4);
+                const askToggle = findChild(settingsWin, "askDocumentsToggle");
+                verify(askToggle);
+                verify(!askToggle.checked);
+                verify(askToggle.parent.width < 2 * askToggle.width, "the switch leaves its row room for the words");
+                askToggle.toggle();
+                askToggle.toggled();
+                tryCompare(settingsWin, "documentsInside", true);
+                verify(askToggle.checked);
+                Backend.operation("documents", { mode: "off" }, () => settingsWin.openTab(4));
+                tryCompare(askToggle, "checked", false);
+                tryCompare(settingsWin, "documentsTrouble", "");
+
                 // 4. Updates page: toggle autoUpdate off and check Updater binding.
                 navUpdates.clicked();
                 compare(settingsWin.currentTab, 2);

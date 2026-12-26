@@ -104,8 +104,9 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
 
 - File jobs, 2026-12-26: `backend/job*.go` work out changes a helper asks for in words
   and keep them as plans. `docs/file-jobs.md` has the rules: tools only look or plan,
-  `ask apply` belongs to the person's yes, everything can be put back. The window does
-  not draw plans yet. `tests/jobs.py BACKEND FOLDER` walks every tool from the command
+  `ask apply` belongs to the person's yes, everything can be put back. Documents are
+  opened only after a yes the backend keeps (Settings, Ask). The window does not draw
+  plans yet. `tests/jobs.py BACKEND FOLDER` walks every tool from the command
   line in a home of its own, `tests/jobs-killed.py` kills jobs halfway.
 - The window shows first. Its code compiles at every start (0.4 s; Quickshell's own
   addresses are not cached by Qt), so `shell.qml` begins with `MainWindow` only when

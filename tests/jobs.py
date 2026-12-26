@@ -145,7 +145,11 @@ def main():
     print("\n5 find"); f = home
     with zipfile.ZipFile(home + "/Documents/brief.docx", "w") as z:
         z.writestr("word/document.xml", "<w:document><w:body><w:p><w:r><w:t>Steuererklärung für 2024</w:t></w:r></w:p></w:body></w:document>")
-    for args, want in [({"words": ["steuererklarung"]}, "brief.docx"), ({"words": ["letter"], "kind": "document"}, "letter.pdf"), ({"kind": "film", "words": []}, "clip.mp4")]:
+    inside = {"words": ["steuererklarung"], "inside": True}; old = ids()
+    p = run("call", "--folder", home, "files_find", json.dumps(inside)); new = ids() - old
+    check("documents are asked about first", "brief.docx" not in p.stdout and len(new) == 1, p.stdout + p.stderr)
+    check("and opened after the yes", last(run("apply", new.pop())).get("again") is True)
+    for args, want in [(inside, "brief.docx"), ({"words": ["letter"], "kind": "document"}, "letter.pdf"), ({"kind": "film", "words": []}, "clip.mp4")]:
         before = snap(f); p = run("call", "--folder", f, "files_find", json.dumps(args))
         check(f"files_find {args}", want in p.stdout, p.stdout + p.stderr)
     for tool, args in [("files_look", {}), ("files_space", {"folder": "~"})]:

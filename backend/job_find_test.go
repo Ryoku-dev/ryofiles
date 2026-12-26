@@ -100,6 +100,7 @@ func needPDF(t *testing.T) {
 func TestFindByNameFolderAndWords(t *testing.T) {
 	needPDF(t)
 	b := newJobBox(t)
+	b.readsDocuments()
 	b.put("Documents/tax.txt", []byte("nothing"), "2025-01-02")
 	b.put("Documents/taxes-old.txt", []byte("nothing"), "2025-01-03")
 	b.put("Documents/tax/scan.txt", []byte("nothing"), "2025-01-04")
@@ -107,7 +108,7 @@ func TestFindByNameFolderAndWords(t *testing.T) {
 	b.put("Documents/syntax.txt.bin", []byte("x"), "2025-01-01")
 	b.put("Documents/code.txt", []byte("the syntax of it"), "2025-01-01")
 
-	answer := b.looked("files_find", `{"words":["tax","2024"]}`)
+	answer := b.looked("files_find", `{"words":["tax","2024"],"inside":true}`)
 	// whole word, then two words inside or part of a name (newer first), then a folder
 	if got := found(answer); got != "tax | tax.txt | letter.pdf | taxes-old.txt | syntax.txt.bin | scan.txt" {
 		t.Fatalf("order: %s\n%s", got, answer.Text)
@@ -118,7 +119,7 @@ func TestFindByNameFolderAndWords(t *testing.T) {
 	if strings.Contains(answer.Text, "number") || strings.Contains(answer.Text, "code.txt") {
 		t.Fatal("quoted a file, or matched a short word inside another:\n" + answer.Text)
 	}
-	if item := answer.Show.Items[0]; !strings.HasPrefix(item.Target, b.home) {
+	if item := answer.Show.Items[0]; item.Target != "~/Documents/tax" {
 		t.Fatal(item)
 	}
 	if got := found(b.looked("files_find", `{"words":["number"],"inside":false}`)); got != "" {
@@ -129,6 +130,7 @@ func TestFindByNameFolderAndWords(t *testing.T) {
 func TestFindFoldsGermanAndAccents(t *testing.T) {
 	needPDF(t)
 	b := newJobBox(t)
+	b.readsDocuments()
 	b.put("Documents/brief.docx", docx(t, "Steuer", "erklärung", "Straße"), "2025-02-01")
 	b.put("Documents/sheet.xlsx", zipOf(t, "xl/sharedStrings.xml", []byte("<sst><si><t>Café crème</t></si></sst>")), "2025-02-02")
 	b.put("Documents/a.odt", zipOf(t, "content.xml", []byte("<o><text:p>Zürich</text:p></o>")), "2025-02-03")
@@ -138,7 +140,7 @@ func TestFindFoldsGermanAndAccents(t *testing.T) {
 		`"steuererklarung"`: "brief.docx", `"STRASSE"`: "brief.docx", `"cafe","creme"`: "sheet.xlsx",
 		`"zurich"`: "a.odt", `"malaga"`: "b.pptx", `"résumé"`: "Re\u0301sume\u0301.txt",
 	} {
-		answer := b.looked("files_find", `{"words":[`+words+`]}`)
+		answer := b.looked("files_find", `{"inside":true,"words":[`+words+`]}`)
 		if found(answer) != name {
 			t.Errorf("%s: %s", words, answer.Text)
 		}
@@ -169,7 +171,7 @@ func TestFindFilters(t *testing.T) {
 	if nothing.Show != nil || !strings.Contains(nothing.Text, `"folder":"~" looks everywhere`) {
 		t.Fatal(nothing.Text)
 	}
-	if all := b.looked("files_find", `{"words":["zebra"],"folder":"~"}`); !strings.Contains(all.Text, "Try other words.") {
+	if all := b.looked("files_find", `{"words":["zebra"],"folder":"~"}`); !strings.Contains(all.Text, `"inside":true also`) {
 		t.Fatal(all.Text)
 	}
 	for _, bad := range []string{`{}`, `{"after":"spring"}`, `{"kind":"movie"}`} {
@@ -182,6 +184,7 @@ func TestFindFilters(t *testing.T) {
 func TestFindLeavesAloneWhatItShould(t *testing.T) {
 	needPDF(t)
 	b := newJobBox(t)
+	b.readsDocuments()
 	b.put("outside/real.txt", []byte("zebra"), "2025-01-01")
 	b.put("Documents/.hidden/zebra.txt", []byte("zebra"), "2025-01-01")
 	b.put("Documents/node_modules/zebra.txt", []byte("zebra"), "2025-01-01")
@@ -197,7 +200,7 @@ func TestFindLeavesAloneWhatItShould(t *testing.T) {
 		os.Symlink(b.path("outside"), b.path("Documents/linked"))); err != nil {
 		t.Fatal(err)
 	}
-	answer := b.looked("files_find", `{"words":["zebra"]}`)
+	answer := b.looked("files_find", `{"words":["zebra"],"inside":true}`)
 	if found(answer) != "good.pdf" || !strings.Contains(answer.Text, "5 documents were not looked into.") {
 		t.Fatal(answer.Text)
 	}
@@ -208,12 +211,13 @@ func TestFindLeavesAloneWhatItShould(t *testing.T) {
 
 func TestFindStopsInTimeAndOnCancel(t *testing.T) {
 	b := newJobBox(t)
+	b.readsDocuments()
 	b.put("Documents/zebra.txt", []byte("x"), "2025-01-01")
 	b.put("Documents/other.txt", []byte("zebra"), "2025-01-01")
 	old := findTime
 	findTime = 0
 	t.Cleanup(func() { findTime = old })
-	answer := b.looked("files_find", `{"words":["zebra"]}`)
+	answer := b.looked("files_find", `{"words":["zebra"],"inside":true}`)
 	if found(answer) != "zebra.txt" || !strings.Contains(answer.Text, "1 document was not looked into") {
 		t.Fatal(answer.Text)
 	}

@@ -248,7 +248,9 @@ ShellRoot {
                 tryCompare(main, "atTrash", true);
                 tryVerify(() => main.files.some(f => f.name.includes("trashme")));
                 let trashed = main.files.find(f => f.name.includes("trashme"));
-                compare(trashed.originalPath, here + "/trashme.txt");
+                let from = "";
+                Backend.stat([trashed.path], stats => from = stats[0].originalPath);
+                tryVerify(() => from === here + "/trashme.txt");
 
                 rightClick(trashed.name);
                 const restoreItem = findAction(menu.items, "restore");

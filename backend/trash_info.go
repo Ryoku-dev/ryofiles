@@ -68,7 +68,26 @@ func openTrashInfoDir(filesRoot string) (*os.File, error) {
 // readTrashInfoAt reads one info record relative to an already opened info
 // directory. O_NOFOLLOW refuses a symlinked record, the fstat check refuses
 // special files such as a FIFO, and the size cap bounds the read.
-func readTrashInfoAt(dir *os.File, name, baseDir string) (trashInfo, bool) {
+//
+// A record in a drive's own Trash may only lead back to that drive. Whoever had
+// the stick before can have written it, and could name a place in the home
+// folder where a file starts by itself.
+func readTrashInfoAt(dir *os.File, name, filesRoot string) (trashInfo, bool) {
+	baseDir := trashBaseDir(filesRoot)
+	info, ok := readTrashRecord(dir, name, baseDir)
+	if ok && driveTrash(filesRoot) && !within(info.OriginalPath, baseDir) {
+		return trashInfo{}, false
+	}
+	return info, ok
+}
+
+// driveTrash tells a Trash that lies on a drive from the person's own one.
+func driveTrash(filesRoot string) bool {
+	name := filepath.Base(filepath.Dir(filesRoot))
+	return strings.HasPrefix(name, ".Trash-") || filepath.Base(filepath.Dir(filepath.Dir(filesRoot))) == ".Trash"
+}
+
+func readTrashRecord(dir *os.File, name, baseDir string) (trashInfo, bool) {
 	fd, err := unix.Openat(int(dir.Fd()), name+".trashinfo",
 		unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {

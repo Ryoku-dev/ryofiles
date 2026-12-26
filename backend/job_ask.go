@@ -215,6 +215,8 @@ type jobResult struct {
 	Code string `json:"code,omitempty"`
 	Said string `json:"said"`
 	Undo string `json:"undo"`
+	// Again: nothing was done but a yes was given, and the question can go out again.
+	Again bool `json:"again,omitempty"`
 }
 
 // reporting tells the window how many files are done, and which is next.
@@ -334,6 +336,20 @@ func saidStays(plan *JobPlan) string {
 
 func askApply(ctx context.Context, id string, out *json.Encoder) int {
 	before, _ := loadPlan(id)
+	if before != nil && before.Asks != "" {
+		result := jobResult{OK: true, Said: "Documents are looked into from now on. Ask again", Again: true}
+		if err := answerDocuments(id, true); err != nil {
+			result = jobResult{Code: "gone", Said: err.Message}
+			if err.Code != errJobGone {
+				result.Code = "failed"
+			}
+		}
+		_ = out.Encode(result)
+		if !result.OK {
+			return 1
+		}
+		return 0
+	}
 	plan, err := applyJob(reporting(ctx, before, out), id)
 	result := jobResult{OK: true, Undo: id}
 	if err != nil {
@@ -397,10 +413,10 @@ func undoJob(ctx context.Context, id string) (result jobResult, undone int) {
 // openTarget shows a found file in its folder. The window only selects it;
 // nothing is run, and without the window just the folder is opened.
 func openTarget(ctx context.Context, path string) error {
-	if !filepath.IsAbs(path) {
-		return errors.New("give the whole path")
+	path = fromPlace(path)
+	if path == "" {
+		return errors.New(msgSourceGone)
 	}
-	path = filepath.Clean(path)
 	info, err := os.Lstat(path)
 	if err != nil {
 		return errors.New(msgSourceGone)

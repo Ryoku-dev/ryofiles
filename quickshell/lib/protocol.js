@@ -96,8 +96,7 @@ function validateListResult(result) {
             || typeof entry.kind !== "string") return null;
         entries.push({
             name: entry.name, path: entry.path, kind: entry.kind,
-            linkKind: typeof entry.linkKind === "string" ? entry.linkKind : "",
-            originalPath: typeof entry.originalPath === "string" ? entry.originalPath : ""
+            linkKind: typeof entry.linkKind === "string" ? entry.linkKind : ""
         });
         // only a listing that was asked for the dates has them, and then for all
         if (result.dated === true) entries[i].modified = Number(entry.modified) || 0;
@@ -120,7 +119,6 @@ function validateSearchResult(result) {
         entries.push({
             name: entry.name, path: entry.path, kind: entry.kind,
             linkKind: typeof entry.linkKind === "string" ? entry.linkKind : "",
-            originalPath: typeof entry.originalPath === "string" ? entry.originalPath : "",
             relative: typeof entry.relative === "string" ? entry.relative : ""
         });
     }
@@ -158,6 +156,7 @@ function validateStatResult(result) {
             target: typeof stat.target === "string" ? stat.target : "",
             targetKind: typeof stat.targetKind === "string" ? stat.targetKind : "",
             disk: typeof stat.disk === "number" ? stat.disk : 0,
+            originalPath: typeof stat.originalPath === "string" ? stat.originalPath : "",
             error: typeof stat.error === "string" ? stat.error : ""
         });
     }
@@ -523,7 +522,7 @@ function validateClipboardResult(result) {
 // 4 MiB byte limit without needing a Web API like TextEncoder in QML.
 var maxRequestCodeUnits = 1000000;
 // The same number as apiVersion in backend/model.go: raise both together.
-var apiVersion = 6;
+var apiVersion = 7;
 // Metadata is asked for in small batches, so visible rows never wait for all.
 var statBatchCodeUnits = 16000;
 var codes = { requestTooLarge: "request_too_large", unknownCommand: "unknown_command", changed: "changed", password: "password", noFolder: "no_folder" };

@@ -166,7 +166,7 @@ func TestSpaceTellsWhatTakesRoom(t *testing.T) {
 			t.Errorf("no %q in:\n%s", want, answer.Text)
 		}
 	}
-	if answer.Plan != nil || len(answer.Show.Items) != 4 || answer.Show.Items[0].Target != b.path("Downloads/film (1).bin") || b.tree() != before {
+	if answer.Plan != nil || len(answer.Show.Items) != 4 || answer.Show.Items[0].Target != "~/Downloads/film (1).bin" || b.tree() != before {
 		t.Errorf("show %+v", answer.Show)
 	}
 }

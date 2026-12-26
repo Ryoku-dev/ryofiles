@@ -453,6 +453,8 @@ DesignScope {
     readonly property string selectionStatus: {
         if (selectionBox.dragging)
             return I18n.tr("%1 selected").arg(selectionBox.preview.size);
+        if (window.opening !== "")
+            return I18n.tr("Opening %1...").arg(window.placeTitle(window.opening));
         if (window.notice.length > 0)
             return window.notice;
         if (window.propertiesPending)
@@ -1164,8 +1166,19 @@ DesignScope {
             }, window.daysView || Config.sortKey === "modified");
         window._listingOwners[id] = owner;
         window._tabListingPending[owner] = id;
+        if (owner === window.activeTabId) window._opens(target === window.currentPath ? "" : target);
         return id;
     }
+    // The place that is long in opening, a full Trash on a slow stick. What was
+    // open stays open till then, and every other folder still opens.
+    property string opening: ""
+    onActiveTabIdChanged: window._opens("")
+    function _opens(path) {
+        window.opening = "";
+        slowly.path = path;
+        path ? slowly.restart() : slowly.stop();
+    }
+    Timer { id: slowly; property string path: ""; interval: 300; onTriggered: window.opening = path }
     // the listing that failed last, for onFailed
     property var _unlisted: null
     // The open folder was taken away, by an undo or by another program: the nearest
@@ -2812,9 +2825,9 @@ DesignScope {
         const list = paths && paths.length ? paths.slice()
             : (window.selectedPath ? [window.selectedPath] : []);
         if (!list.length) return;
-        const entry = list.length === 1 ? window.findEntry(list[0]) : null;
-        const opts = { atTrash: window.atTrash, originalPath: entry ? entry.originalPath : "" };
+        const opts = { atTrash: window.atTrash, originalPath: "" };
         Backend.stat(list, function (stats) {
+            if (list.length === 1 && stats[0]) opts.originalPath = stats[0].originalPath;
             const dirs = stats.filter(stat => stat && !stat.error && stat.kind === "dir")
                 .map(stat => stat.path);
             if (!dirs.length) {
@@ -3136,11 +3149,12 @@ DesignScope {
         fileMenu.atTrash = window.atTrash;
         fileMenu.inSearch = window.showsResults && !there;
         const contextPaths = path ? window.operationPaths(path) : [];
-        fileMenu.canRestore = window.atTrash && contextPaths.length > 0
-            && contextPaths.every(p => {
-                const file = window.files.find(item => item.path === p);
-                return !!file && file.originalPath !== "";
-            });
+        // Where an item came from is read only now: a Trash can hold thousands.
+        fileMenu.canRestore = window.atTrash && contextPaths.length > 0;
+        // Of very many it is not asked, then Restore says which ones cannot go back.
+        if (fileMenu.canRestore && contextPaths.length <= 100) Backend.stat(contextPaths, stats => {
+            if (fileMenu.visible && fileMenu.filePath === path) fileMenu.canRestore = stats.length > 0 && stats.every(stat => stat.originalPath !== "");
+        });
         // Only a real directory can be pinned; Trash item paths are virtual.
         fileMenu.isFolder = !!entry && entry.kind === "dir" && path.charAt(0) === "/";
         fileMenu.isArchive = !!entry && entry.kind === "archive";
@@ -3321,6 +3335,7 @@ DesignScope {
                 window.creationRefresh = null;
             return;
         }
+        window._opens("");
         window.lastListingId = id;
         const samePlace = window.currentPath === path;
         const landing = window._landing;
@@ -3481,6 +3496,7 @@ DesignScope {
                 || kind === Protocol.kinds.watchDir
                 || kind === Protocol.kinds.unwatchDir) return;
             console.warn("ryofiles request failed:", kind, code, message);
+            window._opens("");
             // A backend older than the startPath command must not leave the
             // window dead. Fall back to the default folder and stay quiet;
             // the listing itself reports any real problem.

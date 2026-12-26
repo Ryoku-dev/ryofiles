@@ -87,6 +87,8 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return struct{}{}, emptyTrash(ctx)
 	case "deleteTrashItem":
 		return struct{}{}, deleteTrashItem(ctx, req.Path)
+	case "documents":
+		return documentsSetting(req.Mode)
 	case "restoreTrashItem":
 		return restoreTrashItem(ctx, req.Path)
 	case "jobAsk":

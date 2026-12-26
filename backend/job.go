@@ -129,6 +129,7 @@ type JobPlan struct {
 	Left    []JobLeft   `json:"left,omitempty"`
 	Window  string      `json:"window,omitempty"` // the token of the window that was asked from
 	Drawn   bool        `json:"drawn,omitempty"`  // that window draws it, so nobody lists it
+	Asks    string      `json:"asks,omitempty"`   // a question to the person instead of changes
 }
 
 // jobHere is where the person is: the open folder and what is chosen in it.
@@ -335,6 +336,9 @@ func newPlan(plan *JobPlan) error {
 	if !trashComesBack(plan) {
 		return errors.New(msgTrashUnseen)
 	}
+	if swapsAlike(plan) {
+		return errors.New("some of these files would swap names and look the same, and on this drive they could not be told apart again. Give them names that none of them has now")
+	}
 	for i := range plan.Changes {
 		change := &plan.Changes[i]
 		if change.Path != "" {
@@ -391,6 +395,44 @@ func trashComesBack(plan *JobPlan) bool {
 		}
 	}
 	return true
+}
+
+// swapsAlike tells of files on a plain drive that take each other's names in a
+// ring while another file of the job has the same size and date. There a file is
+// known only by those: a job cut off halfway could not say which one is which,
+// and would call wrong names put back.
+func swapsAlike(plan *JobPlan) bool {
+	type look struct{ size, time int64 }
+	to, looks, count := map[string]string{}, map[string]look{}, map[look]int{}
+	for _, c := range plan.Changes {
+		if c.Do != jobRename || !plainDrive(c.Path) {
+			continue
+		}
+		now, _, err := stampAt(c.Path)
+		if err != nil {
+			continue
+		}
+		// such a drive keeps no a.jpg beside A.jpg
+		at, goes := strings.ToLower(c.Path), strings.ToLower(c.To)
+		looks[at] = look{now.Size, now.Time}
+		count[looks[at]]++
+		if goes != at {
+			to[at] = goes
+		}
+	}
+	for path := range to {
+		next, ring := to[path], false
+		for range to {
+			if ring = next == path; ring || next == "" {
+				break
+			}
+			next = to[next]
+		}
+		if ring && count[looks[path]] > 1 {
+			return true
+		}
+	}
+	return false
 }
 
 // checkPlan refuses a plan whose changes would get in each other's way, or
@@ -484,7 +526,8 @@ func realHome() string {
 func driveBases() []string {
 	bases := []string{"/media", "/mnt"}
 	if me, err := user.Current(); err == nil && me.Username != "" && !strings.Contains(me.Username, "/") {
-		bases = append(bases, "/run/media/"+me.Username)
+		// in front: a place is told from its base on, and never with the account's name
+		bases = append([]string{"/run/media/" + me.Username, "/media/" + me.Username}, bases...)
 	}
 	return bases
 }

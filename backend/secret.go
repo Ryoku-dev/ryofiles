@@ -60,13 +60,14 @@ var secretStems = foldedAll("password", "passwd", "passwort", "passwoert", "kenn
 	"mot de passe", "mots de passe", "motdepasse", "contraseña", "contrasenya", "palavra passe", "wachtwoord", "lösenord",
 	"adgangskode", "passord", "salasana", "jelszó", "hasło", "hasła", "heslo", "hesla", "şifre", "parolă", "пароль", "пароли", "κωδικ",
 	"密码", "密碼", "口令", "パスワード", "暗証番号", "비밀번호", "كلمة السر", "كلمة المرور", "סיסמ", "mật khẩu", "รหัสผ่าน",
-	"credential", "zugangsdaten", "anmeldedaten", "geheim", "wallet", "keystore", "keychain", "keyring", "privatekey", "private key",
-	"apikey", "api key", "recovery code", "recovery key", "recovery phrase", "backup code", "seed phrase", "seed words", "mnemonic",
+	"hasel", "парол", "पासवर्ड", "recovery code", "recovery key", "recovery phrase", "backup code", "seed phrase", "seed words",
+	"credential", "zugang", "anmeldedaten", "logindaten", "geheim", "wallet", "keystore", "keychain", "keyring", "privatekey", "private key",
+	"apikey", "api key", "mnemonic",
 	"tan list", "tanlist", "bitwarden", "lastpass", "keepass", "dashlane", "nordpass", "enpass", "authenticator", "cookies txt", "cookies json")
 
 // secretWhole count only as a word of their own: a monkey is no key.
 var secretWhole = foldedAll("pass", "pin", "pins", "puk", "otp", "totp", "2fa", "mfa", "token", "tokens", "key", "keys", "secret", "secrets",
-	"login", "logins", "clave", "claves", "senha", "senhas", "parola", "parole d ordine", "secreto", "secretos", "segreto")
+	"pw", "pwd", "codes", "accounts", "login", "logins", "clave", "claves", "senha", "senhas", "parola", "parole d ordine", "secreto", "secretos", "segreto")
 
 func foldedAll(words ...string) []string {
 	for i, word := range words {
@@ -85,13 +86,24 @@ func soundsSecret(path string) bool {
 		return ' '
 	}, fold(placeName(path)))
 	return slices.ContainsFunc(secretStems, func(word string) bool { return strings.Contains(name, word) }) ||
-		slices.ContainsFunc(secretWhole, func(word string) bool { return standsAlone(name, word) })
+		slices.ContainsFunc(secretWhole, func(word string) bool { return standsAlone(name, word) || numbered(name, word) })
+}
+
+// numbered tells of a word with a number right behind it, like pin2024.
+func numbered(name, word string) bool {
+	return slices.ContainsFunc(strings.Fields(name), func(part string) bool {
+		rest, ok := strings.CutPrefix(part, word)
+		return ok && rest != "" && strings.Trim(rest, "0123456789") == ""
+	})
 }
 
 // A password is shown as "password: x", "Kennwort fürs WLAN = x", "the password
-// is x", or in the line below. A PIN only right after its name.
+// is x", in the line below, or as anything with a digit in the same line. A PIN
+// only right after its name. Many are written in other ways and pass for text.
 var secretShown = regexp.MustCompile(`(?:` + strings.Join(secretStems[:slices.Index(secretStems, "credential")], "|") + `)[^\n:=]{0,32}(?:[:=]|\b(?:is|ist|lautet|est|es)\b|\n)\s*\S` +
-	`|\b(?:pin|puk|cvv|cvc|otp|login|senha|clave|parola)\b[^\n:=]{0,12}[:=]\s*\S`)
+	`|(?:` + strings.Join(secretStems[:slices.Index(secretStems, "credential")], "|") + `)[^\n]{0,80}\d` +
+	`|\bpin\b\D{0,12}\d{4}` +
+	`|\b(?:pin|puk|cvv|cvc|otp|pw|pwd|pass|login|login code|senha|clave|parola)\b[^\n:=]{0,12}[:=]\s*\S`)
 
 // showsSecret says whether the folded words of a document show a password. In a
 // table the heading is enough: what is in the column cannot be told apart.

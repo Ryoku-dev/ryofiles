@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,6 +56,12 @@ func statPaths(paths []string) (StatResult, *APIError) {
 		return StatResult{}, err
 	}
 
+	// Where trashed items came from is a file to read for each, slow on a stick.
+	// The window asks for few when it needs that, and for hundreds in a list.
+	var trash []string
+	if len(paths) <= 100 && slices.ContainsFunc(paths, func(path string) bool { return strings.Contains(path, "Trash") }) {
+		trash = trashRoots()
+	}
 	result := StatResult{Stats: make([]FileStat, 0, len(paths))}
 	for _, path := range paths {
 		clean, info, rowErr := resolveBatchPath(path)
@@ -109,6 +116,8 @@ func statPaths(paths []string) (StatResult, *APIError) {
 			Target:      target,
 			TargetKind:  targetKind,
 			Disk:        diskOf(info),
+
+			OriginalPath: trashedFrom(trash, clean),
 		})
 	}
 	return result, nil

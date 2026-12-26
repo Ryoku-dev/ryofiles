@@ -203,39 +203,47 @@ func trashRoots() []string {
 	return roots
 }
 
-// listTrash merges every trash root into one listing. Entries carry real
+// listTrash merges every trash root into one listing. Where the items came from
+// is not in it: five thousand records on a slow stick took 24 seconds to read.
+// Entries carry real
 // absolute paths, so stat, thumbnails, open and permanent delete work on
 // them unchanged. A root that cannot be read is skipped: one vanished or
 // locked mount must not turn the whole Trash view into an error.
 func listTrash() (ListResult, *APIError) {
 	result := ListResult{Path: trashLocation, Entries: make([]Entry, 0)}
-	roots := trashRoots()
-	for _, root := range roots {
+	for _, root := range trashRoots() {
 		entries, err := os.ReadDir(root)
 		if err != nil {
 			continue
 		}
-		infoDir, infoErr := openTrashInfoDir(root)
-		baseDir := trashBaseDir(root)
 		for _, entry := range entries {
-			item := Entry{
+			result.Entries = append(result.Entries, Entry{
 				Name: entry.Name(),
 				Path: filepath.Join(root, entry.Name()),
 				Kind: kindOf(entry),
-			}
-			if infoErr == nil {
-				if info, ok := readTrashInfoAt(infoDir, entry.Name(), baseDir); ok &&
-					!inTrashStorageAmong(roots, info.OriginalPath) {
-					item.OriginalPath = info.OriginalPath
-				}
-			}
-			result.Entries = append(result.Entries, item)
-		}
-		if infoDir != nil {
-			infoDir.Close()
+			})
 		}
 	}
 	return result, nil
+}
+
+// trashedFrom is where an item of the Trash would go back to, "" when nothing
+// says so. Each answer is a small file to read, so only what is asked for is.
+func trashedFrom(roots []string, item string) string {
+	root := filepath.Dir(item)
+	if !slices.Contains(roots, root) {
+		return ""
+	}
+	dir, err := openTrashInfoDir(root)
+	if err != nil {
+		return ""
+	}
+	defer dir.Close()
+	info, ok := readTrashInfoAt(dir, filepath.Base(item), root)
+	if !ok || inTrashStorageAmong(roots, info.OriginalPath) {
+		return ""
+	}
+	return info.OriginalPath
 }
 
 // matchingTrashRoot returns the trash files directory that contains clean,
@@ -286,7 +294,6 @@ func findNewTrashEntry(clean string, before map[string]bool) string {
 			continue
 		}
 		infoDir, infoErr := openTrashInfoDir(root)
-		baseDir := trashBaseDir(root)
 		found := ""
 		if infoErr == nil {
 			for _, entry := range entries {
@@ -294,7 +301,7 @@ func findNewTrashEntry(clean string, before map[string]bool) string {
 				if before[path] {
 					continue
 				}
-				info, ok := readTrashInfoAt(infoDir, entry.Name(), baseDir)
+				info, ok := readTrashInfoAt(infoDir, entry.Name(), root)
 				if ok && info.OriginalPath == clean {
 					found = path
 					break

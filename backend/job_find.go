@@ -60,16 +60,16 @@ var lookTool = jobTool{
 var findTool = jobTool{
 	name:  "files_find",
 	title: "Find files",
-	says: "Finds files a person describes, by name, folder and what documents say. " +
+	says: "Finds files a person describes, by name, folder, kind, date and size. " +
 		"In words add other words for the same thing, also in the person's language.",
 	schema: object(map[string]any{
-		"words":   list("string", "Words to look for; any of them may match. In documents only whole words count, so name each form"),
+		"words":   list("string", "Words to look for; any of them may match"),
 		"kind":    choice("Kind of file", "picture", "film", "sound", "document", "archive", "folder", "any"),
 		"after":   text("Changed on or after this day, like 2025-03-01"),
 		"before":  text("Changed before this day"),
 		"larger":  map[string]any{"type": "number", "description": "Larger than this many MB"},
 		"smaller": map[string]any{"type": "number", "description": "Smaller than this many MB"},
-		"inside":  map[string]any{"type": "boolean", "description": "Also read documents. true if not given"},
+		"inside":  map[string]any{"type": "boolean", "description": "Look for the words in what documents say too, whole words only. Only when the name cannot tell"},
 		"folder":  text("Folder, if not the open one. ~ is everywhere"),
 	}),
 	run: runFind,
@@ -106,7 +106,7 @@ func fold(s string) string {
 	return out.String()
 }
 
-func inWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+func inWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) }
 
 // holds says whether a name has the word at all, and whether it stands alone.
 func holds(text, word string) (part, whole bool) {
@@ -337,7 +337,7 @@ type findArgs struct {
 	Before  string   `json:"before"`
 	Larger  float64  `json:"larger"`
 	Smaller float64  `json:"smaller"`
-	Inside  *bool    `json:"inside"`
+	Inside  bool     `json:"inside"`
 	Folder  string   `json:"folder"`
 }
 
@@ -411,7 +411,13 @@ func runFind(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 	if err != nil {
 		return jobAnswer{}, err
 	}
-	inside := (a.Inside == nil || *a.Inside) && len(seek) > 0
+	allowed, asked := documentsInside()
+	inside := a.Inside && len(seek) > 0
+	if inside && !asked {
+		return askDocuments(here)
+	}
+	shut := inside && !allowed
+	inside = inside && allowed
 
 	deadline, stop := context.WithTimeout(ctx, findTime)
 	defer stop()
@@ -515,6 +521,9 @@ func runFind(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 	} else if unread > 1 {
 		notes = append(notes, fmt.Sprintf("%d documents were not looked into.", unread))
 	}
+	if shut {
+		notes = append(notes, "Only names were looked at: the person does not let documents be looked into. Ryofiles' settings can change that.")
+	}
 	if !all {
 		notes = append(notes, "Too many files to look at all of them.")
 	}
@@ -524,6 +533,9 @@ func runFind(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 		switch {
 		case dir != realHome():
 			hint = `"folder":"~" looks everywhere.`
+		// everywhere by name first, before the person is asked anything
+		case len(seek) > 0 && !a.Inside && (allowed || !asked):
+			hint = `"inside":true also looks for the words in documents.`
 		case filtered && len(seek) > 0:
 			hint = "Try without kind, dates or size."
 		case filtered:
@@ -721,8 +733,11 @@ func officeText(ctx context.Context, file io.ReaderAt, size int64, parts []strin
 				out.Write(t)
 			case xml.EndElement:
 				// runs inside a word stay together, paragraphs and cells do not
+				// a password often stands in the paragraph or cell after its name
 				switch t.Name.Local {
-				case "p", "h", "si", "c", "tab", "br", "s", "line-break", "table-cell":
+				case "p", "h", "si", "c", "br", "line-break", "table-cell":
+					out.WriteByte('\n')
+				case "tab", "s":
 					out.WriteByte(' ')
 				}
 			}
