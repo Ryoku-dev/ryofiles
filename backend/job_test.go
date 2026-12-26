@@ -684,3 +684,40 @@ func TestTrashElsewhere(t *testing.T) {
 		t.Fatal("what gio puts into another data folder cannot be found again")
 	}
 }
+
+// gio outlives a killed job for a moment. Until it ends the job stays locked.
+func TestGioHoldsTheLockOfItsJob(t *testing.T) {
+	b := newJobBox(t)
+	b.write("a")
+	id := b.plan(JobChange{Do: jobTrash, Path: "a"})
+	old := gioBin
+	t.Cleanup(func() { gioBin = old })
+	gioBin = b.path("gio")
+	if err := os.WriteFile(gioBin, []byte("#!/bin/sh\ntouch \"$0.runs\"; sleep 0.5\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	log, lockErr := lockJob(id)
+	if lockErr != nil {
+		t.Fatal(lockErr)
+	}
+	ended := make(chan error)
+	go func() { ended <- runGio(context.WithValue(context.Background(), gioLock{}, log), "trash") }()
+	for {
+		if _, err := os.Stat(gioBin + ".runs"); err == nil {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	log.Close() // as a kill does
+	if _, err := lockJob(id); err == nil || err.Code != errBusy {
+		t.Fatal("free while gio runs")
+	}
+	if err := <-ended; err != nil {
+		t.Fatal(err)
+	}
+	if again, err := lockJob(id); err != nil {
+		t.Fatal(err)
+	} else {
+		again.Close()
+	}
+}

@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"time"
 )
@@ -19,8 +20,15 @@ const emptyTimeout = time.Hour
 // planted PATH entry cannot supply gio in the unsandboxed parent.
 func runGio(ctx context.Context, args ...string) error {
 	cmd := exec.CommandContext(ctx, gioBin, args...)
+	if lock, ok := ctx.Value(gioLock{}).(*os.File); ok {
+		cmd.ExtraFiles = []*os.File{lock}
+	}
 	return cmd.Run()
 }
+
+// gioLock is the context key of a job's lock. gio holds it too: if this process
+// is killed, gio goes on for a moment, and an undo must not start before it ends.
+type gioLock struct{}
 
 // gioRunner is a variable so tests can prove success, failure and cancellation
 // without touching the real desktop Trash. gioContext is the one place that

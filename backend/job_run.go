@@ -295,7 +295,7 @@ func (w *jobWork) trash(ctx context.Context, group []int) *APIError {
 	}
 	before := trashEntryPaths(trashRoots())
 	// A cancel waits for the group: a gio killed halfway tells nothing.
-	timed, stop := gioContext(context.WithoutCancel(ctx))
+	timed, stop := gioContext(context.WithValue(context.WithoutCancel(ctx), gioLock{}, w.log))
 	defer stop()
 	gioErr := gioRunner(timed, args...)
 	found := lookInTrash(want, before)
