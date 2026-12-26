@@ -145,19 +145,19 @@ func TestRenameTakenNamesAndRings(t *testing.T) {
 	}
 
 	for name, args := range map[string]any{
-		"both one name": list("one.txt", "z", "two.txt", "z"),
-		"a slash":       list("one.txt", "../z"),
-		"blank":         list("one.txt", "  "),
-		"too long":      list("one.txt", strings.Repeat("é", 130)),
-		"not there":     list("nine.txt", "z"),
-		"above":         list("../d/one.txt", "z"),
-		"twice":         list("one.txt", "y", "one.txt", "z"),
-		"made up":       map[string]any{"pattern": "x", "recursive": true},
-		"both ways":     map[string]any{"pattern": "x", "names": []any{map[string]string{"file": "one.txt", "name": "z"}}},
-		"no rule":       map[string]any{},
-		"slash pattern": map[string]any{"pattern": "a/{name}"},
-		"bad regex":     map[string]any{"find": "(", "regex": true},
-		"nothing to do": map[string]any{"pattern": "{name}"},
+		"both one name":     list("one.txt", "z", "two.txt", "z"),
+		"a slash":           list("one.txt", "../z"),
+		"blank":             list("one.txt", "  "),
+		"too long":          list("one.txt", strings.Repeat("é", 130)),
+		"not there":         list("nine.txt", "z"),
+		"above":             list("../d/one.txt", "z"),
+		"twice":             list("one.txt", "y", "one.txt", "z"),
+		"made up":           map[string]any{"pattern": "x", "recursive": true},
+		"both ways":         map[string]any{"pattern": "x", "names": []any{map[string]string{"file": "one.txt", "name": "z"}}},
+		"no rule":           map[string]any{},
+		"slash pattern":     map[string]any{"pattern": "a/{name}"},
+		"bad regex":         map[string]any{"find": "(", "regex": true},
+		"like that already": map[string]any{"pattern": "{name}"},
 	} {
 		if plan, err := b.renamePlan(here, args); err == nil {
 			t.Errorf("%s: %+v", name, plan.Changes)
@@ -230,6 +230,27 @@ func TestRenameCountsEachDay(t *testing.T) {
 		}
 		if strings.Join(got, " ") != want {
 			t.Errorf("%s: %s", pattern, strings.Join(got, " "))
+		}
+	}
+}
+
+// A folder that is locked is refused before the person is asked.
+func TestLockedFolderGetsNoPlan(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may write anywhere")
+	}
+	b := newJobBox(t)
+	b.write("d/a.txt")
+	os.Chmod(b.path("d"), 0o500)
+	t.Cleanup(func() { os.Chmod(b.path("d"), 0o700) })
+	for tool, args := range map[string]string{"files_rename": `{"pattern":"x {n}"}`, "files_trash": `{"files":["a.txt"]}`, "files_sort": `{"by":"kind"}`} {
+		if _, err := runTool(t.Context(), jobHere{Folder: b.path("d")}, tool, json.RawMessage(args)); err == nil || !strings.Contains(err.Error(), "may not change anything in \"d\"") {
+			t.Error(tool, err)
+		}
+		server := &mcpServer{here: func() (jobHere, error) { return jobHere{Folder: b.path("d")}, nil }}
+		said, _ := json.Marshal(server.call(t.Context(), tool, json.RawMessage(args)))
+		if !strings.Contains(string(said), "No plan was made and nothing will change. Say this to the person") {
+			t.Error(string(said))
 		}
 	}
 }

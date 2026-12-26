@@ -18,6 +18,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/sys/unix"
 )
 
 type jobTool struct {
@@ -127,7 +129,12 @@ func runTool(ctx context.Context, here jobHere, name string, raw json.RawMessage
 	}
 	if plan := answer.Plan; plan != nil && plan.Asks == "" {
 		if len(plan.Changes) == 0 {
-			return jobAnswer{}, errors.New(strings.TrimSpace("There is nothing to do. " + leftText(plan)))
+			why := map[string]string{"files_rename": "The names are like that already.", "files_sort": "Everything is where it belongs already.",
+				"files_smaller": "Nothing here has to get smaller.", "files_trash": "There is nothing like that here to throw away."}[tool.name]
+			return jobAnswer{}, plainWhy(strings.TrimSpace(why + " " + leftText(plan)))
+		}
+		if err := mayChange(plan); err != nil {
+			return jobAnswer{}, err
 		}
 		if plan.Yes == "" {
 			plan.Yes = map[string]string{jobRename: "Rename", jobMove: "Move", jobFolder: "Move", jobMake: "Make smaller", jobTrash: "Move to Trash"}[plan.Changes[0].Do]
@@ -140,6 +147,33 @@ func runTool(ctx context.Context, here jobHere, name string, raw json.RawMessage
 		answer.Text = planText(plan)
 	}
 	return answer, nil
+}
+
+// plainWhy is a reason for the person, not a mistake of the model.
+type plainWhy string
+
+func (w plainWhy) Error() string { return string(w) }
+
+// mayChange refuses a plan for a folder that is locked: a yes that cannot be
+// kept is not asked for.
+func mayChange(plan *JobPlan) error {
+	seen := map[string]bool{}
+	for _, c := range plan.Changes {
+		for _, path := range []string{c.Path, c.To} {
+			dir := filepath.Dir(path)
+			if path == "" || path == c.Path && c.Do == jobMake || seen[dir] {
+				continue
+			}
+			seen[dir] = true
+			switch err := unix.Access(dir, unix.W_OK|unix.X_OK); err {
+			case unix.EACCES, unix.EPERM:
+				return plainWhy(fmt.Sprintf("You may not change anything in %q.", shownName(dir)))
+			case unix.EROFS:
+				return plainWhy(fmt.Sprintf("%q can only be read, nothing can be changed there.", shownName(dir)))
+			}
+		}
+	}
+	return nil
 }
 
 // sayWhere notes when a plan works outside the folder the person has open.

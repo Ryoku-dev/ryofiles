@@ -543,7 +543,13 @@ func runFind(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 	}
 	where := oneLine(shownName(dir))
 	if len(hits) == 0 {
-		hint := "Try other words."
+		hint, by := "Try other words.", ""
+		if len(seek) > 0 {
+			by = " by name"
+		}
+		if inside {
+			by += " or by the words in documents"
+		}
 		if dir != realHome() && len(seek) > 0 {
 			// then everywhere, at once: that is what would be asked next
 			a.Folder = "~"
@@ -551,7 +557,7 @@ func runFind(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 				return jobAnswer{}, err
 			}
 			wide, err := runFind(ctx, here, raw)
-			wide.Text = fmt.Sprintf("Nothing found in %q. ", where) + wide.Text
+			wide.Text = fmt.Sprintf("Nothing found in %q%s. ", where, by) + wide.Text
 			return wide, err
 		}
 		switch {
@@ -565,7 +571,7 @@ func runFind(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 		case filtered:
 			hint = "Try other dates, sizes or another kind."
 		}
-		lines := append([]string{fmt.Sprintf("Nothing found in %q. %s", where, hint)}, notes...)
+		lines := append([]string{fmt.Sprintf("Nothing found in %q%s. %s", where, by, hint)}, append(notes, "If it stays so, say only that it is not there.")...)
 		return jobAnswer{Text: strings.Join(lines, "\n")}, nil
 	}
 
