@@ -28,6 +28,17 @@ type renaming struct {
 // may take the name another one gives up, whatever the order they come in.
 // It answers with the new paths, in the order of the old ones.
 func renameAll(paths, names []string) ([]string, *APIError) {
+	for _, name := range names {
+		if nameErr := validNewName(name); nameErr != nil {
+			return nil, nameErr
+		}
+	}
+	return renameMany(paths, names)
+}
+
+// renameMany is renameAll for names files had already, which may hold what a
+// new name may not.
+func renameMany(paths, names []string) ([]string, *APIError) {
 	if len(paths) == 0 || len(paths) != len(names) {
 		return nil, apiError(errBadRequest, msgNoPaths)
 	}
@@ -49,8 +60,8 @@ func renameAll(paths, names []string) ([]string, *APIError) {
 		if pathErr != nil {
 			return nil, pathErr
 		}
-		if nameErr := validNewName(names[i]); nameErr != nil {
-			return nil, nameErr
+		if !staysInFolder(names[i]) {
+			return nil, apiError(errBadName, msgBadName)
 		}
 		folder, err := filepath.EvalSymlinks(filepath.Dir(clean))
 		if err != nil {
