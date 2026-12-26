@@ -606,13 +606,11 @@ func TestAFileIsOnlyInItsFolder(t *testing.T) {
 			here := jobHere{Folder: open, Chosen: []string{filepath.Join(open, "notes.txt")}}
 			for _, name := range names {
 				for tool, args := range asks {
-					calls := []string{fmt.Sprintf(args, name), fmt.Sprintf(args, "./"+name), fmt.Sprintf(args, here.place(folder, folder)+"/"+name)}
-					if open != folder { // nor on a drive that the name starts with
-						calls = append(calls, fmt.Sprintf(args, "STICK/"+name))
-					}
+					// "STICK/": nor on a drive that the name starts with
+					calls := []string{fmt.Sprintf(args, name), fmt.Sprintf(args, "./"+name), fmt.Sprintf(args, here.place(folder, folder)+"/"+name), fmt.Sprintf(args, "STICK/"+name)}
 					switch tool {
 					case "files_rename":
-						calls = append(calls, fmt.Sprintf(`"names":[{"file":%q,"name":"x"}]`, name))
+						calls = append(calls, fmt.Sprintf(`"names":[{"file":%q,"name":"x"}]`, name), fmt.Sprintf(`"names":[{"file":%q,"name":"x"}]`, "STICK/"+name))
 					case "files_sort":
 						calls = append(calls, fmt.Sprintf(`"groups":[{"folder":"G","files":[%q]}]`, name))
 					}
@@ -631,6 +629,43 @@ func TestAFileIsOnlyInItsFolder(t *testing.T) {
 		for _, name := range names {
 			if err := os.WriteFile(filepath.Join(folder, name), photo, 0o644); err != nil {
 				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// "Photos/a.jpg" is on the drive Photos only while the open folder has no Photos,
+// and "Photos/2024" is that folder on the drive no sooner.
+func TestAWayBeginsInTheOpenFolder(t *testing.T) {
+	drives, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newJobBox(t)
+	drivesAt = drives
+	t.Cleanup(func() { drivesAt = "/" })
+	stick := drives + "/mnt/Photos"
+	if err := errors.Join(os.MkdirAll(stick+"/2024", 0o755), os.WriteFile(stick+"/a.jpg", nil, 0o644), os.WriteFile(stick+"/2024/b.jpg", nil, 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	here := jobHere{Folder: b.home}
+	for _, c := range []struct{ has, file, folder string }{
+		{"", stick + "/a.jpg", stick + "/2024"},
+		{"Photos/other.jpg", "", ""},
+		{"photos.txt", stick + "/a.jpg", stick + "/2024"},
+	} {
+		if err := os.RemoveAll(b.path("Photos")); err != nil {
+			t.Fatal(err)
+		}
+		if c.has != "" {
+			b.write(c.has)
+		}
+		for _, dot := range []string{"", "./"} {
+			if path, err := here.jobFile(b.home, dot+"Photos/a.jpg"); path != c.file {
+				t.Errorf("with %q at home the file is %q, %v", c.has, path, err)
+			}
+			if path, _, err := here.folder(dot + "Photos/2024"); path != c.folder {
+				t.Errorf("with %q at home the folder is %q, %v", c.has, path, err)
 			}
 		}
 	}

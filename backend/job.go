@@ -141,6 +141,7 @@ type jobHere struct {
 	Chosen []string `json:"chosen"`
 	Window string   `json:"-"` // the asking window's token
 	Draws  bool     `json:"-"` // it can draw a plan where it is now
+	named  bool     // the call names a folder: a file is in that one, not on a drive
 }
 
 // ── Plans on disk ──
@@ -822,6 +823,7 @@ func (h jobHere) folder(arg string) (dir string, away bool, err error) {
 // files are what a tool works on: the ones named, else the chosen ones when the
 // folder is the open one, else what lies directly in it without hidden ones.
 func (h jobHere) files(dir, folderArg string, names []string) ([]string, error) {
+	h.named = folderArg != ""
 	var chosen []string
 	picked := map[string]bool{}
 	if h.picks(dir, folderArg) {
@@ -948,7 +950,9 @@ func (h jobHere) foldersCalled(name string) []string {
 				may = append(may, known)
 			}
 		}
-		may = append(may, drivePlaces(name)...)
+		if open == "" || !cutShort(open, name) {
+			may = append(may, drivePlaces(name)...)
+		}
 	}
 	var folders []string
 	for _, path := range may {
@@ -966,7 +970,7 @@ func isFolder(path string) bool {
 
 // filesCalled are the files a model can mean by a name while it works in dir. One
 // that is no whole place is in dir and nowhere else. With a way in front, and no
-// other folder named, it may start on a drive as well.
+// folder named, it may start on a drive as well.
 func (h jobHere) filesCalled(dir, name string) []string {
 	if slices.Contains(strings.Split(name, "/"), "..") {
 		return nil
@@ -974,11 +978,18 @@ func (h jobHere) filesCalled(dir, name string) []string {
 	may, told := toldPlaces(name)
 	if !told && dir != "" {
 		may = placesBelow(dir, name, false)
-		if dir == h.open() && strings.Contains(strings.TrimSuffix(name, "/"), "/") {
+		if !h.named && dir == h.open() && strings.Contains(strings.TrimSuffix(name, "/"), "/") && !cutShort(dir, name) {
 			may = append(may, drivePlaces(name)...)
 		}
 	}
 	return areThere(may)
+}
+
+// cutShort tells of a way that begins with a folder of dir and is not there. It
+// means that folder, so a drive called the same is not looked at.
+func cutShort(dir, name string) bool {
+	first, _, _ := strings.Cut(strings.TrimPrefix(name, "./"), "/")
+	return len(areThere(placesBelow(dir, first, false))) > 0 && len(areThere(placesBelow(dir, name, false))) == 0
 }
 
 // openHas is the file of the open folder that a name fits, or "". A word for many

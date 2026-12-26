@@ -115,8 +115,10 @@ comes with it in the next call.
 **A file named with a folder is in that folder and nowhere else** (`filesCalled`). If it
 is not there the answer says so and nothing is planned, however many files of that name
 are elsewhere. It may name the one in the open folder, so a model can ask for that one
-knowingly. A name that nobody told and that fits two places, such as `STICK/a.jpg`, is
-refused with both named (`onePlace`).
+knowingly. Without a folder in the call `Photos/a.jpg` can also start on the drive
+Photos, but not while the open folder has a Photos of its own (`cutShort`). A name that
+nobody told and that fits two places, such as `STICK/a.jpg`, is refused with both named
+(`onePlace`).
 
 Only `*` makes a pattern (`namePattern`). `Report [1].pdf` and `Who?.mp4` are names of
 files: when one is gone, `Report 1.pdf` is not taken in its place.

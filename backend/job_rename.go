@@ -348,6 +348,7 @@ func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnsw
 	var units []*renameUnit
 	var endingsKept int
 	if listed {
+		here.named = a.Folder != ""
 		seen, wanted := map[string]bool{}, map[string]bool{}
 		for _, n := range a.Names {
 			path, err := here.jobFile(dir, n.File)
