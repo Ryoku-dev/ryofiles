@@ -56,6 +56,8 @@ ShellRoot {
                 const deviceRow = usbRow();
                 compare(deviceRow.note, "not mounted");
                 verify(deviceRow, "device row missing");
+                // for one frame a new row lies on the first of its group, which then takes the press
+                tryVerify(() => deviceRow.y > 0);
                 mouseClick(deviceRow);
                 tryVerify(() => mountConfirm.opened);
                 compare(main.devices.find(device => device.device === "/dev/sdb1").mounted, false);

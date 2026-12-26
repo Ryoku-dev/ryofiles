@@ -40,6 +40,28 @@ ShellRoot {
                 tryCompare(main, "currentPath", Protocol.trashLocation, 4000);
                 compare(main.opening, "");
                 compare(main.shownFiles.map(file => file.name).join(), "old.txt");
+
+                // The open folder is read again while the next place is on its way: it
+                // shows what is new, and the press still leads where it was meant to.
+                main.navigate(docs);
+                tryCompare(main, "currentPath", docs);
+                main.navigate(Protocol.trashLocation);
+                let made = false;
+                Backend.operation("createFile", { path: docs, name: "new.txt" }, ok => { made = ok; });
+                tryVerify(() => made);
+                main.refreshListing();
+                tryVerify(() => main.files.some(file => file.name === "new.txt"), 1500);
+                compare(main.currentPath, docs);
+                tryCompare(main, "currentPath", Protocol.trashLocation, 4000);
+                compare(main.history[main.historyIndex], Protocol.trashLocation);
+                // but a step back calls it off
+                main.navigate(docs);
+                tryCompare(main, "currentPath", docs);
+                main.navigate(Protocol.trashLocation);
+                main.goBack();
+                wait(2500);
+                compare(main.currentPath, docs);
+
                 main.navigate(docs + "/none");
                 tryCompare(main, "noticeIsError", true);
                 wait(400);

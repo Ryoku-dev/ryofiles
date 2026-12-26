@@ -1166,10 +1166,17 @@ DesignScope {
                 late: owner !== window.activeTabId || window._tabListingPending[owner] !== id
             }, window.daysView || Config.sortKey === "modified");
         window._listingOwners[id] = owner;
+        // The open folder is read again while the next one is on its way. That is
+        // no wish to stay, so the next one still opens.
+        if (owner === window.activeTabId && target === window.currentPath && window.history[window.historyIndex] !== target) {
+            window._reread = id;
+            return id;
+        }
         window._tabListingPending[owner] = id;
         if (owner === window.activeTabId) window._opens(target === window.currentPath ? "" : target);
         return id;
     }
+    property int _reread: -1
     // The place that is long in opening, a full Trash on a slow stick. What was
     // open stays open till then, and every other folder still opens.
     property string opening: ""
@@ -3357,6 +3364,16 @@ DesignScope {
 
     Timer { id: patience; property var over: null; interval: 150; onTriggered: over() }
     function _showListing(ownerId, id, path, entries, stamp) {
+        if (id === window._reread && ownerId === window.activeTabId && path === window.currentPath) {
+            window.files = Files.decorate(entries);
+            window.lastListingId = id;
+            window._stamp = stamp;
+            if (window.creationRefresh && window.creationRefresh.id === id) {
+                window.showCreated(window.creationRefresh);
+                window.creationRefresh = null;
+            }
+            return;
+        }
         if (window._tabListingPending[ownerId] !== id) return;
         let ownerTab = null;
         for (let i = 0; i < window.tabs.length; i++) {
