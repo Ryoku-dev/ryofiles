@@ -140,6 +140,13 @@ written, `/./` too; one that does not puts the account's name in, which is read 
 | `/mnt/~/x`, a folder really called `~` | `/mnt/./~/x` |
 | `/mnt/disk/home/NAME@pc/x` | `/mnt/disk/home/~@pc/x` |
 | `/run/media/NAME/NAME/x`, a stick with that label | `/run/media/~/NAME/x` |
+| `x` in the home folder, while the tool works in or beside a folder with its own `~/x` | `~/./x` |
+
+`~/` at the start is always the home folder. A model may still mean the end of a place
+by it: `~/a.txt` beside `/run/media/~/home`, where `/run/media/~/home/~/a.txt` is. If
+both are there the answer names both, the home folder's as `~/./a.txt` (`alsoHome`).
+Two folders that differ only in capitals have no name of their own, so neither is taken
+until the person has opened it. `NAME@pc` beside `NAME` is told apart: `~@pc` and `~/.`.
 
 Plans lie in `$XDG_STATE_HOME/ryofiles/jobs`, one JSON file each and beside it a list
 of what is done, one line for each change.

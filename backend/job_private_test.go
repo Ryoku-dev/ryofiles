@@ -149,7 +149,7 @@ func (b *jobBox) sameNames(drives string) (folders []string) {
 		}
 	}
 	folders = append(folders, b.home, own+"/STICK", b.path("STICK/Photos"), b.path("data/Photos"), b.path("Sea"),
-		own+"/STICK/~", own+"/STICK/home/~", own+"/STICK/home/"+filepath.Base(own))
+		own+"/STICK/~", own+"/STICK/home/~", own+"/STICK/home/"+filepath.Base(own), b.path("~"))
 	for i, folder := range folders {
 		for _, name := range []string{"beach.jpg", "beach (1).jpg", "cliff.jpg"} {
 			path := filepath.Join(folder, name)
@@ -197,7 +197,11 @@ func TestToldNamesAreTakenBack(t *testing.T) {
 				switch {
 				case err == nil && got == want:
 				case err != nil && isFolder(want) && !strings.Contains(name, "/"):
-				case strings.HasPrefix(name, "/") || strings.HasPrefix(name, "~") || err == nil || !strings.Contains(err.Error(), " can mean ") || !strings.Contains(err.Error(), strconv.Quote(placeName(want))):
+				case err != nil && strings.HasPrefix(name, "~/") && strings.Contains(err.Error(), strconv.Quote("~/."+name[1:])):
+					if got, err := here.jobFile(other, "~/."+name[1:]); got != want {
+						t.Errorf("%q leads to %q, %v", "~/."+name[1:], got, err)
+					}
+				case strings.HasPrefix(name, "/") || strings.HasPrefix(name, "~") || err == nil || !strings.Contains(err.Error(), " can mean ") || !strings.Contains(err.Error(), strconv.Quote(here.place(other, want))):
 					t.Errorf("%s with %q open and %q asked for: the name %q of %q leads to %q, %v", from, open, other, name, want, got, err)
 				}
 			}
@@ -243,17 +247,18 @@ func TestToldNamesAreTakenBack(t *testing.T) {
 			leads("files_find", quoted.FindStringSubmatch(lines[0])[1], dir)
 			for i, item := range answer.Show.Items {
 				name, _, _ := strings.Cut(lines[i+1], ", ")
-				path, _ := here.jobFile(open, item.Target)
+				path, _ := (jobHere{}).jobFile("", item.Target) // as "ask open" reads it
 				leads("files_find", name, path)
-				if placeName(path) != item.Target || !within(path, dir) {
+				if (jobHere{}).place("", path) != item.Target || !within(path, dir) {
 					t.Errorf("%q is shown as %q", path, item.Target)
 				}
 			}
 			for tool, args := range map[string]string{"files_rename": `{"folder":%q,"pattern":"Trip {n}"}`, "files_sort": `{"folder":%q,"by":"year"}`, "files_trash": ""} {
 				if tool == "files_trash" {
-					args = strings.ReplaceAll(`{"folder":%q,"files":["DIR/beach.jpg"]}`, "DIR", arg)
+					at := strings.TrimSuffix(here.place(dir, dir+"/beach.jpg"), "/beach.jpg")
+					args = strings.ReplaceAll(`{"folder":%q,"files":["DIR/beach.jpg"]}`, "DIR", at)
 					if isFolder(dir + "/Photos") {
-						args = strings.ReplaceAll(`{"folder":%q,"files":["DIR/beach.jpg","DIR/Photos"]}`, "DIR", arg)
+						args = strings.ReplaceAll(`{"folder":%q,"files":["DIR/beach.jpg","DIR/Photos"]}`, "DIR", at)
 					}
 				}
 				answer := call(tool, args, arg)
@@ -338,7 +343,7 @@ func TestCleanedPlacesMeanOnePlace(t *testing.T) {
 			got, err := (jobHere{}).jobFile("", name)
 			switch {
 			case err == nil && got == want:
-			case must || err == nil || !strings.Contains(err.Error(), " can mean ") || !strings.Contains(err.Error(), strconv.Quote(placeName(want))):
+			case must || err == nil || !strings.Contains(err.Error(), " can mean two places ") && (!strings.Contains(err.Error(), " can mean ") || !strings.Contains(err.Error(), strconv.Quote(placeName(want)))):
 				t.Errorf("%s: %q of %q leads to %q, %v", what, name, want, got, err)
 			default:
 				refused++
@@ -399,15 +404,97 @@ func TestCleanedPlacesMeanOnePlace(t *testing.T) {
 				}
 			}
 		}
-		// the account's name twice, in other capitals: no name for the second, and never the first
+		// the account's name twice, in other capitals: no name for either
 		other := filepath.Join(drives, "media/OLD/home", strings.ToUpper(me), "Trip/plan.txt")
 		if err := errors.Join(os.MkdirAll(filepath.Dir(other), 0o755), os.WriteFile(other, nil, 0o644)); err != nil {
 			t.Fatal(err)
 		}
 		check("told, beside the same in other capitals", placeName(other), other, false)
-		check("told, beside the same in other capitals", placeName(filepath.Join(drives, "media/OLD/home", me, "Trip/plan.txt")), filepath.Join(drives, "media/OLD/home", me, "Trip/plan.txt"), true)
+		check("told, beside the same in other capitals", placeName(filepath.Join(drives, "media/OLD/home", me, "Trip/plan.txt")), filepath.Join(drives, "media/OLD/home", me, "Trip/plan.txt"), false)
 		if beside && refused == 0 {
 			t.Error("no name fitted two places")
+		}
+	}
+}
+
+// "~/a.txt" is in the home folder. Beside a folder with one called "~", or with
+// the account's own, it can be the end of a place there: then both are named.
+func TestHomeOrTheEndOfAPlace(t *testing.T) {
+	if len(ownDrives()) == 0 {
+		t.Skip("no account name here")
+	}
+	drives, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newJobBox(t)
+	drivesAt = drives
+	t.Cleanup(func() { drivesAt = "/" })
+	me := filepath.Base(ownDrives()[0])
+	at := filepath.Join(drives, "run/media", me)
+	for _, folder := range []string{b.home, b.path("~"), b.path("d"), at + "/STICK", at + "/STICK/~", at + "/home/" + me, at + "/PLAIN"} {
+		for _, name := range []string{"a.txt", "Trip/b.txt"} {
+			path := filepath.Join(folder, name)
+			if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, nil, 0o644)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	b.write("only.txt")
+	answer, err := runTool(context.Background(), jobHere{Folder: b.home}, "files_look", json.RawMessage(`{"folder":"~/./Trip"}`))
+	if err != nil || !strings.HasPrefix(answer.Text, `"~/./Trip": `) {
+		t.Error(answer.Text, err)
+	}
+	// a chosen file is a real path and no name: gone, it is not the account's one
+	gone, mine := filepath.Join(drives, "mnt/~/a.txt"), filepath.Join(drives, "mnt", me, "a.txt")
+	if err := errors.Join(os.MkdirAll(filepath.Dir(gone), 0o755), os.MkdirAll(filepath.Dir(mine), 0o755), os.WriteFile(mine, nil, 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	if paths, err := (jobHere{Folder: filepath.Dir(gone), Chosen: []string{gone}}).files(filepath.Dir(gone), "", nil); len(paths) != 1 || paths[0] != gone {
+		t.Error(paths, err)
+	}
+	for _, c := range []struct{ open, dir, other string }{
+		{at + "/STICK", at + "/STICK", at + "/STICK/~"}, {b.path("d"), at + "/STICK", at + "/STICK/~"}, {at + "/STICK", b.path("d"), at + "/STICK/~"},
+		{b.path("d"), at + "/home", at + "/home/" + me}, {b.home, b.home, b.path("~")}, {b.path("d"), b.home, b.path("~")},
+		{at + "/PLAIN", at + "/PLAIN", ""}, {b.path("d"), b.path("d"), ""},
+	} {
+		here := jobHere{Folder: c.open}
+		for _, name := range []string{"a.txt", "Trip/b.txt"} {
+			got, err := here.jobFile(c.dir, "~/"+name)
+			if c.other == "" && got != b.path(name) || c.other != "" && (err == nil || !strings.Contains(err.Error(), strconv.Quote("~/./"+name)+" or "+strconv.Quote(placeName(filepath.Join(c.other, name))))) {
+				t.Errorf("%+v: ~/%s leads to %q, %v", c, name, got, err)
+			}
+			for _, path := range []string{b.path(name), filepath.Join(c.other, name)} {
+				if told := here.called(c.dir, path); c.other != "" {
+					if got, err := here.jobFile(c.dir, told); got != path {
+						t.Errorf("%+v: %q is told as %q, which leads to %q, %v", c, path, told, got, err)
+					}
+				}
+			}
+		}
+		// Ryoni up to 0.6.22 writes the home folder out
+		if got, err := here.jobFile(c.dir, b.path("a.txt")); (err != nil) != (c.other != "") {
+			t.Errorf("%+v: %q, %v", c, got, err)
+		}
+		if got, err := here.jobFile(c.dir, realHome()+"/./a.txt"); got != b.path("a.txt") {
+			t.Errorf("%+v: %q, %v", c, got, err)
+		}
+		if got, err := here.jobFile(c.dir, "~/only.txt"); got != b.path("only.txt") {
+			t.Errorf("%+v: %q, %v", c, got, err)
+		}
+		if got, _, err := here.folder("~/Trip"); c.open != c.dir && c.dir != b.path("d") || c.other == "" || c.other != "" && err != nil && strings.Contains(err.Error(), `"~/./Trip"`) {
+			continue
+		} else {
+			t.Errorf("%+v: the folder ~/Trip leads to %q, %v", c, got, err)
+		}
+	}
+	// "NAME" beside "NAME@pc": each has a name of its own
+	if err := errors.Join(os.MkdirAll(at+"@pc/STICK", 0o755), os.WriteFile(at+"@pc/STICK/a.txt", nil, 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	for path, name := range map[string]string{at + "/STICK/a.txt": "/run/media/~/./STICK/a.txt", at + "@pc/STICK/a.txt": "/run/media/~@pc/STICK/a.txt"} {
+		if got, err := (jobHere{}).jobFile("", placeName(path)); placeName(path) != drives+name || got != path {
+			t.Errorf("%q is told as %q, which leads to %q, %v", path, placeName(path), got, err)
 		}
 	}
 }

@@ -388,14 +388,11 @@ func placesBelow(root, way string, turned bool) []string {
 				next = append(next, filepath.Join(place, part))
 			case !exact:
 				next = append(next, accountFolders(place, host)...)
-			default: // "~/." is not the one called so, and the plain name comes first
-				only := slices.DeleteFunc(accountFolders(place, host), func(path string) bool { return filepath.Base(path)[0] == '~' })
-				for _, name := range accountNames() {
-					if path := filepath.Join(place, name+host); slices.Contains(only, path) {
-						only = []string{path}
-					}
-				}
-				next = append(next, only...)
+			default: // "~/." is the account's own: not one called so, and not "NAME@pc"
+				next = append(next, slices.DeleteFunc(accountFolders(place, host), func(path string) bool {
+					at, ok := accountPart(filepath.Base(path))
+					return !ok || !strings.EqualFold(at, host)
+				})...)
 			}
 		}
 		slices.Sort(next)
@@ -640,7 +637,7 @@ func tellSpace(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 		lines = append(lines, fmt.Sprintf("Free on this disk: %s of %s", sizeText(int64(disk.Bavail)*disk.Bsize), sizeText(int64(disk.Blocks)*disk.Bsize)))
 	}
 	title := fmt.Sprintf("%q holds %s", shownName(dir), sizeText(all.Size))
-	lines = append(lines, fmt.Sprintf("%q holds %s. Largest first:", placeName(dir), sizeText(all.Size)))
+	lines = append(lines, fmt.Sprintf("%q holds %s. Largest first:", here.place(dir, dir), sizeText(all.Size)))
 	show := &JobShow{Title: title, Items: []JobShowItem{}}
 	var hidden int64
 	for _, part := range all.Parts {

@@ -125,7 +125,7 @@ func runTool(ctx context.Context, here jobHere, name string, raw json.RawMessage
 		show.Items = show.Items[:min(showItems, len(show.Items))]
 		// here for every tool: a whole path would tell a model the account's name
 		for i := range show.Items {
-			show.Items[i].Target = placeName(show.Items[i].Target)
+			show.Items[i].Target = (jobHere{}).place("", show.Items[i].Target) // openTarget reads it so
 		}
 	}
 	if plan := answer.Plan; plan != nil && plan.Asks == "" {
@@ -319,7 +319,7 @@ func leftText(plan *JobPlan, name func(path string) string) string {
 func planText(plan *JobPlan, here jobHere) string {
 	lines := []string{"Plan " + plan.ID + ": " + plan.Says}
 	for _, note := range plan.Notes {
-		lines = append(lines, "Note: "+strings.Replace(note, theseAreIn+strconv.Quote(shownName(plan.Folder)), theseAreIn+strconv.Quote(placeName(plan.Folder)), 1))
+		lines = append(lines, "Note: "+strings.Replace(note, theseAreIn+strconv.Quote(shownName(plan.Folder)), theseAreIn+strconv.Quote(here.place(plan.Folder, plan.Folder)), 1))
 	}
 	for _, c := range plan.Changes[:min(8, len(plan.Changes))] {
 		label, to := row(plan, c)

@@ -792,7 +792,7 @@ func (h jobHere) open() string {
 func (h jobHere) folder(arg string) (dir string, away bool, err error) {
 	open := h.open()
 	if dir = open; arg != "" {
-		if dir, err = onePlace(arg, h.foldersCalled(arg)); err != nil {
+		if dir, err = h.onePlace(open, arg, h.foldersCalled(arg)); err != nil {
 			return "", false, err
 		}
 	}
@@ -987,19 +987,64 @@ func (h jobHere) filesCalled(dir, name string) []string {
 
 // onePlace is the only place in may, "" for none. A name that fits two is never
 // guessed: the wrong files would stand in the plan.
-func onePlace(name string, may []string) (string, error) {
+func (h jobHere) onePlace(dir, name string, may []string) (string, error) {
 	slices.Sort(may)
 	switch may = slices.Compact(may); len(may) {
 	case 0:
 		return "", nil
 	case 1:
-		return may[0], nil
+		if may = append(may, alsoHome(may[0], name, dir, h.open())...); len(may) == 1 {
+			return may[0], nil
+		}
 	}
 	var places []string
 	for _, path := range may {
-		places = append(places, strconv.Quote(placeName(path)))
+		places = append(places, strconv.Quote(h.place(dir, path)))
+	}
+	if len(slices.Compact(slices.Clone(places))) == 1 {
+		return "", fmt.Errorf("%q can mean two places that are called almost the same. The person has to open the right one first", name)
 	}
 	return "", fmt.Errorf("%q can mean %s. Say which one, written like that", name, strings.Join(places, " or "))
+}
+
+// place is placeName for a model that has open folder and dir before it. In a
+// folder with one called "~", or one of accounts, "~/a.txt" can also be the end of
+// a place there. The home folder's own is then "~/./a.txt".
+func (h jobHere) place(dir, path string) string {
+	name := placeName(path)
+	if len(alsoHome(path, name, dir, h.open())) > 0 {
+		return "~/." + name[1:]
+	}
+	return name
+}
+
+// alsoHome are the files or folders below dirs that a place in the home folder,
+// name of path, can mean as well.
+func alsoHome(path, name string, dirs ...string) (also []string) {
+	rest, home := strings.CutPrefix(name, "~/")
+	if !home { // Ryoni up to 0.6.22 writes the home folder out
+		rest, home = strings.CutPrefix(name, realHome()+"/")
+	}
+	if !home || strings.HasPrefix(rest, "./") {
+		return nil
+	}
+	for _, dir := range dirs {
+		if dir == "" {
+			continue
+		}
+		homes := []string{filepath.Join(dir, "~")}
+		if holdsAccounts(filepath.Base(dir)) {
+			homes = accountFolders(dir, "")
+		}
+		for _, other := range homes {
+			for _, place := range placesBelow(other, rest, false) {
+				if place != path && isThere(place) && !slices.Contains(also, place) {
+					also = append(also, place)
+				}
+			}
+		}
+	}
+	return also
 }
 
 // standsForMany tells of a word like "pictures" or "*.jpg", which means files of
@@ -1015,28 +1060,28 @@ func (h jobHere) called(dir, path string) string {
 	open := h.open()
 	name, err := filepath.Rel(open, path)
 	if err != nil || dir != open || path == open || !within(path, open) || standsForMany(name) {
-		return placeName(path)
+		return h.place(dir, path)
 	}
 	// Ryoni takes the account's name out of a short name too, and up to 0.6.22 puts
 	// another folder there
 	parts := strings.Split(name, "/")
 	if _, account := accountPart(parts[0]); account || !slices.Equal(cleaned(parts, true, false), parts) {
-		return placeName(path)
+		return h.place(dir, path)
 	}
 	files := h.filesCalled(open, name)
 	if isFolder(path) {
 		files = append(files, h.foldersCalled(name)...)
 	}
 	// nothing there yet: a file as it will be
-	if one, err := onePlace(name, files); err != nil || one != path && one != "" {
-		return placeName(path)
+	if one, err := h.onePlace(dir, name, files); err != nil || one != path && one != "" {
+		return h.place(dir, path)
 	}
 	return name
 }
 
 // jobFile finds one named file. One that is not there is told, never skipped.
 func (h jobHere) jobFile(dir, name string) (string, error) {
-	path, err := onePlace(name, h.filesCalled(dir, name))
+	path, err := h.onePlace(dir, name, h.filesCalled(dir, name))
 	if err == nil && (path == "" || name == "") {
 		err = fmt.Errorf("there is no file called %q in %q", name, placeName(dir))
 		if _, whole := toldPlaces(name); whole {
