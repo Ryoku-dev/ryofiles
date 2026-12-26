@@ -103,7 +103,8 @@ type FolderSizeResult struct {
 // StartPathResult is the folder the frontend opens with. The backend picks it
 // so the XDG and fallback rules stay with the other path policy.
 type StartPathResult struct {
-	Path string `json:"path"`
+	Path    string            `json:"path"`
+	Folders map[string]string `json:"folders"`
 }
 
 // CancelResult tells the frontend whether the cancel actually stopped work.

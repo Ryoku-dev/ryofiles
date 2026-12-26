@@ -212,7 +212,7 @@ Item {
         height: width * 113 / 138
         sourceComponent: FolderArt {
             id: drawn
-            glyph: preview.modelData ? Places.mark(preview.modelData.path, Quickshell.env("HOME") || "") : ""
+            glyph: preview.modelData ? Places.mark(preview.modelData.path, Quickshell.env("HOME") || "", Backend.folders) : ""
             open: preview.lifted
             chosen: preview.rich && preview.chosen
             whole: preview.modelData && preview.modelData.count !== undefined ? preview.modelData.count : -1

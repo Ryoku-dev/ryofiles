@@ -99,11 +99,14 @@ func TestOverviewCountsWhatIsOld(t *testing.T) {
 		t.Errorf("old = %+v", got.Old)
 	}
 
+	if !got.Looked {
+		t.Error("a folder that was read says it was not")
+	}
 	if len(got.Newest) != 5 || filepath.Base(got.Newest[0].Path) != "new.jpg" || filepath.Base(got.Newest[1].Path) != "c.jpg" {
 		t.Errorf("newest = %+v", got.Newest)
 	}
 
-	if got, apiErr := overview(filepath.Join(dir, "none"), now); apiErr != nil || got.Total <= 0 || got.Old.Count != 0 {
+	if got, apiErr := overview(filepath.Join(dir, "none"), now); apiErr != nil || got.Total <= 0 || got.Old.Count != 0 || got.Looked {
 		t.Errorf("a missing folder = %+v, %v", got, apiErr)
 	}
 }

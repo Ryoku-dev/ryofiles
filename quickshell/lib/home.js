@@ -26,7 +26,8 @@ function shelf(width, height, count) {
     return { side: side, across: across(side), down: down(side), tall: Math.ceil(count / across(side)) * tall(side) - between };
 }
 
-// what: { folders, parts, bay, tidy, bare }. Each tile is [x, y, width, height], and
+// what: { folders, parts, bay, tidy, bare, none }. none, with tidy: there is no
+// tile about old files. Each tile is [x, y, width, height], and
 // shelf says how the folders stand on theirs.
 function tiles(width, height, what) {
     const g = gap;
@@ -38,11 +39,11 @@ function tiles(width, height, what) {
         const h = height - g - kept, w = Math.round(width * 0.585);
         // the disk names as many parts as leave room for the tile under it
         // and takes the rest with airier lines when nothing old lies there
-        const under = what.tidy ? 78 : 170;
+        const under = what.none ? -g : what.tidy ? 78 : 170;
         const lines = Math.max(0, Math.min(what.parts, Math.floor((h - g - under - 88) / line)));
         const each = !what.tidy || lines < 2 ? line : Math.min(46, Math.floor((h - g - under - 88) / lines));
-        const r = lines > 1 ? (what.tidy ? h - g - under : 88 + lines * line) : 136;
-        return { wide: true, left: [0, 0, w, h], disk: [w + g, 0, width - w - g, r], old: [w + g, r + g, width - w - g, h - r - g],
+        const r = lines > 1 ? (what.tidy ? h - g - under : 88 + lines * line) : what.none ? h : 136;
+        return { wide: true, left: [0, 0, w, h], disk: [w + g, 0, width - w - g, r], old: what.none ? [0, 0, 0, 0] : [w + g, r + g, width - w - g, h - r - g],
             today: [0, h + g, t, kept], shelf: shelf(width - t - g, kept - head - foot, what.folders), kept: [t + g, h + g, width - t - g, kept], lines: lines > 1 ? lines : 0, line: each, tall: height };
     }
     // One under the other in a small window, the folders first. The disk has

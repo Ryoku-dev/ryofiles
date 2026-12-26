@@ -48,6 +48,8 @@ type OverviewResult struct {
 	Total int64    `json:"total"`
 	Free  int64    `json:"free"`
 	Old   OldFiles `json:"old"`
+	// whether there was a folder to look into; without one nothing is known of it
+	Looked bool `json:"looked"`
 	// what changed last, folders too
 	Newest []NewFile `json:"newest"`
 }
@@ -80,6 +82,7 @@ func overview(path string, now time.Time) (OverviewResult, *APIError) {
 	if err != nil && err != io.EOF {
 		return result, nil
 	}
+	result.Looked = true
 	for _, entry := range entries {
 		if strings.HasPrefix(entry.Name(), ".") {
 			continue

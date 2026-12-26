@@ -47,12 +47,17 @@ Item {
     readonly property var places: [
         { label: I18n.tr("Home"), glyph: "home", hue: 8, path: "~" },
         { label: I18n.tr("Recent"), glyph: "history", hue: 3, path: "", recent: "7d" },
-        { label: I18n.tr("Downloads"), glyph: "download", hue: 4, path: "~/Downloads" },
-        { label: I18n.tr("Pictures"), glyph: "image", hue: 1, path: "~/Pictures" },
-        { label: I18n.tr("Documents"), glyph: "description", hue: 6, path: "~/Documents" },
-        { label: I18n.tr("Videos"), glyph: "movie", hue: 2, path: "~/Videos" }
+        { label: I18n.tr("Downloads"), glyph: "download", hue: 4, path: sidebar.standard("Downloads") },
+        { label: I18n.tr("Pictures"), glyph: "image", hue: 1, path: sidebar.standard("Pictures") },
+        { label: I18n.tr("Documents"), glyph: "description", hue: 6, path: sidebar.standard("Documents") },
+        { label: I18n.tr("Videos"), glyph: "movie", hue: 2, path: sidebar.standard("Videos") }
     ]
-    readonly property var pins: Config.pinnedPlaces.map(path => ({ label: Places.label(path), path: path, custom: true }))
+    function standard(name) {
+        const path = Backend.folders[name];
+        return path.startsWith(sidebar.homePath + "/") ? "~" + path.slice(sidebar.homePath.length) : path;
+    }
+    // one that was pinned while the place above led elsewhere is not shown twice
+    readonly property var pins: Config.pinnedPlaces.filter(path => !sidebar.places.some(place => sidebar.resolved(place.path) === path)).map(path => ({ label: Places.label(path), path: path, custom: true }))
     // the partition holding the running system leads the list
     readonly property var drives: sidebar.devices.filter(device => sidebar.isSystem(device))
         .concat(sidebar.devices.filter(device => !sidebar.isSystem(device)))

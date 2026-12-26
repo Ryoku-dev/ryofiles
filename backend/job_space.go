@@ -56,8 +56,9 @@ func taking(path string) int64 {
 }
 
 // userFolder is where Downloads or the Desktop are under this person's names.
-func userFolder(key, usual string) string {
-	home := realHome()
+func userFolder(key, usual string) string { return userFolderIn(realHome(), key, usual) }
+
+func userFolderIn(home, key, usual string) string {
 	config := os.Getenv("XDG_CONFIG_HOME")
 	if !filepath.IsAbs(config) {
 		config = filepath.Join(home, ".config")

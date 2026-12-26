@@ -245,6 +245,9 @@ Singleton {
 
     // The folder to open with. The backend picks it from the desktop's own
     // settings, so the frontend never guesses a path that may not exist.
+    // It also tells where Downloads and the like are; till then, and from an
+    // older backend, they are taken to have their English names.
+    property var folders: Protocol.foldersBy(name => (Quickshell.env("HOME") || "") + "/" + name)
     function startPath(callback) {
         backend._send(Protocol.kinds.startPath, {}, { callback: callback });
     }
@@ -774,6 +777,7 @@ Singleton {
             return;
         }
         if (pendingKind === Protocol.kinds.startPath) {
+            if (result.folders && JSON.stringify(result.folders) !== JSON.stringify(backend.folders)) backend.folders = result.folders;
             if (pending.callback) pending.callback(result.path);
             return;
         }

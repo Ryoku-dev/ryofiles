@@ -47,6 +47,9 @@ const Places = require("./places.js");
     assert.equal(Places.mark("/home/clem", "/home/clem"), "home");
     assert.equal(Places.mark("/home/clem/Pictures", "/home/clem"), "image");
     for (const path of ["/home/clem/a/Pictures", "/home/clem/constructor", "/Pictures"]) assert.equal(Places.mark(path, "/home/clem"), "");
+    // under the names of another language, and outside of Home
+    const folders = { Downloads: "/home/clem/Descargas", Pictures: "/mnt/big/Fotos" };
+    assert.deepEqual(["/home/clem/Descargas", "/mnt/big/Fotos", "/home/clem/Music", "/home/clem/Fotos"].map(path => Places.mark(path, "/home/clem", folders)), ["download", "image", "music_note", ""]);
 }
 
 {

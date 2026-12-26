@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
+# The places of the side bar, of Home and of the search bar lead to the folders
+# this person's system made, whatever their names are (issue 1304).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir -p "$scratch"/{backend,runtime}
+chmod 700 "$scratch/runtime"
+cp -R quickshell "$scratch/"
+{ grep '^//@ pragma' quickshell/shell.qml; cat tests/Places.qml; } > "$scratch/quickshell/shell.qml"
+(cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
+
+# case, language, then where Downloads, Pictures, Documents and Videos are
+run() {
+    local home="$scratch/$1" config="$scratch/$1/.config" case=$1 language=$2 keys=(DOWNLOAD PICTURES DOCUMENTS VIDEOS) i=0 path
+    shift 2
+    mkdir -p "$config"/{ryofiles,ryoku} "$home/.cache"
+    printf '{"language":"%s"}\n' "$language" > "$config/ryoku/shell.json"
+    for path; do
+        mkdir -p "$home/$path"
+        printf 'words\n' > "$home/$path/new.txt"
+        printf 'words\n' > "$home/$path/old.txt"
+        touch -d '3 months ago' "$home/$path/old.txt"
+        [[ $case == plain ]] || printf 'XDG_%s_DIR="%s"\n' "${keys[i++]}" "$(realpath -s "$home/$path" | sed "s|^$home/|\$HOME/|")" >> "$config/user-dirs.dirs"
+    done
+    [[ $case != gone ]] || rm -r -- "${home:?}/$1"
+    env -i PATH="$PATH" HOME="$home" LANG=C.UTF-8 CASE="$case" \
+        PLACES="$(for path; do realpath -sm "$home/$path"; done)" \
+        XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$config" XDG_CACHE_HOME="$home/.cache" \
+        QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software RYOFILES_AUTOUPDATE=0 \
+        LITHIC_DESIGN="${LITHIC_DESIGN:-lithic}" LITHIC_MODE="${LITHIC_MODE:-dark}" \
+        timeout 60 "${RYOKU_QS:-qs}" -p "$scratch/quickshell" 2>&1 | tee "$scratch/log"
+    grep -q 'Places passed' "$scratch/log"
+}
+run plain en Downloads Pictures Documents Videos
+run es es Descargas Imágenes Documentos Vídeos
+run de de Downloads Bilder Dokumente Videos
+run gone es Descargas Imágenes Documentos Vídeos
+run outside es ../disk/Cosas ../disk/Fotos Documentos Vídeos
