@@ -258,7 +258,7 @@ func runLook(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 		most = lookNames
 	}
 	match := fold(a.Match)
-	pattern := strings.ContainsAny(match, "*?[")
+	pattern := namePattern(match)
 
 	type found struct {
 		name, kind string
@@ -276,8 +276,8 @@ func runLook(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer,
 			hidden++
 			continue
 		}
-		if pattern {
-			if ok, err := filepath.Match(match, fold(name)); !ok || err != nil {
+		if pattern != "" {
+			if ok, err := filepath.Match(pattern, fold(name)); !ok || err != nil {
 				continue
 			}
 		} else if !strings.Contains(fold(name), match) {

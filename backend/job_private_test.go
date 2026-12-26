@@ -700,7 +700,7 @@ func TestKindsAreOfTheFolderAskedFor(t *testing.T) {
 			t.Errorf("%q is told as %q", word, name)
 		}
 	}
-	// "[1]" is no pattern where a file is called so, nor where the open folder has one
+	// "[1]" is no pattern
 	b.write("Trip/a[1].jpg", "Trip/up.pdf", "Trip/plan.txt", "plan.txt", "a1.jpg")
 	here = jobHere{Folder: b.path("Trip"), Chosen: []string{b.path("Trip/plan.txt")}}
 	if paths, err := here.files(b.home, "~", []string{"~/Trip/a[1].jpg"}); err != nil || len(paths) != 1 || paths[0] != b.path("Trip/a[1].jpg") {
@@ -716,6 +716,39 @@ func TestKindsAreOfTheFolderAskedFor(t *testing.T) {
 		answer, err := runTool(context.Background(), here, "files_rename", args)
 		if err != nil || answer.Plan.Changes[0].Path != here.Chosen[0] {
 			t.Errorf("%q with %q: %+v, %v", name, folder, answer.Plan, err)
+		}
+	}
+}
+
+// Only "*" makes a pattern. A name with brackets or a question mark whose file is
+// gone is refused, whatever else would fit it.
+func TestBracketsAreNoPattern(t *testing.T) {
+	b := newJobBox(t)
+	b.write("Report 1.pdf", "Song 2.mp3", "Song 2 live.mp3", "Who1.mp4", `a\b.txt`)
+	here := jobHere{Folder: b.home}
+	for _, name := range []string{"Report [1].pdf", "Song [2020].mp3", "Song [2020]*.mp3", "Who?.mp4"} {
+		for tool, args := range map[string]string{
+			"files_trash": `{"files":[%q]}`, "files_smaller": `{"files":[%q],"to_mb":0.001}`, "files_rename": `{"files":[%q],"pattern":"x"}`,
+			"files_sort": `{"files":[%q],"by":"kind"}`,
+		} {
+			if answer, err := runTool(context.Background(), here, tool, json.RawMessage(fmt.Sprintf(args, name))); err == nil || !strings.Contains(err.Error(), "there is no file called") {
+				t.Errorf("%s takes for %q: %s, %v", tool, name, answer.Text, err)
+			}
+		}
+		for _, args := range []string{`{"groups":[{"folder":"G","files":[%q]}]}`, `{"groups":[{"folder":"G","match":[%q]}]}`} {
+			if answer, err := runTool(context.Background(), here, "files_sort", json.RawMessage(fmt.Sprintf(args, name))); err == nil && answer.Plan != nil {
+				t.Errorf("files_sort takes for %q: %s", name, answer.Text)
+			}
+		}
+		if answer, err := runTool(context.Background(), here, "files_look", json.RawMessage(fmt.Sprintf(`{"match":%q}`, name))); err != nil || !strings.Contains(answer.Text, "0 files") {
+			t.Errorf("files_look shows for %q: %s, %v", name, answer.Text, err)
+		}
+	}
+	// they are names, and "*" goes beside them
+	b.write("Report [1].pdf", "Song [2020] live.mp3", "Who?.mp4")
+	for name, want := range map[string]string{"Report [1].pdf": "Report [1].pdf", "Song [2020]*.mp3": "Song [2020] live.mp3", "WHO?*": "Who?.mp4", `a\*.txt`: `a\b.txt`} {
+		if paths, err := here.files(b.home, "", []string{name}); err != nil || !slices.Equal(paths, []string{b.path(want)}) {
+			t.Error(name, paths, err)
 		}
 	}
 }

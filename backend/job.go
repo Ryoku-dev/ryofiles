@@ -859,7 +859,7 @@ func (h jobHere) files(dir, folderArg string, names []string) ([]string, error) 
 		path, err := h.jobFile(dir, name)
 		if err == nil {
 			found = append(found, path)
-		} else if matched := jobMatches(dir, name); len(matched) > 0 && h.openHas(name) == "" {
+		} else if matched := jobMatches(dir, name); len(matched) > 0 {
 			found = matched
 			// "the pictures" are the chosen ones, if there are any among them
 			if kindNamed(name) >= 0 {
@@ -898,8 +898,8 @@ func folderStays(picked bool) string {
 // in one folder, so a model need not name a thousand files. Capitals make no
 // difference.
 func jobMatches(dir, pattern string) []string {
-	kind := kindNamed(pattern)
-	if kind < 0 && !strings.ContainsAny(pattern, "*?[") || strings.Contains(pattern, "/") {
+	kind, match := kindNamed(pattern), namePattern(strings.ToLower(pattern))
+	if kind < 0 && match == "" || strings.Contains(pattern, "/") {
 		return nil
 	}
 	entries, err := os.ReadDir(dir)
@@ -908,7 +908,7 @@ func jobMatches(dir, pattern string) []string {
 	}
 	var paths []string
 	for _, entry := range entries {
-		ok, err := filepath.Match(strings.ToLower(pattern), strings.ToLower(entry.Name()))
+		ok, err := filepath.Match(match, strings.ToLower(entry.Name()))
 		if kind >= 0 {
 			ok = !entry.IsDir() && sortKind(entry.Name()) == kind
 		}
@@ -917,6 +917,16 @@ func jobMatches(dir, pattern string) []string {
 		}
 	}
 	return paths
+}
+
+// namePattern is name for filepath.Match, "" for a plain one. Only "*" makes a
+// pattern, as a model is told: "Report [1].pdf" and "Who?.mp4" are names of files,
+// and when one is gone "Report 1.pdf" is not meant.
+func namePattern(name string) string {
+	if !strings.Contains(name, "*") {
+		return ""
+	}
+	return strings.NewReplacer(`\`, `\\`, "[", `\[`, "?", `\?`).Replace(name)
 }
 
 // picks tells whether what is chosen is what a tool without names works on. A
@@ -972,9 +982,9 @@ func (h jobHere) filesCalled(dir, name string) []string {
 }
 
 // openHas is the file of the open folder that a name fits, or "". A word for many
-// files is no name, but "[1]" is in many names.
+// files is no name.
 func (h jobHere) openHas(name string) string {
-	if h.open() == "" || kindNamed(name) >= 0 || strings.ContainsAny(name, "*?") || strings.Contains(name, "..") {
+	if h.open() == "" || kindNamed(name) >= 0 || strings.Contains(name, "*") || strings.Contains(name, "..") {
 		return ""
 	}
 	if _, told := toldPlaces(name); told {

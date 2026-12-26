@@ -118,6 +118,9 @@ are elsewhere. It may name the one in the open folder, so a model can ask for th
 knowingly. A name that nobody told and that fits two places, such as `STICK/a.jpg`, is
 refused with both named (`onePlace`).
 
+Only `*` makes a pattern (`namePattern`). `Report [1].pdf` and `Who?.mp4` are names of
+files: when one is gone, `Report 1.pdf` is not taken in its place.
+
 **Ryofiles alone says what a cleaned place means.** Ryoni takes the account's name out
 of the person's words before a model reads them: a folder called like the account, in
 any capitals, or like it at a computer (`NAME@pc`), right after `home`, `media`, `mnt`,

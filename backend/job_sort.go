@@ -83,8 +83,8 @@ func (g *sortGroup) takes(path string) bool {
 	name := strings.ToLower(filepath.Base(path))
 	if len(g.Match) > 0 && !slices.ContainsFunc(g.Match, func(m string) bool {
 		m = strings.ToLower(m)
-		if strings.ContainsAny(m, "*?[") {
-			ok, _ := filepath.Match(m, name)
+		if pattern := namePattern(m); pattern != "" {
+			ok, _ := filepath.Match(pattern, name)
 			return ok
 		}
 		return m != "" && strings.Contains(name, m)
