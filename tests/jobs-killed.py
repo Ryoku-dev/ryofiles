@@ -69,7 +69,7 @@ for n in range(rounds):
             run.wait()
             undone += json.loads(ask("show", job).stdout)["state"] != "back"
         back = ask("undo", job)
-        while "being worked on" in back.stdout:  # the gio of a killed job still runs
+        while "still busy with this" in back.stdout:  # the gio of a killed job still runs
             time.sleep(0.02)
             back = ask("undo", job)
     after = snap()

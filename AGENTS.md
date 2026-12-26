@@ -108,7 +108,8 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
   opened only after a yes the backend keeps (Settings, Ask). `lib/job.js`
   and the `_job…` functions of `MainWindow` draw a plan, `tests/job.sh` tests that. A
   plan is drawn in the window or listed in the bubble, never both (`drawnHere`). `tests/jobs.py BACKEND FOLDER` walks every tool from the command
-  line in a home of its own, `tests/jobs-killed.py` kills jobs halfway.
+  line in a home of its own, `tests/jobs-killed.py` kills jobs halfway. It waits on the
+  words "still busy with this": change both. `tests/closing.sh` closes the window during a job.
 - The window shows first. Its code compiles at every start (0.4 s; Quickshell's own
   addresses are not cached by Qt), so `shell.qml` begins with `MainWindow` only when
   the window has all it needs, and `tests/launch.sh` holds that. Each file `MainWindow`

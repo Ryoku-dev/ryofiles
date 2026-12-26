@@ -19,6 +19,8 @@ does it. One press puts everything back.
    cannot be known before, the size of a smaller film, is a limit that is kept.
 3. **What was planned is what happens, or nothing does.** Each file is looked at again
    before the first change: another size, date or file under that name stops the job.
+   What lies in a locked folder is left out of a plan, with a word on it, and a plan
+   that could only fail is refused before the person is asked.
 4. **All or nothing** for new names, moves and the Trash. If one fails, or the person
    stops it, those already done are put back. Smaller copies stand alone: one that
    fails is named and the others stay, since nothing old was touched.
@@ -64,7 +66,11 @@ matches words against names and folder names, without regard to capitals or
 accents, and by kind, date and size. With `"inside": true` it also looks for the
 words in documents, if the person has allowed that: it reads PDFs (first 20 pages, `pdftotext` in the
 sandbox), office files and plain text for 6 seconds, newest first, and says how
-many it could not look into. Hidden folders, folders programs fill, links and
+many it could not look into. With that yes the documents of the open folder are looked
+into for a second and a half also when it was not asked for: a scan says nothing by its
+name. What is not in the folder is then looked for in all of Home by name, and once more
+without the days when nothing is from then, which the answer says. A size in MB counts
+1024 x 1024, as the list does. Hidden folders, folders programs fill, links and
 other disks mounted below are left out.
 
 ### The yes for documents
@@ -140,7 +146,8 @@ window closes; one a killed window left goes a day later) and `data.draws`. A pl
 right: it only says which window hears of the plan.
 
 Closing the window while a job is taken back or done again lets that end first,
-for up to 5 seconds. An ordinary move of many files is not waited for: the window
+for up to 5 seconds. A start in that time waits for it and then opens a new window
+(`files open` answers "leaving"). An ordinary move of many files is not waited for: the window
 sends its files a few at a time, so what was not sent stays where it was, and
 nothing is lost. A backend that had to be started again looks what became of the
 plan that is drawn.
