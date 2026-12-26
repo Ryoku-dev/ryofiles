@@ -25,6 +25,7 @@ import (
 
 const askUsage = `usage: ryofiles --ask VERB
   mcp                the tool server, on stdin and stdout
+  context            what the open window shows, for Oni Helper's key
   call NAME JSON     one tool call [--folder DIR] [--chosen PATH]... [--json]
   show ID            the whole plan as JSON
   apply ID           do it
@@ -124,6 +125,8 @@ func ask(args []string, in io.Reader, out, errs io.Writer) int {
 			return 1
 		}
 		return 0
+	case verb == "context" && len(args) == 0:
+		return askWindow(ctx, out, errs)
 	case verb == "call":
 		return askCall(ctx, args, out, errs)
 	case len(args) != 1:
@@ -347,6 +350,16 @@ func askApply(ctx context.Context, id string, out *json.Encoder) int {
 }
 
 func askUndo(ctx context.Context, id string, out *json.Encoder) int {
+	result, _ := undoJob(reporting(ctx, nil, out), id)
+	_ = out.Encode(result)
+	if !result.OK {
+		return 1
+	}
+	return 0
+}
+
+// undoJob puts a job back and says what is true then, and how many files are.
+func undoJob(ctx context.Context, id string) (result jobResult, undone int) {
 	total, one, many := 0, "file is back", "files are back"
 	if before, err := loadPlan(id); err == nil {
 		if before.State == jobRunning {
@@ -357,13 +370,12 @@ func askUndo(ctx context.Context, id string, out *json.Encoder) int {
 			one, many = "copy is in the Trash", "copies are in the Trash" // the files never changed
 		}
 	}
-	plan, err := backJob(reporting(ctx, nil, out), id)
-	var result jobResult
+	plan, err := backJob(ctx, id)
 	switch left := doneFiles(&plan); {
 	case err == nil && total == 0:
 		result = jobResult{OK: true, Said: "Nothing had changed, so nothing was put back"}
 	case err == nil:
-		result = jobResult{OK: true, Said: counted(total, one, many)}
+		result, undone = jobResult{OK: true, Said: counted(total, one, many)}, total
 	case err.Code == errJobGone:
 		result = jobResult{Code: "gone", Said: "There is nothing to put back"}
 	case err.Message == msgJobStayed || err.Code == errCancelled:
@@ -371,6 +383,7 @@ func askUndo(ctx context.Context, id string, out *json.Encoder) int {
 		if err.Code == errCancelled {
 			why = "It was stopped, so the rest stays"
 		}
+		undone = total - left
 		result = jobResult{Code: "failed", Said: fmt.Sprintf("%d of %s. %s", total-left, counted(total, one, many), why), Undo: id}
 	default:
 		result = jobResult{Code: "failed", Said: err.Message}
@@ -378,11 +391,7 @@ func askUndo(ctx context.Context, id string, out *json.Encoder) int {
 			result.Undo = id
 		}
 	}
-	_ = out.Encode(result)
-	if !result.OK {
-		return 1
-	}
-	return 0
+	return result, undone
 }
 
 // openTarget shows a found file in its folder. The window only selects it;

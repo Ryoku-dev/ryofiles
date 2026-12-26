@@ -1,0 +1,257 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Asking from the window: what the person has in front of them goes to Oni
+// Helper, from the ask button or, through `ask context`, from its key.
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// windowToken tells the plans asked from this window from all others. It is no
+// secret and gives no right.
+var windowToken = rand.Text()[:12]
+
+const (
+	contextWords    = 80
+	contextQuestion = 4000 // keeps the whole context under the contract's 64 KB
+)
+
+// Vars for tests.
+var (
+	bubbleWait = 10 * time.Second
+	windowWait = 250 * time.Millisecond // `ask context` has 300 ms in all
+)
+
+// AskResult says what became of the ask button's press.
+type AskResult struct {
+	Status string `json:"status"` // open, off, missing, failed
+	Said   string `json:"said"`
+}
+
+type askButton struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+	W int `json:"w"`
+	H int `json:"h"`
+}
+
+type askData struct {
+	Window string `json:"window"`
+	Here   string `json:"here"`
+	Draws  bool   `json:"draws"`
+}
+
+type askContext struct {
+	Where    string     `json:"where"`
+	About    string     `json:"about"`
+	Button   *askButton `json:"button,omitempty"`
+	Question string     `json:"question"`
+	Data     askData    `json:"data"`
+}
+
+// herePath is the snapshot of what one window has open and chosen.
+func herePath(window string) (string, error) {
+	runtime := os.Getenv("XDG_RUNTIME_DIR")
+	if !filepath.IsAbs(runtime) {
+		return "", errors.New("no runtime folder")
+	}
+	return filepath.Join(runtime, "ryofiles", "here-"+window+".json"), nil
+}
+
+func dropHere(window string) {
+	if path, err := herePath(window); err == nil {
+		_ = os.Remove(path)
+	}
+}
+
+// saveHere keeps the snapshot whole and private.
+func saveHere(window string, here jobHere) (string, error) {
+	path, err := herePath(window)
+	if err != nil {
+		return "", err
+	}
+	var data bytes.Buffer
+	encoder := json.NewEncoder(&data)
+	encoder.SetEscapeHTML(false) // a name full of & must not grow six times
+	if err := encoder.Encode(here); err != nil {
+		return "", err
+	}
+	if data.Len() > hereBytes {
+		return "", errors.New("too many chosen files")
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+		return "", errors.New("not a folder")
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return "", err
+	}
+	file, err := os.CreateTemp(dir, ".here-*") // 0600
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(file.Name())
+	_, err = file.Write(data.Bytes())
+	if err = errors.Join(err, file.Close()); err != nil {
+		return "", err
+	}
+	return path, os.Rename(file.Name(), path)
+}
+
+// bubbleContext keeps the snapshot and makes the Helper's context from what a
+// window said: the folder in path, the chosen files in paths, the folder's
+// name in words, mode "draws" and the button's box.
+func bubbleContext(window string, said Request) ([]byte, *APIError) {
+	folder := said.Path
+	if folder != trashLocation {
+		var err *APIError
+		if folder, err = expandPath(folder); err != nil {
+			return nil, err
+		}
+	}
+	here := jobHere{Folder: folder, Chosen: []string{}}
+	for _, raw := range said.Paths {
+		path, err := expandPath(raw)
+		if err != nil {
+			return nil, err
+		}
+		here.Chosen = append(here.Chosen, path)
+	}
+	file, err := saveHere(window, here)
+	if err != nil {
+		return nil, apiError(errOperation, msgOperation)
+	}
+	c := askContext{Where: said.Name, Data: askData{Window: window, Here: file, Draws: said.Mode == "draws"}}
+	if c.Where == "" {
+		c.Where = filepath.Base(folder)
+	}
+	c.Where = fit(c.Where, contextWords)
+	switch n := len(here.Chosen); {
+	case n == 1:
+		c.About = fit(filepath.Base(here.Chosen[0]), contextWords)
+	case n > 1:
+		c.About = fmt.Sprintf("%d chosen", n)
+	}
+	if box := said.Box; len(box) == 4 {
+		at := func(i int) int { return int(math.Round(max(-1e6, min(1e6, box[i])))) }
+		c.Button = &askButton{X: at(0), Y: at(1), W: at(2), H: at(3)}
+	}
+	question := []rune(said.Text)
+	c.Question = string(question[:min(contextQuestion, len(question))])
+	raw, err := json.Marshal(c)
+	if err != nil {
+		return nil, apiError(errOperation, msgOperation)
+	}
+	return raw, nil
+}
+
+// jobAsk opens Oni Helper's bubble about what the window shows.
+func jobAsk(ctx context.Context, req Request) (any, *APIError) {
+	helper, err := exec.LookPath("oni-helper")
+	if err != nil {
+		// its page is where it is installed from
+		if _, _, err := runBriefly(ctx, nil, "ryoku-shell", "hub", "open", "oni-helper"); err != nil {
+			return AskResult{Status: "missing", Said: "Oni Helper is not installed"}, nil
+		}
+		return AskResult{Status: "missing"}, nil
+	}
+	raw, apiErr := bubbleContext(windowToken, req)
+	if apiErr != nil {
+		return nil, apiErr
+	}
+	code, said, err := runBriefly(ctx, raw, helper, "ask", "files")
+	switch {
+	case code == 0:
+		return AskResult{Status: "open"}, nil
+	case code == 3:
+		return AskResult{Status: "off"}, nil
+	case errors.Is(err, context.DeadlineExceeded):
+		said = "Oni Helper did not answer"
+	case said == "":
+		said = "Oni Helper could not be opened"
+	}
+	return AskResult{Status: "failed", Said: said}, nil
+}
+
+// runBriefly runs a program that answers at once. code is -1 when it never
+// ended on its own; said is the first line it wrote to stderr.
+func runBriefly(ctx context.Context, input []byte, name string, args ...string) (code int, said string, err error) {
+	ctx, stop := context.WithTimeout(ctx, bubbleWait)
+	defer stop()
+	cmd := exec.CommandContext(ctx, name, args...)
+	var errs bytes.Buffer
+	cmd.Stdin, cmd.Stderr = bytes.NewReader(input), &errs
+	cmd.WaitDelay = time.Second // one that leaves a child behind holds the pipe
+	err = cmd.Run()
+	code = -1
+	if cmd.ProcessState != nil {
+		code = cmd.ProcessState.ExitCode()
+	}
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	said, _, _ = strings.Cut(strings.TrimSpace(errs.String()), "\n")
+	return code, fit(said, 200), err
+}
+
+// askWindow is `ask context`: the running window says what it shows, and it is
+// told the same way as from the button.
+func askWindow(ctx context.Context, out, errs io.Writer) int {
+	no := func() int {
+		fmt.Fprintln(errs, "Ryofiles has no window open that answers")
+		return 1
+	}
+	qs := os.Getenv("RYOKU_QS")
+	if qs == "" {
+		var err error
+		if qs, err = exec.LookPath("qs"); err != nil {
+			qs = "/usr/bin/qs"
+		}
+	}
+	// the window's files lie beside this program, installed or in a checkout
+	self, err := os.Executable()
+	if err != nil {
+		return no()
+	}
+	ctx, stop := context.WithTimeout(ctx, windowWait)
+	defer stop()
+	cmd := exec.CommandContext(ctx, qs, "ipc", "-p", filepath.Join(filepath.Dir(self), "..", "quickshell"), "call", "files", "context")
+	cmd.WaitDelay = 20 * time.Millisecond
+	answer, err := cmd.Output()
+	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
+		return no()
+	}
+	var said struct {
+		Request
+		Window string `json:"window"`
+	}
+	lines := strings.Split(strings.TrimSpace(string(answer)), "\n")
+	// the token names a file, so nothing but a token will do
+	if json.Unmarshal([]byte(lines[len(lines)-1]), &said) != nil || !jobIDPattern.MatchString(said.Window) {
+		return no()
+	}
+	raw, apiErr := bubbleContext(said.Window, said.Request)
+	if apiErr != nil {
+		return no()
+	}
+	fmt.Fprintln(out, string(raw))
+	return 0
+}

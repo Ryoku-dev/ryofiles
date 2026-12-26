@@ -640,11 +640,14 @@ Singleton {
 
     // Starting it again did not help: the program on the disk is the old one.
     property bool outdated: false
+    // what `files context` answers in "window", so a plan finds its way back
+    property string windowToken: ""
     readonly property string outdatedText: I18n.tr("Ryofiles is only partly updated: its helper program is older than this window. Update Ryofiles, or start a source copy with run.sh")
     function _checkAge() {
         backend._send(Protocol.kinds.ping, {}, { callback: result => {
             backend.outdated = result.api < Protocol.apiVersion && !backend._renew();
             backend.canPause = result.api >= 5;
+            backend.windowToken = result.window || "";
         } });
     }
 

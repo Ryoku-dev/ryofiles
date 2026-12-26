@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { apiVersion, validatePingResult, parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validatePauseResult, validateResumeResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validateArchiveResult, validateSpaceResult, validateCopiesResult, validateAlikeResult, validateGitStatusResult, validateGitDiffResult, validateGitDoneResult, validateGitBranchesResult, validateLookResult, validateEditTextResult, validateSaveTextResult, validateInkTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { apiVersion, validatePingResult, validateJobAskResult, validateJobViewResult, parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validatePauseResult, validateResumeResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validateArchiveResult, validateSpaceResult, validateCopiesResult, validateAlikeResult, validateGitStatusResult, validateGitDiffResult, validateGitDoneResult, validateGitBranchesResult, validateLookResult, validateEditTextResult, validateSaveTextResult, validateInkTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
@@ -28,7 +28,20 @@ check("a new command raises the number", () => {
         if (kind !== "operation") assert.ok(code.includes('"' + kind + '"'), kind + " is known to the backend");
     const handled = go("handler.go").match(/case ("\w+"(?:, "\w+")*|commandThumbnail)/g).join();
     // Changed on purpose? Raise apiVersion on both sides, then write the new pair here.
-    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "5 c33d40011f76");
+    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "6 2eec5359b008");
+});
+
+check("validates the ask button's answers and a plan to draw", () => {
+    assert.deepEqual(validatePingResult({ api: 6, window: "ABC" }), { api: 6, window: "ABC" });
+    assert.equal(parseLine('{"id":0,"event":"job","job":"ABC","state":"gone"}').state, "gone");
+    for (const bad of ['{"id":0,"event":"job","job":"","state":"done"}', '{"id":0,"event":"job","job":"A","state":"spent"}'])
+        assert.equal(parseLine(bad), null);
+    assert.deepEqual(validateJobAskResult({ status: "off" }), { status: "off", said: "" });
+    assert.equal(validateJobAskResult({ status: "maybe" }), null);
+    const view = { id: "A", state: "planned", folder: "/d", total: 1, left: 0, stays: [], marks: [{ path: "/d/a", do: "rename", name: "b\nc" }] };
+    assert.equal(validateJobViewResult(view).marks[0].name, "b\nc");
+    for (const bad of [null, {}, { ...view, state: "gone" }, { ...view, marks: [{ path: "a", do: "rename" }] }, { ...view, marks: [{ path: "/a", do: "folder" }] }, { ...view, stays: [1] }])
+        assert.equal(validateJobViewResult(bad), null);
 });
 
 check("parses a successful reply", () => {

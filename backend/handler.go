@@ -18,7 +18,7 @@ func Handle(req Request) (any, *APIError) {
 func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 	switch req.Cmd {
 	case "ping":
-		return PingResult{Pong: true, API: apiVersion}, nil
+		return PingResult{Pong: true, API: apiVersion, Window: windowToken}, nil
 	case "listDir":
 		return listDir(req.Path, req.Dates)
 	case "search":
@@ -89,6 +89,14 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return struct{}{}, deleteTrashItem(ctx, req.Path)
 	case "restoreTrashItem":
 		return restoreTrashItem(ctx, req.Path)
+	case "jobAsk":
+		return jobAsk(ctx, req)
+	case "jobView":
+		return jobView(req.Name)
+	case "jobUndo":
+		return jobUndo(ctx, req.Name)
+	case "jobAgain":
+		return jobAgain(ctx, req.Name)
 	case "open":
 		apiErr := openEntry(ctx, req.Path)
 		return struct{}{}, apiErr

@@ -35,6 +35,10 @@ function parseLine(line) {
             };
         }
         if (value.event === "gitChanged") return { id: 0, ok: true, event: "gitChanged" };
+        if (value.event === "job") {
+            return typeof value.job === "string" && value.job !== "" && ["planned", "running", "done", "back", "gone"].includes(value.state)
+                ? { id: 0, ok: true, event: "job", job: value.job, state: value.state } : null;
+        }
         if (value.event === "progress") {
             const whole = number => Number.isSafeInteger(number) && number >= 0;
             return whole(value.request) && whole(value.done) && whole(value.total) && value.total > 0
@@ -56,6 +60,28 @@ function parseLine(line) {
         source: typeof value.source === "string" ? value.source : "",
         crossDevice: value.crossDevice === true,
         result: value.result === undefined ? null : value.result
+    };
+}
+
+// What became of the ask button's press.
+function validateJobAskResult(result) {
+    if (!result || !["open", "off", "missing", "failed"].includes(result.status)) return null;
+    return { status: result.status, said: typeof result.said === "string" ? result.said : "" };
+}
+
+// A plan to draw on the files. Its names are as they are: the window escapes them.
+function validateJobViewResult(result) {
+    const whole = value => Number.isSafeInteger(value) && value >= 0;
+    const path = value => typeof value === "string" && value.charAt(0) === "/";
+    const text = value => typeof value === "string" ? value : "";
+    if (!result || typeof result.id !== "string" || result.id === "" || !["planned", "running", "done", "back"].includes(result.state)
+        || !path(result.folder) || !whole(result.total) || !whole(result.left) || !Array.isArray(result.stays) || !result.stays.every(path)
+        || !Array.isArray(result.marks) || !result.marks.every(mark => mark && path(mark.path) && ["rename", "move", "trash", "make"].includes(mark.do))) return null;
+    return {
+        id: result.id, state: result.state, tool: text(result.tool), says: text(result.says), yes: text(result.yes), folder: result.folder,
+        total: result.total, frees: whole(result.frees) ? result.frees : 0, left: result.left, stays: result.stays.slice(),
+        marks: result.marks.map(mark => ({ path: mark.path, do: mark.do, name: text(mark.name), into: text(mark.into),
+            isNew: mark.isNew === true, note: text(mark.note), like: text(mark.like) }))
     };
 }
 
@@ -497,7 +523,7 @@ function validateClipboardResult(result) {
 // 4 MiB byte limit without needing a Web API like TextEncoder in QML.
 var maxRequestCodeUnits = 1000000;
 // The same number as apiVersion in backend/model.go: raise both together.
-var apiVersion = 5;
+var apiVersion = 6;
 // Metadata is asked for in small batches, so visible rows never wait for all.
 var statBatchCodeUnits = 16000;
 var codes = { requestTooLarge: "request_too_large", unknownCommand: "unknown_command", changed: "changed", password: "password", noFolder: "no_folder" };
@@ -554,6 +580,8 @@ var kinds = {
     setClipboard: "setClipboard",
     getClipboard: "getClipboard",
     clearClipboard: "clearClipboard",
+    jobAsk: "jobAsk",
+    jobView: "jobView",
     operation: "operation",
     ping: "ping",
     cancel: "cancel",
@@ -563,12 +591,17 @@ var kinds = {
 
 // What the backend speaks. One from before the number existed sends none.
 function validatePingResult(result) {
-    return { api: result && Number.isInteger(result.api) ? result.api : 1 };
+    const out = { api: result && Number.isInteger(result.api) ? result.api : 1 };
+    // the token the window's plans are asked under
+    if (result && typeof result.window === "string" && result.window !== "") out.window = result.window;
+    return out;
 }
 
 function validatorFor(kind) {
     if (kind === kinds.ping) return validatePingResult;
     if (kind === kinds.listDir) return validateListResult;
+    if (kind === kinds.jobAsk) return validateJobAskResult;
+    if (kind === kinds.jobView) return validateJobViewResult;
     if (kind === kinds.listTrash) return validateListResult;
     if (kind === kinds.search) return validateSearchResult;
     if ([kinds.watchDir, kinds.unwatchDir, kinds.watchBeside].includes(kind)) return validateWatchResult;
@@ -610,6 +643,8 @@ if (typeof module !== "undefined" && module.exports) {
         parseLine: parseLine,
         apiVersion: apiVersion,
         validatePingResult: validatePingResult,
+        validateJobAskResult: validateJobAskResult,
+        validateJobViewResult: validateJobViewResult,
         validateListResult: validateListResult,
         validateSearchResult: validateSearchResult,
         validateWatchResult: validateWatchResult,

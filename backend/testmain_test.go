@@ -16,5 +16,13 @@ func TestMain(m *testing.M) {
 	gioContentType = func(context.Context, string) (string, error) {
 		return "text/plain", nil
 	}
-	os.Exit(m.Run())
+	// serve watches the jobs folder, which must not be the person's own
+	state, err := os.MkdirTemp("", "ryofiles-test-*")
+	if err != nil {
+		panic(err)
+	}
+	os.Setenv("XDG_STATE_HOME", state)
+	code := m.Run()
+	os.RemoveAll(state)
+	os.Exit(code)
 }

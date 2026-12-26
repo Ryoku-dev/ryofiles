@@ -38,7 +38,7 @@ type activeRequest struct {
 func cancelableCommand(cmd string) bool {
 	switch cmd {
 	case commandThumbnail, "mediaInfo", "readText", "shapes", "search", "trash", "emptyTrash", "deleteTrashItem", "restoreTrashItem", "copy", "move", "open",
-		"listArchive", "lookInto", "space", "copies", "alike", "extract", "compress", "shrink", "gitStatus", "gitBranches", "gitDiff", "gitAdd", "gitDrop", "gitCommit":
+		"listArchive", "lookInto", "space", "copies", "alike", "extract", "compress", "shrink", "jobUndo", "jobAgain", "gitStatus", "gitBranches", "gitDiff", "gitAdd", "gitDrop", "gitCommit":
 		return true
 	default:
 		return false
@@ -48,7 +48,7 @@ func cancelableCommand(cmd string) bool {
 // longCommand lists the commands that can run for as long as the data is big.
 func longCommand(cmd string) bool {
 	switch cmd {
-	case "copy", "move", "listArchive", "lookInto", "space", "copies", "alike", "extract", "compress", "shrink", "gitAdd", "gitDrop", "gitCommit", "gitSwitch", "gitBranch", "folderSize", "search", "trash", "emptyTrash", "deleteTrashItem", "restoreTrashItem":
+	case "copy", "move", "listArchive", "lookInto", "space", "copies", "alike", "extract", "compress", "shrink", "jobUndo", "jobAgain", "gitAdd", "gitDrop", "gitCommit", "gitSwitch", "gitBranch", "folderSize", "search", "trash", "emptyTrash", "deleteTrashItem", "restoreTrashItem":
 		return true
 	default:
 		return false
@@ -282,11 +282,19 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 		}
 	})
 	defer gitWatcher.close()
+	// plans asked from this window, kept by other processes
+	plans := watchJobs(windowToken, func(ev jobEvent) {
+		if raw, err := json.Marshal(ev); err == nil {
+			writeLine(raw)
+		}
+	})
+	defer plans.close()
+	defer dropHere(windowToken)
 	go clearOldLooks()
 	defer dropLooks()
 	wrapped := func(ctx context.Context, req Request) (any, *APIError) {
 		switch req.Cmd {
-		case "copy", "move", "extract", "compress", "copies":
+		case "copy", "move", "extract", "compress", "copies", "jobUndo", "jobAgain":
 			ctx = withProgress(ctx, func(done, total int64) {
 				if raw, err := json.Marshal(progressEvent{Event: "progress", Request: req.ID, Done: done, Total: total}); err == nil {
 					writeLine(raw)
