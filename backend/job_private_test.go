@@ -727,6 +727,36 @@ func TestAWayBeginsInTheOpenFolder(t *testing.T) {
 	}
 }
 
+// "." is the folder itself. As a file it would take everything the person has open,
+// so it is one of no folder, in every tool that changes something.
+func TestADotIsNoFile(t *testing.T) {
+	b := newJobBox(t)
+	b.write("Trip/a.jpg", "Trip/...", "Trip/Sub/b.jpg", "Other/c.jpg")
+	asks := map[string]string{
+		"files_trash":   `"files":[%q]`,
+		"files_smaller": `"to_mb":1,"files":[%q]`,
+		"files_sort":    `"groups":[{"folder":"G","files":[%q]}]`,
+		"files_rename":  `"names":[{"file":%q,"name":"x"}]`,
+	}
+	here := jobHere{Folder: b.path("Trip")}
+	for _, name := range []string{"", ".", "./", "./.", ".//", ".//./", "..", "../", "./..", "Sub/.."} {
+		for tool, args := range asks {
+			for _, folder := range []string{"", `"folder":"~/Trip",`, `"folder":"~/Other",`, `"folder":".",`} {
+				call := "{" + folder + fmt.Sprintf(args, name) + "}"
+				answer, err := runTool(t.Context(), here, tool, json.RawMessage(call))
+				if err == nil || !strings.Contains(err.Error(), "there is no file called") || strings.Contains(err.Error(), "another file") {
+					t.Errorf("%s %s: %v, %v", tool, call, answer, err)
+				}
+			}
+		}
+	}
+	for name, want := range map[string]string{"...": "Trip/...", "./...": "Trip/...", "Sub": "Trip/Sub", "./Sub/": "Trip/Sub"} {
+		if path, err := here.jobFile(here.Folder, name); path != b.path(want) {
+			t.Errorf("%q is %q, %v", name, path, err)
+		}
+	}
+}
+
 // A name that nobody told and that fits two places is refused, and the answer
 // has a name for each that is taken.
 func TestNameForTwoPlacesIsRefused(t *testing.T) {

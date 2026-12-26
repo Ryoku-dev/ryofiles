@@ -1086,10 +1086,14 @@ func alsoHome(path, name string, dirs ...string) (also []string) {
 }
 
 // jobFile finds one named file. One that is not there is told, never skipped, and
-// never another one that is called the same: the answer may name that, no more.
+// never another one that is called the same: the answer may name that, no more. "."
+// is dir itself, all that is in it, and so no file.
 func (h jobHere) jobFile(dir, name string) (string, error) {
+	if filepath.Clean(name) == "." {
+		return "", nameless(fmt.Errorf("there is no file called %q in %q", name, h.place(dir, dir)))
+	}
 	path, err := h.onePlace(dir, name, h.filesCalled(dir, name))
-	if err == nil && (path == "" || name == "") {
+	if err == nil && path == "" {
 		err = fmt.Errorf("there is no file called %q", name)
 		if _, whole := toldPlaces(name); !whole {
 			err = fmt.Errorf("%w in %q", err, h.place(dir, dir))

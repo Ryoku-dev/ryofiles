@@ -120,6 +120,9 @@ Photos, but not while the open folder has a Photos of its own (`cutShort`). A na
 nobody told and that fits two places, such as `STICK/a.jpg`, is refused with both named
 (`onePlace`).
 
+`.`, `./` and an empty name are the folder itself and no file (`jobFile`): taken as one
+they would put all of it in the Trash. `..` in a name is never followed.
+
 Only `*` makes a pattern (`namePattern`). `Report [1].pdf` and `Who?.mp4` are names of
 files: when one is gone, `Report 1.pdf` is not taken in its place.
 
