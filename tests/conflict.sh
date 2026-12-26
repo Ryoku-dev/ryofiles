@@ -29,6 +29,8 @@ printf oldmove2 > "$docs/target/move2.txt"
 printf oldmove3 > "$docs/target/move3.txt"
 printf oldmulti-a > "$docs/target/multi-a.txt"
 printf oldmulti-b > "$docs/target/multi-b.txt"
+touch -d '2026-05-01 22:14' "$docs/target/copy.txt"
+touch -d '2026-05-02 22:14' "$docs/copy.txt"
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Conflict.qml; } > "$scratch/quickshell/shell.qml"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)

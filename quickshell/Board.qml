@@ -284,7 +284,7 @@ Flickable {
             || was.relative !== entry.relative) tile.modelData = entry;
         tile.row = board.listed;
         tile.letter = board.letter;
-        tile.known = board.slim ? [0, 0, 0] : board.narrow ? [0, 0, 150] : [board.brief ? 0 : 110, 100, 150];
+        tile.known = board._known();
         tile.places = board.places;
         tile.pictureSize = board.pictureSize(entry);
         tile.isSelected = board.marked.has(entry.path);
@@ -294,15 +294,20 @@ Flickable {
         tile.settle(board.plan.cells[i], board.look.tall);
         if (board.listed) board._state(tile);
     }
+    // how wide the kind, the size and the date stand; "11:58 p. m." is longer than "23:58"
+    function _known() {
+        const date = TimeFormat.is24h ? 150 : 164;
+        return board.slim ? [0, 0, 0] : board.narrow ? [0, 0, date] : [board.brief ? 0 : 110, 100, date];
+    }
     function _state(tile) {
         const stat = board.statOf(tile.modelData.path);
         const peek = Backend.covers[tile.modelData.path];
         const folder = tile.preview.isFolder;
-        const when = stat && !stat.error ? Files.when(stat.modified, new Date()) : null;
+        const when = stat && !stat.error ? Files.when(stat.modified, new Date(), TimeFormat.format) : null;
         tile.facts = [I18n.tr(tile.modelData.detail || ""),
             folder ? (peek ? (peek.peek.count === 1 ? I18n.tr("1 item") : I18n.tr("%1 items").arg(peek.peek.count + (peek.peek.more ? "+" : ""))) : "")
                 : stat && !stat.error ? Files.formatSize(stat.size) : "",
-            when ? when.day + (when.time ? ", " + when.time : "") : ""];
+            when ? I18n.tr(when.day) + (when.time ? ", " + when.time : "") : ""];
     }
     function _tell() { for (const path in board._tiles) board._state(board._tiles[path]); }
 
@@ -426,6 +431,15 @@ Flickable {
         target: Backend
         enabled: board.listed
         function onCovered(path) { if (board._tiles[path]) board._state(board._tiles[path]); }
+    }
+    // the desktop went from 12 to 24 hours, or back
+    Connections {
+        target: TimeFormat
+        enabled: board.listed
+        function onIs24hChanged() {
+            for (const path in board._tiles) board._tiles[path].known = board._known();
+            board._tell();
+        }
     }
 
     // The real shape of a film or a page is known once its picture is there. It

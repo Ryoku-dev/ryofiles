@@ -41,7 +41,7 @@ assert.deepEqual(marks({ kind: "dir", size: 4096, modified: 1000 }, there), []);
 assert.equal(worthReading(there, comes), true);
 for (const other of [{ kind: "text", size: 41 }, { kind: "dir", size: 40 }, { kind: "link", size: 40 }]) assert.equal(worthReading(there, other), false);
 assert.equal(worthReading({ kind: "text", size: 0 }, { kind: "text", size: 0 }), false);
-assert.match(moment(1700000000), /^2023-11-1[45], \d\d:\d\d$/);
+assert.equal(moment(new Date(2023, 10, 14, 17, 14) / 1000, date => date.getHours() - 12 + ":14 PM"), "2023-11-14, 5:14 PM");
 assert.equal(moment(0), "");
 
 console.log("ok conflict");

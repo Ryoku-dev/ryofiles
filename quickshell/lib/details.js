@@ -31,21 +31,23 @@ function minWidth(keys, available, icon) {
     return Math.min(72, Math.floor(Math.max(0, available - icon) / (keys.length + 1)));
 }
 
-function layout(keys, saved, available, icon) {
+// late: the time has "p. m." behind it and needs more room
+function layout(keys, saved, available, icon, late) {
     if (keys.length === 1) return { name: available };
     const result = {};
     const min = minWidth(keys, available, icon);
     const preview = Math.min(icon, available);
     let remaining = available;
     const minName = Math.max(128, icon + 160);
-    const minimum = minName + compact.type + compact.size + compact.modified;
-    const normal = minName + widths.type + widths.size + widths.modified;
+    const more = late ? 26 : 0;
+    const minimum = minName + compact.type + compact.size + compact.modified + more;
+    const normal = minName + widths.type + widths.size + widths.modified + more;
     const fraction = Math.max(0, Math.min(1, (available - minimum) / (normal - minimum)));
     for (const key of keys.slice(1)) {
         const small = compact[key] || widths[key];
         // a wide table shares its room, or the facts would lie far from the names
         const ample = 1 + Math.max(0, Math.min(0.7, (available - 1000) / 1100));
-        const preferred = Math.floor((small + fraction * (widths[key] - small)) * ample);
+        const preferred = Math.floor((small + (key === "modified" ? more : 0) + fraction * (widths[key] - small)) * ample);
         result[key] = Math.max(min, saved[key] || preferred);
         remaining -= result[key];
     }

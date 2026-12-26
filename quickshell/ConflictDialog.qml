@@ -119,7 +119,9 @@ Dialog {
             id: pair
             width: parent.width
             spacing: 10
+            readonly property real tall: Math.max(204, ...[0, 1].map(i => i < cards.count && cards.itemAt(i) ? cards.itemAt(i).filled : 0))
             Repeater {
+                id: cards
                 model: 2
                 CutRect {
                     id: side
@@ -128,7 +130,8 @@ Dialog {
                     readonly property var marks: file ? Conflict.marks(file, dialog.sides[1 - index]) : []
                     objectName: index ? "conflictComing" : "conflictThere"
                     width: (pair.width - pair.spacing) / 2
-                    height: 204
+                    readonly property real filled: 126 + facts.height + 14
+                    height: pair.tall
                     cut: 12
                     fill: Lithic.alpha(Lithic.fg, 0.05)
                     Item {
@@ -149,6 +152,7 @@ Dialog {
                         }
                     }
                     Column {
+                        id: facts
                         x: 14
                         y: 126
                         width: parent.width - 28
@@ -161,13 +165,16 @@ Dialog {
                             font.weight: Font.Bold
                         }
                         Repeater {
-                            model: side.file ? [["larger", side.file.kind === "dir" ? I18n.tr("Folder") : Files.formatSize(side.file.size)], ["newer", Conflict.moment(side.file.modified)]] : []
+                            model: side.file ? [["larger", side.file.kind === "dir" ? I18n.tr("Folder") : Files.formatSize(side.file.size)], ["newer", Conflict.moment(side.file.modified, TimeFormat.format)]] : []
                             Label {
                                 required property var modelData
                                 readonly property bool stands: side.marks.includes(modelData[0])
                                 width: parent.width
                                 horizontalAlignment: Text.AlignLeft
-                                text: modelData[1] + (stands ? " \u00b7 " + (modelData[0] === "larger" ? I18n.tr("larger") : I18n.tr("newer")) : "")
+                                // the word that tells them apart goes to a line of its own before it is cut off
+                                text: modelData[1] + (stands ? " " + ("\u00b7 " + (modelData[0] === "larger" ? I18n.tr("larger") : I18n.tr("newer"))).replace(/ /g, "\u00a0") : "")
+                                wrapMode: Text.Wrap
+                                elide: Text.ElideNone
                                 typeRole: "detail"
                                 font.pixelSize: 13
                                 numeric: true

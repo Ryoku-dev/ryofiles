@@ -31,8 +31,10 @@ Item {
         if (key === "type") return I18n.tr(Files.fileType(modelData));
         if (!stat) return "…";
         if (stat.error) return I18n.tr("Unavailable");
-        if (key === "modified")
-            return Qt.formatDateTime(new Date(stat.modified * 1000), "yyyy-MM-dd HH:mm");
+        if (key === "modified") {
+            const date = new Date(stat.modified * 1000);
+            return Qt.formatDate(date, "yyyy-MM-dd") + " " + TimeFormat.format(date);
+        }
         if (key === "size") {
             if (stat.kind !== "dir") return Files.formatSize(stat.size);
             const count = stat.files + stat.folders;

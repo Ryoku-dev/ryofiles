@@ -186,7 +186,7 @@ FocusScope {
                     id: when
                     x: I18n.rtl ? 22 : parent.width - width - 22
                     anchors.verticalCenter: parent.verticalCenter
-                    text: row.modelData.begin || !row.modelData.when ? "" : I18n.tr(Files.when(row.modelData.when, new Date()).day)
+                    text: row.modelData.begin || !row.modelData.when ? "" : I18n.tr(Files.when(row.modelData.when, new Date(), TimeFormat.format).day)
                     typeRole: "monoSm"
                     font.pixelSize: 11
                     ink: Lithic.fg3

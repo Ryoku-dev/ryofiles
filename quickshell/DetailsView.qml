@@ -56,7 +56,7 @@ Item {
     readonly property int availableWidth: Math.max(0, Math.floor(width - chooseButton.width))
     property var draftWidths: null
     readonly property var sizes: Details.layout(columnKeys,
-        draftWidths || Details.readWidths(Config.layout.detailWidths), availableWidth, iconSize)
+        draftWidths || Details.readWidths(Config.layout.detailWidths), availableWidth, iconSize, !TimeFormat.is24h)
 
     function reveal(index) {
         list.positionViewAtIndex(index, ListView.Beginning);
