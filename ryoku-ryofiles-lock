@@ -16,16 +16,16 @@ usage="usage: ryofiles [FOLDER or FILE]
   Opens a folder, or shows a file in its folder. An open window takes it in.
   -h, --help    this text
   --ask VERB    file jobs without a window; ryofiles --ask lists the verbs"
-case "${1:-}" in
--h | --help) echo "$usage"; exit 0 ;;
--*)
+for word in "$@"; do
+	case "$word" in -h | --help) echo "$usage"; exit 0 ;; esac
+done
+for word in "$@"; do
 	# asking for something this does not know must not put a window on the screen
-	if [ ! -e "$1" ]; then
-		printf 'ryofiles: unknown option %s\n%s\n' "$1" "$usage" >&2
+	if [ "${word#-}" != "$word" ] && [ ! -e "$word" ]; then
+		printf 'ryofiles: unknown option %s\n%s\n' "$word" "$usage" >&2
 		exit 2
 	fi
-	;;
-esac
+done
 
 runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 if [ ! -d "$runtime" ] || [ ! -O "$runtime" ]; then

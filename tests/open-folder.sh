@@ -41,10 +41,11 @@ seen() {
 }
 
 # help and a wrong option answer in the terminal, and nothing is started
-for option in -h --help --hlep; do
-    env -i PATH="$PATH" ./ryoku-ryofiles-lock touch "$scratch/started" -- "$option" > "$scratch/said" 2>&1 && code=0 || code=$?
+for options in -h --help --hlep "/tmp --help" "/tmp -h" "--hlep --help" "/tmp --hlep"; do
+    # shellcheck disable=SC2086 # several words
+    env -i PATH="$PATH" ./ryoku-ryofiles-lock touch "$scratch/started" -- $options > "$scratch/said" 2>&1 && code=0 || code=$?
     grep -q '^usage: ryofiles' "$scratch/said"
-    [ "$code" -eq "$([ "$option" = --hlep ] && echo 2 || echo 0)" ]
+    [ "$code" -eq "$([[ $options == *--hlep ]] && echo 2 || echo 0)" ]
     [ ! -e "$scratch/started" ]
 done
 
