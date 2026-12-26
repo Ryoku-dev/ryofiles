@@ -255,7 +255,8 @@ func TestLockedFolderGetsNoPlan(t *testing.T) {
 	}
 }
 
-// What is refused says why, with nothing untrue before it.
+// A folder leaves its place only when it can be written itself, and what is
+// refused says why, with nothing untrue before it.
 func TestRefusalsSayOnlyWhatIsTrue(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root may write anywhere")
@@ -266,6 +267,7 @@ func TestRefusalsSayOnlyWhatIsTrue(t *testing.T) {
 	os.Chmod(b.path("d/shut"), 0o500)
 	t.Cleanup(func() { os.Chmod(b.path("d/shut"), 0o700) })
 	for _, c := range [][4]string{
+		{"d", "files_trash", `{"files":["shut"]}`, "Left alone, is a locked folder: 1 (shut)"},
 		{"d", "files_trash", `{"files":["shut/b.txt"]}`, "Left alone, lies in a locked folder: 1 (b.txt)"},
 		{"d", "files_rename", `{"names":[{"file":"shut/b.txt","name":"c"}]}`, "Left alone, lies in a locked folder: 1 (b.txt)"},
 		{"d", "files_rename", `{"find":"zzz","replace":"y","files":["a.txt"]}`, "Left alone, has that name already: 1 (a.txt)"},
@@ -278,6 +280,13 @@ func TestRefusalsSayOnlyWhatIsTrue(t *testing.T) {
 		if _, err := runTool(t.Context(), jobHere{Folder: b.path(c[0])}, c[1], json.RawMessage(c[2])); err == nil || err.Error() != c[3] {
 			t.Errorf("%s %s: %v", c[1], c[2], err)
 		}
+	}
+	answer, err := runTool(t.Context(), jobHere{Folder: b.path("d")}, "files_trash", json.RawMessage(`{"files":["a.txt","shut"]}`))
+	if err != nil || len(answer.Plan.Changes) != 1 {
+		t.Fatal(answer.Text, err)
+	}
+	if _, err := applyJob(t.Context(), answer.Plan.ID); err != nil {
+		t.Fatal("offered and then refused:", err)
 	}
 }
 

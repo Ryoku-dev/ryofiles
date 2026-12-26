@@ -394,6 +394,11 @@ func planTrash(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswe
 		var size int64
 		switch {
 		case info.IsDir():
+			// what goes to another place has to be writable itself
+			if lockedWhy(path) != "" {
+				plan.Left = append(plan.Left, JobLeft{Path: path, Why: "is a locked folder"})
+				continue
+			}
 			there, apiErr := spaceOf(ctx, path)
 			if apiErr != nil {
 				plan.Left = append(plan.Left, JobLeft{Path: path, Why: "cannot be opened"})

@@ -19,8 +19,9 @@ does it. One press puts everything back.
    cannot be known before, the size of a smaller film, is a limit that is kept.
 3. **What was planned is what happens, or nothing does.** Each file is looked at again
    before the first change: another size, date or file under that name stops the job.
-   What lies in a locked folder is left out of a plan, with a word on it, and a plan
-   that could only fail is refused before the person is asked.
+   What lies in a locked folder is left out of a plan, with a word on it, and so is
+   a locked folder that would go to the Trash. A plan that could only fail is refused
+   before the person is asked.
 4. **All or nothing** for new names, moves and the Trash. If one fails, or the person
    stops it, those already done are put back. Smaller copies stand alone: one that
    fails is named and the others stay, since nothing old was touched.
