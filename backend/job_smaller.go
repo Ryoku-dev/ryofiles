@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -163,7 +164,8 @@ func planPicture(ctx context.Context, path string, file *os.File, info os.FileIn
 }
 
 // smallerLoad reads a picture the way shrink does, with its decoders and caps.
-// A JPEG is only decoded when pixels are wanted: it can never be see-through.
+// Planning only decodes a picture that may be see-through, which its ending
+// hangs on.
 func smallerLoad(ctx context.Context, path string, file *os.File, info os.FileInfo, pixels bool) (*smallerStill, int, int, string) {
 	if info.Size() > stillMaxFileBytes {
 		return nil, 0, 0, whyHuge
@@ -177,8 +179,16 @@ func smallerLoad(ctx context.Context, path string, file *os.File, info os.FileIn
 	if !ok {
 		return nil, 0, 0, whyUnread
 	}
-	if format == stillWebP && webpAnimated(file, info.Size()) || format == stillGIF && gifMoves(file, info.Size()) ||
-		format == stillPNG && pngMoves(file, info.Size()) {
+	moves, clear := false, format != stillJPEG // may have see-through parts
+	switch format {
+	case stillPNG:
+		moves, clear = pngLook(file, info.Size())
+	case stillGIF:
+		moves = gifMoves(file, info.Size())
+	case stillWebP:
+		moves = webpAnimated(file, info.Size())
+	}
+	if moves {
 		return nil, 0, 0, whyCannot
 	}
 	config, err := stillConfigOf(file, format, ctx)
@@ -203,7 +213,7 @@ func smallerLoad(ctx context.Context, path string, file *os.File, info os.FileIn
 	if orientation >= 5 {
 		shownWide, shownHigh = high, wide
 	}
-	if format == stillJPEG && !pixels {
+	if !clear && !pixels {
 		return nil, shownWide, shownHigh, ""
 	}
 	var decoded image.Image
@@ -281,22 +291,28 @@ func stillCut(file *os.File, format stillFormat, size int64) bool {
 	return false
 }
 
-// pngMoves is true for an animated PNG, which Go would read as its first frame.
-func pngMoves(file *os.File, size int64) bool {
+// pngLook walks the chunks before the pixels: whether it is animated, which Go
+// would read as its first frame, and whether any of it can be see-through.
+func pngLook(file *os.File, size int64) (moves, clear bool) {
 	var head [8]byte
+	var kind [1]byte // the colour type in IHDR: 4 and 6 have alpha
+	_, err := file.ReadAt(kind[:], 25)
+	clear = err != nil || kind[0] >= 4
 	for at := int64(8); at+8 <= size; {
 		if _, err := file.ReadAt(head[:], at); err != nil {
-			return false
+			break
 		}
 		switch string(head[4:]) {
 		case "acTL":
-			return true
+			return true, clear
+		case "tRNS":
+			clear = true
 		case "IDAT":
-			return false
+			return false, clear
 		}
-		at += 12 + (int64(head[0])<<24 | int64(head[1])<<16 | int64(head[2])<<8 | int64(head[3]))
+		at += 12 + int64(binary.BigEndian.Uint32(head[:4]))
 	}
-	return false
+	return false, clear
 }
 
 // gifMoves walks the blocks of a GIF, without decoding, to a second picture.
@@ -816,10 +832,13 @@ func planPDF(file *os.File, info os.FileInfo, most int64) (*JobMaking, string, s
 	if _, err := file.ReadAt(head[:], 0); err != nil || string(head[:]) != "%PDF-" {
 		return nil, "", whyUnread
 	}
-	// gs repairs a cut file and drops pages without saying so
+	// gs repairs a cut file and may drop pages without saying so
 	tail := make([]byte, min(info.Size(), 4096))
 	if _, err := file.ReadAt(tail, info.Size()-int64(len(tail))); err != nil || !bytes.Contains(tail, []byte("%%EOF")) {
 		return nil, "", whyBroken
+	}
+	if bytes.Contains(tail, []byte("/Encrypt")) {
+		return nil, "", "is locked"
 	}
 	if sandboxReady("gs") != nil {
 		return nil, "", whyNoGS
@@ -844,7 +863,7 @@ func makePDF(ctx context.Context, source, out, name string, old, most int64) *AP
 			"-dDownsampleGrayImages=true", "-dGrayImageResolution=" + r, "-dGrayImageDownsampleThreshold=1.0",
 			"-dDownsampleMonoImages=true", "-dMonoImageResolution=" + strconv.Itoa(2*dpi),
 			"-sOutputFile=/out/" + name, "/in"}
-		// gs reads the whole of a damaged file and may still leave with 0
+		// stopping at the first error keeps a damaged page from being dropped
 		if err := smallerRun(ctx, gsBin, args, source, out, max(old, most), nil); err != nil {
 			if err.Code == errCancelled || err.Message == msgNoSpace {
 				return err
