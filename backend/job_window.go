@@ -192,10 +192,29 @@ func bubbleContext(window string, said Request) ([]byte, *APIError) {
 	return raw, nil
 }
 
+// noRyoniFor is this system's name where Ryoni, which brings Oni Helper, has no
+// package and is not there by other means. Ryoku's own list of apps goes by the
+// package manager too (ryoku-cli, internal/ryokuapps/list.go).
+func noRyoniFor() string {
+	has := func(program string) bool { _, err := exec.LookPath(program); return err == nil }
+	switch {
+	case has("pacman") || has("ryoku-ryoni"):
+		return ""
+	case has("xbps-install"):
+		return "Void Linux"
+	case has("rpm") && (has("dnf5") || has("dnf")):
+		return "Fedora"
+	}
+	return ""
+}
+
 // jobAsk opens Oni Helper's bubble about what the window shows.
 func jobAsk(ctx context.Context, req Request) (any, *APIError) {
 	helper, err := exec.LookPath("oni-helper")
 	if err != nil {
+		if system := noRyoniFor(); system != "" {
+			return AskResult{Status: "missing", Said: "Ask needs Ryoni, and Ryoni is not available for " + system + " yet."}, nil
+		}
 		// its page is where it is installed from
 		if _, _, err := runBriefly(ctx, nil, "ryoku-shell", "hub", "open", "oni-helper"); err != nil {
 			return AskResult{Status: "missing", Said: "Oni Helper is not installed"}, nil

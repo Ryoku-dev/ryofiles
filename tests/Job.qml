@@ -87,6 +87,13 @@ ShellRoot {
                 gone("ASKED");
                 compare(tile("IMG_1.jpg").fresh, "");
                 verify(!tile("notes.txt").pale);
+                // where there is no Ask, the bar says so, and not with a tick
+                main.pickFile(home + "/A/report.pdf", Qt.NoModifier);
+                mouseClick(findChild(main, "askButton"));
+                tryCompare(main, "notice", "Ask is not here");
+                verify(main.noticeIsError && main.job === null);
+                main.setNotice("", false);
+                main.clearSelection();
 
                 // 2. Every kind of plan, in tiles, list and days.
                 for (const layout of [Config.tilesLayout, Config.listLayout, Config.daysLayout]) {
