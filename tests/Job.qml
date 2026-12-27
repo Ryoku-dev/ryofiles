@@ -87,6 +87,22 @@ ShellRoot {
                 gone("ASKED");
                 compare(tile("IMG_1.jpg").fresh, "");
                 verify(!tile("notes.txt").pale);
+                // where there is no Ask, the bar says so, and not with a tick
+                main.pickFile(home + "/A/report.pdf", Qt.NoModifier);
+                mouseClick(findChild(main, "askButton"));
+                tryCompare(main, "notice", "Ask is not here");
+                verify(main.noticeIsError && main.job === null);
+                // the longest of these is read to its end in a narrow window
+                const wide = main.Window.window.width, said = findChild(main, "noticeWords");
+                main.Window.window.width = 640;
+                main.setNotice("Ask needs Ryoni, and Ryoni is not available for Void Linux yet.", true);
+                tryVerify(() => main.width === 640 && said.visible && said.width < 330);
+                wait(600);
+                verify(!said.truncated && said.height <= 34, said.width + " wide, " + said.height + " high");
+                main.Window.window.width = wide;
+                tryVerify(() => main.width === wide);
+                main.setNotice("", false);
+                main.clearSelection();
 
                 // 2. Every kind of plan, in tiles, list and days.
                 for (const layout of [Config.tilesLayout, Config.listLayout, Config.daysLayout]) {

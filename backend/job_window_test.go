@@ -130,6 +130,43 @@ func TestJobAskWithoutTheHelper(t *testing.T) {
 	}
 }
 
+// Ryoni, which brings Oni Helper, has only an Arch package: elsewhere the page
+// with "Install Ryoni" leads nowhere.
+func TestJobAskWhereRyoniIsNotOffered(t *testing.T) {
+	b := newJobBox(t)
+	page := AskResult{Status: "missing"}
+	fedora := AskResult{Status: "missing", Said: "Ask needs Ryoni, and Ryoni is not available for Fedora yet."}
+	void := AskResult{Status: "missing", Said: "Ask needs Ryoni, and Ryoni is not available for Void Linux yet."}
+	for name, box := range map[string]struct {
+		programs string
+		want     AskResult
+	}{
+		"fedora":           {"rpm dnf", fedora},
+		"fedora-dnf5":      {"rpm dnf5", fedora},
+		"void":             {"xbps-install", void},
+		"arch":             {"pacman", page},
+		"arch-with-dnf":    {"pacman rpm dnf", page},
+		"arch-with-xbps":   {"pacman xbps-install", page},
+		"rpm-alone":        {"rpm", page},
+		"another":          {"", page},
+		"fedora-own-ryoni": {"rpm dnf ryoku-ryoni", page}, // from Ryoni's own installer
+	} {
+		bin, said := b.path(name), b.path(name+"/said")
+		b.write(name + "/.keep")
+		for _, program := range append(strings.Fields(box.programs), "ryoku-shell") {
+			if err := os.WriteFile(filepath.Join(bin, program), []byte("#!/bin/sh\necho \"$*\" > "+said+"\n"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Setenv("PATH", bin)
+		result, err := Handle(Request{Cmd: "jobAsk"})
+		_, opened := os.Stat(said)
+		if err != nil || result != box.want || (opened == nil) != (box.want == page) {
+			t.Error(name, result, err, opened)
+		}
+	}
+}
+
 func TestAskContextAsksTheWindow(t *testing.T) {
 	b := newJobBox(t)
 	b.write("d/a.txt")

@@ -2128,7 +2128,7 @@ DesignScope {
     function ask() {
         Backend.operation("jobAsk", Object.assign({ text: "" }, window.askContext()), (ok, code, message, result) => {
             if (!ok) window.setNotice(message, true);
-            else if (result && result.said) window.setNotice(result.said, result.status === "failed");
+            else if (result && result.said) window.setNotice(result.said, true);
         });
     }
     function _viewJob(id, then) {

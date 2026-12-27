@@ -218,6 +218,9 @@ jobAgain {name} -> {ok, code, said, id}       a new plan, applied at once
 event    {"id":0,"event":"job","job":<id>,"state":"planned|running|done|back|gone"}
 ```
 
+`missing` with nothing in `said`: Ryoku Settings opened at Oni Helper. Where Ryoni has
+no package (Fedora, Void Linux) and is not there, `said` says so and nothing opens.
+
 `do` is rename, move, trash or make; at most 5000 marks, none outside `folder`.
 `jobAgain` works on a plan that was put back and only for the same files (inode,
 size and time; inode for folders), else it answers `stale`. Events come only for
