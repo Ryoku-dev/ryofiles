@@ -37,7 +37,7 @@ ShellRoot {
             printErrors: false
         }
 
-        TestCase {
+        Case {
             when: main.usingBackend && main.shownFiles.length === 2
 
             property var field

@@ -344,6 +344,12 @@ func accountPart(part string) (tail string, ok bool) {
 	return "", false
 }
 
+// accountOwn tells of the account's name and tail, not "NAME@pc" or "~" with it.
+func accountOwn(path, tail string) bool {
+	at, ok := accountPart(filepath.Base(path))
+	return ok && at == tail
+}
+
 // cleanPart is accountPart for one with "~" in place of the name: "~ CV.pdf".
 func cleanPart(part string) (tail string, ok bool) {
 	tail, ok = strings.CutPrefix(part, "~")
@@ -387,6 +393,11 @@ func toldPlaces(name string) (places []string, told bool) {
 	return placesBelow("/", name, true), true
 }
 
+func isTold(name string) bool {
+	_, told := toldPlaces(strings.TrimSpace(name))
+	return told
+}
+
 // placesBelow are the places a way from root can mean. A part "~" is a folder
 // called so or any that stands for the account, looked up where it stands. With
 // turned a part with the account's name is too: Ryoni up to 0.6.22 puts it in for
@@ -412,12 +423,15 @@ func placesBelow(root, way string, turned bool) []string {
 			case !account:
 				next = append(next, filepath.Join(place, part))
 			case !exact:
-				next = append(next, accountFolders(place, tail)...)
+				found := accountFolders(place, tail)
+				// "~ CV.pdf" is "NAME CV.pdf". When that is gone, "NAME@pc CV.pdf" or one
+				// really called "~ CV.pdf" is not it
+				if tail != "" && !slices.ContainsFunc(found, func(path string) bool { return accountOwn(path, tail) }) {
+					found = nil
+				}
+				next = append(next, found...)
 			default: // "~/." is the account's own: not one called so, and not "NAME@pc"
-				next = append(next, slices.DeleteFunc(accountFolders(place, tail), func(path string) bool {
-					at, ok := accountPart(filepath.Base(path))
-					return !ok || at != tail
-				})...)
+				next = append(next, slices.DeleteFunc(accountFolders(place, tail), func(path string) bool { return !accountOwn(path, tail) })...)
 			}
 		}
 		slices.Sort(next)

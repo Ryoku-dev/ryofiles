@@ -23,7 +23,7 @@ ShellRoot {
             stdout: StdioCollector { onStreamFinished: counter.text = this.text }
         }
 
-        TestCase {
+        Case {
             when: main.usingBackend && main.shownFiles.length === 1
 
             readonly property string home: Quickshell.env("HOME")

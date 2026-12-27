@@ -203,6 +203,7 @@ DesignScope {
     // Live refresh: one inotify watch on the active folder. A change triggers
     // a debounced listing refresh and drops cached previews for touched files.
     property string watchedPath: ""
+    property string _stamp: "" // of the listing that is shown
     property bool watchUnsupported: false
     property bool liveRefreshPending: false
     property bool liveSelectedChanged: false
@@ -1144,7 +1145,7 @@ DesignScope {
         }
         if (window.watchUnsupported || window.watchedPath === path) return;
         window.watchedPath = path;
-        Backend.watchDir(path, result => {
+        Backend.watchDir(path, window._stamp, result => {
             if (window.watchedPath !== path) return;
             if (!result || !result.watching) window.watchedPath = "";
         }, (message, code) => {
@@ -1177,10 +1178,17 @@ DesignScope {
                 late: owner !== window.activeTabId || window._tabListingPending[owner] !== id
             }, window.daysView || Config.sortKey === "modified");
         window._listingOwners[id] = owner;
+        // The open folder is read again while the next one is on its way. That is
+        // no wish to stay, so the next one still opens.
+        if (owner === window.activeTabId && target === window.currentPath && window.history[window.historyIndex] !== target) {
+            window._reread = id;
+            return id;
+        }
         window._tabListingPending[owner] = id;
         if (owner === window.activeTabId) window._opens(target === window.currentPath ? "" : target);
         return id;
     }
+    property int _reread: -1
     // The place that is long in opening, a full Trash on a slow stick. What was
     // open stays open till then, and every other folder still opens.
     property string opening: ""
@@ -3367,7 +3375,17 @@ DesignScope {
     }
 
     Timer { id: patience; property var over: null; interval: 150; onTriggered: over() }
-    function _showListing(ownerId, id, path, entries) {
+    function _showListing(ownerId, id, path, entries, stamp) {
+        if (id === window._reread && ownerId === window.activeTabId && path === window.currentPath) {
+            window.files = Files.decorate(entries);
+            window.lastListingId = id;
+            window._stamp = stamp;
+            if (window.creationRefresh && window.creationRefresh.id === id) {
+                window.showCreated(window.creationRefresh);
+                window.creationRefresh = null;
+            }
+            return;
+        }
         if (window._tabListingPending[ownerId] !== id) return;
         let ownerTab = null;
         for (let i = 0; i < window.tabs.length; i++) {
@@ -3407,6 +3425,7 @@ DesignScope {
         window.folderCounts = Object.assign({}, window.folderCounts, { [path]: decorated.filter(file => window.showHidden || !file.hidden).length });
         window.history[window.historyIndex] = path;
         window.usingBackend = true;
+        window._stamp = stamp;
         window.syncWatch();
         // A good listing retires any stale error so a notice from an
         // earlier failure cannot stick at the bottom of the pane. A
@@ -3472,7 +3491,7 @@ DesignScope {
 
     Connections {
         target: Backend
-        function onListing(id, path, entries) {
+        function onListing(id, path, entries, stamp) {
             const owner = window._listingOwners[id];
             delete window._listingOwners[id];
             const ownerId = owner !== undefined ? owner : window.activeTabId;
@@ -3490,7 +3509,7 @@ DesignScope {
                 if (shown) return;
                 shown = true;
                 if (here) fileDetails.ahead = facts;
-                window._showListing(ownerId, id, path, entries);
+                window._showListing(ownerId, id, path, entries, stamp);
             };
             const come = () => { if (--left === 0) show(); };
             for (const paths of Details.batches(unknown, Backend.shapesBatch, Infinity)) {

@@ -15,7 +15,7 @@ ShellRoot {
             id: main
             anchors.fill: parent
         }
-        TestCase {
+        Case {
             when: main.files.length === 2
             function test_about() {
                 const state = Quickshell.env("LICENSE_STATE");

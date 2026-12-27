@@ -16,6 +16,7 @@ printf two > "$scratch/home/Pictures/two.txt"
 view=$scratch/config/ryofiles/view.json
 
 cp -R quickshell "$scratch/"
+cp tests/Case.qml "$scratch/quickshell/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Sidebar.qml; } > "$scratch/quickshell/shell.qml"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 

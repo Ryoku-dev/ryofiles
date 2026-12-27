@@ -288,3 +288,61 @@ func TestServeSendsDirChangedEvents(t *testing.T) {
 		t.Fatal("serve did not stop after input closed")
 	}
 }
+
+// What changes in a folder after it was read and before its watch is there is told
+// once the watch is.
+func TestWatchTellsWhatCameBeforeIt(t *testing.T) {
+	dir := t.TempDir()
+	events := make(chan dirEvent, 8)
+	w := newDirWatcher(func(ev dirEvent) { events <- ev })
+	defer w.close()
+	at := func(when time.Time) {
+		t.Helper()
+		w.unwatch() // it would tell of this too
+		for len(events) > 0 {
+			<-events
+		}
+		if err := os.Chtimes(dir, when, when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() string {
+		t.Helper()
+		result, apiErr := listDir(dir, false)
+		if apiErr != nil {
+			t.Fatal(apiErr)
+		}
+		return result.Stamp
+	}
+	watch := func(stamp string) {
+		t.Helper()
+		if result, apiErr := w.watchSince(dir, stamp); apiErr != nil || !result.Watching {
+			t.Fatal(result, apiErr)
+		}
+	}
+
+	at(time.Now().Add(-time.Hour))
+	watch(read())
+	expectNoDirEvent(t, events, 200*time.Millisecond)
+
+	stamp := read()
+	w.unwatch()
+	if err := os.WriteFile(filepath.Join(dir, "between.txt"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	watch(stamp)
+	waitDirEvent(t, events, func(ev dirEvent) bool { return ev.Path == dir && ev.Listing })
+
+	// A stick has times in whole steps of two seconds: the next change in this
+	// step would carry the same one, so the folder is read once more.
+	if left := 2*time.Second - time.Duration(time.Now().UnixNano())%(2*time.Second); left < 300*time.Millisecond {
+		time.Sleep(left)
+	}
+	at(time.Now().Truncate(2 * time.Second))
+	watch(read())
+	waitDirEvent(t, events, func(ev dirEvent) bool { return ev.Path == dir && ev.Listing })
+	// and once is enough
+	at(time.Now().Truncate(time.Second).Add(-time.Minute))
+	watch(read())
+	expectNoDirEvent(t, events, 200*time.Millisecond)
+}

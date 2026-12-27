@@ -16,7 +16,7 @@ ShellRoot {
             anchors.fill: parent
         }
 
-        TestCase {
+        Case {
             when: main.usingBackend && main.files.length >= 2
             property var tabBar
             property var viewMenu

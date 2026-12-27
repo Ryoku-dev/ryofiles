@@ -24,6 +24,7 @@ printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"
 cp -R quickshell "$scratch/"
 # Reuse exactly the app's runtime flags for the Lithic palette.
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/StyleGate.qml; } > "$scratch/quickshell/shell.qml"
+cp tests/Case.qml "$scratch/quickshell/"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 
 for design in lithic material adwaita fluent; do

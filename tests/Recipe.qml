@@ -17,7 +17,7 @@ ShellRoot {
             anchors.fill: parent
         }
 
-        TestCase {
+        Case {
             when: main.usingBackend && main.shownFiles.length === 4
 
             property var pane
@@ -160,6 +160,8 @@ ShellRoot {
                 compare(steps(), "shrink,move");
                 verify(main.recipeKept);
                 // by the hand: the plate is taken by its sign and let go lower down
+                // (once both have slid to their places: half way the other one lies on top)
+                tryVerify(() => pane.stepAt(0).y === 0 && pane.stepAt(1).y >= 52);
                 const grip = pane.stepAt(0).handle;
                 mousePress(grip, 120, 26);
                 mouseMove(grip, 120, 40, 20);

@@ -417,6 +417,7 @@ updater helper does, and the Go backend keeps its no-network rule.
 - `./package.sh --tarball` builds the release archive and checksum under `dist/`
 - `tests/release.sh` tests version bumps against a disposable local Git remote
 - `tests/app-icon.sh` checks the four folder icons and launcher handling with `jq` in a disposable directory
+- `tests/Case.qml` is the `TestCase` of all window tests: a failure prints the line, the values and how long the window stood still
 - `tests/file-gestures.sh` runs the app offscreen with QtTest and a disposable home
 - `tests/home.sh` covers Home, the way into a folder and back, and the double click
 - `tests/places.sh` checks that the side bar, Home and the search bar find the folders of a home in another language

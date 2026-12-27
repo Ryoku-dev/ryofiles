@@ -17,7 +17,7 @@ ShellRoot {
             anchors.fill: parent
         }
 
-        TestCase {
+        Case {
             when: main.usingBackend && main.devices.length > 0 && main.shownFiles.length > 0
             property var bar
             readonly property string home: Quickshell.env("HOME")

@@ -18,6 +18,7 @@ printf old > "$scratch/home/.local/share/Trash/files/old.txt"
 
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/SlowTrash.qml; } > "$scratch/quickshell/shell.qml"
+cp tests/Case.qml "$scratch/quickshell/"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/new" .)
 cat > "$scratch/backend/ryofiles-backend" <<'STUB'
 #!/usr/bin/env bash

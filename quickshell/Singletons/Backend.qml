@@ -14,7 +14,7 @@ import "../lib/protocol.js" as Protocol
 Singleton {
     id: backend
 
-    signal listing(id: int, path: string, entries: var)
+    signal listing(id: int, path: string, entries: var, stamp: string)
     signal dirChanged(string path, var names, bool listing, bool content)
     signal failed(code: string, message: string, kind: string)
     signal started()
@@ -220,14 +220,15 @@ Singleton {
 
     // Watch the folder on screen for changes. The backend keeps one watch and
     // replaces it on the next call; unsolicited dirChanged lines follow.
-    function watchDir(path, callback, onFailure) {
-        backend._send(Protocol.kinds.watchDir, { path: path },
+    // stamp is the one its listing came with, so what changed since is told.
+    function watchDir(path, stamp, callback, onFailure) {
+        backend._send(Protocol.kinds.watchDir, { path: path, stamp: stamp },
             { callback: callback, onFailure: onFailure });
     }
 
     // The second folder beside it. "" ends that.
-    function watchBeside(path) {
-        backend._send(Protocol.kinds.watchBeside, { path: path }, {});
+    function watchBeside(path, stamp) {
+        backend._send(Protocol.kinds.watchBeside, { path: path, stamp: stamp }, {});
     }
 
     function unwatchDir(callback, onFailure) {
@@ -782,8 +783,8 @@ Singleton {
             return;
         }
         if (pendingKind === Protocol.kinds.listDir || pendingKind === Protocol.kinds.listTrash) {
-            if (pending.callback) pending.callback(result.path || pending.path, result.entries);
-            else backend.listing(reply.id, result.path || pending.path, result.entries);
+            if (pending.callback) pending.callback(result.path || pending.path, result.entries, result.stamp);
+            else backend.listing(reply.id, result.path || pending.path, result.entries, result.stamp);
             return;
         }
         if (pending.callback) pending.callback(result);

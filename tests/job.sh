@@ -65,6 +65,7 @@ PY
 
     cp -R quickshell "$run/"
     { grep '^//@ pragma' quickshell/shell.qml; cat tests/Job.qml; } > "$run/quickshell/shell.qml"
+    cp tests/Case.qml "$run/quickshell/"
 
     env -i PATH="$run/bin:$PATH" HOME="$at" LANG="$lang" \
         XDG_RUNTIME_DIR="$run/runtime" XDG_CONFIG_HOME="$run/config" XDG_CACHE_HOME="$run/cache" \

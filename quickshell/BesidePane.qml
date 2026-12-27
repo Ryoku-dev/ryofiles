@@ -89,10 +89,11 @@ FocusScope {
     function load() {
         if (!root.shown || root.path === "") return;
         const turn = ++root._turn;
-        Backend.listDir(root.path, (path, entries) => {
+        Backend.listDir(root.path, (path, entries, stamp) => {
             if (turn !== root._turn) return;
             root.path = path;
             root.problem = "";
+            root._stamp = stamp;
             root.read = true;
             root.files = Files.decorate(entries);
             const wanted = {};
@@ -117,12 +118,13 @@ FocusScope {
         if (left.length !== root.chosen.length) root.chosen = left;
     }
 
-    readonly property string _watched: root.shown ? root.path : ""
-    on_WatchedChanged: Backend.watchBeside(root._watched)
+    readonly property string _watched: root.shown && root.read ? root.path : ""
+    property string _stamp: "" // of the listing that is shown
+    on_WatchedChanged: Backend.watchBeside(root._watched, root._stamp)
     Connections {
         target: Backend
         enabled: root.shown
-        function onStarted() { Backend.watchBeside(root._watched); }
+        function onStarted() { Backend.watchBeside(root._watched, root._stamp); }
         function onDirChanged(path, names) {
             if (path !== root.path) return;
             for (const name of names || []) Backend.noteWritten((path === "/" ? "" : path) + "/" + name);

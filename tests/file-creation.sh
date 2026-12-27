@@ -17,6 +17,7 @@ ln -s target "$docs/link"
 cp -R quickshell/. "$scratch/quickshell"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/FileCreation.qml; } > "$scratch/entry.qml"
 mv -f "$scratch/entry.qml" "$scratch/quickshell/shell.qml"
+cp tests/Case.qml "$scratch/quickshell/"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 
 env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \

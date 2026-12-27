@@ -23,6 +23,7 @@ cmp third_party/go/LICENSE "$licenses/LICENSE-Go"
 cmp LICENSE "$app/LICENSE"
 
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/About.qml; } > "$app/quickshell/shell.qml"
+cp tests/Case.qml "$app/quickshell/"
 for state in present missing; do
     if [[ "$state" == missing ]]; then
         mv "$app/LICENSE" "$scratch/saved-license"

@@ -18,6 +18,7 @@ trap 'rm -rf -- "$scratch" ${disk:+"$disk"}' EXIT
 mkdir -p "$scratch"/{backend,runtime}
 chmod 700 "$scratch/runtime"
 cp -R quickshell "$scratch/"
+cp tests/Case.qml "$scratch/quickshell/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Places.qml; } > "$scratch/quickshell/shell.qml"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 

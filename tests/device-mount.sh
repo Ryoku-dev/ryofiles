@@ -47,6 +47,7 @@ chmod 755 "$scratch/tools/lsblk" "$scratch/tools/udisksctl"
 
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/DeviceMount.qml; } > "$scratch/quickshell/shell.qml"
+cp tests/Case.qml "$scratch/quickshell/"
 (cd backend && go build \
     -ldflags "${RYOFILES_LDFLAGS:-} -X main.lsblkBin=$scratch/tools/lsblk -X main.udisksctlBin=$scratch/tools/udisksctl" \
     -o "$scratch/backend/ryofiles-backend" .)
