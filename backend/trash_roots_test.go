@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -292,5 +293,86 @@ func TestTrashRootsOfAFile(t *testing.T) {
 	}
 	if got := trashRootsOf(mount+"/a", other+"/a"); !slices.Equal(got, []string{homeRoot, files, otherFiles}) {
 		t.Errorf("two drives: %q", got)
+	}
+}
+
+// The Trash writes down where a file really was, also when it was thrown away through a link.
+func TestADeleteThroughALinkCanBeUndone(t *testing.T) {
+	b := newJobBox(t)
+	stick := b.path("Stick")
+	writeMountinfo(t, b.home, stick)
+	b.write("Stick/a.txt")
+	if err := os.Symlink(stick, b.path("link")); err != nil {
+		t.Fatal(err)
+	}
+	gio := gioRunner // as gio does with a file on a drive
+	gioRunner = func(ctx context.Context, args ...string) error {
+		for i, path := range args[2:] {
+			args[2+i] = strings.Replace(path, b.path("link"), stick, 1)
+		}
+		return gio(ctx, args...)
+	}
+	item, apiErr := trashEntry(context.Background(), b.path("link/a.txt"))
+	if apiErr != nil || item == "" {
+		t.Fatal("no Undo for it", apiErr)
+	}
+	if _, apiErr := restoreTrashItem(context.Background(), item); apiErr != nil || b.read("Stick/a.txt") == "" {
+		t.Fatal("it is not back", apiErr)
+	}
+}
+
+// An Undo frees a name in the Trash, and the file thrown away at that moment takes it.
+func TestADeleteTakesTheNameAnUndoSetFree(t *testing.T) {
+	for _, plain := range []bool{false, true} {
+		b := newJobBox(t)
+		defer func(old func(string) bool) { plainDrive = old }(plainDrive)
+		plainDrive = func(string) bool { return plain }
+		b.write("one/a.txt", "two/a.txt", "three/a.txt")
+		gio := gioRunner
+		first, _ := trashEntry(context.Background(), b.path("one/a.txt"))
+		undo := func(item string) {
+			gioRunner = func(ctx context.Context, args ...string) error {
+				gioRunner = gio
+				if _, apiErr := restoreTrashItem(ctx, item); apiErr != nil {
+					t.Fatal(apiErr)
+				}
+				return gio(ctx, args...)
+			}
+		}
+		undo(first)
+		second, apiErr := trashEntry(context.Background(), b.path("two/a.txt"))
+		if apiErr != nil || second != first {
+			t.Fatalf("plain %t: %q, want the freed %q, %v", plain, second, first, apiErr)
+		}
+		undo(second)
+		id := b.plan(trash("three/a.txt"))
+		b.apply(id)
+		if _, err := backJob(context.Background(), id); err != nil || b.read("three/a.txt") != "content of three/a.txt" {
+			t.Fatal(err, b.tree())
+		}
+	}
+}
+
+// Two in the Trash that nobody can tell apart: then no Undo, rather than a wrong one.
+func TestAFreedNameIsNotGuessed(t *testing.T) {
+	b := newJobBox(t)
+	defer func(old func(string) bool) { plainDrive = old }(plainDrive)
+	plainDrive = func(string) bool { return true }
+	b.write("a.txt", "other/a.txt.2")
+	ctx := context.Background()
+	taken, _ := trashEntry(ctx, b.path("other/a.txt.2"))
+	if old, _ := trashEntry(ctx, b.path("a.txt")); old == "" {
+		t.Fatal("no old one")
+	}
+	b.write("a.txt") // the same size and date as the old one
+	gio := gioRunner
+	gioRunner = func(ctx context.Context, args ...string) error {
+		if _, apiErr := restoreTrashItem(ctx, taken); apiErr != nil {
+			t.Fatal(apiErr)
+		}
+		return gio(ctx, args...)
+	}
+	if item, apiErr := trashEntry(ctx, b.path("a.txt")); apiErr != nil || item != "" {
+		t.Fatalf("it guessed %q, %v", item, apiErr)
 	}
 }
