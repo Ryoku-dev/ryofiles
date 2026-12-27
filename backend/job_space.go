@@ -425,8 +425,8 @@ func placesBelow(root, way string, turned bool) []string {
 			case !exact:
 				found := accountFolders(place, tail)
 				// "~ CV.pdf" is "NAME CV.pdf". When that is gone, "NAME@pc CV.pdf" or one
-				// really called "~ CV.pdf" is not it
-				if tail != "" && !slices.ContainsFunc(found, func(path string) bool { return accountOwn(path, tail) }) {
+				// really called "~ CV.pdf" is not it. Office alone calls files "~$Report.docx"
+				if tail != "" && !strings.HasPrefix(tail, "$") && !slices.ContainsFunc(found, func(path string) bool { return accountOwn(path, tail) }) {
 					found = nil
 				}
 				next = append(next, found...)

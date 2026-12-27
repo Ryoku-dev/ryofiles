@@ -454,14 +454,9 @@ func TestNamesThatBeginWithTheAccount(t *testing.T) {
 				t.Errorf("%q is told as %q", path, told)
 			}
 			for _, said := range []string{told, clean(told), clean(path)} {
-				// written out it can also be what is left of "NAME$x.docx": refused with its told name
-				twin := said == clean(path) && strings.HasPrefix(name, "~$")
 				for _, dir := range []string{b.home, folder, folders[0]} {
 					got, err := (jobHere{}).jobFile(dir, said)
-					if twin && got == "" && strings.Contains(err.Error(), fmt.Sprintf("%q is another file", told)) {
-						continue
-					}
-					if got != path || twin {
+					if got != path {
 						t.Errorf("%q of %q leads to %q, %v", said, path, got, err)
 					}
 				}
@@ -1040,6 +1035,32 @@ func TestAWholePlaceWhereANameIsWanted(t *testing.T) {
 		if got := strings.Join(b.planned(answer.Plan), " "); got != c.want {
 			t.Errorf("%s: %s", said, got)
 		}
+	}
+}
+
+// Office leaves "~$Report.docx" beside an open document. The model names it as the
+// person sees it; only beside a file that has the account's name there it is refused.
+func TestOfficeLockFilesGoByTheirName(t *testing.T) {
+	b := newJobBox(t)
+	own := accountNames()[0]
+	b.write("Trip/~$Report.docx", "Trip/Report.docx", "Trip/~$both.docx", "Trip/"+own+"$both.docx", "Other/~$gone.docx")
+	here := jobHere{Folder: b.path("Trip")}
+	for _, name := range []string{"~$Report.docx", "~/Trip/~$Report.docx", b.path("Trip/~$Report.docx"), "./~$Report.docx"} {
+		if path, err := here.jobFile(b.path("Trip"), name); path != b.path("Trip/~$Report.docx") {
+			t.Errorf("%q: %q, %v", name, path, err)
+		}
+	}
+	for _, name := range []string{"~$both.docx", "~$gone.docx", "~/Trip/~$gone.docx", "~ Report.docx"} {
+		if path, err := here.jobFile(b.path("Trip"), name); path != "" || err == nil {
+			t.Errorf("%q: %q", name, path)
+		}
+	}
+	if path, err := here.jobFile(b.path("Trip"), "./~$both.docx"); path != b.path("Trip/~$both.docx") {
+		t.Errorf("both, by its whole name: %q, %v", path, err)
+	}
+	answer, err := b.tool("files_trash", "Trip", nil, map[string]any{"files": []string{"~$Report.docx"}})
+	if err != nil || len(b.planned(answer.Plan)) != 1 || !strings.Contains(strings.Join(b.planned(answer.Plan), " "), "Trip/~$Report.docx") {
+		t.Error(answer, err)
 	}
 }
 
