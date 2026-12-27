@@ -451,7 +451,7 @@ function validateStartPathResult(result) {
     if (!result || typeof result.path !== "string" || result.path === "") return null;
     const known = result.folders || {};
     if (!folderNames.every(name => typeof known[name] === "string" && known[name].charAt(0) === "/")) return { path: result.path };
-    return { path: result.path, folders: foldersBy(name => known[name]) };
+    return { path: result.path, folders: foldersBy(name => known[name]), wallpaper: result.wallpaper === true };
 }
 // the folders the window has a place for, by what they are called in English
 var folderNames = ["Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"];
@@ -527,7 +527,7 @@ function validateClipboardResult(result) {
 // 4 MiB byte limit without needing a Web API like TextEncoder in QML.
 var maxRequestCodeUnits = 1000000;
 // The same number as apiVersion in backend/model.go: raise both together.
-var apiVersion = 7;
+var apiVersion = 8;
 // Metadata is asked for in small batches, so visible rows never wait for all.
 var statBatchCodeUnits = 16000;
 var codes = { requestTooLarge: "request_too_large", unknownCommand: "unknown_command", changed: "changed", password: "password", noFolder: "no_folder" };

@@ -248,6 +248,8 @@ Singleton {
     // It also tells where Downloads and the like are; till then, and from an
     // older backend, they are taken to have their English names.
     property var folders: Protocol.foldersBy(name => (Quickshell.env("HOME") || "") + "/" + name)
+    // whether this desktop takes a picture as its wallpaper
+    property bool setsWallpaper: false
     function startPath(callback) {
         backend._send(Protocol.kinds.startPath, {}, { callback: callback });
     }
@@ -778,6 +780,7 @@ Singleton {
         }
         if (pendingKind === Protocol.kinds.startPath) {
             if (result.folders && JSON.stringify(result.folders) !== JSON.stringify(backend.folders)) backend.folders = result.folders;
+            backend.setsWallpaper = result.wallpaper === true;
             if (pending.callback) pending.callback(result.path);
             return;
         }

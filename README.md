@@ -338,7 +338,8 @@ the right or scroll over it with the mouse wheel. This keeps your selection.
   files from another app onto a folder, a Place or the open pane and confirm
   **Copy**. Transfers between apps are copy-only. Trash takes no drops.
 
-Right-click a file for Open, Rename, Copy, Cut, Properties and Trash. Properties
+Right-click a file for Open, Rename, Copy, Cut, Properties and Trash. On Ryoku a
+picture also has **Set as Wallpaper**; the desktop keeps a copy of its own. Properties
 also works on a group of selected files and reports the combined size.
 
 Right-click blank space and choose **Create New → Folder** or

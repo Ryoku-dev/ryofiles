@@ -76,6 +76,7 @@ line failed: a documented limit is not a bug.
 - [ ] Right-clicking a folder in the file pane offers Open in New Tab and opens it in a new tab
 - [ ] Right-clicking a sidebar place, pinned folder or mounted device offers Open in New Tab, opens the menu at the pointer and opens the folder in a new tab
 - [ ] Right-clicking another sidebar item outside an open menu switches the menu in one click, and only one menu is open at a time
+- [ ] On Ryoku, right-clicking one picture offers Set as Wallpaper: the wallpaper changes and stays after the stick the picture was on is gone; a damaged picture is refused, and an SVG or two pictures offer nothing
 - [ ] Navigating in the second tab leaves the first tab's folder and listing alone
 - [ ] Switching tabs restores each tab's folder, search bar state and selection
 - [ ] Back and Forward follow the active tab's own history
