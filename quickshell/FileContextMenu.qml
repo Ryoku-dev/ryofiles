@@ -29,6 +29,8 @@ FocusScope {
     // already shows it.
     property bool isFolder: false
     property bool isArchive: false
+    // a picture the desktop can show
+    property bool isWallpaper: false
     // git has something to say about it
     property bool differs: false
     property bool alreadyPlaced: false
@@ -117,6 +119,8 @@ FocusScope {
             list.push({ label: I18n.tr("Open in New Tab"), action: "openInNewTab" }, { label: I18n.tr("Open Beside"), action: "openBeside" }, { label: I18n.tr("What Fills It"), action: "space" });
         if (fileMenu.isArchive && !fileMenu.atTrash)
             list.push({ label: I18n.tr("Extract"), action: "extract" });
+        if (fileMenu.isWallpaper && !fileMenu.atTrash)
+            list.push({ label: I18n.tr("Set as Wallpaper"), action: "wallpaper" });
         if (fileMenu.differs)
             list.push({ label: I18n.tr("Show Changes"), action: "changes" });
         if (fileMenu.inSearch)

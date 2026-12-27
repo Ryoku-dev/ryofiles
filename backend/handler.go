@@ -39,7 +39,7 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return listTrash()
 	case "startPath":
 		path, apiErr := startPath()
-		return StartPathResult{Path: path, Folders: startFolders(path)}, apiErr
+		return StartPathResult{Path: path, Folders: startFolders(path), Wallpaper: canSetWallpaper()}, apiErr
 	case "rename":
 		return renameEntry(req.Path, req.Name)
 	case "renameAll":
@@ -101,6 +101,9 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 		return jobAgain(ctx, req.Name)
 	case "open":
 		apiErr := openEntry(ctx, req.Path)
+		return struct{}{}, apiErr
+	case "setWallpaper":
+		apiErr := setWallpaper(ctx, req.Path)
 		return struct{}{}, apiErr
 	case commandThumbnail:
 		return thumbnailForContext(ctx, req.Path, req.Size)

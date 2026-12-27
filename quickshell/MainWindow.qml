@@ -2987,6 +2987,11 @@ DesignScope {
             window.openSpace(path || window.workPath);
             return;
         }
+        if (kind === "wallpaper") {
+            Backend.operation("setWallpaper", { path: path }, (ok, code, message) =>
+                window.setNotice(ok ? I18n.tr("%1 is the wallpaper now").arg(Files.basename(path)) : I18n.tr(message), !ok));
+            return;
+        }
         if (kind === "openInNewTab") {
             if (path) window.newTab(path);
             return;
@@ -3216,6 +3221,7 @@ DesignScope {
         // Only a real directory can be pinned; Trash item paths are virtual.
         fileMenu.isFolder = !!entry && entry.kind === "dir" && path.charAt(0) === "/";
         fileMenu.isArchive = !!entry && entry.kind === "archive";
+        fileMenu.isWallpaper = !!entry && Backend.setsWallpaper && entry.kind === "image";
         fileMenu.differs = !!entry && !there && !window.showsResults && Git.markOf(repository.marks, entry.name) !== "";
         fileMenu.alreadyPlaced = fileMenu.isFolder && rail.hasPlace(path);
         fileMenu.canPinCurrent = window.workPath.charAt(0) === "/"

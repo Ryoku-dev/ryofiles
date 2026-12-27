@@ -106,6 +106,8 @@ type FolderSizeResult struct {
 type StartPathResult struct {
 	Path    string            `json:"path"`
 	Folders map[string]string `json:"folders"`
+	// a picture can be made the wallpaper here
+	Wallpaper bool `json:"wallpaper"`
 }
 
 // CancelResult tells the frontend whether the cancel actually stopped work.
@@ -142,7 +144,7 @@ type MediaInfoResult struct {
 // apiVersion goes up with every command that is added or changes its shape,
 // together with the one in quickshell/lib/protocol.js. A window that meets an
 // older backend can then say so instead of failing piece by piece.
-const apiVersion = 7
+const apiVersion = 8
 
 // PingResult is the reply to ping.
 type PingResult struct {
