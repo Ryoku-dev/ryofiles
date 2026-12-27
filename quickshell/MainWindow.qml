@@ -3939,6 +3939,7 @@ DesignScope {
     // controls still receive it.
     MouseArea {
         id: outsideClickArea
+        objectName: "outsideClick"
         anchors.fill: parent
         z: 1000
         // This overlay only observes presses. Let the control below own the cursor.
@@ -4904,7 +4905,14 @@ DesignScope {
                 if (!text) window.askedNames = [];
                 if (searchField.activeFocus && !window.atTrash) window.searchBarOpen = window.asking = true;
                 window._pickFirst = false;
-                searchDebounce.restart();
+                if (String(text).trim() === "" && window.searchActive) {
+                    // the words went, so their answers go in the same frame: no rows
+                    // of a search nobody asked for are kept half a second longer
+                    searchDebounce.stop();
+                    window.commitSearch();
+                } else {
+                    searchDebounce.restart();
+                }
             }
             keepable: answer.keepable
             onKeepFocusWanted: answer.focusKeep()

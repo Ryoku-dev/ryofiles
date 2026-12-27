@@ -87,11 +87,13 @@ Item {
     readonly property int most: columns * (columns > 2 ? 2 : 1)
     readonly property bool found: active && !pending && hits.length > 0
     readonly property bool said: line.trim() !== "" || filters.length > 0
-    // the last hits stay while the next ones are looked for
+    // the last hits stay while the next ones are looked for, and while the sheet is
+    // on its way out: it closes over its rows instead of over an empty frame
+    readonly property bool _out: !open && visible
     property var shown: []
-    onHitsChanged: if (!pending) shown = hits.slice(0, most)
-    onPendingChanged: if (!pending) shown = hits.slice(0, most)
-    onSaidChanged: if (!said) shown = []
+    onHitsChanged: if (!pending && !_out) shown = hits.slice(0, most)
+    onPendingChanged: if (!pending && !_out) shown = hits.slice(0, most)
+    onSaidChanged: if (!said && !_out) shown = []
 
     readonly property var kinds: ({ type: I18n.tr("Kind"), place: I18n.tr("Place"), date: I18n.tr("Changed"), min: I18n.tr("Larger than"), max: I18n.tr("Smaller than"), content: "" })
     // typed queries: the line reader (lib/ask.js) understands English only
@@ -116,7 +118,7 @@ Item {
             root.pose = { w: from.w + (to.w - from.w) * v, h: from.h + (to.h - from.h) * v, x: from.x + (to.x - from.x) * v };
             root.bow = Math.sin(Math.PI * Folio.clamp(v, 0, 1)) * swell;
             if (!root.open) root.settled = Math.min(root.settled, 1 - Math.min(1, v * 1.8));
-        }, () => { root.bow = 0; if (!root.open) root.visible = false; });
+        }, () => { root.bow = 0; if (!root.open) { root.visible = false; root.shown = []; } });
     }
     function rise(delay) { Clock.run(root._run, [1, 11], v => { if (root.open) root.settled = v; }, null, delay); }
     function came(i) { return Math.max(0, Math.min(1, root.settled * (1 + 0.1 * i) - 0.1 * i)); }
