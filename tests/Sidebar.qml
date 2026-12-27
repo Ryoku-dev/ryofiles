@@ -174,7 +174,8 @@ ShellRoot {
                 const eject = findChild(main, "ejectConfirm");
                 tryVerify(() => eject.opened);
                 keyClick(Qt.Key_Escape);
-                tryVerify(() => !eject.visible);
+                // it gives the keys back only when it has faded out
+                tryVerify(() => findChild(main, "fileListPane").activeFocus);
                 main.devicesBusy = false;
                 const shows = (item, words) => item.visible && item.text === words || Array.from(item.children).some(child => shows(child, words));
                 verify(shows(last, "12.4 GB free"), "the free space is beside the drive");
