@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"os"
@@ -15,6 +16,60 @@ import (
 
 // ryogami gives its own service 30 seconds.
 const wallpaperWait = 40 * time.Second
+
+// addressFine is the ASCII punctuation that stands in a file:// address as it is, beside
+// the letters, the digits and the space.
+const addressFine = "!$&'()*+,-./:;=@[]_~"
+
+// addressSafe says whether a name can stand in the address ryogami builds for its own copy.
+// The address is not encoded, so hash and question mark cut it short, percent starts a code
+// that need not be one, and a quote, brace, pipe, angle bracket, backslash, caret or control
+// character breaks it or the line it sits on. Such a name is reported as set with the old
+// picture behind it. Characters beyond ASCII are left alone: the desktop shows them.
+func addressSafe(name string) bool {
+	for i := 0; i < len(name); i++ {
+		switch c := name[i]; {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case c >= 0x80:
+		case c == ' ' || strings.IndexByte(addressFine, c) >= 0:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// pictureEnding is a known picture ending for the file: its own when that names the picture
+// inside, and the ending of the picture otherwise. The link's name is what the desktop shows,
+// and ryogami only takes a known ending, so a bad or missing one would lose the wallpaper.
+func pictureEnding(path string) string {
+	file, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer file.Close()
+	var head [12]byte
+	n, _ := file.ReadAt(head[:], 0)
+	inside := ""
+	switch {
+	case n >= 8 && bytes.Equal(head[:8], pngSignature):
+		inside = ".png"
+	case n >= 3 && bytes.Equal(head[:3], jpegMagic):
+		inside = ".jpg"
+	case n >= 6 && (bytes.Equal(head[:6], gif87aMagic) || bytes.Equal(head[:6], gif89aMagic)):
+		inside = ".gif"
+	case n >= 2 && bytes.Equal(head[:2], bmpMagic):
+		inside = ".bmp"
+	case n >= 12 && bytes.Equal(head[:4], riffMagic) && bytes.Equal(head[8:12], webpMagic):
+		inside = ".webp"
+	case n >= 12 && string(head[4:8]) == "ftyp": // what noWallpaper reads as AVIF
+		inside = ".avif"
+	}
+	if own := filepath.Ext(path); strings.EqualFold(own, inside) {
+		return own
+	}
+	return inside
+}
 
 // canSetWallpaper: only a Ryoku desktop has the program that draws the wallpaper.
 func canSetWallpaper() bool {
@@ -75,15 +130,16 @@ func setWallpaper(ctx context.Context, path string) *APIError {
 	if why := noWallpaper(ctx, clean); why != "" {
 		return apiError(errBadSource, why)
 	}
-	// ryogami puts the path on a line with its options: a name that would read as one, or
-	// end the line, goes by another.
-	if strings.Contains(clean, "\n") || strings.Contains(clean, "--") {
+	// ryogami puts the path on a line with its options and takes the name of the file into an
+	// address: a name that would read as an option, end the line, or not stand in an address,
+	// goes by a link of a name that does.
+	if !addressSafe(filepath.Base(clean)) || strings.Contains(clean, "\n") || strings.Contains(clean, "--") {
 		dir, err := os.MkdirTemp(os.Getenv("XDG_RUNTIME_DIR"), "ryofiles-")
 		if err != nil {
 			return apiError(errOperation, msgWallpaper)
 		}
 		defer os.RemoveAll(dir)
-		link := filepath.Join(dir, "wallpaper"+filepath.Ext(clean))
+		link := filepath.Join(dir, "wallpaper"+pictureEnding(clean))
 		if err := os.Symlink(clean, link); err != nil {
 			return apiError(errOperation, msgWallpaper)
 		}

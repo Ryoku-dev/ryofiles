@@ -70,10 +70,25 @@ func TestSetWallpaper(t *testing.T) {
 	wide += string(sum) + png[33:]
 
 	// as it is called, also with two spaces; what its line cannot carry goes by another name
-	for name, asIs := range map[string]bool{
-		"sea.jpg": true, "a  b.PNG": true, "-x.gif": true, "$(id) 'q' \"z\".jpeg": true, "really a png.jpg": true,
-		"two\nlines.jpg": false, "a --screen DP-1 b.jpg": false, "a --workspace b.jpg": false,
-	} {
+	type asked struct {
+		name string
+		asIs bool
+	}
+	cases := []asked{
+		{"sea.jpg", true}, {"a  b.PNG", true}, {"-x.gif", true}, {"really a png.jpg", true},
+		{"two\nlines.jpg", false}, {"a --screen DP-1 b.jpg", false}, {"a --workspace b.jpg", false},
+		{"$(id) 'q' \"z\".jpeg", false}, {"sea.jpg#", false}, {"no ending #", false},
+	}
+	// one character at a time, since the desktop takes the name of its copy into an address
+	for _, c := range []string{"#", "%", "?", "\"", "{", "}", "|", "<", ">", "^", "\\", "\t"} {
+		cases = append(cases, asked{"a" + c + "b.jpg", false})
+	}
+	for _, c := range []string{" ", "  ", "'", "(", ")", "[", "]", "&", ",", ";", "=", "+",
+		"@", "!", "$", "~", "é", "写真", "🙂"} {
+		cases = append(cases, asked{"a" + c + "b.jpg", true})
+	}
+	for _, test := range cases {
+		name, asIs := test.name, test.asIs
 		picture := jpg
 		switch {
 		case strings.HasSuffix(name, "PNG") || strings.Contains(name, "really"):
@@ -87,12 +102,26 @@ func TestSetWallpaper(t *testing.T) {
 		}
 		got, _ := os.ReadFile(told)
 		given, body, _ := strings.Cut(string(got), "\n")
-		if body != picture || (given == path) != asIs || filepath.Ext(given) != filepath.Ext(name) {
+		want := filepath.Ext(name)
+		if !asIs {
+			want = pictureEnding(path) // the name it goes by carries a known safe ending
+		}
+		if body != picture || (given == path) != asIs || filepath.Ext(given) != want {
 			t.Errorf("%q was given as %q with %d bytes", name, given, len(body))
 		}
 		if strings.Contains(given, "--") {
 			t.Errorf("%q reads as an option", given)
 		}
+		if !addressSafe(filepath.Base(given)) {
+			t.Errorf("%q was given as %q, which no address can carry", name, given)
+		}
+	}
+	// the ending of the link: a bad one is answered for by the picture inside
+	if got := pictureEnding(keep("a.b#c", png)); got != ".png" {
+		t.Errorf("the picture inside answers for a bad ending, got %q", got)
+	}
+	if got := pictureEnding(keep("sea.JPG", jpg)); got != ".JPG" {
+		t.Errorf("an ending that stands is kept as it is, got %q", got)
 	}
 	if left, _ := filepath.Glob(runtime + "/*/*"); len(left) != 0 {
 		t.Errorf("left behind: %q", left)
