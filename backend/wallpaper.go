@@ -6,6 +6,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
+	"hash/crc32"
 	"io"
 	"os"
 	"os/exec"
@@ -108,9 +110,66 @@ func noWallpaper(ctx context.Context, path string) string {
 		break
 	}
 	if _, err := thumbnailForContext(ctx, path, 0); !whole || err != nil && err.Code == errThumbnail {
+		if pngHeavy(ctx, file) {
+			return msgWallpaperLarge // the preview ran out of memory on a whole picture
+		}
 		return msgWallpaperBroken
 	}
 	return ""
+}
+
+// pngHeavy reports whether the open file is a whole PNG heavier than the memory the picture
+// decoders here are given. The preview answers a picture it ran out of memory on the same way
+// it answers a damaged one, so the chunks are walked once, in order, and their own checksums
+// compared: only a picture that is all there and really large is called large. A cut or bent
+// one stays damaged, and so does a small one no decoder can finish.
+func pngHeavy(ctx context.Context, file *os.File) bool {
+	info, err := file.Stat()
+	if err != nil {
+		return false
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return false
+	}
+	head := make([]byte, 8+8+13+4) // the signature and the IHDR chunk, which comes first
+	if _, err := io.ReadFull(file, head); err != nil {
+		return false
+	}
+	if !bytes.Equal(head[:8], pngSignature) || !bytes.Equal(head[12:16], []byte("IHDR")) {
+		return false
+	}
+	if binary.BigEndian.Uint32(head[8:12]) != 13 || !pngTextChecksum(head[12:16], head[16:33]) {
+		return false
+	}
+	wide := int64(binary.BigEndian.Uint32(head[16:20]))
+	high := int64(binary.BigEndian.Uint32(head[20:24]))
+	chunk, tail := make([]byte, 8), make([]byte, 4)
+	for {
+		if _, err := io.ReadFull(file, chunk); err != nil {
+			return false // it ends before the picture it said it held
+		}
+		length := int64(binary.BigEndian.Uint32(chunk[:4]))
+		if length > info.Size() {
+			return false // it claims more than the file holds
+		}
+		sum := crc32.NewIEEE()
+		sum.Write(chunk[4:8])
+		if read, err := io.CopyN(sum, file, length); err != nil || read != length {
+			return false
+		}
+		if _, err := io.ReadFull(file, tail); err != nil {
+			return false
+		}
+		if binary.BigEndian.Uint32(tail) != sum.Sum32() {
+			return false
+		}
+		if string(chunk[4:8]) == "IEND" {
+			return wide*high > stillMaxPixels || info.Size() > stillMaxFileBytes
+		}
+		if ctx.Err() != nil {
+			return false
+		}
+	}
 }
 
 // setWallpaper gives a picture to the desktop, the same way Dolphin does on Ryoku. The

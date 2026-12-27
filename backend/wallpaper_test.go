@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"compress/zlib"
 	"context"
 	"encoding/binary"
 	"hash/crc32"
@@ -160,5 +161,61 @@ func TestSetWallpaper(t *testing.T) {
 	}
 	if _, err := os.Stat(told); err == nil {
 		t.Error("the desktop was asked for something that is no picture")
+	}
+}
+
+// A whole picture of many pixels is more than the preview is given the memory for, and it is
+// refused as too large. One that is cut, bent or small stays damaged.
+func TestWallpaperHeavyPNG(t *testing.T) {
+	if sandboxReady("ffmpeg") != nil {
+		t.Skip("no decoder sandbox")
+	}
+	home, runtime := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
+	t.Setenv("XDG_RUNTIME_DIR", runtime)
+
+	bent := func(body []byte) []byte { body[len(body)-5] ^= 0xff; return body }
+
+	piece := func(kind string, body []byte) []byte {
+		chunk := binary.BigEndian.AppendUint32(nil, uint32(len(body)))
+		chunk = append(chunk, kind...)
+		chunk = append(chunk, body...)
+		return binary.BigEndian.AppendUint32(chunk, crc32.ChecksumIEEE(chunk[4:]))
+	}
+	// rows that stop short of the height the picture names, so no decoder finishes it
+	picture := func(wide, high uint32, rows int) []byte {
+		ihdr := make([]byte, 13)
+		binary.BigEndian.PutUint32(ihdr, wide)
+		binary.BigEndian.PutUint32(ihdr[4:], high)
+		ihdr[8], ihdr[9] = 8, 2 // eight bits, three bytes to a pixel
+		var idat bytes.Buffer
+		sink := zlib.NewWriter(&idat)
+		if _, err := sink.Write(make([]byte, rows*int(1+wide*3))); err != nil {
+			t.Fatal(err)
+		}
+		if err := sink.Close(); err != nil {
+			t.Fatal(err)
+		}
+		out := append([]byte("\x89PNG\r\n\x1a\n"), piece("IHDR", ihdr)...)
+		out = append(out, piece("IDAT", idat.Bytes())...)
+		return append(out, piece("IEND", nil)...)
+	}
+	for _, test := range []struct {
+		name string
+		body []byte
+		want string
+	}{
+		{"7900x7900", picture(7900, 7900, 120), msgWallpaperLarge},
+		{"300x200", picture(300, 200, 120), msgWallpaperBroken},
+		{"7900x7900 bent", bent(picture(7900, 7900, 120)), msgWallpaperBroken},
+	} {
+		path := filepath.Join(home, test.name+".png")
+		if err := os.WriteFile(path, test.body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if why := noWallpaper(context.Background(), path); why != test.want {
+			t.Errorf("%s: %q, want %q", test.name, why, test.want)
+		}
 	}
 }
