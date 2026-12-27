@@ -92,6 +92,15 @@ ShellRoot {
                 mouseClick(findChild(main, "askButton"));
                 tryCompare(main, "notice", "Ask is not here");
                 verify(main.noticeIsError && main.job === null);
+                // the longest of these is read to its end in a narrow window
+                const wide = main.Window.window.width, said = findChild(main, "noticeWords");
+                main.Window.window.width = 640;
+                main.setNotice("Ask needs Ryoni, and Ryoni is not available for Void Linux yet.", true);
+                tryVerify(() => main.width === 640 && said.visible && said.width < 330);
+                wait(600);
+                verify(!said.truncated && said.height <= 34, said.width + " wide, " + said.height + " high");
+                main.Window.window.width = wide;
+                tryVerify(() => main.width === wide);
                 main.setNotice("", false);
                 main.clearSelection();
 
