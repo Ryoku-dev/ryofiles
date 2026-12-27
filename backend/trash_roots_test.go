@@ -7,8 +7,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 // makeMountTrash builds a spec-conforming top-level trash for a fake mount.
@@ -157,5 +160,132 @@ func TestDeleteTrashItemInMountRoot(t *testing.T) {
 	}
 	if _, err := os.Stat(outside); err != nil {
 		t.Fatal("outside path was touched")
+	}
+}
+
+// looksInto tells whether anything opened one of these folders since.
+func looksInto(t *testing.T, dirs ...string) func() bool {
+	t.Helper()
+	fd, err := unix.InotifyInit1(unix.IN_NONBLOCK | unix.IN_CLOEXEC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { unix.Close(fd) })
+	for _, dir := range dirs {
+		if _, err := unix.InotifyAddWatch(fd, dir, unix.IN_OPEN|unix.IN_ACCESS); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return func() bool {
+		n, _ := unix.Read(fd, make([]byte, 4096))
+		return n > 0
+	}
+}
+
+// What is deleted in Home, brought back or deleted for good waits for no other
+// drive: a stick that is busy or asleep held every delete up for seconds.
+func TestADeleteAtHomeLeavesOtherDrivesAlone(t *testing.T) {
+	b := newJobBox(t)
+	stick := b.path("Stick")
+	files := makeMountTrash(t, stick)
+	info := filepath.Join(filepath.Dir(files), "info")
+	if err := os.Mkdir(info, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeMountinfo(t, b.home, stick)
+	b.write("a.txt", "b.txt", "c.txt", "d.txt", "Stick/on it.txt")
+	looked := looksInto(t, stick, filepath.Dir(files), files, info)
+	quiet := func(what string) {
+		t.Helper()
+		if looked() {
+			t.Errorf("%s looked into the other drive", what)
+		}
+	}
+	ask := func(cmd, path string) any {
+		t.Helper()
+		got, apiErr := Handle(Request{Cmd: cmd, Path: path, Paths: []string{path}})
+		if apiErr != nil {
+			t.Fatal(cmd, apiErr)
+		}
+		return got
+	}
+
+	trashed := ask("trash", b.path("a.txt")).(string)
+	quiet("trash")
+	if trashed == "" {
+		t.Fatal("the trashed file was not found again")
+	}
+	if from := ask("stat", trashed).(StatResult).Stats[0].OriginalPath; from != b.path("a.txt") {
+		t.Errorf("it came from %q", from)
+	}
+	quiet("stat")
+	ask("restoreTrashItem", trashed)
+	quiet("restore")
+	if b.read("a.txt") == "" {
+		t.Fatal("it is not back")
+	}
+	ask("deleteTrashItem", ask("trash", b.path("b.txt")).(string))
+	quiet("delete for good")
+
+	id := b.plan(trash("c.txt"), trash("d.txt"))
+	looked() // a plan may ask what is on a drive
+	b.apply(id)
+	quiet("a job")
+	if _, err := backJob(context.Background(), id); err != nil || b.read("c.txt") == "" || b.read("d.txt") == "" {
+		t.Fatal(err, b.tree())
+	}
+	quiet("the undo of a job")
+
+	// the Trash itself shows what is on every drive
+	if _, err := listTrash(); err != nil || !looked() {
+		t.Error("nobody looked into the other drive", err)
+	}
+}
+
+// A record may name any place. One in the Trash of another drive is refused still.
+func TestNothingIsPutBackIntoTheTrashOfAnotherDrive(t *testing.T) {
+	home, homeRoot := trashTestHome(t)
+	stick := t.TempDir()
+	files := makeMountTrash(t, stick)
+	writeMountinfo(t, home, stick)
+	item := makeTrashedItem(t, homeRoot, "a.txt", filepath.Join(files, "a.txt"))
+	if got, _ := statPaths([]string{item}); got.Stats[0].OriginalPath != "" {
+		t.Errorf("said to come from %q", got.Stats[0].OriginalPath)
+	}
+	if _, apiErr := restoreTrashItem(context.Background(), item); apiErr == nil {
+		t.Error("it was put into the other Trash")
+	}
+}
+
+// A file is looked for where the system puts it, under every name of its folder.
+func TestTrashRootsOfAFile(t *testing.T) {
+	home, homeRoot := trashTestHome(t)
+	mount, other := t.TempDir(), t.TempDir()
+	files, otherFiles := makeMountTrash(t, mount), makeMountTrash(t, other)
+	path := filepath.Join(home, "mountinfo")
+	line := func(at string) string { return "36 35 0:30 / " + at + " rw - btrfs /dev/sdx rw\n" }
+	if err := os.WriteFile(path, []byte(line(mount)+line(other)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	defer func(old string) { mountinfoPath = old }(mountinfoPath)
+	mountinfoPath = path
+	if err := os.Symlink(mount, filepath.Join(home, "stick")); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string][]string{
+		home + "/a":               {homeRoot},
+		mount + "/a":              {homeRoot, files},
+		mount + "/gone/deeper/a":  {homeRoot, files},
+		mount + "x/a":             {homeRoot},
+		home + "/stick/a":         {homeRoot, files},
+		home + "/stick/gone/a":    {homeRoot, files},
+		filepath.Join(files, "a"): {homeRoot, files},
+	} {
+		if got := trashRootsOf(file); !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", file, got, want)
+		}
+	}
+	if got := trashRootsOf(mount+"/a", other+"/a"); !slices.Equal(got, []string{homeRoot, files, otherFiles}) {
+		t.Errorf("two drives: %q", got)
 	}
 }

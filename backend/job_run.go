@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -312,7 +313,7 @@ func (w *jobWork) trash(ctx context.Context, group []int) *APIError {
 		args = append(args, c.Path)
 		want[c.Path] = true
 	}
-	before := trashEntryPaths(trashRoots())
+	before := trashEntryPaths(trashRootsOf(slices.Collect(maps.Keys(want))...))
 	// A cancel waits for the group: a gio killed halfway tells nothing.
 	timed, stop := gioContext(context.WithValue(context.WithoutCancel(ctx), gioLock{}, w.log))
 	defer stop()
@@ -342,7 +343,7 @@ func (w *jobWork) trash(ctx context.Context, group []int) *APIError {
 // lookInTrash finds the Trash items that came from one of these paths.
 func lookInTrash(want, skip map[string]bool) map[string][]string {
 	found := map[string][]string{}
-	for _, root := range trashRoots() {
+	for _, root := range trashRootsOf(slices.Collect(maps.Keys(want))...) {
 		info, err := openTrashInfoDir(root)
 		if err != nil {
 			continue

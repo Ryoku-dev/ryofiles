@@ -60,7 +60,7 @@ func statPaths(paths []string) (StatResult, *APIError) {
 	// The window asks for few when it needs that, and for hundreds in a list.
 	var trash []string
 	if len(paths) <= 100 && slices.ContainsFunc(paths, func(path string) bool { return strings.Contains(path, "Trash") }) {
-		trash = trashRoots()
+		trash = trashRootsOf(paths...)
 	}
 	result := StatResult{Stats: make([]FileStat, 0, len(paths))}
 	for _, path := range paths {

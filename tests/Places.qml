@@ -32,7 +32,15 @@ ShellRoot {
                 // 1. Home tells of the folders that are there, and of downloads only
                 // when it looked.
                 tryVerify(() => main.overview && home.disk !== null && home.disk.total > 0);
-                compare(home.disk.total, Number(Quickshell.env("SIZE")), "the space is that of the disk Home is on");
+                // asked anew: whichever answer comes first, no other disk is ever told of
+                const told = [], tell = () => { if (home.disk) told.push(home.disk.total); };
+                home.diskChanged.connect(tell);
+                home.disk = home.old = null;
+                home.unseen = false;
+                home.refresh();
+                tryVerify(() => home.disk !== null && (home.old !== null || home.unseen));
+                home.diskChanged.disconnect(tell);
+                compare([...new Set(told)], [Number(Quickshell.env("SIZE"))], "the space is that of the disk Home is on");
                 tryVerify(() => there.every(path => home.kept.some(place => place.path === path)));
                 compare(new Set(home.kept.map(place => place.path)).size, home.kept.length);
                 if (kind === "gone") {

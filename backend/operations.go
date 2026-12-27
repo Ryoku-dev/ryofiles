@@ -855,7 +855,7 @@ func trashEntry(ctx context.Context, path string) (string, *APIError) {
 	if pathErr != nil {
 		return "", pathErr
 	}
-	before := trashEntryPaths(trashRoots())
+	before := trashEntryPaths(trashRootsOf(clean))
 	// OB-010: a stuck gio call must release its worker on cancel or timeout.
 	timed, cancel := gioContext(ctx)
 	defer cancel()
