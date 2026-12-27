@@ -3,8 +3,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # On a disk that takes a third of a second for every flush the window goes on: nothing
-# it keeps is written in the thread that draws. What was kept last is what stays, also
-# when the window closes at once, and what an older version left in view.ini counts.
+# it keeps is written in the thread that draws. What was kept or taken back last is
+# what stays, also when the window closes at once, and what an older version left in
+# view.ini counts.
 set -Eeuo pipefail
 # a failing line says which one it was; 124 means the time ran out
 trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR

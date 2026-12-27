@@ -14,15 +14,22 @@ FileView {
     property var _given
     property var _next
     property bool _writing: false
+    // The write under way has ended. The next one begins a moment later: Quickshell
+    // forgets a write that is begun inside the signal which tells of the last.
+    property bool _ended: false
 
     blockLoading: true
     atomicWrites: true
     printErrors: false
     onLoaded: if (!store._writing) store._given = store.text()
-    onSaved: store._done()
+    onSaved: store._end()
     onSaveFailed: {
         store._given = undefined;
-        store._done();
+        store._end();
+    }
+    function _end() {
+        store._ended = true;
+        Qt.callLater(store._done);
     }
 
     function keep(text) {
@@ -36,6 +43,8 @@ FileView {
         store.setText(text);
     }
     function _done() {
+        if (!store._ended) return;
+        store._ended = false;
         const next = store._next;
         store._next = undefined;
         store._writing = false;
@@ -43,6 +52,9 @@ FileView {
     }
     function settle() {
         // the one under way, and the one that waits for it
-        for (let i = 0; i < 2 && store._writing; i++) store.waitForJob();
+        for (let i = 0; i < 2 && store._writing; i++) {
+            store.waitForJob();
+            store._done();
+        }
     }
 }

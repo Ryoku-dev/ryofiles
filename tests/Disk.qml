@@ -5,6 +5,7 @@
 import QtQuick
 import QtTest
 import Quickshell
+import Quickshell.Io
 import "Singletons"
 
 ShellRoot {
@@ -14,6 +15,12 @@ ShellRoot {
         MainWindow {
             id: main
             anchors.fill: parent
+        }
+
+        FileView {
+            id: onDisk
+            path: Quickshell.env("XDG_CONFIG_HOME") + "/ryofiles/kept.json"
+            blockAllReads: true
         }
 
         Case {
@@ -28,6 +35,25 @@ ShellRoot {
                 for (const folder of ["/A", "/B", "/A", "/B"]) {
                     main.navigate(home + folder);
                     tryCompare(main, "currentPath", home + folder);
+                    wait(700);
+                }
+                // forgotten and taken back while the disk is still at it: it stays
+                const back = Kept.add("search", "Back", { query: "two", filters: {}, place: null });
+                wait(700);
+                Kept.forget(back.id);
+                Kept.putBack();
+                for (let i = 0; i < 24; i++) {
+                    verify(Kept.find(back.id), "what was taken back is there after " + i * 50 + " ms");
+                    wait(50);
+                }
+                // a window that closes waits for the second write too, begun or not
+                for (const ms of [0, 450]) {
+                    Kept.forget(back.id);
+                    Kept.putBack();
+                    wait(ms);
+                    Kept.settle();
+                    onDisk.reload();
+                    verify(onDisk.text().includes('"name":"Back"'), "the second write is through, " + ms);
                     wait(700);
                 }
                 // faster than the disk, and the window closes at once
