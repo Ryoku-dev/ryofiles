@@ -5,6 +5,7 @@
 import QtQuick
 import QtTest
 import Quickshell
+import Ryoku.Ui.Singletons
 import "Singletons"
 
 ShellRoot {
@@ -121,6 +122,7 @@ ShellRoot {
             function run_kept() {
                 compare(bar.open, true);
                 compare(bar.width, FrameMetrics.sideWidth, "it is there at once, with no move");
+                compare(bar.width, 240);
                 compare(Config.sideShut.join(), "recent");
                 verify(!row("today").visible);
                 verify(row("~").visible);
@@ -129,11 +131,27 @@ ShellRoot {
                 mouseClick(row("~/Pictures"));
                 tryCompare(main, "currentPath", home + "/Pictures");
                 compare(bar.open, true);
+                Config.setSideShut("places", true);
                 bar.pin(home + "/A folder with a very long name that no side bar has room for");
+                verify(!Config.sideShut.includes("places"), "a new pin opens its folded group");
                 const pin = row(home + "/A folder with a very long name that no side bar has room for");
                 verify(pin !== null);
                 tryCompare(pin, "opacity", 1);
                 verify(pin.shortened && there(pin).x + pin.width <= FrameMetrics.sideWidth);
+
+                // today and this week are lit one at a time
+                mouseClick(part("group-recent"));
+                tryCompare(row("today"), "opacity", 1);
+                for (const [date, lit, dark] of [["today", "today", ""], ["7d", "", "today"]]) {
+                    mouseClick(row(lit));
+                    tryCompare(main, "recentDate", date);
+                    compare(row(lit).open, true, date + " is lit");
+                    compare(row(dark).open, false, date + " is lit alone");
+                }
+                mouseClick(part("group-recent"));
+                mouseClick(row("~/Pictures"));
+                tryCompare(main, "currentPath", home + "/Pictures");
+                tryCompare(main, "recentDate", "");
 
                 // drives: a stick with its buttons, and one that goes
                 const disk = main.devices.slice();
@@ -158,7 +176,37 @@ ShellRoot {
                 keyClick(Qt.Key_Escape);
                 tryVerify(() => !eject.visible);
                 main.devicesBusy = false;
+                const shows = (item, words) => item.visible && item.text === words || Array.from(item.children).some(child => shows(child, words));
+                verify(shows(last, "12.4 GB free"), "the free space is beside the drive");
                 main.devices = disk;
+
+                // right to left, the arrows that fold and unfold change places
+                I18n.configLang = "ar";
+                tryVerify(() => I18n.rtl);
+                row("~/Documents").forceActiveFocus(Qt.TabFocusReason);
+                keyClick(Qt.Key_Right);
+                verify(Config.sideShut.includes("places"), "right folds, right to left");
+                verify(part("group-places").activeFocus);
+                keyClick(Qt.Key_Left);
+                verify(!Config.sideShut.includes("places"), "left unfolds, right to left");
+                I18n.configLang = "en";
+                tryVerify(() => !I18n.rtl);
+
+                // F9 waits while a dialog or the quick look is open
+                const create = findChild(main, "createDialog");
+                create.openFor(home + "/Pictures", true);
+                tryCompare(create, "opened", true);
+                keyClick(Qt.Key_F9);
+                compare(Config.sideOpen, true, "F9 behind a dialog");
+                keyClick(Qt.Key_Escape);
+                tryCompare(create, "visible", false);
+                const look = findChild(main, "look");
+                look.show(main.shownFiles[0], null);
+                tryCompare(look, "open", true);
+                keyClick(Qt.Key_F9);
+                compare(Config.sideOpen, true, "F9 behind the quick look");
+                keyClick(Qt.Key_Escape);
+                tryCompare(look, "open", false);
 
                 // a narrow window: icons, and the side bar over the files for one pick
                 const stage = findChild(main, "stage");
@@ -172,6 +220,18 @@ ShellRoot {
                 settled(true);
                 compare(bar.width, FrameMetrics.sideWidth);
                 compare(stage.place.x, sheet, "nothing moves under it");
+                compare(Config.sideOpen, true, "opening it here is not the choice");
+                // no press on it reaches what lies below, also between its parts
+                const gap = there(part("sideToggle")).y - 4;
+                for (const button of [Qt.LeftButton, Qt.RightButton, Qt.MiddleButton]) {
+                    mouseClick(bar, 120, gap, button);
+                    compare(bar.open, true, "a press on the bar stays on it");
+                }
+                keyClick(Qt.Key_F9);
+                settled(false);
+                compare(Config.sideOpen, true, "closing it here is not the choice");
+                keyClick(Qt.Key_F9);
+                settled(true);
                 keyClick(Qt.Key_Escape);
                 settled(false);
                 compare(main.currentPath, home + "/Pictures", "Escape only put it away");
@@ -191,6 +251,23 @@ ShellRoot {
                 Config.unpinPlace(home + "/A folder with a very long name that no side bar has room for");
                 mouseClick(part("sideToggle"));
                 settled(false);
+
+                // closed by choice: over the files it opens all the same, and it
+                // is not there any more after the window grew and shrank again
+                main.Window.window.width = 900;
+                tryVerify(() => main.width === 900);
+                wait(200);
+                keyClick(Qt.Key_F9);
+                settled(true);
+                compare(Config.sideOpen, false, "opening it here is not the choice");
+                main.Window.window.width = 1280;
+                tryVerify(() => main.width === 1280);
+                settled(false);
+                main.Window.window.width = 900;
+                tryVerify(() => main.width === 900);
+                compare(bar.open, false, "it does not stay over the files");
+                main.Window.window.width = 1280;
+                tryVerify(() => main.width === 1280);
             }
 
             // closed is remembered as well; files from before, damaged ones and
