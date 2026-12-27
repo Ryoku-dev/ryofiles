@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Open the real window in each style and check where Lithic's ornaments show.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 # The window mirrors anchors and rows by itself, so asking again turns them back.
 if grep -nE '(anchors\.(left|right)|layoutDirection): I18n\.rtl' quickshell/*.qml; then

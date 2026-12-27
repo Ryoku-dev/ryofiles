@@ -4,7 +4,9 @@
 
 # See what changed in a repository, commit a part of it, take that back, and
 # be asked before a repository runs its own programs.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 if [[ ! -x /usr/bin/git && -z "${RYOFILES_LDFLAGS:-}" ]]; then echo "no git here, skipped"; exit 0; fi
 scratch=$(mktemp -d)

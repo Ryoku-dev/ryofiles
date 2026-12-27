@@ -5,7 +5,9 @@
 # A window whose files are newer than its running backend: the backend does not
 # know a command, so the window starts the new one and nobody notices. When the
 # program on the disk is itself the old one, the window says so and keeps saying.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT

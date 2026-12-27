@@ -4,7 +4,9 @@
 
 # What fills a folder: the map and the lists agree with the disk, lead into
 # folders and to files, and keep up when something goes to the Trash and back.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT

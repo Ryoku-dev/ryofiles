@@ -4,7 +4,9 @@
 
 # A launch opens the folder it is given. A second launch hands its file to the
 # window that is already open instead of doing nothing.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 trap 'pkill -f -- "-p $scratch/quickshell" || true; rm -rf -- "$scratch"' EXIT
@@ -36,7 +38,7 @@ seen() {
         grep -qF "$1" "$scratch/log" && return 0
         sleep 0.1
     done
-    tail -5 "$scratch/log"
+    echo "never seen: $1"; tail -5 "$scratch/log"
     return 1
 }
 

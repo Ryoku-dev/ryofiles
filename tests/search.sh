@@ -4,7 +4,9 @@
 
 # Exercise recursive search: menu dialog, name/content/type/size/hidden
 # filters, validation, clear, per-tab state and opening a folder result.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 # the find bar's examples are typed queries that only English parses
 if grep -qE 'property var ideas:.*I18n' quickshell/Answer.qml; then

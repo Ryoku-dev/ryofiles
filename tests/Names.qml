@@ -50,7 +50,7 @@ ShellRoot {
                 until(() => !asks.visible);
                 choose(["IMG_1.jpg", "IMG_2.jpg", "IMG_10.jpg"]);
                 keyClick(Qt.Key_F2);
-                until(() => pane.shown && pane.opacity === 1 && pane.typing);
+                until(() => pane.shown && pane.opacity === 1 && pane.typing && next());
                 compare(next(), "IMG_1.jpg,IMG_2.jpg,IMG_10.jpg");
                 verify(!go.enabled && !part("nameStart").visible);
 
@@ -151,7 +151,7 @@ ShellRoot {
                 main.showContextMenu(beside.chosen[0], beside, 60, 200, true);
                 until(() => menu.visible);
                 main.startOperation("rename", beside.chosen[0]);
-                until(() => pane.typing);
+                until(() => pane.typing && next()); // the rows are laid out a moment later
                 compare(next(), "x.txt,y.txt");
                 part("nameFind").text = "x";
                 part("nameInto").text = "z";

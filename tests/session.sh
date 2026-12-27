@@ -5,7 +5,9 @@
 # Cold boot opens home when no session is saved. A session built in one
 # launch (tabs, folders, history, search, selection, order, active tab)
 # restores in the next, and closing the window saves it again.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT

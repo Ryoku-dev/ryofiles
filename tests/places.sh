@@ -4,7 +4,9 @@
 
 # The places of the side bar, of Home and of the search bar lead to the folders
 # this person's system made, whatever their names are (issue 1304).
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 # another disk than the home of the test is on, by its size, if there is one
