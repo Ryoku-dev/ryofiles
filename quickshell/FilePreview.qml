@@ -274,7 +274,7 @@ Item {
                 onTriggered: {
                     const path = leaf.path;
                     leaf.stale = false;
-                    Backend.firstLines(path, answer => { if (leaf && leaf.path === path) leaf.page = answer; });
+                    Backend.firstLines(path, answer => { if (!leaf || leaf.path !== path) return; leaf.page = answer || null; if (answer === undefined) leaf.stale = true; });
                 }
             }
             Loader {

@@ -544,7 +544,7 @@ DesignScope {
         window._cancelSearchForTab(owner);
         if (!window.asking) {
             if (!keepSelection) window.clearSelection();
-            Backend.cancelThumbnails();
+            Backend.cancelTileReads();
             Backend.resetThumbnails();
             window.previewRefresh++;
         }
@@ -1270,7 +1270,7 @@ DesignScope {
         if (!window.searchBarOpen && findBar.searchField.activeFocus)
             fileListPane.forceActiveFocus();
         window._stopLiveRefresh();
-        Backend.cancelThumbnails();
+        Backend.cancelTileReads();
         Backend.resetThumbnails();
         window.previewRefresh++;
         window.refreshListing(tab.path);
@@ -3320,7 +3320,7 @@ DesignScope {
         window._resetSearchState();
         window.searchText = "";
         window._stopLiveRefresh();
-        Backend.cancelThumbnails();
+        Backend.cancelTileReads();
         Backend.resetThumbnails();
         window.history = window.history.slice(0, window.historyIndex + 1);
         window.history.push(path);
@@ -3330,7 +3330,7 @@ DesignScope {
 
     function goBack() {
         if (window.historyIndex <= 0) return;
-        Backend.cancelThumbnails();
+        Backend.cancelTileReads();
         Backend.resetThumbnails();
         window.historyIndex--;
         const left = window.leftSearch;
@@ -3344,7 +3344,7 @@ DesignScope {
 
     function goForward() {
         if (window.historyIndex >= window.history.length - 1) return;
-        Backend.cancelThumbnails();
+        Backend.cancelTileReads();
         Backend.resetThumbnails();
         window.historyIndex++;
         window.arrival = null;
@@ -3776,7 +3776,7 @@ DesignScope {
     }
     Component.onDestruction: {
         window._settle();
-        Backend.cancelThumbnails();
+        Backend.cancelTileReads();
     }
     Timer {
         interval: 2000
@@ -3801,7 +3801,7 @@ DesignScope {
     }
 
     function refreshFolder() {
-        Backend.cancelThumbnails();
+        Backend.cancelTileReads();
         Backend.resetThumbnails();
         Backend.changed(null);
         window.previewRefresh++;

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -40,7 +41,11 @@ type PeekResult struct {
 	Cards []PeekCard `json:"cards"`
 }
 
-func peekFolder(path string) (PeekResult, *APIError) {
+func peekFolder(ctx context.Context, path string) (PeekResult, *APIError) {
+	// A look that arrived after its folder was left must not wake a disk at all.
+	if ctx.Err() != nil {
+		return PeekResult{}, apiError(errCancelled, msgCancelled)
+	}
 	clean, pathErr := expandPath(path)
 	if pathErr != nil {
 		return PeekResult{}, pathErr
@@ -63,6 +68,9 @@ func peekFolder(path string) (PeekResult, *APIError) {
 	}
 	defer folder.Close()
 	entries, err := folder.ReadDir(peekMaxEntries + 1)
+	if ctx.Err() != nil {
+		return PeekResult{}, apiError(errCancelled, msgCancelled)
+	}
 	if err != nil && err != io.EOF {
 		return PeekResult{}, apiError(errReadFailed, msgCouldNotOpenFolder)
 	}
@@ -79,6 +87,9 @@ func peekFolder(path string) (PeekResult, *APIError) {
 		entries = entries[:peekMaxEntries]
 	}
 	for _, entry := range entries {
+		if ctx.Err() != nil {
+			return PeekResult{}, apiError(errCancelled, msgCancelled)
+		}
 		if strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}

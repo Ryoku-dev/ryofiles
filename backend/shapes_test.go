@@ -87,7 +87,7 @@ func TestOverviewCountsWhatIsOld(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, apiErr := overview(dir, now)
+	got, apiErr := overview(context.Background(), dir, now)
 	if apiErr != nil {
 		t.Fatal(apiErr)
 	}
@@ -103,7 +103,7 @@ func TestOverviewCountsWhatIsOld(t *testing.T) {
 		t.Errorf("newest = %+v", got.Newest)
 	}
 
-	if got, apiErr := overview(filepath.Join(dir, "none"), now); apiErr != nil || got.Total <= 0 || got.Old.Count != 0 {
+	if got, apiErr := overview(context.Background(), filepath.Join(dir, "none"), now); apiErr != nil || got.Total <= 0 || got.Old.Count != 0 {
 		t.Errorf("a missing folder = %+v, %v", got, apiErr)
 	}
 }

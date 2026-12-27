@@ -18,14 +18,14 @@ func queueThumbJob(id, priority int, path string, size int) requestJob {
 
 // queueSize reads both lanes under the queue lock. It lives in the test so the
 // queue carries no method that only tests use.
-func queueSize(q *thumbnailQueue) int {
+func queueSize(q *laneQueue) int {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	return len(q.visible) + len(q.prefetch)
 }
 
 func TestThumbnailQueuePrefersVisible(t *testing.T) {
-	q := newThumbnailQueue(8)
+	q := newLaneQueue(8)
 	q.push(queueJob(1, 1))
 	q.push(queueJob(2, 0))
 	q.push(queueJob(3, 1))
@@ -43,7 +43,7 @@ func TestThumbnailQueuePrefersVisible(t *testing.T) {
 }
 
 func TestThumbnailQueueBounds(t *testing.T) {
-	q := newThumbnailQueue(2)
+	q := newLaneQueue(2)
 	if !q.push(queueJob(1, 0)) || !q.push(queueJob(2, 0)) {
 		t.Fatal("queue refused work below its limit")
 	}
@@ -60,7 +60,7 @@ func TestThumbnailQueueBounds(t *testing.T) {
 }
 
 func TestThumbnailQueueCloseDrains(t *testing.T) {
-	q := newThumbnailQueue(8)
+	q := newLaneQueue(8)
 	q.push(queueJob(1, 0))
 	q.push(queueJob(2, 1))
 	q.close()
@@ -79,7 +79,7 @@ func TestThumbnailQueueCloseDrains(t *testing.T) {
 }
 
 func TestThumbnailQueueDrain(t *testing.T) {
-	q := newThumbnailQueue(8)
+	q := newLaneQueue(8)
 	q.push(queueJob(1, 0))
 	q.push(queueJob(2, 1))
 	q.push(queueJob(3, 0))
@@ -97,7 +97,7 @@ func TestThumbnailQueueDrain(t *testing.T) {
 }
 
 func TestThumbnailQueuePromotesPrefetch(t *testing.T) {
-	q := newThumbnailQueue(8)
+	q := newLaneQueue(8)
 	q.push(queueThumbJob(1, 1, "/a", 128))
 	q.push(queueThumbJob(2, 1, "/b", 128))
 	q.push(queueThumbJob(3, 1, "/c", 128))
@@ -135,7 +135,7 @@ func TestThumbnailQueuePromotesPrefetch(t *testing.T) {
 
 func TestThumbnailQueuePrefetchCannotStarveVisible(t *testing.T) {
 	// A limit of four leaves three prefetch slots and one visible slot.
-	q := newThumbnailQueue(4)
+	q := newLaneQueue(4)
 	for _, path := range []string{"/a", "/b", "/c"} {
 		if !q.push(queueThumbJob(1, 1, path, 128)) {
 			t.Fatalf("prefetch %s refused below its share", path)

@@ -107,7 +107,7 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 	case "mediaInfo":
 		return mediaInfoForContext(ctx, req.Path)
 	case "peekFolder":
-		return peekFolder(req.Path)
+		return peekFolder(ctx, req.Path)
 	case "copies":
 		return copiesIn(ctx, req.Path)
 	case "alike":
@@ -117,7 +117,7 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 	case "shapes":
 		return pictureShapes(ctx, req.Paths)
 	case "overview":
-		return overview(req.Path, time.Now())
+		return overview(ctx, req.Path, time.Now())
 	case "editText":
 		return editText(req.Path, req.Mode == modeReveal)
 	case "saveText":

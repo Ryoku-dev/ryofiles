@@ -18,9 +18,10 @@ const (
 	thumbnailPrefetchParts = 4
 )
 
-// thumbnailQueue is a bounded two-lane FIFO. Visible jobs always drain before
-// prefetch jobs, so scrolling never waits behind work for offscreen tiles.
-type thumbnailQueue struct {
+// laneQueue is a bounded two-lane FIFO: visible jobs always drain before
+// prefetch jobs, so scrolling never waits behind work for offscreen tiles. The
+// thumbnail lane and the lane that reads tiles both use it.
+type laneQueue struct {
 	mu            sync.Mutex
 	cond          *sync.Cond
 	visible       []requestJob
@@ -30,8 +31,8 @@ type thumbnailQueue struct {
 	prefetchLimit int
 }
 
-func newThumbnailQueue(limit int) *thumbnailQueue {
-	q := &thumbnailQueue{
+func newLaneQueue(limit int) *laneQueue {
+	q := &laneQueue{
 		limit:         limit,
 		prefetchLimit: limit * thumbnailPrefetchShare / thumbnailPrefetchParts,
 	}
@@ -42,7 +43,7 @@ func newThumbnailQueue(limit int) *thumbnailQueue {
 // push adds one job. It never blocks the reader, so a full queue answers busy
 // instead of stalling cancellation. Prefetch is capped below the total limit
 // so a burst of offscreen work cannot take the room a visible job needs.
-func (q *thumbnailQueue) push(job requestJob) bool {
+func (q *laneQueue) push(job requestJob) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.closed {
@@ -66,7 +67,7 @@ func (q *thumbnailQueue) push(job requestJob) bool {
 // promote moves a queued prefetch job for the same path and size into the
 // visible lane. The job keeps its id and context, so it still answers its own
 // request. It returns true when a job moved.
-func (q *thumbnailQueue) promote(path string, size int) bool {
+func (q *laneQueue) promote(path string, size int) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for i, job := range q.prefetch {
@@ -100,7 +101,7 @@ func popLane(lane *[]requestJob) (requestJob, bool) {
 
 // pop returns the next visible job, then the next prefetch job. It blocks
 // until one arrives or the queue is closed and empty.
-func (q *thumbnailQueue) pop() (requestJob, bool) {
+func (q *laneQueue) pop() (requestJob, bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for {
@@ -118,7 +119,7 @@ func (q *thumbnailQueue) pop() (requestJob, bool) {
 }
 
 // close stops new work and wakes every worker. Queued jobs still drain.
-func (q *thumbnailQueue) close() {
+func (q *laneQueue) close() {
 	q.mu.Lock()
 	q.closed = true
 	q.cond.Broadcast()
@@ -127,7 +128,7 @@ func (q *thumbnailQueue) close() {
 
 // drain removes every queued job for a bulk cancel. The queued jobs must
 // answer cancelled now, not run later after the user has left the folder.
-func (q *thumbnailQueue) drain() []requestJob {
+func (q *laneQueue) drain() []requestJob {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	jobs := make([]requestJob, 0, len(q.visible)+len(q.prefetch))

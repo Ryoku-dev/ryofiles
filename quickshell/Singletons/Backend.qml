@@ -349,14 +349,32 @@ Singleton {
     // that changes only looks a little trimmed until the folder opens again.
     property var shapes: ({})
     readonly property int shapesBatch: 256
+    // batches whose headers have not come yet, so a drop can tell them at once
+    property var _shapeWaits: ([])
     function pictureShapes(paths, callback) {
+        const batch = { tell: callback };
+        backend._shapeWaits.push(batch);
         backend._send(Protocol.kinds.shapes, { paths: paths }, {
             callback: result => {
                 for (const shape of result.shapes) backend.shapes[shape.path] = shape;
-                callback();
+                backend._heard(batch);
             },
-            onFailure: () => callback()
+            onFailure: () => backend._heard(batch)
         });
+    }
+    function _heard(batch) {
+        const at = backend._shapeWaits.indexOf(batch);
+        if (at >= 0) backend._shapeWaits.splice(at, 1);
+        batch.tell();
+    }
+    // whoever waits for the headers of pictures that are off screen hears the
+    // drop now and asks again when its folder is read next
+    function dropShapes() {
+        if (!backend._shapeWaits.length) return false;
+        const waiting = backend._shapeWaits;
+        backend._shapeWaits = [];
+        for (const batch of waiting) batch.tell();
+        return true;
     }
 
     // What Home says about a folder: its disk, and what lies there unused.
@@ -395,6 +413,7 @@ Singleton {
     }
     function cover(path, callback) {
         backend.peekFolder(path, peek => {
+            if (peek === undefined) return callback(undefined);
             if (!peek) return callback(null);
             const prints = peek.cards.map(card => ({ path: card.path, kind: card.kind, file: "" }));
             const drawn = prints.filter(print => Prefetch.eligible(print.kind));
@@ -566,10 +585,12 @@ Singleton {
     // undefined: not refused, only dropped. Who is still on screen asks again.
     function _dropped(waiting) { Qt.callLater(() => { for (const tell of waiting) tell(undefined); }); }
 
-    // Leaving a folder kills decoders that are still running for it. One bulk
-    // request replaces one cancel line per tile, and the backend drains its
-    // queue as well as cancelling the active jobs.
-    function cancelThumbnails() {
+    // Leaving a folder kills the reading that only fills its tiles: the decoders
+    // still running, the looks and first lines waited for, and the shapes asked
+    // for in batches. One bulk request per lane replaces one cancel line per tile,
+    // and the backend drains its queue as well as stopping the jobs. The two lanes
+    // are dropped by two lines so an older backend still loses the previews.
+    function cancelTileReads() {
         const waiting = [];
         let any = false;
         for (const key of Object.keys(backend._pending)) {
@@ -579,9 +600,21 @@ Singleton {
             delete backend._pending[key];
             any = true;
         }
+        for (const key of Object.keys(backend._glances)) {
+            const glance = backend._glances[key];
+            if (!glance.waiting) continue;
+            waiting.push(...glance.waiting);
+            // an empty list, so the late answer of the dropped request finds
+            // nobody to tell and the key is free for the next ask
+            glance.waiting = [];
+            delete backend._glances[key];
+            any = true;
+        }
+        const batches = backend.dropShapes();
         backend._thumbIds = ({});
-        if (!any) return;
+        if (!any && !batches) return;
         backend._send(Protocol.kinds.cancel, { cancelKind: "thumbnail" });
+        backend._send(Protocol.kinds.cancel, { cancelKind: "decor" });
         backend._dropped(waiting);
     }
 

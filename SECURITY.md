@@ -280,6 +280,39 @@ the format stays familiar and auditable.
 
 ## Change log
 
+### 2026-12-27, a slow disk cannot hold the folder the owner pressed
+
+The backend keeps its own count of what each device can read at once. A drive
+that says it has one head (`/sys/dev/block/MAJ:MIN/queue/rotational`, and for a
+partition the parent's) is served by one reader, so a listing is not slowed by
+eight thumbnails pulling the same head. A device whose number is not a block
+device, and a disk that says it is not slow, keep the behaviour before.
+
+- Only work that decorates tiles waits behind that: the folder peeks, picture
+  headers, first lines, media rows, folder counts and the overview. A folder read,
+  a `stat` and an operation are never queued behind decoration, and decoration runs
+  on its own bounded pool, so a full decoration queue cannot hold a folder read.
+- Leaving a folder drops what was asked for its tiles. Queued work is answered
+  `cancelled` and its bytes are never sent; running work stops at its next step.
+  A tile still on screen asks again. No dropped reply reaches the window's maps,
+  so an old folder cannot paint over the new one.
+- `peekFolder` can be cancelled now, by folder: a peek of a folder that is gone
+  stops. Cancel is allowed for it, for `shapes` as before, and for the thumbnail
+  kinds.
+- The read of `/sys` is of one small file by absolute path, once per device, and
+  nothing else. `RYOFILES_SLOW_MOUNT` is for tests only: a prefix list that calls
+  mount points slow, so a FUSE rig can be measured. It changes no other rule.
+- A dropped decoration gives its place on the head back even when its reply is
+  already spent, so a folder left in a hurry cannot lock the drive's one reader.
+
+Verified: `go test ./...` in `backend/` (`decor_test.go`: a full decoration queue
+does not hold a folder read, a dropped one answers cancelled and the disk sees
+nothing of it; `spindle_test.go`: the slow reading and the pins), and
+`tests/slow-drive.sh`, which mounts the FUSE disk of one head (`tests/slowdisk.c`,
+150 ms a movement), floods it with sixty folder tiles and presses five folders a
+second apart: a press waits 0.18 to 0.43 s now and waited 17.7 to 20.2 s before, and
+the script fails a build over 1.5 s.
+
 ### 2026-12-26, asking from the window
 
 The window can ask Oni Helper about what it shows (`jobAsk`, `ask context`) and

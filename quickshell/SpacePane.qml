@@ -70,7 +70,7 @@ FocusScope {
             const first = root.told === null;
             root.told = told;
             if (first) arrive.restart();
-            Backend.overview(path, got => { if (path === root.path) root._used = got.total - got.free; });
+            Backend.overview(path, got => { if (path === root.path) root._used = got ? got.total - got.free : 0; });
         }, message => {
             if (path !== root.path) return;
             // what was counted before is not there to be shown any more

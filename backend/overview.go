@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -55,7 +56,11 @@ type OverviewResult struct {
 // overview reads one folder and the disk it is on. It looks at names, sizes and
 // dates only; a folder inside counts as one item without a size, because
 // walking it could take minutes. A folder that is missing has nothing old in it.
-func overview(path string, now time.Time) (OverviewResult, *APIError) {
+// The reader left the folder it was drawn for: the walk stops at the next name.
+func overview(ctx context.Context, path string, now time.Time) (OverviewResult, *APIError) {
+	if ctx.Err() != nil {
+		return OverviewResult{}, apiError(errCancelled, msgCancelled)
+	}
 	clean, pathErr := expandPath(path)
 	if pathErr != nil {
 		return OverviewResult{}, pathErr
@@ -81,6 +86,9 @@ func overview(path string, now time.Time) (OverviewResult, *APIError) {
 		return result, nil
 	}
 	for _, entry := range entries {
+		if ctx.Err() != nil {
+			return OverviewResult{}, apiError(errCancelled, msgCancelled)
+		}
 		if strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}

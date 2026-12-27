@@ -101,7 +101,7 @@ Item {
                     Timer {
                         interval: 40
                         running: art.open > 0.2 && leaf.page === null && card.modelData.kind === "text"
-                        onTriggered: Backend.firstLines(card.modelData.path, answer => { if (leaf) leaf.page = answer; })
+                        onTriggered: Backend.firstLines(card.modelData.path, answer => { if (leaf) leaf.page = answer || null; })
                     }
                     Loader {
                         active: leaf.page !== null

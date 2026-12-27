@@ -20,6 +20,11 @@ const (
 	commandCancel    = "cancel"
 	commandPause     = "pause"
 	commandResume    = "resume"
+	// The reads that only decorate a tile, routed to their own lane by decor.go.
+	commandPeek     = "peekFolder"
+	commandShapes   = "shapes"
+	commandOverview = "overview"
+	commandReadText = "readText"
 )
 
 // Request is one line in. Every request carries an id so replies can be
