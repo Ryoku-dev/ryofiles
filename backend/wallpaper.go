@@ -19,15 +19,19 @@ import (
 // ryogami gives its own service 30 seconds.
 const wallpaperWait = 40 * time.Second
 
+// previewMaxPixels: up to here, in a file of at most stillMaxFileBytes, the preview has the
+// memory for any PNG, so one it cannot read is damaged. Measured with noise: 6500 x 6500 works,
+// 7500 x 7500 seldom does. 16 bits with see-through take more than twice as much a pixel.
+const previewMaxPixels = 16 << 20
+
 // addressFine is the ASCII punctuation that stands in a file:// address as it is, beside
 // the letters, the digits and the space.
 const addressFine = "!$&'()*+,-./:;=@[]_~"
 
 // addressSafe says whether a name can stand in the address ryogami builds for its own copy.
-// The address is not encoded, so hash and question mark cut it short, percent starts a code
-// that need not be one, and a quote, brace, pipe, angle bracket, backslash, caret or control
-// character breaks it or the line it sits on. Such a name is reported as set with the old
-// picture behind it. Characters beyond ASCII are left alone: the desktop shows them.
+// The address is not encoded: hash and question mark cut it short, and percent starts a code
+// that need not be one. A quote, a brace and the like may not stand in an address, and on a real
+// desktop the old picture stayed. Names beyond ASCII are shown.
 func addressSafe(name string) bool {
 	for i := 0; i < len(name); i++ {
 		switch c := name[i]; {
@@ -52,25 +56,17 @@ func pictureEnding(path string) string {
 	defer file.Close()
 	var head [12]byte
 	n, _ := file.ReadAt(head[:], 0)
-	inside := ""
-	switch {
-	case n >= 8 && bytes.Equal(head[:8], pngSignature):
-		inside = ".png"
-	case n >= 3 && bytes.Equal(head[:3], jpegMagic):
-		inside = ".jpg"
-	case n >= 6 && (bytes.Equal(head[:6], gif87aMagic) || bytes.Equal(head[:6], gif89aMagic)):
-		inside = ".gif"
-	case n >= 2 && bytes.Equal(head[:2], bmpMagic):
-		inside = ".bmp"
-	case n >= 12 && bytes.Equal(head[:4], riffMagic) && bytes.Equal(head[8:12], webpMagic):
-		inside = ".webp"
-	case n >= 12 && string(head[4:8]) == "ftyp": // what noWallpaper reads as AVIF
-		inside = ".avif"
+	if own := filepath.Ext(path); own != "" {
+		if _, ok := stillFormatFor(own, head[:], n); ok {
+			return own
+		}
 	}
-	if own := filepath.Ext(path); strings.EqualFold(own, inside) {
-		return own
+	for _, ending := range []string{".png", ".jpg", ".gif", ".bmp", ".webp"} {
+		if _, ok := stillFormatFor(ending, head[:], n); ok {
+			return ending
+		}
 	}
-	return inside
+	return ".avif" // noWallpaper let nothing else through
 }
 
 // canSetWallpaper: only a Ryoku desktop has the program that draws the wallpaper.
@@ -110,7 +106,7 @@ func noWallpaper(ctx context.Context, path string) string {
 		break
 	}
 	if _, err := thumbnailForContext(ctx, path, 0); !whole || err != nil && err.Code == errThumbnail {
-		if pngHeavy(ctx, file) {
+		if whole && pngHeavy(ctx, file) {
 			return msgWallpaperLarge // the preview ran out of memory on a whole picture
 		}
 		return msgWallpaperBroken
@@ -118,58 +114,51 @@ func noWallpaper(ctx context.Context, path string) string {
 	return ""
 }
 
-// pngHeavy reports whether the open file is a whole PNG heavier than the memory the picture
-// decoders here are given. The preview answers a picture it ran out of memory on the same way
-// it answers a damaged one, so the chunks are walked once, in order, and their own checksums
-// compared: only a picture that is all there and really large is called large. A cut or bent
-// one stays damaged, and so does a small one no decoder can finish.
+// pngHeavy reports whether a PNG the preview failed on is whole and past the bounds above. The
+// preview says the same of a picture it has no memory for as of a damaged one, so the file is
+// asked: past the bounds, one whose checksums all hold is too large, any other is damaged.
 func pngHeavy(ctx context.Context, file *os.File) bool {
 	info, err := file.Stat()
 	if err != nil {
 		return false
 	}
-	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return false
-	}
-	head := make([]byte, 8+8+13+4) // the signature and the IHDR chunk, which comes first
-	if _, err := io.ReadFull(file, head); err != nil {
-		return false
-	}
-	if !bytes.Equal(head[:8], pngSignature) || !bytes.Equal(head[12:16], []byte("IHDR")) {
-		return false
-	}
-	if binary.BigEndian.Uint32(head[8:12]) != 13 || !pngTextChecksum(head[12:16], head[16:33]) {
+	var head [24]byte // the signature, then IHDR, which comes first and names the size
+	if _, err := file.ReadAt(head[:], 0); err != nil ||
+		!bytes.Equal(head[:8], pngSignature) || string(head[12:16]) != "IHDR" {
 		return false
 	}
 	wide := int64(binary.BigEndian.Uint32(head[16:20]))
 	high := int64(binary.BigEndian.Uint32(head[20:24]))
+	if wide*high <= previewMaxPixels && info.Size() <= stillMaxFileBytes {
+		return false // the preview has the memory for it, so what it met is damage
+	}
 	chunk, tail := make([]byte, 8), make([]byte, 4)
-	for {
-		if _, err := io.ReadFull(file, chunk); err != nil {
+	for at := int64(8); at+12 <= info.Size(); {
+		if _, err := file.ReadAt(chunk, at); err != nil {
 			return false // it ends before the picture it said it held
 		}
 		length := int64(binary.BigEndian.Uint32(chunk[:4]))
-		if length > info.Size() {
-			return false // it claims more than the file holds
+		if at+12+length > info.Size() {
+			return false // a chunk that reaches past the end
 		}
 		sum := crc32.NewIEEE()
 		sum.Write(chunk[4:8])
-		if read, err := io.CopyN(sum, file, length); err != nil || read != length {
+		if _, err := io.CopyN(sum, io.NewSectionReader(file, at+8, length), length); err != nil {
 			return false
 		}
-		if _, err := io.ReadFull(file, tail); err != nil {
-			return false
-		}
-		if binary.BigEndian.Uint32(tail) != sum.Sum32() {
+		if _, err := file.ReadAt(tail, at+8+length); err != nil ||
+			binary.BigEndian.Uint32(tail) != sum.Sum32() {
 			return false
 		}
 		if string(chunk[4:8]) == "IEND" {
-			return wide*high > stillMaxPixels || info.Size() > stillMaxFileBytes
+			return true
 		}
 		if ctx.Err() != nil {
 			return false
 		}
+		at += 12 + length
 	}
+	return false
 }
 
 // setWallpaper gives a picture to the desktop, the same way Dolphin does on Ryoku. The

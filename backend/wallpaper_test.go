@@ -81,7 +81,7 @@ func TestSetWallpaper(t *testing.T) {
 		{"$(id) 'q' \"z\".jpeg", false}, {"sea.jpg#", false}, {"no ending #", false},
 	}
 	// one character at a time, since the desktop takes the name of its copy into an address
-	for _, c := range []string{"#", "%", "?", "\"", "{", "}", "|", "<", ">", "^", "\\", "\t"} {
+	for _, c := range []string{"#", "%", "?", "\"", "{", "}", "|", "<", ">", "^", "\\", "`", "\t", "\x7f"} {
 		cases = append(cases, asked{"a" + c + "b.jpg", false})
 	}
 	for _, c := range []string{" ", "  ", "'", "(", ")", "[", "]", "&", ",", ";", "=", "+",
@@ -164,8 +164,8 @@ func TestSetWallpaper(t *testing.T) {
 	}
 }
 
-// A whole picture of many pixels is more than the preview is given the memory for, and it is
-// refused as too large. One that is cut, bent or small stays damaged.
+// A whole picture the preview has no memory for is refused as too large. One that is cut, bent
+// or small stays damaged, and so does one whose end the tail of the file does not show.
 func TestWallpaperHeavyPNG(t *testing.T) {
 	if sandboxReady("ffmpeg") != nil {
 		t.Skip("no decoder sandbox")
@@ -183,8 +183,9 @@ func TestWallpaperHeavyPNG(t *testing.T) {
 		chunk = append(chunk, body...)
 		return binary.BigEndian.AppendUint32(chunk, crc32.ChecksumIEEE(chunk[4:]))
 	}
-	// rows that stop short of the height the picture names, so no decoder finishes it
-	picture := func(wide, high uint32, rows int) []byte {
+	// rows that stop short of the height the picture names, so no decoder finishes it. rotten
+	// breaks the picture inside instead, and leaves every chunk checksum right.
+	picture := func(wide, high uint32, rows int, rotten bool) []byte {
 		ihdr := make([]byte, 13)
 		binary.BigEndian.PutUint32(ihdr, wide)
 		binary.BigEndian.PutUint32(ihdr[4:], high)
@@ -197,8 +198,12 @@ func TestWallpaperHeavyPNG(t *testing.T) {
 		if err := sink.Close(); err != nil {
 			t.Fatal(err)
 		}
+		body := idat.Bytes()
+		if rotten {
+			body[0] ^= 0xff
+		}
 		out := append([]byte("\x89PNG\r\n\x1a\n"), piece("IHDR", ihdr)...)
-		out = append(out, piece("IDAT", idat.Bytes())...)
+		out = append(out, piece("IDAT", body)...)
 		return append(out, piece("IEND", nil)...)
 	}
 	for _, test := range []struct {
@@ -206,9 +211,11 @@ func TestWallpaperHeavyPNG(t *testing.T) {
 		body []byte
 		want string
 	}{
-		{"7900x7900", picture(7900, 7900, 120), msgWallpaperLarge},
-		{"300x200", picture(300, 200, 120), msgWallpaperBroken},
-		{"7900x7900 bent", bent(picture(7900, 7900, 120)), msgWallpaperBroken},
+		{"7900x7900", picture(7900, 7900, 120, false), msgWallpaperLarge},
+		{"3840x2160 broken inside", picture(3840, 2160, 120, true), msgWallpaperBroken},
+		{"300x200", picture(300, 200, 120, false), msgWallpaperBroken},
+		{"7900x7900 bent", bent(picture(7900, 7900, 120, false)), msgWallpaperBroken},
+		{"7900x7900 past IEND", append(picture(7900, 7900, 120, false), make([]byte, 5000)...), msgWallpaperBroken},
 	} {
 		path := filepath.Join(home, test.name+".png")
 		if err := os.WriteFile(path, test.body, 0o644); err != nil {
