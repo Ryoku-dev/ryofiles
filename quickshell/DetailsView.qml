@@ -56,7 +56,14 @@ Item {
     readonly property int availableWidth: Math.max(0, Math.floor(width - chooseButton.width))
     property var draftWidths: null
     readonly property var sizes: Details.layout(columnKeys,
-        draftWidths || Details.readWidths(Config.layout.detailWidths), availableWidth, iconSize, !TimeFormat.is24h)
+        draftWidths || Details.readWidths(Config.layout.detailWidths), availableWidth, iconSize, dateWidth)
+    readonly property int dateWidth: inset + dates.room + LithicTokens.space.s2
+    DateRoom {
+        id: dates
+        typeRole: "detail"
+        font.pixelSize: details.metrics.detailSize
+        words: Array.from("0123456789", digit => "0000-00-00 ".replace(/0/g, digit))
+    }
 
     function reveal(index) {
         list.positionViewAtIndex(index, ListView.Beginning);

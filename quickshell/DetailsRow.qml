@@ -33,7 +33,8 @@ Item {
         if (stat.error) return I18n.tr("Unavailable");
         if (key === "modified") {
             const date = new Date(stat.modified * 1000);
-            return Qt.formatDate(date, "yyyy-MM-dd") + " " + TimeFormat.format(date);
+            // in a column drawn too narrow the day stands alone: "12:05" without its half would be wrong
+            return Qt.formatDate(date, "yyyy-MM-dd") + (table.sizes.modified < table.dateWidth ? "" : " " + TimeFormat.format(date));
         }
         if (key === "size") {
             if (stat.kind !== "dir") return Files.formatSize(stat.size);

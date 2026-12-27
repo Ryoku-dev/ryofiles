@@ -159,6 +159,14 @@ function formatDate(unixSeconds) {
     return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate());
 }
 
+// The widest a time of the day gets, whatever its half of the day is called there.
+// The hour and the minutes are looked at one after the other: 84 looks, not 1440.
+function widestTime(wide, clock) {
+    const at = (hour, minute) => wide(clock(new Date(2026, 0, 1, hour, minute)));
+    const most = (count, look) => Math.max(...Array.from({ length: count }, (_, i) => look(i)));
+    return most(24, hour => at(hour, 0)) + most(60, minute => at(10, minute)) - at(10, 0);
+}
+
 // The same moment the way people say it: { day, time }, where day is "Today",
 // "Yesterday" or the date. now is a Date, so a test can hold it still. clock turns
 // a Date into words: TimeFormat.format, for the 12 or 24 hours of the desktop.
@@ -195,6 +203,7 @@ function apart(ink, others) {
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         apart: apart,
+        widestTime: widestTime,
         iconFor: iconFor,
         glyphFor: glyphFor,
         ending: ending,

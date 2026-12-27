@@ -31,15 +31,15 @@ function minWidth(keys, available, icon) {
     return Math.min(72, Math.floor(Math.max(0, available - icon) / (keys.length + 1)));
 }
 
-// late: the time has "p. m." behind it and needs more room
-function layout(keys, saved, available, icon, late) {
+// date: what a date with its time needs; it gives way last
+function layout(keys, saved, available, icon, date) {
     if (keys.length === 1) return { name: available };
     const result = {};
     const min = minWidth(keys, available, icon);
     const preview = Math.min(icon, available);
     let remaining = available;
     const minName = Math.max(128, icon + 160);
-    const more = late ? 26 : 0;
+    const more = Math.max(0, (date || 0) - compact.modified);
     const minimum = minName + compact.type + compact.size + compact.modified + more;
     const normal = minName + widths.type + widths.size + widths.modified + more;
     const fraction = Math.max(0, Math.min(1, (available - minimum) / (normal - minimum)));
@@ -63,8 +63,11 @@ function layout(keys, saved, available, icon, late) {
     // intact so widening the window restores them. Carry rounding to the end.
     let room = available - preview - min * keys.length;
     let wanted = room - remaining;
+    const kept = keys.includes("modified") ? Math.max(0, Math.min(room, (date || 0) - min, result.modified - min)) : 0;
+    room -= kept;
+    wanted -= kept;
     for (const key of keys) {
-        const floor = key === "name" ? preview + min : min;
+        const floor = key === "name" ? preview + min : key === "modified" ? min + kept : min;
         const extra = result[key] - floor;
         const share = wanted ? Math.round(room * extra / wanted) : 0;
         result[key] = floor + share;
