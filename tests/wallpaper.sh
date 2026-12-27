@@ -5,7 +5,9 @@
 # A picture becomes the wallpaper from its menu. The desktop's own program does it,
 # here a stand-in. What the desktop cannot show, and a desktop without it, offer nothing,
 # and a damaged picture is not handed on.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
@@ -30,6 +32,7 @@ chmod +x "$scratch/bin/ryogami"
 
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Wallpaper.qml; } > "$scratch/quickshell/shell.qml"
+cp tests/Case.qml "$scratch/quickshell/"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 
 env -i PATH="$scratch/bin:$PATH" HOME="$at" LANG=C.UTF-8 TOLD="$scratch/told" \

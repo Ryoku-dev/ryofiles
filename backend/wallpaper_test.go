@@ -175,7 +175,7 @@ func TestWallpaperHeavyPNG(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
 	t.Setenv("XDG_RUNTIME_DIR", runtime)
 
-	bent := func(body []byte) []byte { body[len(body)-5] ^= 0xff; return body }
+	bent := func(body []byte) []byte { body[60] ^= 0xff; return body } // inside the pixels, so only a checksum tells
 
 	piece := func(kind string, body []byte) []byte {
 		chunk := binary.BigEndian.AppendUint32(nil, uint32(len(body)))
@@ -215,6 +215,8 @@ func TestWallpaperHeavyPNG(t *testing.T) {
 		{"3840x2160 broken inside", picture(3840, 2160, 120, true), msgWallpaperBroken},
 		{"300x200", picture(300, 200, 120, false), msgWallpaperBroken},
 		{"7900x7900 bent", bent(picture(7900, 7900, 120, false)), msgWallpaperBroken},
+		// under 16 megapixels, in a file of more than 64 MiB
+		{"3840x2160 of 65 MiB", bytes.Replace(picture(3840, 2160, 120, true), piece("IEND", nil), append(piece("juNk", make([]byte, 65<<20)), piece("IEND", nil)...), 1), msgWallpaperLarge},
 		{"7900x7900 past IEND", append(picture(7900, 7900, 120, false), make([]byte, 5000)...), msgWallpaperBroken},
 	} {
 		path := filepath.Join(home, test.name+".png")
