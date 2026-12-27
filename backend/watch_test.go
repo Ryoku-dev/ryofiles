@@ -341,6 +341,10 @@ func TestWatchTellsWhatCameBeforeIt(t *testing.T) {
 	at(time.Now().Truncate(2 * time.Second))
 	watch(read())
 	waitDirEvent(t, events, func(ev dirEvent) bool { return ev.Path == dir && ev.Listing })
+	// The top folder of a FAT stick has no time: it is 1970 whatever changes in it.
+	at(time.Unix(0, 0))
+	watch(read())
+	waitDirEvent(t, events, func(ev dirEvent) bool { return ev.Path == dir && ev.Listing })
 	// and once is enough
 	at(time.Now().Truncate(time.Second).Add(-time.Minute))
 	watch(read())

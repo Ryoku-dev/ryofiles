@@ -101,7 +101,8 @@ func (w *dirWatcher) watchSince(path, stamp string) (WatchResult, *APIError) {
 
 // folderStamp tells one state of a folder from the next. "" when it changed so
 // lately that the next change can carry the same time: a stick keeps times in
-// steps of two seconds, other disks in ticks of the clock.
+// steps of two seconds, other disks in ticks of the clock. "" also for the top
+// folder of a FAT stick, which has no time and stays at 1970.
 func folderStamp(path string) string {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -111,7 +112,7 @@ func folderStamp(path string) string {
 	if at.Nanosecond() == 0 {
 		step = 2 * time.Second
 	}
-	if time.Since(at) < step {
+	if time.Since(at) < step || at.Unix() == 0 {
 		return ""
 	}
 	return strconv.FormatInt(at.UnixNano(), 10)
