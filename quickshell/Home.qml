@@ -16,6 +16,7 @@ import "lib/folio.js" as Folio
 import "lib/home.js" as Plan
 import "lib/kept.js" as Rules
 import "lib/places.js" as Places
+import "lib/userDirs.js" as UserDirs
 import "lib/search.js" as FileSearch
 
 Item {
@@ -70,7 +71,7 @@ Item {
     property var kept: []            // [{ path, name }]
     property int _asked: 0
     property real _sized: 0
-    readonly property string downloads: home.root + "/Downloads"
+    readonly property string downloads: UserDirs.folder("Downloads", home.root)
 
     // what is the same is left alone, or every tile would load anew
     function _keep(name, value) {
@@ -102,7 +103,7 @@ Item {
                 home._keep("lately", fresh.length ? fresh : list);
             });
         }, () => {});
-        const places = Config.pinnedPlaces.concat(["Projects", "Pictures", "Downloads", "Documents", "Music", "Videos", "Desktop"].map(name => home.root + "/" + name));
+        const places = Config.pinnedPlaces.concat(["Projects", "Pictures", "Downloads", "Documents", "Music", "Videos", "Desktop"].map(name => UserDirs.folder(name, home.root)));
         for (const entry of home.entries)
             if (places.length < 30 && entry.kind === "dir" && !entry.hidden && places.indexOf(entry.path) < 0) places.push(entry.path);
         const seen = [];
@@ -115,7 +116,7 @@ Item {
     }
     function _askLast(now, there) {
         const left = Config.leftOff;
-        const path = left.path || home.root + "/Pictures";
+        const path = left.path || UserDirs.folder("Pictures", home.root);
         // the file is there still, or it is not spoken of
         if (left.file && there === undefined)
             return Backend.stat([left.file], stats => home._askLast(now, !!stats[0] && !stats[0].error), () => home._askLast(now, false));
@@ -169,7 +170,7 @@ Item {
                     next(list.slice(1));
                 });
             };
-            next(["Videos", "Pictures", "Downloads", "Documents", "Music", "Projects"].map(name => [home.root + "/" + name, name])
+            next(["Videos", "Pictures", "Downloads", "Documents", "Music", "Projects"].map(name => [UserDirs.folder(name, home.root), name])
                 .concat([[home.root + "/.local/share/Steam/steamapps/common", I18n.tr("Games")]]));
         }
     }

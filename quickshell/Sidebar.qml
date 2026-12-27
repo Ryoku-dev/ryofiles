@@ -11,6 +11,7 @@ import Ryoku.Ui as Ui
 import Ryoku.Ui.Singletons
 import "Singletons"
 import "lib/places.js" as Places
+import "lib/userDirs.js" as UserDirs
 import "lib/protocol.js" as Protocol
 
 Item {
@@ -47,10 +48,10 @@ Item {
     readonly property var places: [
         { label: I18n.tr("Home"), glyph: "home", hue: 8, path: "~" },
         { label: I18n.tr("Recent"), glyph: "history", hue: 3, path: "", recent: "7d" },
-        { label: I18n.tr("Downloads"), glyph: "download", hue: 4, path: "~/Downloads" },
-        { label: I18n.tr("Pictures"), glyph: "image", hue: 1, path: "~/Pictures" },
-        { label: I18n.tr("Documents"), glyph: "description", hue: 6, path: "~/Documents" },
-        { label: I18n.tr("Videos"), glyph: "movie", hue: 2, path: "~/Videos" }
+        { label: I18n.tr("Downloads"), glyph: "download", hue: 4, path: UserDirs.sidebarPath("Downloads", sidebar.homePath) },
+        { label: I18n.tr("Pictures"), glyph: "image", hue: 1, path: UserDirs.sidebarPath("Pictures", sidebar.homePath) },
+        { label: I18n.tr("Documents"), glyph: "description", hue: 6, path: UserDirs.sidebarPath("Documents", sidebar.homePath) },
+        { label: I18n.tr("Videos"), glyph: "movie", hue: 2, path: UserDirs.sidebarPath("Videos", sidebar.homePath) }
     ]
     readonly property var pins: Config.pinnedPlaces.map(path => ({ label: Places.label(path), path: path, custom: true }))
     // the partition holding the running system leads the list

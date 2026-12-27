@@ -30,6 +30,7 @@ import "lib/archive.js" as Archive
 import "lib/properties.js" as Properties
 import "lib/protocol.js" as Protocol
 import "lib/places.js" as Places
+import "lib/userDirs.js" as UserDirs
 import "lib/prefetch.js" as Prefetch
 import "lib/reader.js" as Reader
 import "lib/session.js" as Session
@@ -157,7 +158,7 @@ DesignScope {
     property var askedNames: []
     readonly property var askedPlaces: {
         const list = window.files.filter(file => file.kind === "dir").map(file => ({ name: file.name, path: file.path }));
-        for (const name of ["Downloads", "Pictures", "Documents", "Videos", "Music", "Desktop"]) list.push({ name: name, path: window.homePath + "/" + name });
+        for (const name of ["Downloads", "Pictures", "Documents", "Videos", "Music", "Desktop"]) list.push({ name: name, path: UserDirs.folder(name, window.homePath) });
         for (const path of Config.pinnedPlaces.concat(Object.keys(window.folderCounts))) list.push({ name: Files.basename(path), path: path });
         return list.filter(place => place.name && place.path.charAt(0) === "/");
     }
