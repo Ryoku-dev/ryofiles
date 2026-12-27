@@ -87,10 +87,11 @@ function worthReading(file, other) {
     return plain(file) && plain(other) && file.size === other.size && file.size > 0 && file.size <= 256 * 1024 * 1024;
 }
 
-function moment(seconds) {
+// clock: as in when() of files.js
+function moment(seconds, clock) {
     if (!(seconds > 0)) return "";
     const date = new Date(seconds * 1000), two = value => String(value).padStart(2, "0");
-    return date.getFullYear() + "-" + two(date.getMonth() + 1) + "-" + two(date.getDate()) + ", " + two(date.getHours()) + ":" + two(date.getMinutes());
+    return date.getFullYear() + "-" + two(date.getMonth() + 1) + "-" + two(date.getDate()) + ", " + clock(date);
 }
 
 if (typeof module !== "undefined" && module.exports)

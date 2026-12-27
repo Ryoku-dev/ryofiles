@@ -31,8 +31,11 @@ Item {
         if (key === "type") return I18n.tr(Files.fileType(modelData));
         if (!stat) return "…";
         if (stat.error) return I18n.tr("Unavailable");
-        if (key === "modified")
-            return Qt.formatDateTime(new Date(stat.modified * 1000), "yyyy-MM-dd HH:mm");
+        if (key === "modified") {
+            const date = new Date(stat.modified * 1000);
+            // in a column drawn too narrow the day stands alone: "12:05" without its half would be wrong
+            return Qt.formatDate(date, "yyyy-MM-dd") + (table.sizes.modified < table.dateWidth ? "" : " " + TimeFormat.format(date));
+        }
         if (key === "size") {
             if (stat.kind !== "dir") return Files.formatSize(stat.size);
             const count = stat.files + stat.folders;

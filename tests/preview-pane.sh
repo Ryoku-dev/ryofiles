@@ -35,6 +35,9 @@ with wave.open(sys.argv[2], "wb") as w:
     w.setframerate(8000)
     w.writeframes(b"\x80" * 8000)
 EOF
+touch -d 'today 17:14' "$docs/note.txt"
+mkdir -p "$scratch/config/ryoku"
+printf '{"general":{"clock_format_24_h":false}}\n' > "$scratch/config/ryoku/shell.json"
 
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/PreviewPane.qml; } > "$scratch/quickshell/shell.qml"

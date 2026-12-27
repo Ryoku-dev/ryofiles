@@ -310,7 +310,7 @@ Item {
                     typeRole: "monoSm"
                     font.pixelSize: 11
                     inkRole: "fg3"
-                    readonly property var when: home.last.at ? Files.when(home.last.at, new Date()) : null
+                    readonly property var when: home.last.at ? Files.when(home.last.at, new Date(), TimeFormat.format) : null
                     text: !when ? "" : I18n.tr("left off %1").arg(when.day === "Today" && when.time ? when.time : I18n.tr(when.day))
                 }
             }
@@ -746,7 +746,7 @@ Item {
                                 anchors.right: parent.right
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
-                                readonly property var when: Files.when(row.modelData.when, new Date())
+                                readonly property var when: Files.when(row.modelData.when, new Date(), TimeFormat.format)
                                 text: home.today ? when.time : I18n.tr(when.day)
                                 typeRole: "monoSm"
                                 font.pixelSize: 11
