@@ -33,7 +33,10 @@ type activeRequest struct {
 	cancel     context.CancelFunc
 	cancelable bool
 	kind       string
-	gate       *pauseGate // nil for work that cannot pause
+	// tile marks a request the window said only decorates a tile, so the drop of the
+	// tiles can stop it by that answer and not by the command's name.
+	tile bool
+	gate *pauseGate // nil for work that cannot pause
 }
 
 // cancelableCommand lists commands whose work checks the request context.
@@ -41,7 +44,8 @@ type activeRequest struct {
 // claim it stopped running work.
 func cancelableCommand(cmd string) bool {
 	switch cmd {
-	case commandThumbnail, "mediaInfo", commandReadText, commandShapes, "search", "trash", "emptyTrash", "deleteTrashItem", "restoreTrashItem", "copy", "move", "open",
+	case commandThumbnail, "mediaInfo", commandReadText, commandShapes, commandPeek,
+		commandOverview, "search", "trash", "emptyTrash", "deleteTrashItem", "restoreTrashItem", "copy", "move", "open",
 		"listArchive", "lookInto", "space", "copies", "alike", "extract", "compress", "shrink", "jobUndo", "jobAgain", "gitStatus", "gitBranches", "gitDiff", "gitAdd", "gitDrop", "gitCommit":
 		return true
 	default:
@@ -118,26 +122,26 @@ func (s *server) runJob(job requestJob) {
 	}
 	// A spinning disk answers one read at a time. Nothing that only decorates a
 	// tile of that disk may hold the head when the reader is waiting for a
-	// folder of it, so both kinds of work pass through the same spindle, and a
-	// press takes it first. Big jobs keep their own seats and are not held.
+	// folder of it, so both kinds of work pass through the same spindle. A press asks
+	// the decoration to let go and reads at once; decoration waits its turn.
+	// Big jobs keep their own seats and are not held, and a preview takes the head
+	// itself, only when it has to render.
 	var head *spindle
-	if job.seat == nil {
+	if job.seat == nil && req.Cmd != commandThumbnail {
 		head = spindleFor(requestPath(req))
 	}
 	if head != nil {
-		// One take per job, and the free below answers it exactly once. A job that
-		// took the head and then waited for it again used to strand the device.
-		var got bool
 		if job.decor {
-			got = head.decor(ctx.Done(), job.cancel)
+			got, give := head.decor(ctx.Done(), job.cancel)
+			if !got {
+				s.dropCancelled(job)
+				return
+			}
+			defer give()
 		} else {
-			got = head.press(ctx.Done())
+			give := head.press()
+			defer give()
 		}
-		if !got {
-			s.dropCancelled(job)
-			return
-		}
-		defer head.free()
 	}
 	result, apiErr := s.handle(ctx, req)
 	if job.active != nil {
@@ -238,7 +242,7 @@ func (s *server) handleCancel(req Request) {
 			if !ok {
 				return true
 			}
-			if entry.kind == kind || (kind == "" && decorCommand(entry.kind)) {
+			if entry.kind == kind || (kind == "" && entry.tile) {
 				stopped = true
 				if entry.cancel != nil {
 					entry.cancel()
@@ -420,7 +424,8 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 		var entry *activeRequest
 		if req.ID > 0 {
 			jobCtx, cancel = context.WithCancel(context.Background())
-			entry = &activeRequest{cancel: cancel, cancelable: cancelableCommand(req.Cmd), kind: req.Cmd}
+			entry = &activeRequest{cancel: cancel, cancelable: cancelableCommand(req.Cmd),
+				kind: req.Cmd, tile: req.Tile}
 			if pausableCommand(req.Cmd) {
 				jobCtx = withPause(jobCtx)
 				entry.gate = pauseOf(jobCtx)
@@ -433,8 +438,10 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 				continue
 			}
 		}
+		// The ask says whether it decorates a tile. The command's name does not: the
+		// same reading serves a tile and the file the reader opened.
 		job := requestJob{req: req, ctx: jobCtx, cancel: cancel, active: entry, priority: req.Priority,
-			decor: req.Cmd == commandThumbnail || decorCommand(req.Cmd)}
+			decor: req.Cmd == commandThumbnail || req.Tile}
 		if longCommand(req.Cmd) {
 			job.seat = &seat{sem: s.seats}
 			if entry != nil && entry.gate != nil {
@@ -452,7 +459,7 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 			}
 			continue
 		}
-		if decorCommand(req.Cmd) {
+		if job.decor && req.Cmd != commandThumbnail {
 			if !s.decor.push(job) {
 				s.refuseBusy(req, entry, cancel)
 			}

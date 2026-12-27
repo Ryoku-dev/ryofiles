@@ -86,7 +86,7 @@ Item {
             // the last few megabytes come and go all the time
             home._keep("disk", { total: got.total, free: Math.round(got.free / 5e7) * 5e7 });
             home._keep("old", got.old);
-        });
+        }, true);
         const fields = FileSearch.request("", { type: "file", date: "7d" }, false, Date.now());
         Backend.search(home.root, fields, got => {
             if (!now()) return;
@@ -139,7 +139,7 @@ Item {
                 if (there && seen && some.indexOf(seen) < 0) some.unshift(seen);
                 Backend.pictureShapes(some.filter(file => file.kind === "image").map(file => file.path), () => show(files.slice(0, 40),
                     some.map(file => { const shape = file.kind === "image" ? Backend.shapes[file.path] : null; return { path: file.path, kind: file.kind, width: shape ? shape.width : 0, height: shape ? shape.height : 0, unread: file.kind === "image" && !(shape && shape.width > 0) }; })
-                        .filter(picture => !picture.unread)));
+                        .filter(picture => !picture.unread)), true);
             }, () => show([], []));
         });
     }

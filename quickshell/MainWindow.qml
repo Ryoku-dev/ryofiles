@@ -3483,7 +3483,7 @@ DesignScope {
             const come = () => { if (--left === 0) show(); };
             for (const paths of Details.batches(unknown, Backend.shapesBatch, Infinity)) {
                 left++;
-                Backend.pictureShapes(paths, come);
+                Backend.pictureShapes(paths, come, true);
             }
             const told = fileDetails.order === "modified" && entries.length > 0 && entries[0].modified !== undefined;
             if (here && !told && Details.needsStat(fileDetails.order))

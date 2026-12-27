@@ -91,9 +91,10 @@ class Backend:
 def flood(app, folders, pictures, marks, counts, asked, limit=None):
     """Ask for what the tiles on screen show: looks, their covers, headers."""
     for folder in folders[:limit or FLOODS]:
-        app.send("peekFolder", path=folder, cb=lambda row, at, f=folder: covers(app, row, marks, counts, asked, f))
+        app.send("peekFolder", path=folder, tile=True,
+                 cb=lambda row, at, f=folder: covers(app, row, marks, counts, asked, f))
     for start in range(0, len(pictures), SHAPES):
-        app.send("shapes", paths=pictures[start:start + SHAPES],
+        app.send("shapes", paths=pictures[start:start + SHAPES], tile=True,
                  cb=lambda row, at: counts["shapes"].append(time.monotonic()))
 
 
@@ -183,7 +184,8 @@ def main():
             app.send("thumbnail", path=path, size=256, priority=0,
                      cb=lambda back, later, p=path, h=here: note_thumb(counts, p, back, later, aim, h))
         for entry in [row for row in rows if row["kind"] == "text"][:8]:
-            app.send("readText", path=entry["path"], lines=24, cb=lambda back, later: note_text(counts, later))
+            app.send("readText", path=entry["path"], lines=24, tile=True,
+                     cb=lambda back, later: note_text(counts, later))
         shown[step] = (aim, at, ["tiles:" + aim])
         flood(app, [entry["path"] for entry in rows if entry["kind"] == "dir"],
               [entry["path"] for entry in rows if entry["kind"] == "image"],

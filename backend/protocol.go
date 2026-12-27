@@ -30,21 +30,25 @@ const (
 // Request is one line in. Every request carries an id so replies can be
 // matched up when several are in flight.
 type Request struct {
-	ID             int       `json:"id"`
-	Cmd            string    `json:"cmd"`
-	Path           string    `json:"path,omitempty"`
-	Dates          bool      `json:"dates,omitempty"`
-	Paths          []string  `json:"paths,omitempty"`
-	Names          []string  `json:"names,omitempty"`
-	Mode           string    `json:"mode,omitempty"`
-	Perm           *int      `json:"perm,omitempty"`
-	Name           string    `json:"name,omitempty"`
-	Target         string    `json:"target,omitempty"`
-	Conflict       string    `json:"conflict,omitempty"`
-	NoCrossDevice  bool      `json:"noCrossDevice,omitempty"`
-	Device         string    `json:"device,omitempty"`
-	Size           int       `json:"size,omitempty"`
-	Priority       int       `json:"priority,omitempty"`
+	ID            int      `json:"id"`
+	Cmd           string   `json:"cmd"`
+	Path          string   `json:"path,omitempty"`
+	Dates         bool     `json:"dates,omitempty"`
+	Paths         []string `json:"paths,omitempty"`
+	Names         []string `json:"names,omitempty"`
+	Mode          string   `json:"mode,omitempty"`
+	Perm          *int     `json:"perm,omitempty"`
+	Name          string   `json:"name,omitempty"`
+	Target        string   `json:"target,omitempty"`
+	Conflict      string   `json:"conflict,omitempty"`
+	NoCrossDevice bool     `json:"noCrossDevice,omitempty"`
+	Device        string   `json:"device,omitempty"`
+	Size          int      `json:"size,omitempty"`
+	Priority      int      `json:"priority,omitempty"`
+	// Tile says the ask only decorates a file tile, so it waits in its own lane and
+	// is dropped when the tiles are left behind. The same command without it is what
+	// the reader opened and must not be stopped.
+	Tile           bool      `json:"tile,omitempty"`
 	CancelID       int       `json:"cancelId,omitempty"`
 	CancelKind     string    `json:"cancelKind,omitempty"`
 	Query          string    `json:"query,omitempty"`

@@ -280,6 +280,55 @@ the format stays familiar and auditable.
 
 ## Change log
 
+### 2026-12-27, a tile read says that it only decorates
+
+The review of the slow-disk change found that the backend guessed which work
+decorates a tile from the command's name. `readText` is also how the preview pane
+and the reading drawer ask for the words of a file the owner opened, so that read
+was queued behind tiles, and the bulk cancel of tile reading stopped it: the pane
+could stay empty. A request now says so itself.
+
+- `peekFolder`, `shapes`, `readText` and `overview` take one optional field, `tile`
+  (true or absent). `protocol.go` refuses any other value, and `protocol.js` mirrors
+  it for the frontend. Nothing else about the request changes: no new path, no new
+  reach, no argument that reaches a program. A request from an older frontend keeps
+  the behaviour before it, since those four commands only ever decorated tiles.
+- The lane, the bulk `cancel` of kind `decor` and the one head of a slow device all
+  go by that same answer, not by the command's name. A read the owner waits for is
+  never in that lane, so it is never dropped by it.
+- Work stopped for a read the owner waits for is not an answer. `peekFolder` and
+  `firstLines` keep it as nothing known, so the tile asks again once the disk is
+  free, and a picture header batch a press stopped is asked again as a whole. A
+  failure of another kind is still kept as a plain tile, so a folder that cannot be
+  read is not woken on every frame.
+- A press does not take the head and then wait for it. It counts itself in, asks
+  what holds the head to stop at its next movement, and reads. It never waits for
+  a token, so it cannot be held back by another read, and no token can be made
+  twice.
+- Two decorating reads at most go to such a device at once (it was one). One
+  doubled the time of 66 previews on a disk that is only called slow.
+- A preview reads nothing of its file before it has a token, its first bytes
+  included; the answer from the cache needs none. A preview that was stopped for a
+  read the owner waits for is asked again by the window, 20 times at most, and is
+  not shown as a file without a preview.
+- The count of a folder being listed or a `gitStatus` walk no longer stops the next
+  folder on a slow disk: those reads answer at once and let their own steps be
+  stopped, since only whole reads are worth waiting for.
+- A device number is believed until the mount table changes. The table is read at
+  most every two seconds, and a drive that is gone cannot leave its one-head answer
+  for the drive that takes its number.
+- `peekFolder` is cancelable now, so a cancel of it says it was stopped instead of
+  "not stopped".
+
+Verified: `go test -race ./...` in `backend/` (`decor_ask_test.go`: a read that says
+it decorates is the only kind the lane and the bulk cancel take, a stopped tile read
+is asked again, `peekFolder` answers a cancel, and a device number is forgotten when
+the table changes; `spindle_test.go`: two holders at most, and a press does not wait for the
+head), and `tests/tile-drop.sh`, which opens a folder on the made disk of one head,
+presses through it, and fails a build where a tile that stayed on screen keeps no
+picture, or where the words the owner opened wait behind tile reading (1732 to 2287
+ms before, 544 ms after, one movement of that disk being 150 ms).
+
 ### 2026-12-27, a slow disk cannot hold the folder the owner pressed
 
 The backend keeps its own count of what each device can read at once. A drive

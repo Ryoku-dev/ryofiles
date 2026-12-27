@@ -6,6 +6,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -15,9 +16,9 @@ import (
 
 // A spinning disk answers one read at a time: the head moves for a fraction of a
 // second and every other read waits while it does. Reads that only decorate a tile
-// must not hold that head away from the folder the reader asked for, so they share
-// one spindle per slow device and stand back while a press of the same device
-// waits for it.
+// must not hold that head away from the folder the reader asked for, so they take
+// turns on one spindle per slow device and stand back while a press of the same
+// device is reading.
 //
 // A device whose queue cannot be read is served as before: a network mount, a fuse
 // mount and most raids have no block device behind the path, and a fast disk gains
@@ -32,92 +33,86 @@ const spindleWaits = 2 * time.Second
 // previews of the one that is on screen.
 const spindleYields = time.Second
 
-// pressWaits is how long a press waits for a decoration that was asked to stop
-// before it reads anyway. One movement of a slow disk is far under this.
-const pressWaits = time.Second
+// spindleReaders is how many decorations may read one slow disk at once. One
+// doubled the time of a screen of previews on a disk that is only called slow (a
+// stick, an SSD in a USB case), eight made a pressed folder wait more than a second.
+const spindleReaders = 2
 
 // spindlePolls is how often decoration looks at the head while it stands back.
 const spindlePolls = 25 * time.Millisecond
 
+// holder is one decoration that was given a token of the head, remembered so a
+// press of the same disk can ask it to let go.
+type holder struct {
+	stop func()
+}
+
 // spindle is the one head of a slow device.
 type spindle struct {
 	mu      sync.Mutex
-	head    chan struct{} // one token: whoever holds it may read
-	stop    func()        // asks the decoration that holds the head to finish
-	waiting atomic.Int32  // pressed reads of this device that have not started
+	head    chan struct{} // tokens: a decoration that holds one may read
+	holders []*holder     // the decorations that hold a token now
+	pressed atomic.Int32  // reads the window waits for, running on this disk now
 }
 
 func newSpindle() *spindle {
-	out := &spindle{head: make(chan struct{}, 1)}
-	out.head <- struct{}{}
+	out := &spindle{head: make(chan struct{}, spindleReaders)}
+	for range spindleReaders {
+		out.head <- struct{}{}
+	}
 	return out
 }
 
-// press takes the head for a read the window waits for. Nothing that only
-// decorates may stand in front of it: a decoration that holds the head is asked
-// to stop at its next movement, and the press reads anyway if it does not let go
-// in time, so a big folder cannot stop a folder from opening.
-func (d *spindle) press(done <-chan struct{}) bool {
-	d.waiting.Add(1)
-	defer d.waiting.Add(-1)
-	select {
-	case <-d.head:
-		return true
-	default:
-	}
+// press says a read the window waits for is going on this disk. It does not take
+// the head: it counts itself in, so decoration that has not started stands back,
+// asks the decoration that holds the head to stop at its next movement, and reads
+// at once. Two folders pressed one after the other never wait for each other.
+func (d *spindle) press() (release func()) {
+	d.pressed.Add(1)
 	d.mu.Lock()
-	stop := d.stop
+	asks := append([]*holder(nil), d.holders...)
 	d.mu.Unlock()
-	if stop != nil {
-		stop()
+	for _, one := range asks {
+		if one.stop != nil {
+			one.stop()
+		}
 	}
-	timer := time.NewTimer(pressWaits)
-	defer timer.Stop()
-	select {
-	case <-d.head:
-		return true
-	case <-timer.C:
-		// The holder would not let go in time. Reading anyway costs the disk one
-		// movement more, and stops a big folder from closing the window.
-		return true
-	case <-done:
-		return false
-	}
+	return func() { d.pressed.Add(-1) }
 }
 
-// decor takes the head for a read that only decorates a tile. It gives way to a
-// press of this device, but only for a moment, so previews still arrive.
-func (d *spindle) decor(done <-chan struct{}, stop func()) bool {
+// decor takes a token of the head for a read that only decorates a tile. It stands
+// back while a press of this disk is going on, but only for spindleYields, or a walk
+// of a big folder would stop the previews of the one on screen. The answer says
+// whether the head was given, and the release gives the token back.
+func (d *spindle) decor(done <-chan struct{}, stop func()) (bool, func()) {
 	late := time.Now().Add(spindleYields)
 	for {
-		if d.waiting.Load() == 0 || time.Now().After(late) {
+		if d.pressed.Load() == 0 || time.Now().After(late) {
 			select {
 			case <-d.head:
+				one := &holder{stop: stop}
 				d.mu.Lock()
-				d.stop = stop
+				d.holders = append(d.holders, one)
 				d.mu.Unlock()
-				return true
+				return true, func() {
+					d.mu.Lock()
+					for n, held := range d.holders {
+						if held == one {
+							d.holders = append(d.holders[:n], d.holders[n+1:]...)
+							break
+						}
+					}
+					d.mu.Unlock()
+					d.head <- struct{}{}
+				}
 			default:
 			}
 		}
 		select {
 		case <-time.After(spindlePolls):
 		case <-done:
-			return false
+			return false, nil
 		}
-	}
-}
-
-// free gives the head back. A press that read without the token comes here too,
-// so a token is never added twice, and only the one that returns the token may
-// forget whose stop it asked for.
-func (d *spindle) free() {
-	select {
-	case d.head <- struct{}{}:
-		d.mu.Lock()
-		d.stop = nil
-		d.mu.Unlock()
-	default:
 	}
 }
 
@@ -163,14 +158,18 @@ func (d *spindles) forPath(path string) *spindle {
 // once every spindleWaits.
 func (d *spindles) look(now time.Time) {
 	d.at, d.read = now, true
-	d.forced = slowMounts()
-	data, err := os.ReadFile(mountinfoPath)
-	if err != nil {
-		d.mounts = nil
-		return
+	forced := slowMounts()
+	var mounts []mountEntry
+	if data, err := os.ReadFile(mountinfoPath); err == nil {
+		mounts = parseMounts(data)
+		sort.SliceStable(mounts, func(a, b int) bool { return len(mounts[a].point) > len(mounts[b].point) })
 	}
-	d.mounts = parseMounts(data)
-	sort.SliceStable(d.mounts, func(a, b int) bool { return len(d.mounts[a].point) > len(d.mounts[b].point) })
+	// A drive that is gone leaves its number to the next one, and that disk may not
+	// turn at all, so the answers of the old table go with it.
+	if !reflect.DeepEqual(mounts, d.mounts) || !reflect.DeepEqual(forced, d.forced) {
+		d.byKey = nil
+	}
+	d.mounts, d.forced = mounts, forced
 }
 
 // head answers the spindle of one key, asking the device the first time it is

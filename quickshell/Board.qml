@@ -447,17 +447,18 @@ Flickable {
         }
         if (!paths.length) return;
         board._asking = true;
-        Backend.pictureShapes(paths, () => {
+        Backend.pictureShapes(paths, stilled => {
             board._asking = false;
-            // one that cannot be read is not asked about again
-            for (const path of paths) if (!Backend.shapes[path]) Backend.shapes[path] = { path: path, width: 0, height: 0 };
+            // one that cannot be read is not asked about again, but a read the disk
+            // stopped for a press is not an answer
+            if (!stilled) for (const path of paths) if (!Backend.shapes[path]) Backend.shapes[path] = { path: path, width: 0, height: 0 };
             // The window had those of the first screens before it opened the
             // folder, so one new plan at the end moves nothing the reader sees.
             if (board.entries.some(entry => entry.kind === "image" && !Backend.shapes[entry.path])) board.measure();
             else return board._soon();
             // what is on screen gets its own shape at once
             if (paths.some(path => board._tiles[path])) board._soon();
-        });
+        }, true);
     }
 
     // ── pictures ahead of the reader ──

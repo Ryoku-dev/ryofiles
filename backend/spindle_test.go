@@ -120,109 +120,141 @@ func TestSpindleTakesAGivenMount(t *testing.T) {
 	}
 }
 
-// One head answers one read at a time, and a decoration that finds it busy is
-// given up rather than queued behind a folder that is already open.
-func TestSpindleAnswersOneReaderAtATime(t *testing.T) {
-	head := newSpindle()
-	if !head.press(nil) {
-		t.Fatal("a press found an idle head busy")
-	}
-	got := make(chan bool, 1)
-	giveUp := make(chan struct{})
-	go func() {
-		timer := time.AfterFunc(100*time.Millisecond, func() { close(giveUp) })
-		defer timer.Stop()
-		got <- head.decor(giveUp, func() {})
-	}()
-	select {
-	case ok := <-got:
-		if ok {
-			t.Fatal("two readers held one head at once")
+// holdHead takes every place a slow disk has for decoration.
+func holdHead(t *testing.T, head *spindle) (release func()) {
+	t.Helper()
+	var back []func()
+	for range spindleReaders {
+		got, give := head.decor(nil, func() {})
+		if !got {
+			t.Fatal("a decoration found an idle head busy")
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("a decoration waited forever for a head a press was reading")
+		back = append(back, give)
 	}
-	head.free()
-	if !head.decor(nil, func() {}) {
-		t.Fatal("a decoration found an idle head busy")
+	return func() {
+		for _, give := range back {
+			give()
+		}
 	}
 }
 
-// A press speaks to the decoration that holds the head and takes it once that
-// work is through; a holder that ignores the word costs a wait, not the folder.
-func TestPressStandsDecorationAside(t *testing.T) {
+// A slow disk has few readers, and a decoration that finds them busy waits and is
+// given up when its folder is left.
+func TestSpindleHasFewReaders(t *testing.T) {
 	head := newSpindle()
-	stopped := make(chan struct{})
-	if !head.decor(nil, func() { close(stopped) }) {
-		t.Fatal("the first decoration was turned away")
-	}
-	got := make(chan bool, 1)
-	go func() { got <- head.press(nil) }()
+	give := holdHead(t, head)
+	refused := make(chan bool, 1)
+	done := make(chan struct{})
+	go func() {
+		timer := time.AfterFunc(100*time.Millisecond, func() { close(done) })
+		defer timer.Stop()
+		ok, _ := head.decor(done, func() {})
+		refused <- ok
+	}()
 	select {
-	case <-stopped:
-	case <-time.After(2 * time.Second):
-		t.Fatal("a press never asked the reader of the head to stop")
-	}
-	head.free()
-	select {
-	case ok := <-got:
-		if !ok {
-			t.Error("the press gave up its read")
+	case ok := <-refused:
+		if ok {
+			t.Fatal("one reader more than the disk may have")
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("the press never got the head")
+		t.Fatal("a decoration waited forever for a head others hold")
 	}
-	head.free()
+	give()
+	holdHead(t, head)()
+}
 
-	other := newSpindle()
-	if !other.decor(nil, func() {}) {
+// A press never waits: not for another press, and not for a decoration that will
+// not let go. It asks that decoration to stop, and the head keeps its count.
+func TestPressNeverWaits(t *testing.T) {
+	head := newSpindle()
+	stopped := 0
+	got, give := head.decor(nil, func() { stopped++ })
+	if !got {
 		t.Fatal("the first decoration was turned away")
 	}
 	at := time.Now()
-	if !other.press(nil) {
-		t.Fatal("a press gave up behind a decoration that would not stop")
+	one, two := head.press(), head.press()
+	if took := time.Since(at); took > 100*time.Millisecond {
+		t.Errorf("two presses waited %v behind a decoration and each other", took)
 	}
-	if took := time.Since(at); took < pressWaits {
-		t.Errorf("the press read after %v, before its wait was through", took)
+	if stopped != 2 {
+		t.Errorf("the reader of the head was asked to stop %d times, not once a press", stopped)
 	}
-	other.free()
+	one()
+	two()
+	give()
+	if n := len(head.head); n != spindleReaders {
+		t.Errorf("the head has %d tokens, not %d", n, spindleReaders)
+	}
 }
 
-// Decoration stands back while a press of its own disk waits, and takes the head
-// again when that press is through.
+// Decoration stands back while a press of its own disk is reading, takes the head
+// when that press is through, and reads anyway if the press does not finish.
 func TestDecorStandsBackForAPress(t *testing.T) {
 	head := newSpindle()
-	if !head.press(nil) {
-		t.Fatal("a press found an idle head busy")
-	}
+	give := head.press()
 	got := make(chan bool, 1)
-	go func() { got <- head.decor(nil, func() {}) }()
+	holds := make(chan func(), 1)
+	go func() {
+		ok, back := head.decor(nil, func() {})
+		if ok {
+			holds <- back
+		}
+		got <- ok
+	}()
 	time.Sleep(4 * spindlePolls)
 	select {
 	case <-got:
-		t.Fatal("decoration took the head while a press waited for it")
+		t.Fatal("decoration took the head while a press was reading")
 	default:
 	}
-	head.free()
+	give()
 	select {
 	case ok := <-got:
 		if !ok {
-			t.Fatal("decoration was given up while a press only waited")
+			t.Fatal("decoration was given up while a press only read")
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("decoration never took the head after the press")
 	}
-	head.free()
+	(<-holds)()
 
 	// a reader that went away is not read for
 	last := newSpindle()
-	if !last.decor(nil, func() {}) {
-		t.Fatal("the first decoration was turned away")
+	defer holdHead(t, last)()
+	gone := make(chan struct{})
+	close(gone)
+	if ok, _ := last.decor(gone, func() {}); ok {
+		t.Error("decoration took a head for a folder that was left")
 	}
-	done := make(chan struct{})
-	close(done)
-	if last.press(done) {
-		t.Error("a press took the head of a folder that was left")
+}
+
+// A device number comes back with the next drive, and that one may not turn. The
+// answer of the drive that was pulled must not be kept for it.
+func TestMountChangeForgetsTheDeviceAnswer(t *testing.T) {
+	block := slowTree(t)
+	one := filepath.Join(t.TempDir(), "usb")
+	two := filepath.Join(t.TempDir(), "other")
+	for _, dir := range []string{one, two} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatalf("making %s: %v", dir, err)
+		}
 	}
-	last.free()
+	mounts(t, [2]string{one, "8:16"})
+	oldBlock, oldDisks := blockRoot, disks
+	t.Cleanup(func() { blockRoot, disks = oldBlock, oldDisks })
+	blockRoot = block
+	disks = &spindles{slow: rotates}
+	if spindleFor(filepath.Join(one, "photos")) == nil {
+		t.Fatal("the disk that turns was not known")
+	}
+	// the drive is gone and another sits in its number's place, answering at once
+	if err := os.WriteFile(filepath.Join(block, "8:16", "queue", "rotational"), []byte("0\n"), 0o644); err != nil {
+		t.Fatalf("writing the queue: %v", err)
+	}
+	mounts(t, [2]string{one, "8:16"}, [2]string{two, "8:48"})
+	disks.at = time.Time{}
+	if spindleFor(filepath.Join(one, "photos")) != nil {
+		t.Error("the head of a drive that was pulled is still believed")
+	}
 }

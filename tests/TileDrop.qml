@@ -1,0 +1,162 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+// Loaded only in the disposable checkout made by tile-drop.sh, over a disk made of
+// one head (tests/slowdisk.c). A folder of it is opened, so its tiles ask for their
+// cards, their picture shapes and their first lines, and the reader presses a file
+// while that is still running. The press is the read the disk answers first, so tile
+// reading is stopped: a stopped read is not an answer, and what is still on screen
+// has to ask again and get its picture. Before this was fixed the stopped read was
+// kept as "nothing here", and the tile stayed plain for the session.
+import QtQuick
+import QtTest
+import Quickshell
+import "Singletons"
+ShellRoot {
+    FloatingWindow {
+        id: window
+        implicitWidth: 1100
+        implicitHeight: 760
+        visible: true
+        MainWindow {
+            id: main
+            anchors.fill: parent
+        }
+        TestCase {
+            id: probe
+            name: "tiledrop"
+            property int faults: 0
+            // not named check: QtTest owns that name on a TestCase
+            function fault(why) {
+                probe.faults++;
+                console.log("TILE FAULT " + why);
+            }
+            // the live folder is drawn on the front paper, whose board is not the
+            // first one a findChild meets
+            function liveBoard(item) {
+                let picked = null;
+                for (const child of item.children) {
+                    if (picked) break;
+                    if (child.objectName === "board" && child.live) picked = child;
+                    else picked = liveBoard(child);
+                }
+                return picked;
+            }
+            function paths(kind) {
+                const board = liveBoard(main);
+                if (!board) return [];
+                return Object.keys(board._tiles).filter(path => {
+                    const tile = board._tiles[path];
+                    return tile && tile.modelData && tile.modelData.kind === kind;
+                });
+            }
+            function cards() {
+                return paths("dir").filter(path => {
+                    const cover = Backend.covers[path];
+                    return cover && cover.peek;
+                }).length;
+            }
+            function pictures() {
+                return paths("image").filter(path => {
+                    const shape = Backend.shapes[path];
+                    return shape && shape.width > 0;
+                }).length;
+            }
+            function lines() {
+                return paths("text").filter(path => {
+                    const glance = Backend._glances["text|" + path];
+                    return glance && !glance.waiting && glance.answer;
+                }).length;
+            }
+            function read() {
+                return cards() + pictures() + lines();
+            }
+            function settled() {
+                const dirs = paths("dir"), images = paths("image"), texts = paths("text");
+                return dirs.length > 0 && cards() === dirs.length
+                    && images.length > 0 && pictures() === images.length
+                    && texts.length > 0 && lines() === texts.length;
+            }
+            when: main.usingBackend && main.files.length > 0
+            function test_stopped_reads_come_back() {
+                // tiles read while the rest of the folder still waits for the head
+                for (let i = 0; i < 20 && !read(); i++) wait(500);
+                const one = main.files.filter(entry => entry.kind !== "dir");
+                if (!one.length || !read()) {
+                    fault("no file to press, or no tile had read (" + read() + ")");
+                    Qt.quit();
+                    return;
+                }
+                const was = read();
+                // the reader opens a text the folder does not show as a tile, the way
+                // the preview pane and the reading drawer ask for words. Tile reading
+                // of the same disk is still running, so this is the read that must not
+                // stand behind it: one movement of this disk is 150 ms, and about
+                // thirty tile reads are waiting, so waiting for them is many seconds.
+                const deep = paths("dir")[0] ? paths("dir")[0] + "/n0.txt" : "";
+                let words = null, paneWhy = "", paneAt = 0;
+                const start = Date.now();
+                Backend.readText(deep, 200, text => { words = text; paneAt = Date.now(); },
+                    (cause, code) => { paneWhy = cause; });
+                for (let i = 0; i < 120 && words === null && !paneWhy; i++) wait(100);
+                const paneMs = words === null ? Date.now() - start : paneAt - start;
+                console.log("TILE the words the reader opened took " + paneMs
+                    + " ms, with " + (read() - was) + " tile reads answered beside it");
+                if (words === null) fault("the words the reader opened did not answer: " + paneWhy);
+                // one movement of this disk is 150 ms, so a read the reader waits for
+                // is answered in a few of them: eight movements is the most to stand
+                if (paneMs > 1200) fault("the words the reader opened waited " + paneMs
+                    + " ms behind the reading of tiles");
+                // the reader clicks through the folder the way one does on a slow
+                // disk: a file is selected and the window asks what it is, which is
+                // the read the disk answers first, so tile reading is stopped
+                let slowest = 0;
+                for (let k = 0; k < 6 && k < one.length; k++) {
+                    main.pickFile(one[k].path, 0);
+                    let told = null, why = "", at = Date.now();
+                    Backend.stat([one[k].path], stats => { told = stats; },
+                        (cause, code) => { why = cause; });
+                    for (let i = 0; i < 40 && told === null && !why; i++) wait(50);
+                    if (told === null) {
+                        fault("the read the reader pressed did not answer: " + why);
+                        break;
+                    }
+                    if (Date.now() - at > slowest) slowest = Date.now() - at;
+                    wait(1200);
+                }
+                console.log("TILE the slowest pressed read took " + slowest + " ms");
+                for (let i = 0; i < 120 && !settled(); i++) wait(500);
+                console.log("TILE tiles=" + paths("dir").length + " dir, "
+                    + paths("image").length + " picture, " + paths("text").length
+                    + " text; " + was + " read before the presses, " + read() + " after: "
+                    + cards() + " cards, " + pictures() + " shapes, " + lines() + " lines");
+                if (!settled()) {
+                    fault("a tile that stayed on screen did not get its picture again ("
+                        + cards() + " cards of " + paths("dir").length + ", "
+                        + pictures() + " shapes of " + paths("image").length + ", "
+                        + lines() + " lines of " + paths("text").length + ")");
+                }
+                // a preview the disk stopped answers "cancelled" like any stopped read,
+                // told here as the backend tells it. Who waits for it gets the picture,
+                // not the news that there is none.
+                const shot = paths("image")[0];
+                let made = null;
+                Backend.thumbnail(shot, 640, 0, file => { made = file; });
+                const id = Backend._thumbIds[Backend.thumbnailKey(shot, 640)];
+                Backend._dispatch(JSON.stringify({ id: id, ok: false, code: "cancelled", error: "cancelled" }));
+                for (let i = 0; i < 100 && made === null; i++) wait(100);
+                if (!made) fault("a preview the disk stopped was told as no preview: " + JSON.stringify(made));
+                console.log(probe.faults ? "TILE fail" : "TILE ok");
+                Qt.quit();
+            }
+        }
+        // a harness that cannot start says so instead of running empty
+        Timer {
+            interval: 150000
+            running: true
+            onTriggered: {
+                console.log("NOT RUN files=" + main.files.length + " backend=" + main.usingBackend);
+                Qt.quit();
+            }
+        }
+    }
+}

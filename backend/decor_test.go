@@ -80,7 +80,7 @@ func codes(t *testing.T, lines []string) map[int]string {
 }
 
 func peekLine(id int) string {
-	return `{"id":` + strconv.Itoa(id) + `,"cmd":"peekFolder","path":"/home/a/f` + strconv.Itoa(id) + `"}`
+	return `{"id":` + strconv.Itoa(id) + `,"cmd":"peekFolder","path":"/home/a/f` + strconv.Itoa(id) + `","tile":true}`
 }
 
 // A folder full of tiles asks for looks, shapes and first lines. None of it may
@@ -177,7 +177,7 @@ func TestDecorationCancelDropsTheLane(t *testing.T) {
 	for id := 1; id <= 16; id++ {
 		send(peekLine(id))
 	}
-	send(`{"id":20,"cmd":"shapes","paths":["/home/a/one.png"]}`)
+	send(`{"id":20,"cmd":"shapes","paths":["/home/a/one.png"],"tile":true}`)
 	for i := 0; i < decorWorkers; i++ {
 		select {
 		case <-ran:
@@ -235,7 +235,7 @@ func TestThumbnailCancelLeavesDecorationAlone(t *testing.T) {
 		return struct{}{}, nil
 	}
 	input := `{"id":1,"cmd":"thumbnail","path":"/home/a/one.png","size":128}` + "\n" +
-		`{"id":2,"cmd":"peekFolder","path":"/home/a/f1"}` + "\n" +
+		peekLine(2) + "\n" +
 		`{"id":3,"cmd":"cancel","cancelKind":"thumbnail"}` + "\n" +
 		`{"id":4,"cmd":"listDir","path":"/home/a"}` + "\n"
 	var out replyLog
@@ -275,7 +275,7 @@ func oneHead(t *testing.T, dir string) {
 
 func headLine(id int, dir, name string) string {
 	return `{"id":` + strconv.Itoa(id) + `,"cmd":"peekFolder","path":"` +
-		filepath.Join(dir, name) + `"}`
+		filepath.Join(dir, name) + `","tile":true}`
 }
 
 // A disk with one head serves one read at a time. A decoration that is dropped

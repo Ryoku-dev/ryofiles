@@ -258,18 +258,10 @@ func thumbnailForContext(ctx context.Context, path string, size int) (ThumbnailR
 	if err != nil {
 		return ThumbnailResult{}, apiError(errBadSource, msgBadSource)
 	}
-	signature := make([]byte, 12)
-	n, _ := file.Read(signature)
-	file.Close()
+	defer file.Close()
 	decoder := decoderFor(clean)
 	if decoder == "" {
 		return ThumbnailResult{}, apiError(errUnsupported, msgUnsupported)
-	}
-	if !sourceMatchesDecoder(clean, signature, n) {
-		if decoder == "pdftoppm" {
-			return ThumbnailResult{}, apiError(errBadSource, msgNotPDF)
-		}
-		return ThumbnailResult{}, apiError(errBadSource, msgBadFormat)
 	}
 	if size <= 0 || size > viewMaxSize {
 		size = thumbnailSize
@@ -316,6 +308,30 @@ func thumbnailForContext(ctx context.Context, path string, size int) (ThumbnailR
 	if result, apiErr, ok := cachedResult(clean, normal, failed, key, uri, info); ok {
 		flight.result, flight.err = result, apiErr
 		return flight.result, flight.err
+	}
+	// From here the file itself is read, which a disk with one head cannot share
+	// with the folder the reader asked for. The cache answer above read our own
+	// folder, so a preview that is already made never waits for that head.
+	if head := spindleFor(clean); head != nil {
+		gate, stop := context.WithCancel(ctx)
+		got, give := head.decor(gate.Done(), stop)
+		if !got {
+			stop()
+			flight.err = apiError(errCancelled, msgCancelled)
+			return ThumbnailResult{}, flight.err
+		}
+		defer func() { stop(); give() }()
+		ctx = gate
+	}
+	signature := make([]byte, 12)
+	n, _ := file.Read(signature)
+	if !sourceMatchesDecoder(clean, signature, n) {
+		if decoder == "pdftoppm" {
+			flight.err = apiError(errBadSource, msgNotPDF)
+		} else {
+			flight.err = apiError(errBadSource, msgBadFormat)
+		}
+		return ThumbnailResult{}, flight.err
 	}
 	still, config, inProcess := probeStill(clean, info, signature, n)
 	route := chooseRoute(decoder, still, config, inProcess, size)

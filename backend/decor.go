@@ -9,7 +9,10 @@ package main
 // of its own behind a small pool, and the whole lane is dropped when the folder it
 // was asked for is left.
 //
-// Thumbnails are decoration too and keep the lane they already had.
+// Thumbnails are decoration too and keep the lane they already had. Which ask is
+// decoration is the window's answer, the tile field of the request, and not the
+// command's name: the same command reads a tile and reads the file the reader
+// opened, and only the tile may be stopped by leaving tiles behind.
 
 // decorQueueLimit bounds queued tile reading. A screen holds some dozens of
 // tiles; the rest is a burst from a big folder, which the next press drops.
@@ -19,12 +22,3 @@ const decorQueueLimit = 512
 // thumbnail lane drops the previews. The window sends both when it leaves a
 // folder, so an older backend still hears the one it knows.
 const decorCancel = "decor"
-
-func decorCommand(cmd string) bool {
-	switch cmd {
-	case commandPeek, commandShapes, "readText", "overview":
-		return true
-	default:
-		return false
-	}
-}

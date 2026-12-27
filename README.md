@@ -423,6 +423,7 @@ updater helper does, and the Go backend keeps its no-network rule.
 - `tests/file-creation.sh` checks creation, collisions and cancellation in a disposable home
 - `tests/disk.sh` checks that the window never waits for a busy disk (needs a C compiler)
 - `tests/slow-drive.sh` times a folder press on a spinning disk, with a FUSE filesystem of its own (needs fuse3)
+- `tests/tile-drop.sh` presses files while the tiles of such a disk still load, and checks that the words opened come first and every tile gets its picture
 - `tests/find-lag.sh` notes the frames while the find bar closes, and says when its rows left before its frame did
 - `tests/device-mount.sh` checks device mounting and safe eject with fake pinned helpers
 - `reuse lint` checks the repository's copyright and license metadata with the [REUSE tool](https://reuse.software/)
