@@ -5,7 +5,9 @@
 # On a disk that takes a third of a second for every flush the window goes on: nothing
 # it keeps is written in the thread that draws. What was kept last is what stays, also
 # when the window closes at once, and what an older version left in view.ini counts.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 command -v cc > /dev/null || { echo "disk.sh needs a C compiler, skipped"; exit 0; }
 scratch=$(mktemp -d)
