@@ -319,6 +319,7 @@ func (w *jobWork) trash(ctx context.Context, group []int) *APIError {
 	defer stop()
 	gioErr := gioRunner(timed, args...)
 	found := lookInTrash(want, before)
+	var all map[string][]string
 	var failure *APIError
 	for _, i := range group {
 		c := &w.plan.Changes[i]
@@ -327,6 +328,12 @@ func (w *jobWork) trash(ctx context.Context, group []int) *APIError {
 			continue
 		}
 		c.Now = sameAmong(found[c.Path], c.Was, c.Kind)
+		if c.Now == "" {
+			if all == nil {
+				all = lookInTrash(want, nil)
+			}
+			c.Now = onlyAmong(all[c.Path], c.Was, c.Kind)
+		}
 		if err := w.finished(i); err != nil {
 			failure = err
 		}
@@ -397,6 +404,16 @@ func sameAmong(paths []string, was jobStamp, kind Kind) string {
 		}
 	}
 	return ""
+}
+
+// onlyAmong is for a file that lies under a name the Trash held before: an Undo set
+// that name free while the file was on its way. Of two that look the same it takes none.
+func onlyAmong(paths []string, was jobStamp, kind Kind) string {
+	at := sameAmong(paths, was, kind)
+	if at != "" && sameAmong(paths[slices.Index(paths, at)+1:], was, kind) != "" {
+		return ""
+	}
+	return at
 }
 
 func makeFolder(c *JobChange) *APIError {

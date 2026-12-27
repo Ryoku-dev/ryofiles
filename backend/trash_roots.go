@@ -315,36 +315,3 @@ func trashEntryPaths(roots []string) map[string]bool {
 	}
 	return seen
 }
-
-// findNewTrashEntry returns the newly created Trash item whose .trashinfo
-// names clean as its original path, or "" when no matching item is found.
-// The caller uses the path to make the trash action undoable; an empty
-// result leaves the action successful but not undoable.
-func findNewTrashEntry(clean string, before map[string]bool) string {
-	for _, root := range trashRootsOf(clean) {
-		entries, err := os.ReadDir(root)
-		if err != nil {
-			continue
-		}
-		infoDir, infoErr := openTrashInfoDir(root)
-		found := ""
-		if infoErr == nil {
-			for _, entry := range entries {
-				path := filepath.Join(root, entry.Name())
-				if before[path] {
-					continue
-				}
-				info, ok := readTrashInfoAt(infoDir, entry.Name(), root)
-				if ok && info.OriginalPath == clean {
-					found = path
-					break
-				}
-			}
-			infoDir.Close()
-		}
-		if found != "" {
-			return found
-		}
-	}
-	return ""
-}
