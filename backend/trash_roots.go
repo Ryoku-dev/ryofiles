@@ -116,6 +116,10 @@ func safeTrashTop(top string, uid int) bool {
 	return mode == 0o700 || mode&0o022 == 0 && plainDrive(top)
 }
 
+// askDrive looks for the Trash of one drive, which takes seconds on one that is busy or
+// asleep. A var, so that a test can count.
+var askDrive = mountTrashFilesRoots
+
 // mountTrashFilesRoots are the files directories of one mount's Trash. This
 // extends the refusal a redirected home Trash root already gets (8bf56d5) to
 // every root the app lists or deletes from.
@@ -226,7 +230,7 @@ func trashRootsIf(asks func(mount string) bool) []string {
 		if !asks(mount) {
 			continue
 		}
-		for _, root := range mountTrashFilesRoots(mount, uid) {
+		for _, root := range askDrive(mount, uid) {
 			add(root)
 		}
 	}

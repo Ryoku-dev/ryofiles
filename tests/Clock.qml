@@ -19,7 +19,7 @@ ShellRoot {
         }
         FileView { id: desktop; path: Quickshell.env("XDG_CONFIG_HOME") + "/ryoku/shell.json" }
 
-        TestCase {
+        Case {
             when: main.usingBackend && main.files.length === 6
 
             function at(hour, minute, days) {

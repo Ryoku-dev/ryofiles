@@ -195,11 +195,15 @@ func TestADeleteAtHomeLeavesOtherDrivesAlone(t *testing.T) {
 	writeMountinfo(t, b.home, stick)
 	b.write("a.txt", "b.txt", "c.txt", "d.txt", "Stick/on it.txt")
 	looked := looksInto(t, stick, filepath.Dir(files), files, info)
+	asked := 0 // also without looking into it
+	t.Cleanup(func() { askDrive = mountTrashFilesRoots })
+	askDrive = func(mount string, uid int) []string { asked++; return mountTrashFilesRoots(mount, uid) }
 	quiet := func(what string) {
 		t.Helper()
-		if looked() {
-			t.Errorf("%s looked into the other drive", what)
+		if looked() || asked > 0 {
+			t.Errorf("%s looked into the other drive, or asked it %d times", what, asked)
 		}
+		asked = 0
 	}
 	ask := func(cmd, path string) any {
 		t.Helper()
@@ -229,6 +233,7 @@ func TestADeleteAtHomeLeavesOtherDrivesAlone(t *testing.T) {
 
 	id := b.plan(trash("c.txt"), trash("d.txt"))
 	looked() // a plan may ask what is on a drive
+	asked = 0
 	b.apply(id)
 	quiet("a job")
 	if _, err := backJob(context.Background(), id); err != nil || b.read("c.txt") == "" || b.read("d.txt") == "" {
