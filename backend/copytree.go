@@ -43,6 +43,7 @@ type copier struct {
 	tr       *treeJob           // set while a tree fans out, nil for a single entry
 	cancel   context.CancelFunc // stops every worker at the first error
 	cloneOff atomic.Bool        // a reflink was refused: do not ask again this job
+	hollows  bool               // the destination's filesystem keeps holes
 }
 
 // node is one job on the stack: a folder to lay out, or a list of at most
@@ -125,6 +126,7 @@ func copyPathAtWorkers(ctx context.Context, dirFd int, name string, root *os.Roo
 	}
 	defer rf.Close()
 	rfd := int(rf.Fd())
+	j.hollows = keepsHoles(rfd)
 
 	switch st.Mode & unix.S_IFMT {
 	case unix.S_IFLNK:
@@ -519,6 +521,28 @@ func copyWorkers(srcPath, dstPath string, dstFd int) (int, bool) {
 	return 8, fat
 }
 
+// testNoHoles, when a test sets it, makes every destination one that keeps no holes.
+var testNoHoles atomic.Bool
+
+// keepsHoles says whether a hole costs nothing on the filesystem fd stands on. FAT,
+// exFAT and NTFS fill one with zeros inside a single call that no stop and no pause
+// can reach, minutes for a big image, so only the ones known to keep holes get them.
+func keepsHoles(fd int) bool {
+	var st unix.Statfs_t
+	if testNoHoles.Load() || unix.Fstatfs(fd, &st) != nil {
+		return false
+	}
+	switch uint32(st.Type) {
+	case unix.EXT4_SUPER_MAGIC, unix.BTRFS_SUPER_MAGIC, unix.XFS_SUPER_MAGIC, unix.F2FS_SUPER_MAGIC,
+		unix.BCACHEFS_SUPER_MAGIC, unix.TMPFS_MAGIC, unix.OVERLAYFS_SUPER_MAGIC, unix.NFS_SUPER_MAGIC, zfsMagic:
+		return true
+	}
+	return false
+}
+
+// zfsMagic is what ZFS calls itself; the kernel's own headers do not name it.
+const zfsMagic = 0x2fc12fc1
+
 // fdPath names the folder an open descriptor stands on, so the disk rules can
 // be asked without threading a path through the copy.
 func fdPath(fd int) string {
@@ -628,8 +652,8 @@ func (j *copier) transfer(src, dst int, st *unix.Stat_t, buf *[]byte) (int64, er
 		}
 	}
 	// A file with holes is copied a region at a time so the hollow stays hollow,
-	// whether or not it is small.
-	if size > 0 && int64(st.Blocks)*512 < size {
+	// whether or not it is small, where the destination can keep it so.
+	if j.hollows && size > 0 && int64(st.Blocks)*512 < size {
 		end, holes, err := j.copySparse(src, dst, size, buf)
 		if err != nil {
 			return 0, err

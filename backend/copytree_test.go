@@ -632,6 +632,107 @@ func TestHolesOfACutFileEndWhereItEnds(t *testing.T) {
 	}
 }
 
+// FAT and exFAT have no holes: one write far behind the end makes the kernel fill up
+// everything before it, and no stop reaches that. There the file goes piece by piece,
+// so the copy grows from its start and a stop ends it.
+func TestHolesAreWrittenOutWhereADriveKeepsNone(t *testing.T) {
+	testNoHoles.Store(true)
+	testCopyNoClone.Store(true)
+	t.Cleanup(func() { testNoHoles.Store(false); testCopyNoClone.Store(false) })
+	dir := t.TempDir()
+	src := filepath.Join(dir, "image")
+	f, err := os.Create(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const size = 64 << 20
+	if _, err := f.WriteAt([]byte("the end"), size-7); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+
+	// The first piece asked for ends the copy: what stands there then is its length.
+	ctx, cancel := context.WithCancel(testCtx)
+	defer cancel()
+	out, err := os.Create(filepath.Join(dir, "part"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	in, err := os.Open(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	var st unix.Stat_t
+	if err := unix.Fstat(int(in.Fd()), &st); err != nil {
+		t.Fatal(err)
+	}
+	far := &progress{tell: func(int64, int64) { cancel() }}
+	far.total.Store(size)
+	j := &copier{ctx: ctx, log: &copyLog{}, far: far, hollows: keepsHoles(int(out.Fd()))}
+	var buf []byte
+	if _, err := j.transfer(int(in.Fd()), int(out.Fd()), &st, &buf); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a stop in the hollow was not felt: %v", err)
+	}
+	if info, err := out.Stat(); err != nil || info.Size() > size/2 {
+		t.Fatalf("%d bytes stood there when the first piece was told", info.Size())
+	}
+
+	full, apiErr := copyEntry(testCtx, src, t.TempDir())
+	if apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	want, _ := os.ReadFile(src)
+	if got, err := os.ReadFile(full); err != nil || !bytes.Equal(got, want) {
+		t.Fatal("the image arrived changed")
+	}
+	if err := unix.Stat(full, &st); err != nil || st.Blocks*512 < size {
+		t.Fatalf("a hole was asked for: %d of %d bytes on the disk", st.Blocks*512, size)
+	}
+}
+
+// A disk that turns, or one nobody can tell, gets one worker on either side.
+func TestCopyGivesATurningDiskOneWorker(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"fast", "fast/share", "turns"} {
+		if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	table := "30 1 8:48 / " + root + " rw - ext4 /dev/sdd1 rw\n" +
+		"31 1 8:16 / " + root + "/turns rw shared:1 - ext4 /dev/sdb1 rw\n" +
+		"32 1 0:77 / " + root + "/fast/share rw - fuse.sshfs me@host: rw\n"
+	oldTable, oldBlock, oldDisks := mountinfoPath, blockRoot, disks
+	t.Cleanup(func() { mountinfoPath, blockRoot, disks = oldTable, oldBlock, oldDisks })
+	mountinfoPath = filepath.Join(t.TempDir(), "mountinfo")
+	if err := os.WriteFile(mountinfoPath, []byte(table), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	blockRoot = slowTree(t)
+	disks = &spindles{slow: rotates}
+	fd, err := unix.Open(root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(fd)
+	quick := root + "/plain"
+	for _, one := range []struct {
+		src, dst string
+		alone    bool
+	}{
+		{quick, quick, false},
+		{root + "/turns/films", quick, true},
+		{quick, root + "/turns/films", true},
+		{root + "/fast", quick, true}, // the share below it
+		{quick, root + "/fast/share", true},
+	} {
+		if n, _ := copyWorkers(one.src, one.dst, fd); (n == 1) != one.alone {
+			t.Errorf("%s to %s: %d workers", one.src, one.dst, n)
+		}
+	}
+}
+
 // clonesWork reports whether a reflink succeeds here, so the order test can skip on
 // a filesystem that cannot share a file's data in one call.
 func clonesWork(t *testing.T) bool {
