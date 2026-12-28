@@ -10,6 +10,7 @@ import "Singletons"
 import "lib/board.js" as Plan
 import "lib/files.js" as Files
 import "lib/selection.js" as Selection
+import "lib/beside.js" as Beside
 import "lib/tally.js" as Tally
 
 ShellRoot {
@@ -315,6 +316,21 @@ verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, i
                 const oneBox = least(() => drawn(many));
                 verify(drawn(many).size === 16000 && !drawn(many).has(many[0]) && drawn(many).has("/elsewhere"));
                 verify(oneBox < 2 * boxes + 20, "a box over 16,000 chosen took " + oneBox + " ms, in 16 parts " + boxes);
+
+                // two big folders side by side, every name on both and every other one only on one
+                const side = (root, from, count) => Array.from({ length: count }, (_, i) =>
+                    ({ path: root + "/" + (from + i), name: (i % 2 ? root : "") + "file " + (from + i), kind: "text" }));
+                const facts = () => ({ size: 3, modified: 1 });
+                const compared = (from, count) => {
+                    const here = side("/a", from, count), there = side("/b", from, count);
+                    return () => { Beside.asked(here, there); Beside.unsure(here, there, facts); return Beside.compare(here, there, facts, []); };
+                };
+                const eighths = Array.from({ length: 8 }, (_, i) => compared(i * 1000, 1000));
+                const whole8 = compared(0, 8000);
+                const small = least(() => eighths.forEach(act => act()));
+                const big8 = least(whole8);
+                compare([whole8().same.length, whole8().onlyHere.length, whole8().onlyThere.length], [8000, 4000, 4000]);
+                verify(big8 < 2 * small + 20, "8,000 names on each side took " + big8 + " ms, in 8 parts " + small);
 
                 // 5. twenty thousand files: this frame places the tiles that stand
                 // on the screen, the frames after it the rest of the sheet.

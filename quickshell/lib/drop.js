@@ -26,7 +26,8 @@ function oneDisk(stats) {
 function localPaths(text) {
     if (typeof text !== "string" || !text.length) return { error: "empty" };
     if (text.length > 1024 * 1024) return { error: "limit" };
-    const paths = new Set();
+    // Qt's Set and Map look through all they hold for each entry, so a table
+    const seen = Object.create(null), paths = [];
     for (const line of text.split(/\r?\n/)) {
         if (!line || line[0] === "#") continue;
         const match = /^file:(?:\/\/(?:localhost)?)?(\/[^?#\s]*)$/i.exec(line);
@@ -40,10 +41,11 @@ function localPaths(text) {
         if (path.length > 4096) return { error: "long" };
         if (path.length < 2 || path.includes("\0")
             || path.includes("//") || /\/(?:\.|\.\.)(?:\/|$)/.test(path)) return { error: "invalid" };
-        paths.add(path);
-        if (paths.size > 1024) return { error: "limit" };
+        if (seen[path]) continue;
+        seen[path] = true;
+        if (paths.push(path) > 1024) return { error: "limit" };
     }
-    return paths.size ? { paths: Array.from(paths) } : { error: "empty" };
+    return paths.length ? { paths: paths } : { error: "empty" };
 }
 
 // A filename cannot add a line to a confirmation or reverse the text

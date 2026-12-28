@@ -36,6 +36,10 @@ assert.deepEqual(unsure(mine, yours, look), ["/a/newer", "/b/newer", "/a/mine", 
 const read = compare(mine, yours, look, [["/a/newer", "/b/newer"], ["/a/mine", "/b/yours"]]);
 assert.deepEqual(read.same, ["/a/same", "/b/same", "/a/newer", "/b/newer", "/a/mine", "/b/yours"]);
 assert.deepEqual([read.here.mine, read.there.yours, read.renamed, read.onlyHere, read.onlyThere, read.differ], ["moved", "moved", 1, ["/a/none"], ["/b/void"], 3]);
+// sizes are answered in the order this side meets them, not from small to large
+const sized = { "/a/big": 9, "/a/small": 5, "/b/five": 5, "/b/nine": 9, "/b/nine2": 9 };
+assert.deepEqual(unsure([file("/a/big"), file("/a/small")], [file("/b/five"), file("/b/nine"), file("/b/nine2")], path => ({ size: sized[path], modified: 1 })),
+    ["/a/big", "/a/small", "/b/nine", "/b/nine2", "/b/five"]);
 // two copies here and one there: one of them is still missing there
 const twice = compare([file("/a/x"), file("/a/y")], [file("/b/z")], () => ({ size: 5, modified: 1 }), [["/a/x", "/a/y", "/b/z"]]);
 assert.deepEqual([twice.renamed, twice.onlyHere, twice.onlyThere], [1, ["/a/y"], []]);

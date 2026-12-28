@@ -63,10 +63,12 @@ function keepBothName(name, n) {
 }
 
 function suggestName(name, taken) {
-    const used = new Set(Array.isArray(taken) ? taken : []);
+    // Qt's Set looks through all it holds for each name it takes in
+    const used = Object.create(null);
+    for (const other of Array.isArray(taken) ? taken : []) used[other] = true;
     for (let n = 1; n <= 10000; n++) {
         const candidate = keepBothName(name, n);
-        if (!used.has(candidate)) return candidate;
+        if (!used[candidate]) return candidate;
     }
     return keepBothName(name, 1);
 }

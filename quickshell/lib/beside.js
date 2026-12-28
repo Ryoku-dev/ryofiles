@@ -4,9 +4,10 @@
 // What two folders side by side have in common. No Qt here, so the rules can
 // be tested with Node.
 
+// Qt's Set and Map look through all they hold for each entry, so tables here
 function named(files) {
-    const out = new Map();
-    for (const file of files) out.set(file.name, file);
+    const out = Object.create(null);
+    for (const file of files) out[file.name] = file;
     return out;
 }
 
@@ -16,9 +17,9 @@ const _file = entry => entry.kind !== "dir";
 // both have by name, and, when both sides have others, those as well.
 function asked(here, there) {
     const mine = named(here), other = named(there);
-    const pairs = here.filter(file => { const twin = other.get(file.name); return twin && twin.path !== file.path && _file(file) && _file(twin); });
-    const lone = here.filter(file => _file(file) && !other.has(file.name)), away = there.filter(file => _file(file) && !mine.has(file.name));
-    return [].concat(...pairs.map(file => [file, other.get(file.name)]), lone.length && away.length ? lone.concat(away) : []);
+    const pairs = here.filter(file => { const twin = other[file.name]; return twin && twin.path !== file.path && _file(file) && _file(twin); });
+    const lone = here.filter(file => _file(file) && !other[file.name]), away = there.filter(file => _file(file) && !mine[file.name]);
+    return [].concat(...pairs.map(file => [file, other[file.name]]), lone.length && away.length ? lone.concat(away) : []);
 }
 
 const _known = (a, b) => a && b && !a.error && !b.error;
@@ -28,20 +29,26 @@ const _timed = (a, b) => Math.abs(a.modified - b.modified) <= 2;
 // The files only their content can tell of: as long as one on the other side,
 // with another time or another name.
 function unsure(here, there, factsOf) {
-    const mine = named(here), other = named(there), out = [], sizes = new Map();
-    const lone = here.filter(file => _file(file) && !other.has(file.name)), away = there.filter(file => _file(file) && !mine.has(file.name));
+    const mine = named(here), other = named(there), out = [], sizes = Object.create(null);
+    const lone = here.filter(file => _file(file) && !other[file.name]), away = there.filter(file => _file(file) && !mine[file.name]);
     for (const file of here) {
-        const twin = other.get(file.name);
+        const twin = other[file.name];
         if (!twin || !_file(file) || !_file(twin)) continue;
         const a = factsOf(file.path), b = factsOf(twin.path);
         if (_known(a, b) && a.size === b.size && a.size > 0 && !_timed(a, b)) out.push(file.path, twin.path);
     }
     const sizeOf = file => { const facts = factsOf(file.path); return facts && !facts.error ? facts.size : 0; };
-    for (const file of away) sizes.set(sizeOf(file), (sizes.get(sizeOf(file)) || []).concat(file.path));
-    sizes.delete(0);
-    const met = new Set();
-    for (const file of lone) if (sizes.has(sizeOf(file))) { out.push(file.path); met.add(sizeOf(file)); }
-    for (const size of met) out.push(...sizes.get(size));
+    for (const file of away) (sizes[sizeOf(file)] = sizes[sizeOf(file)] || []).push(file.path);
+    delete sizes[0];
+    // met keeps the order the sizes were met in: a table would give numbers ascending
+    const met = [], seen = Object.create(null);
+    for (const file of lone) {
+        const size = sizeOf(file);
+        if (!sizes[size]) continue;
+        out.push(file.path);
+        if (!seen[size]) { seen[size] = true; met.push(size); }
+    }
+    for (const size of met) out.push(...sizes[size]);
     return out;
 }
 
@@ -53,20 +60,20 @@ function unsure(here, there, factsOf) {
 function compare(here, there, factsOf, alike) {
     const mine = named(here), other = named(there);
     const out = { here: {}, there: {}, same: [], onlyHere: [], onlyThere: [], differ: 0, renamed: 0 };
-    const group = new Map();
-    (alike || []).forEach((paths, i) => paths.forEach(path => group.set(path, i)));
-    const waiting = new Map();
-    for (const file of there) if (!mine.has(file.name) && group.has(file.path))
-        waiting.set(group.get(file.path), (waiting.get(group.get(file.path)) || []).concat(file));
-    const met = new Set();
+    const group = Object.create(null);
+    (alike || []).forEach((paths, i) => paths.forEach(path => { group[path] = i; }));
+    const waiting = Object.create(null);
+    for (const file of there) if (!mine[file.name] && group[file.path] !== undefined)
+        (waiting[group[file.path]] = waiting[group[file.path]] || []).push(file);
+    const met = Object.create(null);
     for (const file of here) {
-        const twin = other.get(file.name);
+        const twin = other[file.name];
         if (!twin) {
-            const known = (waiting.get(group.get(file.path)) || []).shift();
+            const known = (waiting[group[file.path]] || []).shift();
             if (known) {
                 out.here[file.name] = out.there[known.name] = "moved";
                 out.same.push(file.path, known.path);
-                met.add(known.path);
+                met[known.path] = true;
                 out.renamed++;
                 continue;
             }
@@ -76,14 +83,14 @@ function compare(here, there, factsOf, alike) {
         }
         if (file.kind === "dir" && twin.kind === "dir") continue;
         const a = factsOf(file.path), b = factsOf(twin.path);
-        if (_known(a, b) && a.size === b.size && (_timed(a, b) || a.size === 0 || group.has(file.path) && group.get(file.path) === group.get(twin.path))) {
+        if (_known(a, b) && a.size === b.size && (_timed(a, b) || a.size === 0 || group[file.path] !== undefined && group[file.path] === group[twin.path])) {
             out.same.push(file.path, twin.path);
             continue;
         }
         out.here[file.name] = out.there[file.name] = "changed";
         out.differ++;
     }
-    for (const file of there) if (!mine.has(file.name) && !met.has(file.path)) {
+    for (const file of there) if (!mine[file.name] && !met[file.path]) {
         out.there[file.name] = "new";
         out.onlyThere.push(file.path);
     }
