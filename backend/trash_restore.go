@@ -235,7 +235,7 @@ func fixedMountsNotInSight() []string {
 		if len(fields) < 2 || strings.HasPrefix(line, "#") {
 			continue
 		}
-		if point := unescapeMountPoint(fields[1]); filepath.IsAbs(point) && !slices.Contains(present, point) {
+		if point := filepath.Clean(unescapeMountPoint(fields[1])); filepath.IsAbs(point) && !slices.Contains(present, point) {
 			out = append(out, point)
 		}
 	}

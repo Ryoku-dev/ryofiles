@@ -450,7 +450,7 @@ func useFstab(t *testing.T, home, point string, mounted bool) {
 	mounts := filepath.Join(home, "live-mountinfo")
 	must(t, os.WriteFile(mounts, []byte(lines), 0o644))
 	book := filepath.Join(home, "fstab")
-	must(t, os.WriteFile(book, []byte("# a stick\n/dev/sdz "+point+" ext4 defaults 0 2\n"), 0o644))
+	must(t, os.WriteFile(book, []byte("# a stick\n/dev/sdz "+point+"/ ext4 defaults 0 2\n"), 0o644))
 	backF, backM := fstabPath, mountinfoPath
 	fstabPath, mountinfoPath = book, mounts
 	t.Cleanup(func() { fstabPath, mountinfoPath = backF, backM })
