@@ -180,10 +180,13 @@ ShellRoot {
                 Config.layout.sortKey = "size";
                 main.navigate(main.currentPath + "/f02");
                 const facing = () => Object.keys(Backend._pending).find(k => Backend._pending[k].kind === "stat" && Backend._pending[k].tile);
-                let asked;
-                for (let i = 0; i < 600 && !(asked = facing()); i++) wait(5);
-                if (asked) Backend._dispatch(JSON.stringify({ id: Number(asked), ok: false, code: "cancelled", error: "cancelled" }));
-                else fault("no facts were asked for the order by size");
+                // twice: the batch the folder opens with, and the one the list then asks
+                for (let ask = 0; ask < 2; ask++) {
+                    let asked;
+                    for (let i = 0; i < 600 && !(asked = facing()); i++) wait(5);
+                    if (asked) Backend._dispatch(JSON.stringify({ id: Number(asked), ok: false, code: "cancelled", error: "cancelled" }));
+                    else fault("the facts for the order by size were not asked for, time " + (ask + 1));
+                }
                 const order = () => main.shownFiles.map(file => file.name).join(" ");
                 const sized = "p0.png p1.png p2.png p3.png n0.txt n1.txt n2.txt n3.txt";
                 for (let i = 0; i < 100 && order() !== sized; i++) wait(100);
