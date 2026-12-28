@@ -67,7 +67,8 @@ ShellRoot {
                 const laid = board._build.left, rows = board.plan.rows;
                 deep.snap = { left: laid, cover: rows.length ? rows[rows.length - 1].y + rows[rows.length - 1].height : 0,
                     tall: board.height, cells: JSON.stringify(board.plan.cells.slice(0, laid)),
-                    rows: JSON.stringify(rows), height: board.plan.height };
+                    rows: JSON.stringify(rows), height: board.plan.height,
+                    bar: findChild(main, "selectionBox").rail };
                 deep.rises = [board.contentHeight];
                 deep.last = board.contentHeight;
             }
@@ -310,6 +311,7 @@ verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, i
                 // on the screen, the frames after it the rest of the sheet.
                 const home = docs.slice(0, docs.lastIndexOf("/"));
                 const huge = home + "/huge", three = home + "/three";
+                const near = (a, b) => Math.abs(a - b) < b / 20;
                 let snap = deep.catchSheet(huge);
                 console.log("BIGFOLDER 20000 the frame stood " + deep.frame + " ms, laid " + (snap ? snap.left : 0) + " files");
                 verify(snap !== null, "a piece of the big sheet was caught while the rest waited");
@@ -324,10 +326,11 @@ verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, i
                 const ref = deep.planOf(board);
                 compare(snap.cells, JSON.stringify(ref.cells.slice(0, snap.left)), "a tile laid by a piece stands where the whole plan puts it");
                 compare(snap.rows, JSON.stringify(ref.rows.slice(0, JSON.parse(snap.rows).length)), "and its row is a row of the whole plan");
-                verify(snap.height < ref.height, "the sheet did not know its height yet");
+                verify(snap.bar > 0, "the scroll bar has its room with the first frame");
+                verify(near(snap.height, ref.height), "and nearly its size: " + Math.round(snap.height) + " for " + Math.round(ref.height));
                 compare(JSON.stringify(board.plan), JSON.stringify(ref), "and the sheet it made is the plan made at once");
                 verify(deep.rises.length <= 3, "the sheet changed its height " + deep.rises.length + " times: " + deep.rises.join(" "));
-                verify(deep.rises.every((high, i) => !i || high >= deep.rises[i - 1]), "and it never rose again after it fell");
+                verify(deep.rises.every(high => near(high, board.contentHeight)), "and never by much: " + deep.rises.join(" "));
                 compare(board.contentHeight, ref.height + board.footRoom, "it ends at the height of the whole plan");
                 console.log("BIGFOLDER 20000 the rest came in " + waited + " ms");
 
@@ -356,6 +359,38 @@ verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, i
                 compare(JSON.stringify(board.plan), JSON.stringify(deep.planOf(board)), "the sheet of three thousand is the plan made at once");
                 console.log("BIGFOLDER 3000 the rest came in " + little + " ms");
 
+                // A frame drawn while the rest waits keeps its files when the rest comes,
+                // and a reader who goes past what is laid finds the files there.
+                main.navigate(other);
+                wait(400);
+                snap = deep.catchSheet(three);
+                const rest = findChild(board, "sheetBuilder"), box = findChild(main, "selectionBox");
+                rest.stop();
+                verify(board._build !== null, "the rest of the sheet waits");
+                mousePress(box, 3, 30);
+                mouseMove(box, 60, 60, 10, Qt.LeftButton);
+                mouseMove(box, 500, 400, 10, Qt.LeftButton);
+                const framed = main.highlighted.size;
+                verify(framed > 0, "the frame marks files");
+                verify(board._build !== null, "while the rest still waits");
+                rest.start();
+                tryVerify(() => !board._build, 5000);
+                wait(50);
+                compare(main.highlighted.size, framed, "the frame lives when the rest has come");
+                mouseRelease(box, 500, 400);
+                compare(main.selectedPaths.length, framed, "and chooses its files");
+                main.clearSelection();
+                main.navigate(other);
+                wait(400);
+                snap = deep.catchSheet(three);
+                rest.stop();
+                verify(board._build !== null);
+                board.contentY = (board.contentHeight - board.height) / 2;
+                verify(!board._build, "half way down the rest is laid in that call");
+                wait(250);
+                const halfway = deep.onScreen(board);
+                verify(halfway.want > 0 && halfway.have === halfway.want, "and every file there has a tile");
+
                 // End right after the landing goes to the last file and takes the
                 // whole sheet in that call.
                 main.navigate(other);
@@ -371,7 +406,6 @@ verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, i
                 const whole = deep.planOf(board);
                 compare(snap.cells, JSON.stringify(whole.cells.slice(0, snap.left)), "a tile laid by a piece stands where the whole plan puts it");
                 compare(snap.rows, JSON.stringify(whole.rows.slice(0, JSON.parse(snap.rows).length)), "and its row is a row of the whole plan");
-                verify(snap.height < whole.height, "the sheet did not know its height yet");
                 compare(JSON.stringify(board.plan), JSON.stringify(whole), "and the sheet it made is the plan made at once");
                 verify(deep.rises.length <= 3, "the sheet changed its height " + deep.rises.length + " times: " + deep.rises.join(" "));
                 compare(board.contentHeight, whole.height + board.footRoom, "it ends at the height of the whole plan");
@@ -629,6 +663,11 @@ verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, i
                 wait(150);
                 compare(deep.pane.path, big + "/f002.txt", "a choice made right after a landing is shown");
                 compare(deep.pane.entry.name, "f002.txt");
+
+                main.selectedPaths = [big + "/f001.txt", big + "/f002.txt"];
+                main.selectedPaths = [big + "/f002.txt", big + "/f001.txt"];
+                wait(50);
+                compare(deep.pane.path, main.selectedPath, "with several chosen the panel knows the one that leads");
 
                 Config.setShowPreview(false);
                 main.Window.window.width = 900;

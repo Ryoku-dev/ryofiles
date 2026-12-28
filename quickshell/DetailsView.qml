@@ -44,7 +44,8 @@ Item {
     function enter(row) {
         const now = Date.now();
         if (!details._began) details._began = now;
-        if (details.filling && now - details._began >= details.room) details._waiting.push(row);
+        // a very big folder stands far longer than that for itself, so more rows come with it
+        if (details.filling && now - details._began >= details.room * (details.entries.length > 5000 ? 3 : 1)) details._waiting.push(row);
         else row.drawn = true;
     }
     function leave(row) { if (details._waiting.length) details._waiting = details._waiting.filter(one => one !== row); }

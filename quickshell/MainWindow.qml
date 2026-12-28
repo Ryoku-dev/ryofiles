@@ -394,6 +394,7 @@ DesignScope {
         previewPane.place = window.openFolder;
     }
     onPanelShownChanged: window.tellPane()
+    onSelectedPathChanged: window.tellPane()
     onSelectedStatsChanged: window.tellPane()
     onSelectedFolderSizeChanged: window.tellPane()
     // A landing is told in the frame after it: the files, the choice and the way

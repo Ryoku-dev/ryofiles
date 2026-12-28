@@ -179,6 +179,7 @@ Flickable {
     property var _build: null
     Timer {
         id: builder
+        objectName: "sheetBuilder"
         interval: 8
         repeat: true
         onTriggered: {
@@ -227,16 +228,15 @@ Flickable {
             part.fed = to;
             if (min === undefined ? Date.now() - began > 6 : part.y >= min) break;
         }
-        out.height = Math.max(0, part.y);
         if (part.left < files.length) return;
         board._build = null;
-        board.plan = { cells: out.cells, rows: out.rows, heads: out.heads, height: out.height };
+        board.plan = { cells: out.cells, rows: out.rows, heads: out.heads, height: Math.max(0, part.y) };
     }
     // where a file lies on the sheet, for the marks of the scroll bar
     function placeOf(index) {
-        if (board._build && board._build.left <= index) board._whole();
         const cell = board.plan.cells[index];
-        return cell ? cell.y : 0;
+        // asked by a binding, so it lays nothing: until the rest is there, the share of files
+        return cell ? cell.y : board.plan.height * index / Math.max(1, board.entries.length);
     }
 
     function _ratio(entry) {
@@ -289,12 +289,12 @@ Flickable {
             const part = board._build = { files: files, look: look, marks: marks, ratios: [], at: at = {},
                 out: { cells: [], rows: [], heads: [], height: 0 }, y: look.top, left: 0, fed: 0, done: 0 };
             board._laying = true;
-            board.plan = part.out;
-            board.contentY = 0;
             board._rest(board.height * 1.6 + look.top);
             if (board._build) builder.restart();
             else builder.stop();
-            plan = board.plan;
+            // the bar and the wheel need a height now: as if the rest were like what is laid
+            plan = !board._build ? board.plan : { cells: part.out.cells, rows: part.out.rows, heads: part.out.heads,
+                height: look.top + (part.y - look.top) * files.length / Math.max(1, part.left) };
         }
         else if (board.listed) plan = Plan.lines(ratios, look, groups);
         else if (groups) plan = Plan.tiles(ratios, look, groups);
@@ -512,6 +512,7 @@ Flickable {
     }
     function _follow() {
         if (board._stale || board._laying) return;
+        if (board._build && board.contentY + board.height > board._build.y) board._whole();
         board._fill(null, null);
         board._warm(false);
     }
