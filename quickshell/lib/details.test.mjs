@@ -58,6 +58,8 @@ for (let width = 480; width <= 1800; width += 60) {
 }
 assert.equal(Details.layout(defaults, widths, 700, 39).name, 230);
 assert.deepEqual(Details.layout(["name"], oversized, 428, 39), { name: 428 });
+// a date of the full length leaves the name its letters in the smallest window
+assert.ok(Details.layout(["name", "modified"], {}, 330, 39, 213).name >= 150);
 
 // A divider moves only its two neighbors. Even a drag beyond either edge
 // leaves room for the preview, every field, and the column chooser.

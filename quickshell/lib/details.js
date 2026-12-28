@@ -63,7 +63,14 @@ function layout(keys, saved, available, icon, date) {
     // intact so widening the window restores them. Carry rounding to the end.
     let room = available - preview - min * keys.length;
     let wanted = room - remaining;
-    const kept = keys.includes("modified") ? Math.max(0, Math.min(room, (date || 0) - min, result.modified - min)) : 0;
+    let kept = keys.includes("modified") ? Math.max(0, Math.min(room, (date || 0) - min, result.modified - min)) : 0;
+    // the last one beside the name says the day alone before the name is cut to a few letters
+    const spare = keys.length === 2 ? Math.max(0, room - (icon + 120 - preview - min)) : kept;
+    if (kept > spare) {
+        kept = spare;
+        wanted -= result.modified - min - kept;
+        result.modified = min + kept;
+    }
     room -= kept;
     wanted -= kept;
     for (const key of keys) {
