@@ -24,6 +24,7 @@ import "lib/history.js" as History
 import "lib/job.js" as Job
 import "lib/git.js" as Git
 import "lib/conflict.js" as Conflict
+import "lib/corner.js" as Corner
 import "lib/selection.js" as Selection
 import "lib/operations.js" as Operations
 import "lib/progress.js" as Progress
@@ -100,11 +101,12 @@ DesignScope {
     // The attached Window.window only resolves on Items, so keep the root's
     // window here for the closing handler below.
     readonly property var appWindow: Window.window
-    // the desktop's own title bar has its X already; only Umbriel draws one
+    // the desktop's own title bar has its X already
     readonly property bool titled: desktopFile.item !== null && desktopFile.item.titled
+    readonly property string session: Quickshell.env("UMBRIEL_SOCKET") ? "umbriel" : Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") ? "hyprland" : ""
     Loader {
         id: desktopFile
-        active: !!Quickshell.env("UMBRIEL_SOCKET")
+        active: window.session !== ""
         sourceComponent: FileView {
             property bool titled: false
             path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/ryoku/desktop.json"
@@ -112,7 +114,7 @@ DesignScope {
             watchChanges: true
             printErrors: false
             onFileChanged: reload()
-            onLoaded: try { titled = JSON.parse(text()).desktop.appearance.titleBars === true; } catch (error) { titled = false; }
+            onLoaded: try { titled = Corner.hasBar(window.session, JSON.parse(text())); } catch (error) { titled = false; }
             onLoadFailed: titled = false
         }
     }

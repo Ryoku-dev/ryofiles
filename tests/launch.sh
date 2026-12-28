@@ -19,10 +19,14 @@ cp -R quickshell "$scratch/"
 sed '$d' quickshell/shell.qml > "$scratch/quickshell/shell.qml"
 cat >> "$scratch/quickshell/shell.qml" <<'E'
     property bool early: false
+    property bool framed: true
     Connections {
         target: window
         // the frame that lets the app in
-        function onShownChanged() { early = window.app !== null && window.app.status === Component.Loading; }
+        function onShownChanged() {
+            early = window.app !== null && window.app.status === Component.Loading;
+            framed = (stage.Window.window.flags & Qt.FramelessWindowHint) === 0;
+        }
     }
     Timer {
         interval: 100
@@ -37,6 +41,7 @@ cat >> "$scratch/quickshell/shell.qml" <<'E'
             const main = app(window.contentItem);
             if (!main || !main.shownFiles.length) return;
             if (!early) { console.log("Launch waited for the app with an empty screen"); Qt.quit(); return; }
+            if (framed) { console.log("Launch asked the desktop for a frame, with a second X"); Qt.quit(); return; }
             if (main.settingsWindow !== null) { console.log("Launch built Settings"); Qt.quit(); return; }
             if (main.devices.some(device => !device.device)) { console.log("Launch drew a made-up drive"); Qt.quit(); return; }
             console.log("Launch passed");

@@ -82,6 +82,15 @@ ShellRoot {
             id: stage
             property var main: null
             anchors.fill: parent
+            // The window has its own X, so it asks for no other frame before it
+            // shows, or a desktop that frames floating windows puts a second beside it.
+            // niri has no frames, and fills a window that wants none with its border.
+            Binding {
+                target: stage.Window.window
+                when: target !== null && !Quickshell.env("NIRI_SOCKET")
+                property: "flags"
+                value: Qt.Window | Qt.FramelessWindowHint
+            }
             Connections {
                 target: stage.Window.window
                 enabled: !window.shown
