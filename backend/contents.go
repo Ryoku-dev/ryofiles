@@ -233,14 +233,13 @@ func (r *textReader) hold(ctx context.Context, fd int, name string, t *textSearc
 	if ctx.Err() != nil {
 		return false, false, true
 	}
-	inner, err := unix.Openat(fd, name,
-		unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	inner, err := openToRead(fd, name)
 	if err != nil {
 		return false, false, false
 	}
 	defer unix.Close(inner)
 	var st unix.Stat_t
-	if unix.Fstat(inner, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG {
+	if askOpened(inner, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG {
 		return false, false, false
 	}
 	// a big buffer keeps its shared place until the words in it are looked at

@@ -286,7 +286,7 @@ func (w *spaceWalk) read(path string, above []*spaceNode) bool {
 			continue
 		}
 		var st unix.Stat_t
-		if unix.Fstatat(int(folder.Fd()), entry.Name(), &st, unix.AT_SYMLINK_NOFOLLOW) != nil {
+		if lookAt(int(folder.Fd()), entry.Name(), &st) != nil {
 			continue
 		}
 		size, kind := min(st.Size, st.Blocks*512), kindOf(entry)

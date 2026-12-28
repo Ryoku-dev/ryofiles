@@ -136,7 +136,7 @@ func copyPathAtWorkers(ctx context.Context, dirFd int, name string, root *os.Roo
 		return false, err
 	}
 	var st unix.Stat_t
-	if err := unix.Fstatat(dirFd, name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+	if err := lookAt(dirFd, name, &st); err != nil {
 		return false, err
 	}
 	jctx, cancel := context.WithCancel(ctx)
@@ -191,7 +191,7 @@ func copyPathAtWorkers(ctx context.Context, dirFd int, name string, root *os.Roo
 			unix.Close(src)
 			return true, err
 		}
-		if err := unix.Fstat(src, &st); err != nil {
+		if err := askOpened(src, &st); err != nil {
 			unix.Close(src)
 			unix.Close(dst)
 			return true, err
@@ -311,7 +311,7 @@ func (n *node) open() error {
 	}
 	n.src, n.dst = src, dst
 	var st unix.Stat_t
-	if err := unix.Fstat(src, &st); err != nil {
+	if err := askOpened(src, &st); err != nil {
 		return err
 	}
 	n.rights, n.mtim = rightsOf(src, &st, 0), st.Mtim
@@ -380,7 +380,7 @@ func (t *treeJob) process(n *node, buf *[]byte) error {
 			continue
 		}
 		var cst unix.Stat_t
-		if err := unix.Fstatat(n.src, child, &cst, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		if err := lookAt(n.src, child, &cst); err != nil {
 			return err
 		}
 		rel := n.rel + "/" + child
@@ -609,7 +609,7 @@ func fdPath(fd int) string {
 
 // openFolder pins a source directory without following its last link.
 func openFolder(parent int, name string) (int, error) {
-	return unix.Openat2(parent, name, &unix.OpenHow{
+	return openThere(parent, name, &unix.OpenHow{
 		Flags:   uint64(unix.O_RDONLY | unix.O_DIRECTORY | unix.O_CLOEXEC),
 		Resolve: unix.RESOLVE_NO_SYMLINKS,
 	})
@@ -618,7 +618,7 @@ func openFolder(parent int, name string) (int, error) {
 // openBeneath pins a destination directory, and RESOLVE_BENEATH keeps it inside
 // the root we opened, so no swap can lead a write out of the chosen folder.
 func openBeneath(parent int, name string) (int, error) {
-	return unix.Openat2(parent, name, &unix.OpenHow{
+	return openThere(parent, name, &unix.OpenHow{
 		Flags:   uint64(unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC),
 		Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS,
 	})
@@ -658,12 +658,12 @@ func setLinkTime(dir int, name string, to unix.Timespec) {
 // failed. st becomes what the opened file is, and opened hears its size.
 func (j *copier) copyFileCore(dstFd int, dstName string, srcFd int, srcName string, st *unix.Stat_t, umask uint32, buf *[]byte, opened func(size int64)) (bool, int64, func() error, error) {
 	fireCopyTrap(dstFd, srcFd, dstName)
-	src, err := unix.Openat(srcFd, srcName, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	src, err := openToRead(srcFd, srcName)
 	if err != nil {
 		return false, 0, nil, err
 	}
 	defer unix.Close(src)
-	if err := unix.Fstat(src, st); err != nil {
+	if err := askOpened(src, st); err != nil {
 		return false, 0, nil, err
 	}
 	if st.Mode&unix.S_IFMT != unix.S_IFREG {
@@ -715,7 +715,7 @@ func (j *copier) transfer(src, dst int, st *unix.Stat_t, buf *[]byte) (int64, er
 		if cerr := unix.IoctlFileClone(dst, src); cerr == nil {
 			j.far.add(size)
 			var cs unix.Stat_t
-			if serr := unix.Fstat(dst, &cs); serr != nil {
+			if serr := askOpened(dst, &cs); serr != nil {
 				return 0, serr
 			}
 			return cs.Size, nil
@@ -886,7 +886,7 @@ func (j *copier) copySparse(src, dst int, size int64, buf *[]byte) (end int64, h
 	// hollow counts what is empty up to a place, or up to where the file ends by now.
 	hollow := func(to int64) error {
 		var now unix.Stat_t
-		if err := unix.Fstat(src, &now); err != nil {
+		if err := askOpened(src, &now); err != nil {
 			return err
 		}
 		if to = min(to, now.Size); to > end {
@@ -968,6 +968,9 @@ func seekHole(fd int, off int64, whence int) (int64, error) {
 func readLink(dirFd int, name string) (string, error) {
 	buf := make([]byte, readlinkBufBytes)
 	n, err := unix.Readlinkat(dirFd, name, buf)
+	for err == unix.EINTR {
+		n, err = unix.Readlinkat(dirFd, name, buf)
+	}
 	if err != nil {
 		return "", err
 	}

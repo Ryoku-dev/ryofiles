@@ -230,7 +230,7 @@ func (f *finder) look(worker int, dir string, fd int, name []byte, mode fs.FileM
 
 	var st unix.Stat_t
 	if f.needsInfo {
-		if err := unix.Fstatat(fd, string(name), &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		if err := lookAt(fd, string(name), &st); err != nil {
 			return folder
 		}
 		if f.req.MinSize > 0 && st.Size < f.req.MinSize {
@@ -288,7 +288,7 @@ func (f *finder) contents(ctx context.Context, worker int, dir string, fd int, n
 			continue
 		}
 		var st unix.Stat_t
-		if unix.Fstatat(fd, name, &st, unix.AT_SYMLINK_NOFOLLOW) != nil {
+		if lookAt(fd, name, &st) != nil {
 			continue
 		}
 		if f.req.MinSize > 0 && st.Size < f.req.MinSize {

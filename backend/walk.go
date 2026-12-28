@@ -288,7 +288,9 @@ func walkFolders(ctx context.Context, root string, workers int,
 	if workers < 1 {
 		workers = 1
 	}
-	top, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	top, err := openThere(unix.AT_FDCWD, root, &unix.OpenHow{
+		Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC,
+	})
 	if err != nil {
 		return err
 	}
@@ -370,7 +372,7 @@ func readFolder(ctx context.Context, rootFd int, root, dir string, worker int, b
 	if !top {
 		rel = strings.TrimPrefix(dir, above(root))
 	}
-	fd, err := unix.Openat2(rootFd, rel, &unix.OpenHow{
+	fd, err := openThere(rootFd, rel, &unix.OpenHow{
 		Flags:   unix.O_RDONLY | unix.O_DIRECTORY | unix.O_CLOEXEC,
 		Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS,
 	})
@@ -491,12 +493,43 @@ func direntKind(dt uint8, fd int, name []byte) fs.FileMode {
 }
 
 // a var so a test can play a drive that is interrupted
-var askEntry = unix.Fstatat
+var (
+	askEntry, askOpen   = unix.Fstatat, unix.Openat
+	askFolder, askStamp = unix.Openat2, unix.Fstat
+)
 
 // lookAt asks again when a network or FUSE drive says it was interrupted, as os.Lstat does
 func lookAt(fd int, name string, st *unix.Stat_t) error {
 	for {
 		if err := askEntry(fd, name, st, unix.AT_SYMLINK_NOFOLLOW); err != unix.EINTR {
+			return err
+		}
+	}
+}
+
+// openToRead does the same for opening a file
+func openToRead(fd int, name string) (int, error) {
+	for {
+		file, err := askOpen(fd, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+		if err != unix.EINTR {
+			return file, err
+		}
+	}
+}
+
+// openThere and askOpened do it for a folder and for what is open already
+func openThere(fd int, name string, how *unix.OpenHow) (int, error) {
+	for {
+		folder, err := askFolder(fd, name, how)
+		if err != unix.EINTR {
+			return folder, err
+		}
+	}
+}
+
+func askOpened(fd int, st *unix.Stat_t) error {
+	for {
+		if err := askStamp(fd, st); err != unix.EINTR {
 			return err
 		}
 	}

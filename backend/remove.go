@@ -133,7 +133,7 @@ func (r *remover) open(f *leaving) error {
 		return nil
 	}
 	var st unix.Stat_t
-	if err = unix.Fstat(src, &st); err == nil {
+	if err = askOpened(src, &st); err == nil {
 		// the name may have gone to another folder since it was looked at
 		if !r.unchanged(f.rel, &st) {
 			err = errChangedSinceCopy
@@ -155,7 +155,7 @@ func (r *remover) release(f *leaving) {
 		}
 		if r.copied != nil {
 			var st unix.Stat_t
-			if err := unix.Fstatat(f.parent.src, f.name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+			if err := lookAt(f.parent.src, f.name, &st); err != nil {
 				r.fail(err)
 				continue
 			}
@@ -196,7 +196,7 @@ func (r *remover) entry(d *leaving, name, rel string, folder bool) {
 			return
 		}
 		// Linux says EACCES for a folder too when its parent may not be written
-		if unix.Fstatat(d.src, name, &st, unix.AT_SYMLINK_NOFOLLOW) != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR {
+		if lookAt(d.src, name, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR {
 			r.fail(err)
 			return
 		}
@@ -206,7 +206,7 @@ func (r *remover) entry(d *leaving, name, rel string, folder bool) {
 			r.fail(err)
 			return
 		}
-		if err := unix.Fstatat(d.src, name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		if err := lookAt(d.src, name, &st); err != nil {
 			r.fail(err)
 			return
 		}
@@ -235,7 +235,11 @@ func (r *remover) copyIsThere(d *leaving, rel string) error {
 		return nil // unchanged and open look at these
 	}
 	var st unix.Stat_t
-	if err := lookAtCopy(d.dst, path.Base(rel), &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+	err := lookAtCopy(d.dst, path.Base(rel), &st, unix.AT_SYMLINK_NOFOLLOW)
+	for err == unix.EINTR {
+		err = lookAtCopy(d.dst, path.Base(rel), &st, unix.AT_SYMLINK_NOFOLLOW)
+	}
+	if err != nil {
 		return err
 	}
 	if st.Mode&unix.S_IFMT != was.mode || was.mode == unix.S_IFREG && st.Size != was.length {
@@ -343,7 +347,7 @@ func copiesAreWhole(root *os.Root, copied map[string]copiedStamp) error {
 		}
 		for _, rel := range files {
 			var st unix.Stat_t
-			if err := unix.Fstatat(at, path.Base(rel), &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+			if err := lookAt(at, path.Base(rel), &st); err != nil {
 				return err
 			}
 			if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Size != copied[rel].length {
