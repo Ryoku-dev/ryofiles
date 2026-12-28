@@ -314,6 +314,8 @@ Item {
                         design: Lithic.style.shape === "round" ? "native" : ""
                         cut: 8
                         fill: parent.prose ? Tone.paper : Tone.plate
+                        strokeWidth: parent.prose ? 1 : 0
+                        strokeColor: Tone.paperEdge
                     }
                     TextPage {
                         anchors.fill: parent

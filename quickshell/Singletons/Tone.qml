@@ -54,6 +54,8 @@ Singleton {
     readonly property color plate: Lithic.mix(pane, Lithic.fg, 0.1)
     // a page of prose is paper in the dark as well
     readonly property color paper: Lithic.dark ? Lithic.mix(Lithic.fg, pane, 0.04) : Lithic.mix(pane, Lithic.white, 0.75)
+    // on a light sheet its edge is all that tells the page from it
+    readonly property color paperEdge: Lithic.dark ? "transparent" : Lithic.mix(paper, Lithic.fg, 0.16)
     readonly property color paperInk: Lithic.dark ? Lithic.mix(pane, Lithic.fg, 0.08) : Lithic.fg
     readonly property color paperFaint: Lithic.dark ? Lithic.mix(pane, Lithic.fg, 0.28) : Lithic.fg2
 

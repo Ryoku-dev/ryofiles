@@ -269,6 +269,8 @@ Item {
             design: Lithic.style.shape === "round" ? "native" : ""
             cut: preview.corner
             fill: prose ? Tone.paper : Tone.plate
+            strokeWidth: prose ? 1 : 0
+            strokeColor: Tone.paperEdge
 
             Timer {
                 interval: 60

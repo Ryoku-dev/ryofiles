@@ -5,6 +5,7 @@
 import QtQuick
 import QtTest
 import Quickshell
+import Lithic
 import "Singletons"
 
 ShellRoot {
@@ -90,6 +91,11 @@ ShellRoot {
                 main.Window.window.width = 1280;
                 tryVerify(() => main.activeListing.columnKeys.join() === "name,type,size,modified");
                 main.chooseView(Config.tilesLayout);
+
+
+                step("a page has an edge on a light sheet");
+                const page = findChild(main.activeListing.itemAtIndex(main.shownFiles.findIndex(file => file.name === "a.txt")), "firstWords");
+                verify(page.prose && page.strokeWidth === 1 && (Lithic.dark || page.strokeColor.a === 1 && !Qt.colorEqual(page.strokeColor, page.fill)));
 
                 console.log("Seen passed");
                 Qt.quit();
