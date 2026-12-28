@@ -145,6 +145,8 @@ DesignScope {
     property var _restoreSearchPending: ({})
     property var _listingOwners: ({})
     property var _tabListingPending: ({})
+    // the listing asked again because a search went: the folder was there all along
+    property int _reread: 0
     property bool _switchingTab: false
     // Recursive search state belongs to the active tab too. The folder
     // listing stays in `files`; search results replace what is shown.
@@ -518,7 +520,7 @@ DesignScope {
                 window.searchContentSkipped = 0;
                 window.searchPending = false;
                 window._syncActiveTab();
-                window.refreshListing();
+                window._reread = window.refreshListing();
             }
             return;
         }
@@ -1064,11 +1066,13 @@ DesignScope {
 
     function clearSearch() {
         const asked = window.asking;
+        // the search goes first: with the sheet down and a search still on, the
+        // view would lay all its results out for one step, over the folder
+        window.searchActive = false;
         window.asking = false;
         window.askedNames = [];
         window._stopSearchDebounce();
         window._cancelSearchForTab(window.activeTabId);
-        window.searchActive = false;
         window.searchResults = [];
         window.searchRoot = "";
         window.searchTruncated = false;
@@ -1081,7 +1085,7 @@ DesignScope {
         if (findBar.searchField.activeFocus) fileListPane.forceActiveFocus();
         if (!asked) window.clearSelection();
         window._syncActiveTab();
-        window.refreshListing();
+        window._reread = window.refreshListing();
     }
 
     function _resetSearchState() {
@@ -3390,7 +3394,8 @@ DesignScope {
         if (!samePlace && createDialog.visible && !createDialog.busy) createDialog.close();
         if (!samePlace) stage.turn(window.usingBackend && !window.showsResults ? window.currentPath : "", path);
         window.unread = false;
-        window.files = decorated;
+        // a folder that says what it said before is not laid out anew
+        if (!(id === window._reread && samePlace && Files.same(window.files, decorated))) window.files = decorated;
         window.currentPath = path;
         window.folderCounts = Object.assign({}, window.folderCounts, { [path]: decorated.filter(file => window.showHidden || !file.hidden).length });
         window.history[window.historyIndex] = path;

@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const Files = require("./files.js");
-const { iconFor, detailFor, fileName, fileType, iconName, decorate, fileFolder, rowName, basename, dirname, formatSize, formatDate, contentOpacity } = Files;
+const { iconFor, detailFor, fileName, fileType, iconName, decorate, same, fileFolder, rowName, basename, dirname, formatSize, formatDate, contentOpacity } = Files;
 
 assert.equal(iconFor("dir"), "folder");
 assert.equal(iconFor("link"), "emblem-symbolic-link");
@@ -94,3 +94,11 @@ assert.equal(contentOpacity(false), 1);
 }
 
 console.log("ok files");
+
+// closing the find bar reads the folder again, and the same answer is not put twice
+const listed = [{ name: "a.txt", path: "/a.txt", kind: "file" }];
+assert.equal(same(decorate(listed), decorate(listed)), true);
+assert.equal(same(decorate(listed), decorate([])), false);
+assert.equal(same(decorate(listed), decorate([{ name: "a.txt", path: "/a.txt", kind: "image" }])), false);
+assert.equal(same(decorate(listed), decorate([{ name: "a.txt", path: "/a.txt", kind: "file", modified: 5 }])), false);
+assert.equal(same(decorate([{ name: "a.txt", path: "/a.txt", kind: "file", modified: 5 }]), decorate(listed)), false);

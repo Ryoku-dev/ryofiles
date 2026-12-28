@@ -57,6 +57,15 @@ ShellRoot {
             }
         }
 
+        // What the closing must not cost: the folder under the bar is the same
+        // before and after, so its results never take its place on the way out
+        // and it is not laid out anew.
+        Connections {
+            target: main
+            function onShowsResultsChanged() { if (probe.closing && main.showsResults) probe.flashed++; }
+            function onFilesChanged() { if (probe.closing) probe.relisted++; }
+        }
+
         TestCase {
             id: probe
             name: "findlag"
@@ -73,6 +82,9 @@ ShellRoot {
             property var samples: []
             property var checks: []
             property real closed: 0
+            property bool closing: false
+            property int flashed: 0
+            property int relisted: 0
 
             // a plain note instead of TestCase.verify: a failed verify ends the run
             // here without a word, which is the last thing a check should do
@@ -102,7 +114,7 @@ ShellRoot {
                 // so the gap runs leave it empty
                 if (shots !== "") {
                     const which = String(samples.length).padStart(2, "0");
-                    window.contentItem.grabToImage(function (image) {
+                    main.grabToImage(function (image) {
                         image.saveToFile(shots + "/" + shape + "-" + way + "-" + which + ".png");
                     });
                 }
@@ -154,7 +166,8 @@ ShellRoot {
                     tryVerify(() => field.activeFocus, 5000);
                     words("file");
                     if (shape === "asked") {
-                        tryVerify(() => main.asking && sheet.settled > 0.99, 10000);
+                        tryVerify(() => main.asking && !main.searchPending && sheet.shown.length > 0
+                            && sheet.settled > 0.99, 30000);
                     } else {
                         // Down is the reader asking for all of them in the folder
                         keyClick(Qt.Key_Down);
@@ -184,6 +197,7 @@ ShellRoot {
                 samples = [];
                 const startW = bar.width;
                 const startH = sheet.visible ? sheet.height : 0;
+                closing = way === "escape" || way === "cross";
                 closed = Date.now();
                 frames.counting = true;
                 recorder.start();
@@ -251,6 +265,11 @@ ShellRoot {
                 wait(1500);
                 recorder.stop();
                 frames.counting = false;
+                if (closing) {
+                    check(flashed === 0, "the folder keeps its place on the way out (" + flashed + " times the results took it)");
+                    check(relisted === 0, "a folder that did not change is not laid out anew (" + relisted + " times)");
+                    closing = false;
+                }
                 if (main.searchBarOpen && way !== "again") console.log("WAY " + way + " left the bar open");
                 done();
             }
