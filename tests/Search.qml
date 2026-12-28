@@ -49,6 +49,20 @@ ShellRoot {
                     && main.searchResults.length === count);
             }
 
+            // the cards the answer has made, and the ones it shows now
+            function hitCards() {
+                const cards = [];
+                for (let i = 0; i < answer.most; i++) {
+                    const card = findChild(answer, "hit-" + i);
+                    if (card) cards.push(card);
+                }
+                return cards;
+            }
+
+            function liveHits() {
+                return hitCards().filter(card => card.visible).length;
+            }
+
             function waitRestored() {
                 tryVerify(() => !main.searchActive && !main.searchPending
                     && main.filteredFiles.length === 4);
@@ -79,6 +93,13 @@ ShellRoot {
                 searchField.forceActiveFocus();
                 searchField.text = text;
                 keyClick(Qt.Key_Down);
+            }
+
+            // the same without the Down that puts the files on the sheet
+            function askFor(text) {
+                searchField.forceActiveFocus();
+                searchField.text = text;
+                main.commitSearch();
             }
 
             function test_search() {
@@ -148,6 +169,65 @@ ShellRoot {
                 verify(!main.showsResults, "the sheet keeps its files while the reader types");
                 tryCompare(main.shownFiles, "length", 4);
                 tryVerify(() => findChild(answer, "hit-1") !== null);
+
+                // 3b. The answer keeps its cards: a new answer changes what a card
+                //     stands for, it does not throw the cards away and draw them anew.
+                const grid = findChild(answer, "hitGrid");
+                verify(grid !== null, "the hits stand in a grid");
+                const seats = grid.children.length;
+                const first = findChild(answer, "hit-0");
+                const other = findChild(answer, "hit-1");
+                verify(first !== null && first.visible, "the first hit has a card");
+                compare(liveHits(), 2, "two answers show two cards");
+                const art = findChild(answer, "hitArt-0");
+                verify(art !== null, "a card holds a preview");
+                const was = main.searchResults[0].name;
+                compare(art.modelData.name, was);
+                // a picture never stands for a file that is not its own
+                let stale = 0;
+                art.modelDataChanged.connect(() => {
+                    const mine = Backend.thumbnails[Backend.thumbnailKey(
+                        art.modelData.path, art.pictureSize)] || "";
+                    if (art.previewFile !== "" && art.previewFile !== mine) stale++;
+                });
+                askFor("report-");
+                waitSearch(1);
+                tryVerify(() => answer.shown.length === 1);
+                verify(findChild(answer, "hit-0") === first, "the first card was kept");
+                compare(first.modelData.name, "report-deep.md", "the card took the new file");
+                verify(first.modelData.name !== was, "the card did not keep the old file");
+                compare(art.modelData.path, main.searchResults[0].path);
+                compare(liveHits(), 1, "one answer leaves one card in its place");
+                // the picture of one file is not the picture of the next one
+                askFor("photo");
+                waitSearch(1);
+                tryVerify(() => art.previewFile !== "");
+                const picture = art.previewFile;
+                askFor("report");
+                waitSearch(2);
+                tryVerify(() => answer.shown.length === 2);
+                verify(art.modelData.name !== "photo.png", "the card stands for another file");
+                verify(art.previewFile !== picture,
+                    "the card gave up the picture of the file it let go");
+                compare(stale, 0, "no old picture stands for the new file");
+                compare(liveHits(), 2, "two answers show two cards");
+                askFor("hidden");
+                waitSearch(0);
+                tryVerify(() => answer.shown.length === 0);
+                compare(liveHits(), 0, "no answer leaves no card to see");
+                for (const word of ["report", "notes", "big", "photo", "report-", ".txt",
+                                    "e", "p", "sub", "n"]) {
+                    askFor(word);
+                    tryVerify(() => !main.searchPending && answer.shown.length
+                        === Math.min(answer.most, main.searchResults.length));
+                }
+                compare(grid.children.length, seats, "ten answers set no new card in the grid");
+                verify(findChild(answer, "hit-0") === first && findChild(answer, "hit-1") === other,
+                    "ten answers threw no card away");
+                tryVerify(() => answer.made >= Math.min(answer.most, answer.shown.length));
+                compare(liveHits(), answer.shown.length, "each hit of the answer stands on a card");
+                askFor("report");
+                waitSearch(2);
 
                 // 4. Down commits immediately, puts the results on the sheet and
                 //    moves focus to them.

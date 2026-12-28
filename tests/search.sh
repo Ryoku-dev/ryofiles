@@ -23,7 +23,7 @@ printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"
 printf 'needle in a haystack\n' > "$docs/report.txt"
 printf 'nothing here\n' > "$docs/notes.txt"
 printf 'deep needle\n' > "$docs/sub/report-deep.md"
-printf 'png' > "$docs/sub/photo.png"
+base64 -d <<< 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNocFAAAAIkAOGrWWInAAAAAElFTkSuQmCC' > "$docs/sub/photo.png"
 printf 'secret needle\n' > "$docs/.hidden/report-hidden.txt"
 printf 'needle elsewhere\n' > "$scratch/home/Other/report-other.txt"
 dd if=/dev/zero of="$docs/big.txt" bs=1024 count=2048 status=none

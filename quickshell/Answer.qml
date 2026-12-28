@@ -143,6 +143,16 @@ Item {
         _travel();
     }
     onShownChanged: if (open && shown.length) rise(0)
+    // Eight cards take longer than a frame, so the sheet makes one each frame while
+    // it is up, as many as have a file. A card that is made is kept: an answer that
+    // comes next changes what it stands for and does not throw it away.
+    property int made: 0
+    readonly property int _wanted: Math.min(most, shown.length)
+    FrameAnimation {
+        id: build
+        running: root.open && root.made < root._wanted
+        onTriggered: if (root.made < root._wanted) root.made++
+    }
     onWideChanged: if (open) Qt.callLater(_travel)
     onMiddleChanged: if (open) Qt.callLater(_travel)
     Component.onDestruction: { Clock.stop(_go); Clock.stop(_run); }
@@ -282,72 +292,93 @@ Item {
                 }
             }
             Grid {
+                objectName: "hitGrid"
                 visible: root.shown.length > 0 && root.said && !root.drawn.goes
                 columns: root.columns
                 spacing: 10
                 opacity: root.drawn.pending ? 0.6 : 1
                 Behavior on opacity { NumberAnimation { duration: Tone.quick } }
                 Repeater {
-                    model: root.shown
-                    T.AbstractButton {
-                        id: hit
-                        required property var modelData
+                    // a number, not the list: every answer keeps these cards
+                    model: root.most
+                    Loader {
+                        id: slot
                         required property int index
-                        objectName: "hit-" + index
+                        readonly property var file: index < root.shown.length ? root.shown[index] : null
+                        readonly property bool here: active && file !== null
+                        // the last file it stood for, so nothing is drawn anew when it goes
+                        property var held: null
+                        onFileChanged: if (file !== null) held = file
+                        Component.onCompleted: if (file !== null) held = file
+                        active: index < root.made && held !== null
+                        visible: here
                         width: (words.inner - 10 * (root.columns - 1)) / root.columns
                         height: 134
-                        opacity: root.came(index)
-                        transform: Translate { y: 12 * (1 - root.came(hit.index)) }
-                        hoverEnabled: true
-                        focusPolicy: Qt.NoFocus
-                        Accessible.name: modelData.name
-                        onClicked: root.chosen(modelData)
-                        HoverHandler { cursorShape: Qt.PointingHandCursor }
-                        contentItem: Item {
-                            CutRect {
-                                width: parent.width
-                                height: 92
-                                design: Lithic.style.shape === "round" ? "native" : ""
-                                cut: 7
-                                fill: Tone.plate
-                                strokeWidth: hit.index === 0 && root.drawn.marked < 0 ? 1.5 : 0
-                                strokeColor: Tone.accent
-                                FilePreview {
-                                    readonly property bool whole: artKind === "image" || artKind === "video"
-                                    readonly property real shape: artKind === "dir" ? 1.22 : 0.8
-                                    anchors.centerIn: parent
-                                    rich: true
-                                    corner: 7
-                                    height: whole ? 92 : 74
-                                    width: whole ? hit.width : height * shape
-                                    imageSize: 92
-                                    pictureSize: 180
-                                    modelData: hit.modelData
-                                    iconName: Files.iconFor(hit.modelData.kind)
-                                    lifted: hit.hovered ? 1 : 0
-                                    Behavior on lifted { NumberAnimation { duration: Tone.move; easing.type: Easing.OutBack } }
+                        sourceComponent: Component {
+                            T.AbstractButton {
+                                id: hit
+                                property var modelData: slot.held
+                                property int index: slot.index
+                                objectName: "hit-" + index
+                                visible: slot.here
+                                width: slot.width
+                                height: slot.height
+                                opacity: root.came(index)
+                                transform: Translate { y: 12 * (1 - root.came(hit.index)) }
+                                hoverEnabled: true
+                                focusPolicy: Qt.NoFocus
+                                Accessible.name: modelData.name
+                                onClicked: root.chosen(modelData)
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                contentItem: Item {
+                                    CutRect {
+                                        width: parent.width
+                                        height: 92
+                                        design: Lithic.style.shape === "round" ? "native" : ""
+                                        cut: 7
+                                        fill: Tone.plate
+                                        strokeWidth: hit.index === 0 && root.drawn.marked < 0 ? 1.5 : 0
+                                        strokeColor: Tone.accent
+                                        FilePreview {
+                                            objectName: "hitArt-" + hit.index
+                                            readonly property bool whole: artKind === "image" || artKind === "video"
+                                            readonly property real shape: artKind === "dir" ? 1.22 : 0.8
+                                            anchors.centerIn: parent
+                                            rich: true
+                                            corner: 7
+                                            height: whole ? 92 : 74
+                                            width: whole ? hit.width : height * shape
+                                            imageSize: 92
+                                            pictureSize: 180
+                                            modelData: hit.modelData
+                                            nearViewport: slot.here
+                                            iconName: Files.iconFor(hit.modelData.kind)
+                                            lifted: hit.hovered ? 1 : 0
+                                            Behavior on lifted { NumberAnimation { duration: Tone.move; easing.type: Easing.OutBack } }
+                                        }
+                                    }
+                                    Label {
+                                        y: 97
+                                        width: parent.width
+                                        text: Files.fileName(hit.modelData)
+                                        typeRole: "detail"
+                                        font.pixelSize: 13
+                                        font.weight: Font.Medium
+                                        ink: hit.index === 0 || hit.hovered ? Lithic.fg : Lithic.fg2
+                                        elide: Text.ElideMiddle
+                                        maximumLineCount: 1
+                                    }
+                                    Label {
+                                        y: 115
+                                        width: parent.width
+                                        text: Files.basename(Files.dirname(hit.modelData.path)) || "/"
+                                        typeRole: "caption"
+                                        font.pixelSize: 11
+                                        inkRole: "fg3"
+                                        elide: Text.ElideMiddle
+                                        maximumLineCount: 1
+                                    }
                                 }
-                            }
-                            Label {
-                                y: 97
-                                width: parent.width
-                                text: Files.fileName(hit.modelData)
-                                typeRole: "detail"
-                                font.pixelSize: 13
-                                font.weight: Font.Medium
-                                ink: hit.index === 0 || hit.hovered ? Lithic.fg : Lithic.fg2
-                                elide: Text.ElideMiddle
-                                maximumLineCount: 1
-                            }
-                            Label {
-                                y: 115
-                                width: parent.width
-                                text: Files.basename(Files.dirname(hit.modelData.path)) || "/"
-                                typeRole: "caption"
-                                font.pixelSize: 11
-                                inkRole: "fg3"
-                                elide: Text.ElideMiddle
-                                maximumLineCount: 1
                             }
                         }
                     }

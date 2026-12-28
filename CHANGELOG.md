@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The find bar keeps its cards.** Every letter you typed made the answer draw its cards again, all of them in one frame, so the window stood still for it. The cards stay now: a new answer only says what each card stands for, and a sheet that comes up makes one card in a frame.
 - **A slow disk lets you go first.** On a spinning USB drive, opening a folder used to wait many seconds behind the cards and pictures of the folder you left. What you press is read within a few movements of the disk now, the reading that only decorates tiles waits behind it, and two tiles at most are read from such a disk at once. Leaving a folder stops the reading of its tiles. Fast disks are as they were.
 - **Words you open are not tile dust.** The pane and the drawer ask for the words of the file you chose. That read used to wait behind the cards and first lines of the tiles, and the stopping of tile reading stopped it too, so the pane could stay empty or show a failure. It is read first now, and a tile that is still on screen gets its picture back once the disk is free.
 - **The find bar closes in one movement.** Emptying the line left its answers on the screen for half a second, and when the bar went away its rows left before the frame did. The answers now go with the words, and a sheet that is closing keeps what it drew until it has closed over it. The folder under the bar stays as it is: it is not laid out anew, and the results no longer take its place for a moment on the way out.
