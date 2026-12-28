@@ -438,6 +438,18 @@ verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, i
                 const held = board._tiles[board.entries[board.entries.length - 1].path];
                 verify(held && Math.abs(held.y - last.y) < 1, "and the last file stands where the whole plan puts it");
 
+                // by days a big folder is laid at once, under its headings
+                main.navigate(other);
+                wait(400);
+                main.chooseLayout(Config.daysLayout);
+                main.navigate(three);
+                tryVerify(() => main.currentPath === three, 8000);
+                tryVerify(() => main.activeListing.plan.heads.length > 0, 8000, "a big folder by days has its days");
+                compare(main.activeListing.plan.cells.length, main.shownFiles.length, "and all its files");
+                main.navigate(other);
+                wait(400);
+                main.chooseLayout(Config.tilesLayout);
+
                 // 6. the details list by name: a big folder is sorted once, in the tick
                 // of its reply, and the folder that is left is not sorted again.
                 main.navigate(other);
