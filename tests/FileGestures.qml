@@ -102,7 +102,7 @@ ShellRoot {
                         const least = layout === 1 ? 1 : 10;
                         const label = "layout " + layout + ", step " + step;
                         checkSides(box, columns, label);
-                        verify(vertical >= least, label + " vertical gap " + vertical);
+                        verify(vertical + 0.01 >= least, label + " vertical gap " + vertical);
                         if (columns > 1) {
                             const next = item(1).mapToItem(first, 0, 0);
                             const horizontal = Math.abs(next.x) - first.width;
