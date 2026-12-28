@@ -824,7 +824,7 @@ func untrash(ctx context.Context, c *JobChange, found []string) string {
 	if !realFolder(filepath.Dir(c.Path)) {
 		return "the folder it was in is gone"
 	}
-	if _, err := restoreTrashItem(context.WithoutCancel(ctx), at); err != nil {
+	if _, err := restoreTrashItem(context.WithoutCancel(ctx), at, conflictRefuse); err != nil {
 		return "could not be brought back from the Trash"
 	}
 	return ""

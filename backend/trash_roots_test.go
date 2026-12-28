@@ -258,7 +258,7 @@ func TestNothingIsPutBackIntoTheTrashOfAnotherDrive(t *testing.T) {
 	if got, _ := statPaths(context.Background(), []string{item}); got.Stats[0].OriginalPath != "" {
 		t.Errorf("said to come from %q", got.Stats[0].OriginalPath)
 	}
-	if _, apiErr := restoreTrashItem(context.Background(), item); apiErr == nil {
+	if _, apiErr := restoreTrashItem(context.Background(), item, ""); apiErr == nil {
 		t.Error("it was put into the other Trash")
 	}
 }
@@ -316,7 +316,7 @@ func TestADeleteThroughALinkCanBeUndone(t *testing.T) {
 	if apiErr != nil || item == "" {
 		t.Fatal("no Undo for it", apiErr)
 	}
-	if _, apiErr := restoreTrashItem(context.Background(), item); apiErr != nil || b.read("Stick/a.txt") == "" {
+	if _, apiErr := restoreTrashItem(context.Background(), item, ""); apiErr != nil || b.read("Stick/a.txt") == "" {
 		t.Fatal("it is not back", apiErr)
 	}
 }
@@ -333,7 +333,7 @@ func TestADeleteTakesTheNameAnUndoSetFree(t *testing.T) {
 		undo := func(item string) {
 			gioRunner = func(ctx context.Context, args ...string) error {
 				gioRunner = gio
-				if _, apiErr := restoreTrashItem(ctx, item); apiErr != nil {
+				if _, apiErr := restoreTrashItem(ctx, item, ""); apiErr != nil {
 					t.Fatal(apiErr)
 				}
 				return gio(ctx, args...)
@@ -367,7 +367,7 @@ func TestAFreedNameIsNotGuessed(t *testing.T) {
 	b.write("a.txt") // the same size and date as the old one
 	gio := gioRunner
 	gioRunner = func(ctx context.Context, args ...string) error {
-		if _, apiErr := restoreTrashItem(ctx, taken); apiErr != nil {
+		if _, apiErr := restoreTrashItem(ctx, taken, ""); apiErr != nil {
 			t.Fatal(apiErr)
 		}
 		return gio(ctx, args...)

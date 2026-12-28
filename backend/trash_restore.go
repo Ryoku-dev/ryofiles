@@ -19,7 +19,7 @@ import (
 // matched Trash root through pinned directory descriptors, the destination
 // folder must be a real directory and the original name must be free, so a
 // restore can never overwrite an existing entry.
-func restoreTrashItem(ctx context.Context, path string) (string, *APIError) {
+func restoreTrashItem(ctx context.Context, path, conflict string) (string, *APIError) {
 	if strings.Contains(path, "\x00") {
 		return "", apiError(errBadPath, msgBadPath)
 	}
@@ -81,7 +81,14 @@ func restoreTrashItem(ctx context.Context, path string) (string, *APIError) {
 		}
 	}
 	if _, err := destRoot.Lstat(originalName); err == nil {
-		return "", apiError(errExists, msgExists)
+		if conflict != conflictKeepBoth {
+			return "", apiError(errExists, msgExists)
+		}
+		free, apiErr := freeName(destRoot, originalName)
+		if apiErr != nil {
+			return "", apiErr
+		}
+		originalName, original = free, filepath.Join(wants, free)
 	} else if !os.IsNotExist(err) {
 		return "", apiError(errBadTarget, msgCannotCheck)
 	}

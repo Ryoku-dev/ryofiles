@@ -175,7 +175,7 @@ func TestRestoreTrashItemMovesBackAndRemovesRecord(t *testing.T) {
 	}
 	item := makeTrashedItem(t, root, "note.txt", original)
 
-	restored, apiErr := restoreTrashItem(context.Background(), item)
+	restored, apiErr := restoreTrashItem(context.Background(), item, "")
 	if apiErr != nil {
 		t.Fatal(apiErr)
 	}
@@ -202,7 +202,7 @@ func TestRestoreTrashItemUsesRecordedNameNotTrashName(t *testing.T) {
 	}
 	item := makeTrashedItem(t, root, "note.txt.2", original)
 
-	restored, apiErr := restoreTrashItem(context.Background(), item)
+	restored, apiErr := restoreTrashItem(context.Background(), item, "")
 	if apiErr != nil {
 		t.Fatal(apiErr)
 	}
@@ -230,7 +230,7 @@ func TestRestoreTrashItemRestoresFolder(t *testing.T) {
 	writeTestFile(t, filepath.Join(item, "inner", "a.txt"), "a")
 	writeTrashInfo(t, root, "folder", "[Trash Info]\nPath="+escapeTrashPath(original)+"\n")
 
-	if _, apiErr := restoreTrashItem(context.Background(), item); apiErr != nil {
+	if _, apiErr := restoreTrashItem(context.Background(), item, ""); apiErr != nil {
 		t.Fatal(apiErr)
 	}
 	if data, err := os.ReadFile(filepath.Join(original, "inner", "a.txt")); err != nil || string(data) != "a" {
@@ -247,7 +247,7 @@ func TestRestoreTrashItemRefusesExistingDestination(t *testing.T) {
 	writeTestFile(t, original, "keep")
 	item := makeTrashedItem(t, root, "note.txt", original)
 
-	_, apiErr := restoreTrashItem(context.Background(), item)
+	_, apiErr := restoreTrashItem(context.Background(), item, "")
 	if apiErr == nil || apiErr.Code != errExists || apiErr.Message != msgExists {
 		t.Fatalf("error = %+v, want %s", apiErr, msgExists)
 	}
@@ -272,7 +272,7 @@ func TestRestoreTrashItemMakesTheFolderThatWentAway(t *testing.T) {
 	original := filepath.Join(home, "Documents", "Deep", "Deeper", "note.txt")
 	item := makeTrashedItem(t, root, "note.txt", original)
 
-	restored, apiErr := restoreTrashItem(context.Background(), item)
+	restored, apiErr := restoreTrashItem(context.Background(), item, "")
 	if apiErr != nil {
 		t.Fatalf("error = %+v", apiErr)
 	}
@@ -304,7 +304,7 @@ func TestRestoreTrashItemMakesNothingWhereItCannotWrite(t *testing.T) {
 	original := filepath.Join(shut, "Deep", "note.txt")
 	item := makeTrashedItem(t, root, "note.txt", original)
 
-	_, apiErr := restoreTrashItem(context.Background(), item)
+	_, apiErr := restoreTrashItem(context.Background(), item, "")
 	if apiErr == nil || apiErr.Message != msgRestoreFolder {
 		t.Fatalf("error = %+v, want %s", apiErr, msgRestoreFolder)
 	}
@@ -326,7 +326,7 @@ func TestRestoreTrashItemMakesNothingOnAnotherDisk(t *testing.T) {
 	item := makeTrashedItem(t, root, "note.txt", original)
 	useDevices(t, map[string]uint64{stick: 7})
 
-	_, apiErr := restoreTrashItem(context.Background(), item)
+	_, apiErr := restoreTrashItem(context.Background(), item, "")
 	if apiErr == nil || apiErr.Message != msgRestoreFolder {
 		t.Fatalf("error = %+v, want %s", apiErr, msgRestoreFolder)
 	}
@@ -344,7 +344,7 @@ func TestRestoreTrashItemMakesNothingUnderAFixedMount(t *testing.T) {
 	useFstab(t, home, plug, false)
 	item := makeTrashedItem(t, root, "note.txt", filepath.Join(plug, "docs", "note.txt"))
 
-	_, apiErr := restoreTrashItem(context.Background(), item)
+	_, apiErr := restoreTrashItem(context.Background(), item, "")
 	if apiErr == nil || apiErr.Message != msgRestoreFolder {
 		t.Fatalf("error = %+v, want %s", apiErr, msgRestoreFolder)
 	}
@@ -355,7 +355,7 @@ func TestRestoreTrashItemMakesNothingUnderAFixedMount(t *testing.T) {
 	// the same drive with the kernel saying it is in takes the file back
 	useFstab(t, home, plug, true)
 	item = makeTrashedItem(t, root, "note.txt", filepath.Join(plug, "book", "note.txt"))
-	if _, apiErr := restoreTrashItem(context.Background(), item); apiErr != nil {
+	if _, apiErr := restoreTrashItem(context.Background(), item, ""); apiErr != nil {
 		t.Fatalf("error = %+v, want a mounted folder to be made", apiErr)
 	}
 }
@@ -371,7 +371,7 @@ func TestRestoreTrashItemTakesBackWhatItMade(t *testing.T) {
 	renameNoReplaceAt = func(int, string, int, string) error { return unix.EEXIST }
 	t.Cleanup(func() { renameNoReplaceAt = back })
 
-	_, apiErr := restoreTrashItem(context.Background(), item)
+	_, apiErr := restoreTrashItem(context.Background(), item, "")
 	if apiErr == nil {
 		t.Fatal("a taken name was written over")
 	}
@@ -413,7 +413,7 @@ func TestRestoreTrashItemMakesNothingThroughALink(t *testing.T) {
 	original := filepath.Join(link, "deep", "note.txt")
 	item := makeTrashedItem(t, root, "note.txt", original)
 
-	_, apiErr := restoreTrashItem(context.Background(), item)
+	_, apiErr := restoreTrashItem(context.Background(), item, "")
 	if apiErr == nil || apiErr.Message != msgRestoreFolder {
 		t.Fatalf("error = %+v, want %s", apiErr, msgRestoreFolder)
 	}
@@ -469,7 +469,7 @@ func TestRestoreTrashItemRefusesShortcutIntoHidden(t *testing.T) {
 	original := filepath.Join(linkDir, "note.txt")
 	item := makeTrashedItem(t, root, "note.txt", original)
 
-	_, apiErr := restoreTrashItem(context.Background(), item)
+	_, apiErr := restoreTrashItem(context.Background(), item, "")
 	if apiErr == nil || apiErr.Message != msgRestoreFolder {
 		t.Fatalf("error = %+v, want %s", apiErr, msgRestoreFolder)
 	}
@@ -500,7 +500,7 @@ func TestRestoreTrashItemRefusesInvalidOrMissingRecord(t *testing.T) {
 		if tc.content != "" {
 			writeTrashInfo(t, root, tc.name, tc.content)
 		}
-		if _, apiErr := restoreTrashItem(context.Background(), item); apiErr == nil || apiErr.Code != errTrashInfo {
+		if _, apiErr := restoreTrashItem(context.Background(), item, ""); apiErr == nil || apiErr.Code != errTrashInfo {
 			t.Fatalf("%s: error = %+v, want %s", tc.name, apiErr, errTrashInfo)
 		}
 		if _, err := os.Stat(item); err != nil {
@@ -527,7 +527,7 @@ func TestRestoreTrashItemRefusesSymlinkedRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, apiErr := restoreTrashItem(context.Background(), item); apiErr == nil || apiErr.Code != errTrashInfo {
+	if _, apiErr := restoreTrashItem(context.Background(), item, ""); apiErr == nil || apiErr.Code != errTrashInfo {
 		t.Fatalf("error = %+v, want %s", apiErr, errTrashInfo)
 	}
 	if _, err := os.Stat(item); err != nil {
@@ -553,7 +553,7 @@ func TestRestoreTrashItemRefusesSymlinkedInfoDir(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, apiErr := restoreTrashItem(context.Background(), item); apiErr == nil || apiErr.Code != errTrashInfo {
+	if _, apiErr := restoreTrashItem(context.Background(), item, ""); apiErr == nil || apiErr.Code != errTrashInfo {
 		t.Fatalf("error = %+v, want %s", apiErr, errTrashInfo)
 	}
 	if _, err := os.Stat(item); err != nil {
@@ -565,7 +565,7 @@ func TestRestoreTrashItemRefusesOutsideAndNestedPaths(t *testing.T) {
 	home, root := trashTestHome(t)
 	outside := filepath.Join(home, "keep.txt")
 	writeTestFile(t, outside, "keep")
-	if _, apiErr := restoreTrashItem(context.Background(), outside); apiErr == nil || apiErr.Code != errBadTarget {
+	if _, apiErr := restoreTrashItem(context.Background(), outside, ""); apiErr == nil || apiErr.Code != errBadTarget {
 		t.Fatalf("outside error = %+v, want %s", apiErr, errBadTarget)
 	}
 	nested := filepath.Join(root, "folder", "inner.txt")
@@ -573,7 +573,7 @@ func TestRestoreTrashItemRefusesOutsideAndNestedPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTestFile(t, nested, "x")
-	if _, apiErr := restoreTrashItem(context.Background(), nested); apiErr == nil || apiErr.Code != errBadTarget {
+	if _, apiErr := restoreTrashItem(context.Background(), nested, ""); apiErr == nil || apiErr.Code != errBadTarget {
 		t.Fatalf("nested error = %+v, want %s", apiErr, errBadTarget)
 	}
 	if _, err := os.Stat(outside); err != nil {
@@ -595,7 +595,7 @@ func TestRestoreTrashItemInMountRoot(t *testing.T) {
 	}
 	item := makeTrashedItem(t, mountFiles, "photo.png", "Documents/photo.png")
 
-	restored, apiErr := restoreTrashItem(context.Background(), item)
+	restored, apiErr := restoreTrashItem(context.Background(), item, "")
 	if apiErr != nil {
 		t.Fatal(apiErr)
 	}
@@ -619,7 +619,7 @@ func TestRestoreTrashItemHonoursCancellation(t *testing.T) {
 	item := makeTrashedItem(t, root, "note.txt", original)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, apiErr := restoreTrashItem(ctx, item); apiErr == nil || apiErr.Code != errCancelled {
+	if _, apiErr := restoreTrashItem(ctx, item, ""); apiErr == nil || apiErr.Code != errCancelled {
 		t.Fatalf("error = %+v, want %s", apiErr, errCancelled)
 	}
 	if _, err := os.Stat(item); err != nil {
@@ -638,7 +638,7 @@ func TestRestoreTrashItemFallsBackAcrossDevices(t *testing.T) {
 	renameNoReplaceAt = func(int, string, int, string) error { return unix.EXDEV }
 	t.Cleanup(func() { renameNoReplaceAt = originalRename })
 
-	restored, apiErr := restoreTrashItem(context.Background(), item)
+	restored, apiErr := restoreTrashItem(context.Background(), item, "")
 	if apiErr != nil {
 		t.Fatal(apiErr)
 	}
@@ -698,5 +698,29 @@ func TestHandleContextDispatchesRestoreTrashItem(t *testing.T) {
 	}
 	if restored, ok := result.(string); !ok || restored != original {
 		t.Fatalf("result = %#v, want %q", result, original)
+	}
+}
+
+func TestRestoreBesideATakenName(t *testing.T) {
+	home, trash := trashTestHome(t)
+	item := filepath.Join(trash, "note.txt")
+	writeTestFile(t, item, "old")
+	writeTrashInfo(t, trash, "note.txt", "[Trash Info]\nPath="+filepath.Join(home, "note.txt")+"\n")
+	writeTestFile(t, filepath.Join(home, "note.txt"), "new")
+	writeTestFile(t, filepath.Join(home, "note (1).txt"), "other")
+	if _, apiErr := HandleContext(testCtx, Request{Cmd: "restoreTrashItem", Path: item}); apiErr == nil || apiErr.Code != errExists {
+		t.Fatalf("without a word it said %v", apiErr)
+	}
+	want := filepath.Join(home, "note (2).txt")
+	if got, apiErr := HandleContext(testCtx, Request{Cmd: "restoreTrashItem", Path: item, Conflict: conflictKeepBoth}); apiErr != nil || got != want {
+		t.Fatalf("restored to %v, %v", got, apiErr)
+	}
+	for path, words := range map[string]string{want: "old", filepath.Join(home, "note.txt"): "new", filepath.Join(home, "note (1).txt"): "other"} {
+		if data, _ := os.ReadFile(path); string(data) != words {
+			t.Errorf("%s holds %q", path, data)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(trashInfoDir(trash), "note.txt.trashinfo")); !os.IsNotExist(err) {
+		t.Error("the record stayed")
 	}
 }

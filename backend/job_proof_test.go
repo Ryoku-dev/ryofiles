@@ -346,7 +346,7 @@ func TestAStickLeadsNowhereButToItself(t *testing.T) {
 			if from := stats.Stats[0].OriginalPath; (from != "") != (name == "fine.jpg" || name == "link.jpg") {
 				t.Errorf("%s came from %q", name, from)
 			}
-			if _, err := restoreTrashItem(context.Background(), own+"/files/"+name); (err == nil) != (name == "fine.jpg") {
+			if _, err := restoreTrashItem(context.Background(), own+"/files/"+name, ""); (err == nil) != (name == "fine.jpg") {
 				t.Errorf("%s: %v", name, err)
 			}
 		}

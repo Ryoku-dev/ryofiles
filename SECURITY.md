@@ -289,6 +289,7 @@ only through descriptors opened with `RESOLVE_NO_SYMLINKS`. A shortcut from a pl
 hidden folder still takes no files (`leadsIntoHidden`), so a planted one brings nothing into
 autostart. Pipes and sockets are made anew, devices are refused. Proof: `ob005_test.go`,
 `hardening_test.go`.
+
 ### 2026-12-28, a restore makes the folder that went away
 
 `restoreTrashItem` builds the recorded folders that are missing, one under the
@@ -300,14 +301,15 @@ the folder under it, or where the recorded path lies below a folder /etc/fstab
 names and the kernel does not report that mount, so a drive that is out keeps its
 place empty until it is plugged in again and the old message stays. A home trash
 kept on another disk than the file cannot regain a folder by this rule, which is
-the safe direction. A name that is taken is never written over.
+the safe direction. A name that is taken is never written over;
+with `conflict` set to `keep-both` the file gets a free name beside it.
 `backend/trash_restore.go`, proof `trash_restore_test.go`.
 
 ### 2026-12-28, deleting a folder that may not be written
 
 A delete for good opens a folder of the Trash item that answers `EACCES`. Go's
 module cache and other tools leave folders the owner may not write, so the thing
-inside stayed in the Trash forever and emptied stopped there too.
+inside stayed in the Trash forever and emptying stopped there too.
 `backend/remove.go` gives the owner rwx through the folder's own descriptor, and
 for one that cannot even be opened through an `O_PATH` descriptor read at
 `/proc/self/fd`, as `permissions.go` does. Only a delete for good asks, only for a

@@ -270,7 +270,7 @@ func destinationForConflict(ctx context.Context, path, target, conflict, chosenN
 // is taken again leaves the item in the Trash.
 func putBack(ctx context.Context, trashed string, failure *APIError) {
 	if trashed != "" && failure != nil {
-		_, _ = restoreTrashItem(context.WithoutCancel(ctx), trashed)
+		_, _ = restoreTrashItem(context.WithoutCancel(ctx), trashed, conflictRefuse)
 	}
 }
 

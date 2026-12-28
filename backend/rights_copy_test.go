@@ -397,7 +397,7 @@ func TestRightsTrashRestoreAcrossDrives(t *testing.T) {
 	rightsWriteFile(t, item, "payload", 0o660, rightsFile())
 	mode := rightsMode(t, item)
 
-	restored, apiErr := restoreTrashItem(testCtx, item)
+	restored, apiErr := restoreTrashItem(testCtx, item, "")
 	if apiErr != nil {
 		t.Fatal(apiErr)
 	}

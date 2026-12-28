@@ -92,7 +92,7 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 	case "documents":
 		return documentsSetting(req.Mode)
 	case "restoreTrashItem":
-		return restoreTrashItem(ctx, req.Path)
+		return restoreTrashItem(ctx, req.Path, req.Conflict)
 	case "jobAsk":
 		return jobAsk(ctx, req)
 	case "jobView":
