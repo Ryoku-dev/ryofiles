@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -532,7 +533,8 @@ type copyLog struct {
 	copied map[string]copiedStamp
 	// record is true only for a move. A copy never reads copied, so a copy
 	// leaves it empty instead of paying for stamps nobody asks for.
-	record bool
+	record    bool
+	lostNotes atomic.Bool // the copy could not keep every user attribute
 }
 
 type copiedStamp struct {
@@ -696,6 +698,9 @@ func moveAcrossDevices(ctx context.Context, clean string, sourceFd int, root *os
 	}
 	if err := removeCopiedAt(sourceFd, filepath.Base(clean), name, log.copied, root); err != nil {
 		return "", apiError(errOperation, msgMoveCopyLeftOriginal)
+	}
+	if lost, ok := ctx.Value(lostNotesKey{}).(*atomic.Bool); ok && log.lostNotes.Load() {
+		lost.Store(true)
 	}
 	return full, nil
 }

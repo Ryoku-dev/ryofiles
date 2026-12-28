@@ -77,6 +77,7 @@ type Response struct {
 	Code        string          `json:"code,omitempty"`
 	Source      string          `json:"source,omitempty"`
 	CrossDevice bool            `json:"crossDevice,omitempty"`
+	NotesLost   bool            `json:"notesLost,omitempty"`
 	Result      json.RawMessage `json:"result,omitempty"`
 }
 
@@ -84,6 +85,7 @@ type moveResult struct {
 	path        string
 	source      string
 	crossDevice bool
+	notesLost   bool
 }
 
 // APIError is a stable, machine-readable failure with a human message.
@@ -122,11 +124,12 @@ func encodeResponse(resp Response) ([]byte, error) {
 func okResponse(id int, result any) ([]byte, error) {
 	payload := result
 	var source string
-	var crossDevice bool
+	var crossDevice, notesLost bool
 	if moved, ok := result.(moveResult); ok {
 		payload = moved.path
 		source = moved.source
 		crossDevice = moved.crossDevice
+		notesLost = moved.notesLost
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
@@ -137,6 +140,7 @@ func okResponse(id int, result any) ([]byte, error) {
 		OK:          true,
 		Source:      source,
 		CrossDevice: crossDevice,
+		NotesLost:   notesLost,
 		Result:      raw,
 	})
 }

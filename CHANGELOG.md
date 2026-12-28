@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A copy keeps the tags and notes other programs put on your files.** A copied link keeps its date too. A drive that cannot hold them still gets the copy.
 - **Finding words inside files is much faster.** Every text was read whole and turned into small letters before the words were looked for, and one reader went through a folder alone. Now a file is read only as far as it must be, and many readers share a folder. 30,000 texts that were read before took one second and now take 26 ms.
 - **Moving to another drive and deleting from the Trash finish sooner.** Where the drive can take it, several folders are cleared at once. An original still goes only when its copy is whole.
 - **Choosing everything in a big folder does not stop the window.** With 20,000 files Ctrl+A held it for more than a second, and again when one of the chosen files went. Choosing takes about a twentieth of a second now.

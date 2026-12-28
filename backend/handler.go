@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 )
 
@@ -75,11 +76,12 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 	case "link":
 		return linkEntry(req.Path, req.Target)
 	case "move":
-		full, source, crossDevice, apiErr := moveEntryChecked(ctx, req.Path, req.Target, req.NoCrossDevice, req.Conflict, req.Name)
+		lost := new(atomic.Bool)
+		full, source, crossDevice, apiErr := moveEntryChecked(context.WithValue(ctx, lostNotesKey{}, lost), req.Path, req.Target, req.NoCrossDevice, req.Conflict, req.Name)
 		if apiErr != nil {
 			return nil, apiErr
 		}
-		return moveResult{path: full, source: source, crossDevice: crossDevice}, nil
+		return moveResult{path: full, source: source, crossDevice: crossDevice, notesLost: lost.Load()}, nil
 	case "trash":
 		path, apiErr := trashEntry(ctx, req.Path)
 		return path, apiErr

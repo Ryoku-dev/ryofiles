@@ -45,6 +45,7 @@ type copier struct {
 	tr       *treeJob           // set while a tree fans out, nil for a single entry
 	cancel   context.CancelFunc // stops every worker at the first error
 	cloneOff atomic.Bool        // a reflink was refused: do not ask again this job
+	noNotes  atomic.Bool        // the same for user attributes
 	hollows  bool               // the destination's filesystem keeps holes
 	reserves bool               // ext4 is quicker when the space is set aside first
 	settled  int64              // btrfs: a small file unchanged since then is reflinked
@@ -81,8 +82,12 @@ const (
 	shareSize  = 256 << 10
 )
 
-func (n *node) release() {
+func (n *node) release(j *copier) {
 	if n.refs.Add(-1) == 0 {
+		// before the rights, which may shut the folder
+		if n.src >= 0 && n.dst >= 0 {
+			j.keepNotes(n.src, n.dst)
+		}
 		if n.src >= 0 {
 			unix.Close(n.src)
 		}
@@ -94,7 +99,7 @@ func (n *node) release() {
 			unix.Close(n.dst)
 		}
 		if n.parent != nil {
-			n.parent.release()
+			n.parent.release(j)
 		}
 	}
 }
@@ -166,6 +171,7 @@ func copyPathAtWorkers(ctx context.Context, dirFd int, name string, root *os.Roo
 		if err := unix.Symlinkat(target, rfd, relative); err != nil {
 			return false, err
 		}
+		setLinkTime(rfd, relative, st.Mtim)
 		return true, nil
 	case unix.S_IFREG:
 		return j.copyFile(rfd, relative, dirFd, name, &st)
@@ -258,7 +264,7 @@ func (t *treeJob) work(wg *sync.WaitGroup) {
 		if err := t.job(n, &scratch); err != nil {
 			t.noteFirst(err)
 		}
-		n.release()
+		n.release(t.copier)
 		t.mu.Lock()
 		t.live--
 		if t.live == 0 {
@@ -391,6 +397,7 @@ func (t *treeJob) process(n *node, buf *[]byte) error {
 			if err := unix.Symlinkat(target, n.dst, child); err != nil {
 				return err
 			}
+			setLinkTime(n.dst, child, cst.Mtim)
 		case unix.S_IFDIR:
 			t.note(rel, &cst)
 			if err := unix.Mkdirat(n.dst, child, 0o700); err != nil {
@@ -408,7 +415,7 @@ func (t *treeJob) process(n *node, buf *[]byte) error {
 		return nil
 	}
 	last := list()
-	defer last.release()
+	defer last.release(t.copier)
 	return t.copyFiles(last, buf)
 }
 
@@ -489,8 +496,8 @@ func (t *treeJob) endFile(dir *node, end func() error, list *node) {
 		if err != nil {
 			t.noteFirst(err)
 		}
-		dir.release()
-		list.release()
+		dir.release(t.copier)
+		list.release(t.copier)
 		t.ends.Done()
 	}()
 }
@@ -640,6 +647,10 @@ func setTime(fd int, to unix.Timespec) {
 	_ = unix.UtimesNanoAt(fd, "", []unix.Timespec{to, to}, unix.AT_EMPTY_PATH)
 }
 
+func setLinkTime(dir int, name string, to unix.Timespec) {
+	_ = unix.UtimesNanoAt(dir, name, []unix.Timespec{to, to}, unix.AT_SYMLINK_NOFOLLOW)
+}
+
 // copyFileCore lays the bytes and hands back the file's end (its date, then the
 // close) instead of running it, so a tree on a FAT drive can move that slow work
 // off its worker. It also hands back the length the copy came to. The caller runs
@@ -680,6 +691,7 @@ func (j *copier) copyFileCore(dstFd int, dstName string, srcFd int, srcName stri
 		unix.Close(dst)
 		return true, 0, nil, err
 	}
+	j.keepNotes(src, dst)
 	end := func() error {
 		// A copy keeps its date to the nanosecond, or sorting by date stops meaning
 		// anything. A filesystem that cannot store it keeps the copy anyway.

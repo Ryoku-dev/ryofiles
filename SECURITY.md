@@ -280,6 +280,14 @@ the format stays familiar and auditable.
 
 ## Change log
 
+### 2026-12-28, a copy keeps the user attributes
+
+`backend/notes.go` carries the `user.` attributes of files and folders through the open
+descriptors, and no other namespace; access lists stay with `rights.go`. A browser's record of
+where a download came from (`user.xdg.origin.url`, `user.xdg.referrer.url`) now travels with the
+copy too, as with `cp --preserve=xattr`. A move answers `notesLost` when the new drive could not
+keep something else. Proof: `notes_test.go`.
+
 ### 2026-12-28, one remover for moved originals and the Trash
 
 `backend/remove.go` takes away the originals of a move and deletes a Trash item, with several
