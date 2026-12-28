@@ -47,9 +47,9 @@ func TestLinkRefusesUnsafeDestinationsAndSources(t *testing.T) {
 	if err := os.Mkdir(child, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(dest, alias); err != nil {
-		t.Fatal(err)
-	}
+	hidden := filepath.Join(dest, ".config")
+	must(t, os.Mkdir(hidden, 0700))
+	must(t, os.Symlink(hidden, alias))
 	if err := unix.Mkfifo(pipe, 0600); err != nil {
 		t.Fatal(err)
 	}

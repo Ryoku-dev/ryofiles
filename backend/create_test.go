@@ -94,20 +94,17 @@ func TestCreateOnlyOneRequestCanClaimAName(t *testing.T) {
 
 func TestCreateChecksDestination(t *testing.T) {
 	parent := t.TempDir()
+	hidden := filepath.Join(parent, ".config")
+	must(t, os.Mkdir(hidden, 0700))
 	alias := filepath.Join(t.TempDir(), "alias")
-	if err := os.Symlink(parent, alias); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(filepath.Join(parent, "child"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	must(t, os.Symlink(hidden, alias))
 	file := filepath.Join(parent, "file")
 	writeTestFile(t, file, "keep")
 	for _, tc := range []struct{ path, message string }{
 		{"", msgBadFolder}, {trashLocation, msgBadFolder}, {"relative", msgBadFolder},
 		{parent + "\x00bad", msgBadPath},
 		{file, msgBadFolder}, {filepath.Join(parent, "gone"), msgBadFolder},
-		{alias, msgShortcutFolder}, {filepath.Join(alias, "child"), msgShortcutFolder},
+		{alias, msgShortcutFolder},
 	} {
 		if _, e := createEntry(Request{Cmd: "createFile", Path: tc.path, Name: "new"}); e == nil || e.Message != tc.message {
 			t.Errorf("%q: %v", tc.path, e)

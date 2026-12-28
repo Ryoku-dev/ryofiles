@@ -1035,9 +1035,11 @@ what changed:
 - **Symlinked destination folder.** `destinationFor` used `os.Stat`, which
   follows a symlink. A symlink inside a browsed folder pointing at
   `~/.config/autostart` could redirect a copy there, and a `.desktop` file
-  could then run at next login. Now the final target component must be a real
-  directory, and writes go through `os.OpenRoot`, which confines every path
-  used by copy to that folder. `go.mod` moved to Go 1.25 for `os.Root`.
+  could then run at next login. A target that is a symlink into a hidden
+  folder is refused. One that leads to a plain folder, such as Downloads on a
+  second disk, is resolved first and takes files. Writes go through
+  `os.OpenRoot`, which confines every path used by copy to that folder.
+  `go.mod` moved to Go 1.25 for `os.Root`.
 - **Overwrite race.** `renameEntry` and `moveEntry` checked with `Lstat` and
   then called `os.Rename`, which overwrites whatever appears in between. Both
   now use `renameat2(RENAME_NOREPLACE)` through `golang.org/x/sys/unix`, which
@@ -1654,7 +1656,7 @@ Verified: `cd backend && go test -count=1 ./...` (including
 `TestRestoreTrashItemRestoresFolder`,
 `TestRestoreTrashItemRefusesExistingDestination`,
 `TestRestoreTrashItemRefusesMissingFolder`,
-`TestRestoreTrashItemRefusesSymlinkFolder`,
+`TestRestoreTrashItemRefusesShortcutIntoHidden`,
 `TestRestoreTrashItemRefusesInvalidOrMissingRecord`,
 `TestRestoreTrashItemRefusesSymlinkedRecord`,
 `TestRestoreTrashItemRefusesSymlinkedInfoDir`,

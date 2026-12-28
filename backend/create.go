@@ -26,10 +26,17 @@ func createEntry(req Request) (string, *APIError) {
 		return "", nameErr
 	}
 
-	// Pin the directory without following a shortcut, including one swapped
-	// into an ancestor since the listing. The kernel claims the leaf in the
-	// same operation that creates it, even for a dangling symlink collision.
-	fd, err := openDirNoSymlinks(dir)
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", apiError(errBadTarget, msgBadFolder)
+	}
+	if leadsIntoHidden(dir, real) {
+		return "", apiError(errBadTarget, msgShortcutFolder)
+	}
+	// Pin the directory without following a shortcut swapped in since. The
+	// kernel claims the leaf in the same operation that creates it, even for a
+	// dangling symlink collision.
+	fd, err := openDirNoSymlinks(real)
 	if err != nil {
 		return "", createError(err)
 	}

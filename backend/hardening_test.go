@@ -113,9 +113,9 @@ func TestImageFormatsHaveSandboxFallback(t *testing.T) {
 	}
 }
 
-func TestSymlinkDestinationIsRefused(t *testing.T) {
+func TestShortcutIntoHiddenFolderIsRefused(t *testing.T) {
 	dir := t.TempDir()
-	real := filepath.Join(dir, "real")
+	real := filepath.Join(dir, ".config")
 	if err := os.Mkdir(real, 0o755); err != nil {
 		t.Fatal(err)
 	}

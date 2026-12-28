@@ -60,25 +60,13 @@ func staysInFolder(name string) bool {
 	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, "/\x00") && len(name) <= maxNameBytes
 }
 
-// openDestinationFolder opens the target folder as a confined root. The
-// final component must be a real directory, not a symlink: a symlink here
-// could point into ~/.config/autostart and turn a copy into code execution at
-// next login. os.Root keeps every later write inside that folder even if a
-// component is swapped while we work.
+// openDestinationFolder opens the target folder as a confined root. os.Root
+// keeps every later write inside that folder even if a component is swapped
+// while we work.
 func openDestinationFolder(target string) (*os.Root, string, *APIError) {
 	cleanTarget, pathErr := expandTargetPath(target)
 	if pathErr != nil {
 		return nil, "", pathErr
-	}
-	info, err := os.Lstat(cleanTarget)
-	if err != nil {
-		return nil, "", apiError(errBadTarget, msgBadFolder)
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return nil, "", apiError(errBadTarget, msgShortcutFolder)
-	}
-	if !info.IsDir() {
-		return nil, "", apiError(errBadTarget, msgBadFolder)
 	}
 	// OB-002: resolve ancestor symlinks before opening, so the folder that is
 	// opened is the folder the check validated.
@@ -86,7 +74,10 @@ func openDestinationFolder(target string) (*os.Root, string, *APIError) {
 	if err != nil {
 		return nil, "", apiError(errBadTarget, msgBadFolder)
 	}
-	info, err = os.Lstat(realTarget)
+	if leadsIntoHidden(cleanTarget, realTarget) {
+		return nil, "", apiError(errBadTarget, msgShortcutFolder)
+	}
+	info, err := os.Lstat(realTarget)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, "", apiError(errBadTarget, msgBadFolder)
 	}
@@ -95,6 +86,13 @@ func openDestinationFolder(target string) (*os.Root, string, *APIError) {
 		return nil, "", apiError(errBadTarget, msgUnusableFolder)
 	}
 	return root, realTarget, nil
+}
+
+// leadsIntoHidden says that the folder is a shortcut from a plain place into a
+// hidden one. A planted one could bring a file into autostart that way.
+func leadsIntoHidden(asked, real string) bool {
+	info, err := os.Lstat(asked)
+	return err == nil && info.Mode()&os.ModeSymlink != 0 && strings.Contains(real, "/.") && !strings.Contains(asked, "/.")
 }
 
 // destinationFor checks that the destination folder is a real directory and

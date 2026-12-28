@@ -49,10 +49,10 @@ func TestDestinationForOpensResolvedFolder(t *testing.T) {
 	}
 }
 
-func TestDestinationForStillRefusesSymlinkDestination(t *testing.T) {
+func TestDestinationForStillRefusesShortcutIntoHidden(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	real := filepath.Join(home, "real")
+	real := filepath.Join(home, ".real")
 	if err := os.Mkdir(real, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -67,6 +67,6 @@ func TestDestinationForStillRefusesSymlinkDestination(t *testing.T) {
 
 	_, _, _, apiErr := destinationFor(source, alias)
 	if apiErr == nil || apiErr.Code != errBadTarget {
-		t.Fatalf("expected bad_target for symlink destination, got %+v", apiErr)
+		t.Fatalf("expected bad_target for a shortcut into a hidden folder, got %+v", apiErr)
 	}
 }

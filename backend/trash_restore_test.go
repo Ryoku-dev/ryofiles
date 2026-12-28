@@ -275,9 +275,9 @@ func TestRestoreTrashItemRefusesMissingFolder(t *testing.T) {
 	}
 }
 
-func TestRestoreTrashItemRefusesSymlinkFolder(t *testing.T) {
+func TestRestoreTrashItemRefusesShortcutIntoHidden(t *testing.T) {
 	home, root := trashTestHome(t)
-	real := filepath.Join(home, "real")
+	real := filepath.Join(home, ".real")
 	if err := os.MkdirAll(real, 0o700); err != nil {
 		t.Fatal(err)
 	}
