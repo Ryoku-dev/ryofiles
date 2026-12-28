@@ -196,6 +196,33 @@ ShellRoot {
                 Backend._dispatch(JSON.stringify({ id: Number(copy), ok: true, result: main.homePath + "/../real/came.txt" }));
                 tryCompare(main, "selectedPath", main.homePath + "/Shortcut/came.txt");
 
+
+                step("Properties fits a low window, and the keys reach all of it");
+                main.navigate(main.homePath + "/Documents");
+                tryVerify(() => !main.overview && main.shownFiles.length > 3);
+                main.Window.window.width = 480;
+                main.Window.window.height = 560;
+                tryVerify(() => main.width === 480 && main.height === 560);
+                pick("a.txt");
+                main.openProperties([main.selectedPath]);
+                tryCompare(facts, "opened", true);
+                wait(500);
+                verify(facts.y >= 0 && facts.y + facts.height <= main.height, facts.y + " " + facts.height);
+                const held = () => main.Window.window.activeFocusItem, reached = [];
+                for (let press = 0; press < 12; press++) {
+                    const it = held();
+                    if (it && it.objectName.startsWith("perm_")) {
+                        const at = it.mapToItem(main, 0, 0).y;
+                        verify(at >= facts.y && at + it.height <= facts.y + facts.height - facts.bottomPadding - 30, it.objectName + " is chosen out of sight");
+                        reached.push(it.objectName);
+                    }
+                    keyClick(Qt.Key_Tab);
+                }
+                verify(reached.includes("perm_owner_read") && reached.includes("perm_other_exec"), "reached " + reached);
+                grabImage(main).save("/tmp/low.png");
+                facts.close();
+                tryCompare(facts, "visible", false);
+
                 console.log("Seen passed");
                 Qt.quit();
             }
