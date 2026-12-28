@@ -5,29 +5,40 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"golang.org/x/sys/unix"
 )
 
 const (
 	searchMaxResults      = 500
-	searchMaxVisited      = 200000
 	searchContentMaxBytes = 8 << 20
 	searchBinaryProbe     = 8192
+	// searchContentReaders is how many files may be read for their words at
+	// once: each holds up to the cap above in memory, so more than four would
+	// cost more than the wait ever saves.
+	searchContentReaders = 4
 )
+
+// walkPause runs for every folder a search is about to read. It is nil in the app;
+// a test uses it to make a walk slow enough to catch a notice.
+var walkPause func(dir string)
 
 // searchFiles walks a folder without following symlinks. It filters by name,
 // type, size, modified time and text content, and stops at a bounded result
 // count so a broad query cannot produce an unbounded reply. The walk is
-// cancellable through ctx.
+// cancellable through ctx. Folders are read several at once, and the answer
+// holds the same names, in the same order, as one thread reading them.
 func searchFiles(ctx context.Context, req Request) (SearchResult, *APIError) {
 	if req.Path == trashLocation {
 		return SearchResult{}, apiError(errBadPath, msgBadPath)
@@ -95,159 +106,348 @@ func searchFiles(ctx context.Context, req Request) (SearchResult, *APIError) {
 		defer contentRoot.Close()
 	}
 
-	result := SearchResult{Path: clean, Entries: make([]Entry, 0)}
-	visited := 0
-	// "What changed lately" means the newest, so a date search walks on past
-	// the limit and drops the oldest at the end.
-	newest := req.ModifiedAfter > 0
-	recent := newest && lowerQuery == "" && content == ""
-	changed := make(map[string]int64)
-	walkErr := filepath.WalkDir(actualRoot, func(path string, entry fs.DirEntry, err error) error {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return ctxErr
-		}
-		if err != nil {
-			if path == actualRoot {
-				return err
-			}
-			if entry != nil && entry.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if path == actualRoot {
-			return nil
-		}
-		if searchSkipVirtualDir(actualRoot, path, entry) {
-			return fs.SkipDir
-		}
+	// "What changed lately" means the newest, so a date search walks on past the
+	// limit and drops the oldest at the end. A search by name keeps what comes
+	// first in the walk and can stop as soon as it holds the answer.
+	f := &finder{
+		req:       req,
+		root:      actualRoot,
+		asked:     clean,
+		gap:       above(actualRoot),
+		query:     []byte(lowerQuery),
+		seek:      needle,
+		where:     contentRoot,
+		filter:    filterType,
+		hidden:    req.ShowHidden,
+		needsInfo: needsInfo,
+		newest:    req.ModifiedAfter > 0,
+		free:      make(chan struct{}, searchContentReaders),
+	}
+	f.recent = f.newest && lowerQuery == "" && content == ""
+	workers := walkersFor(actualRoot)
+	f.slots = make([][]byte, workers)
 
-		rel, relErr := filepath.Rel(actualRoot, path)
-		if relErr != nil {
-			return nil
-		}
-		name := entry.Name()
-		hidden := strings.HasPrefix(name, ".")
-		if hidden && !req.ShowHidden {
-			if entry.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
-		}
-
-		if recent && entry.IsDir() && madeByTools(path) {
-			return fs.SkipDir
-		}
-
-		visited++
-		if visited > searchMaxVisited {
-			result.Truncated = true
-			return fs.SkipAll
-		}
-
-		kind := kindOf(entry)
-		if !searchTypeMatches(filterType, kind) {
-			return nil
-		}
-		if lowerQuery != "" && !strings.Contains(strings.ToLower(name), lowerQuery) {
-			return nil
-		}
-
-		var info os.FileInfo
-		if needsInfo {
-			info, err = entry.Info()
-			if err != nil {
-				return nil
-			}
-			if req.MinSize > 0 && info.Size() < req.MinSize {
-				return nil
-			}
-			if req.MaxSize > 0 && info.Size() > req.MaxSize {
-				return nil
-			}
-			if req.ModifiedAfter > 0 && info.ModTime().Unix() < req.ModifiedAfter {
-				return nil
-			}
-			if req.ModifiedBefore > 0 && info.ModTime().Unix() > req.ModifiedBefore {
-				return nil
-			}
-		}
-
-		if content != "" {
-			if kind == KindDir || kind == KindLink {
-				return nil
-			}
-			if info == nil {
-				info, err = entry.Info()
-				if err != nil || !info.Mode().IsRegular() {
-					return nil
-				}
-			} else if !info.Mode().IsRegular() {
-				return nil
-			}
-			if info.Size() > searchContentMaxBytes {
-				result.ContentSkipped++
-				return nil
-			}
-			matched, skipped := fileContainsText(contentRoot, rel, info.Size(), needle)
-			if skipped {
-				result.ContentSkipped++
-				return nil
-			}
-			if !matched {
-				return nil
-			}
-		}
-
-		reported := filepath.Join(clean, rel)
-		row := Entry{
-			Name:     name,
-			Path:     reported,
-			Kind:     kind,
-			Relative: rel,
-		}
-		if kind == KindLink {
-			row.LinkKind = targetKindOf(reported)
-		}
-		result.Entries = append(result.Entries, row)
-		if newest {
-			changed[reported] = info.ModTime().UnixNano()
-			return nil
-		}
-		if len(result.Entries) >= searchMaxResults {
-			result.Truncated = true
-			return fs.SkipAll
-		}
-		return nil
-	})
-	if walkErr != nil {
-		if errors.Is(walkErr, context.Canceled) || errors.Is(walkErr, context.DeadlineExceeded) {
+	if err := walkFolders(ctx, actualRoot, workers, f.look, f.skip); err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return SearchResult{}, apiError(errCancelled, msgCancelled)
 		}
 		return SearchResult{}, apiError(errReadFailed, msgCouldNotOpenFolder)
 	}
-	if newest {
-		sort.SliceStable(result.Entries, func(a, b int) bool {
-			return changed[result.Entries[a].Path] > changed[result.Entries[b].Path]
-		})
-		if len(result.Entries) > searchMaxResults {
-			result.Entries = result.Entries[:searchMaxResults]
-			result.Truncated = true
+
+	entries := f.ordered()
+	// what a link leads to is only asked for the answer, never for a name that
+	// was dropped on the way
+	for i := range entries {
+		if entries[i].Kind == KindLink {
+			entries[i].LinkKind = targetKindOf(entries[i].Path)
 		}
 	}
-	return result, nil
+	return SearchResult{
+		Path:           clean,
+		Entries:        entries,
+		Truncated:      f.truncated(len(entries)),
+		ContentSkipped: int(f.skipped.Load()),
+	}, nil
+}
+
+// above is the folder with a step at its end, so cutting it off a path leaves a
+// name and not a slash. The top has one already.
+func above(dir string) string {
+	return strings.TrimSuffix(dir, string(filepath.Separator)) + string(filepath.Separator)
+}
+
+// pick is one match the answer holds: where it lies below the folder it was
+// searched, when it last changed, and the row it turns into.
+type pick struct {
+	rel   string
+	nanos int64
+	row   Entry
+}
+
+// finder is what the workers share: the filters, the best matches so far in a
+// heap with the worst on top, and the farthest path the answer still cares about.
+type finder struct {
+	req       Request
+	root      string
+	asked     string
+	gap       string
+	query     []byte
+	seek      []byte
+	where     *os.Root
+	filter    string
+	hidden    bool
+	needsInfo bool
+	newest    bool
+	recent    bool
+	free      chan struct{}
+	slots     [][]byte
+
+	mu      sync.Mutex
+	kept    []pick
+	over    bool
+	skipped atomic.Int64
+	worst   atomic.Pointer[string]
+}
+
+// look is the search's answer to one entry of one folder. The checks come in the
+// cheap order: the first byte of the name, the name, the type, and only a match
+// that survived them all costs a metadata call.
+//
+// It answers whether the walk may open a folder. A folder that is not itself a
+// match holds matches, so the filters that only pick what to record let it
+// through: the walk stops at a hidden name, at the kernel's own trees, at a
+// folder the tools made, and at the farthest name the answer has no room past.
+func (f *finder) look(worker int, dir string, fd int, name []byte, mode fs.FileMode) bool {
+	folder := mode&fs.ModeDir != 0
+	var path string
+	if folder {
+		path = under(dir, string(name))
+		if searchSkipVirtualDir(f.root, path, true) {
+			return false
+		}
+		if f.recent && madeByTools(path) {
+			return false
+		}
+	}
+	if name[0] == '.' && !f.hidden {
+		return false
+	}
+	if len(f.query) > 0 && !nameHolds(f.query, name, &f.slots[worker]) {
+		return folder
+	}
+	kind := kindOfModeName(mode, string(name))
+	if !searchTypeMatches(f.filter, kind) {
+		return folder
+	}
+	if path == "" {
+		path = under(dir, string(name))
+	}
+	rel := strings.TrimPrefix(path, f.gap)
+	if best := f.worst.Load(); best != nil && walkOrder(rel, *best) > 0 {
+		return false
+	}
+
+	var st unix.Stat_t
+	if f.needsInfo {
+		if err := unix.Fstatat(fd, string(name), &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+			return folder
+		}
+		if f.req.MinSize > 0 && st.Size < f.req.MinSize {
+			return folder
+		}
+		if f.req.MaxSize > 0 && st.Size > f.req.MaxSize {
+			return folder
+		}
+		seen, _ := st.Mtim.Unix()
+		if f.req.ModifiedAfter > 0 && seen < f.req.ModifiedAfter {
+			return folder
+		}
+		if f.req.ModifiedBefore > 0 && seen > f.req.ModifiedBefore {
+			return folder
+		}
+	}
+	if len(f.seek) > 0 {
+		if folder || kind == KindLink || st.Mode&unix.S_IFMT != unix.S_IFREG {
+			return folder
+		}
+		if st.Size > searchContentMaxBytes {
+			f.skipped.Add(1)
+			return false
+		}
+		f.free <- struct{}{}
+		defer func() { <-f.free }()
+		matched, passed := fileContainsText(f.where, rel, st.Size, f.seek)
+		if passed {
+			f.skipped.Add(1)
+			return false
+		}
+		if !matched {
+			return false
+		}
+	}
+
+	seen, nsec := st.Mtim.Unix()
+	f.keep(pick{rel: rel, nanos: seen*1e9 + int64(nsec), row: Entry{
+		Name:     string(name),
+		Path:     filepath.Join(f.asked, rel),
+		Kind:     kind,
+		Relative: rel,
+	}})
+	return folder
+}
+
+// skip is asked for every folder right before it is opened: once the answer is
+// full, a folder that comes after its worst name holds nothing the answer wants.
+func (f *finder) skip(dir string) bool {
+	if walkPause != nil {
+		walkPause(dir)
+	}
+	if f.newest {
+		return false
+	}
+	best := f.worst.Load()
+	if best == nil {
+		return false
+	}
+	rel := strings.TrimPrefix(dir, f.gap)
+	return rel != dir && walkOrder(rel, *best) > 0
+}
+
+// keep puts a match in the answer, and takes the worst out when there is no room.
+func (f *finder) keep(it pick) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.kept) < searchMaxResults {
+		f.kept = append(f.kept, it)
+		f.up(len(f.kept) - 1)
+		if len(f.kept) == searchMaxResults {
+			f.mark()
+		}
+		return
+	}
+	if f.newest {
+		f.over = true
+	}
+	if !f.worse(f.kept[0], it) {
+		return
+	}
+	f.kept[0] = it
+	f.down(0)
+	f.mark()
+}
+
+// worse says which of two matches the answer would rather let go: the older one
+// of a date search, and in every other the one that comes later in the walk.
+func (f *finder) worse(a, b pick) bool {
+	if f.newest && a.nanos != b.nanos {
+		return a.nanos < b.nanos
+	}
+	return walkOrder(a.rel, b.rel) > 0
+}
+
+// mark tells the workers the name the answer has no room past.
+func (f *finder) mark() {
+	if f.newest {
+		return
+	}
+	worst := f.kept[0].rel
+	f.worst.Store(&worst)
+}
+
+// up and down keep the heap: the answer's worst always stands at the front.
+func (f *finder) up(i int) {
+	for i > 0 {
+		parent := (i - 1) / 2
+		if !f.worse(f.kept[i], f.kept[parent]) {
+			return
+		}
+		f.kept[parent], f.kept[i] = f.kept[i], f.kept[parent]
+		i = parent
+	}
+}
+
+func (f *finder) down(i int) {
+	for {
+		worst, left, right := i, 2*i+1, 2*i+2
+		if left < len(f.kept) && f.worse(f.kept[left], f.kept[worst]) {
+			worst = left
+		}
+		if right < len(f.kept) && f.worse(f.kept[right], f.kept[worst]) {
+			worst = right
+		}
+		if worst == i {
+			return
+		}
+		f.kept[i], f.kept[worst] = f.kept[worst], f.kept[i]
+		i = worst
+	}
+}
+
+// ordered is the answer in the order it is told: the walk's own order, and for
+// the date search the newest first with the walk's order for a tie.
+func (f *finder) ordered() []Entry {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.rows()
+}
+
+// rows builds the rows of the answer. The lock is held.
+func (f *finder) rows() []Entry {
+	sorted := slices.Clone(f.kept)
+	slices.SortFunc(sorted, func(a, b pick) int {
+		if f.newest && a.nanos != b.nanos {
+			return cmp.Compare(b.nanos, a.nanos)
+		}
+		return walkOrder(a.rel, b.rel)
+	})
+	rows := make([]Entry, 0, len(sorted))
+	for _, it := range sorted {
+		rows = append(rows, it.row)
+	}
+	return rows
+}
+
+// truncated says whether the answer holds less than the folder had to give.
+func (f *finder) truncated(kept int) bool {
+	if f.newest {
+		return f.over
+	}
+	return kept == searchMaxResults
+}
+
+// walkOrder compares two paths the way a walk of a folder tells them: names byte
+// by byte, and everything a folder holds before what stands beside it, so the
+// step between two names sorts before every byte of a name.
+func walkOrder(a, b string) int {
+	for i := 0; i < len(a) && i < len(b); i++ {
+		x, y := walkMark(a[i]), walkMark(b[i])
+		if x != y {
+			return cmp.Compare(x, y)
+		}
+	}
+	return cmp.Compare(len(a), len(b))
+}
+
+// walkMark is one byte of a path as the walk sees it.
+func walkMark(c byte) int {
+	if c == '/' {
+		return -1
+	}
+	return int(c)
+}
+
+// nameHolds says whether a name carries the query. A name of bytes under 128 is
+// lowercased into the worker's own buffer and looked at there; one with a byte
+// over 127 goes the long way, as it did, since lowering is not the same in every
+// alphabet.
+func nameHolds(query, name []byte, scratch *[]byte) bool {
+	for _, c := range name {
+		if c > 127 {
+			return strings.Contains(strings.ToLower(string(name)), string(query))
+		}
+	}
+	if cap(*scratch) < len(name) {
+		*scratch = make([]byte, len(name))
+	}
+	flat := append((*scratch)[:0], name...)
+	for i, c := range flat {
+		if c >= 'A' && c <= 'Z' {
+			flat[i] = c + ('a' - 'A')
+		}
+	}
+	return bytes.Contains(flat, query)
 }
 
 // Everywhere starts at the filesystem root. Skip the kernel's virtual trees
 // there so a broad search does not walk /proc, /sys, /dev or /run.
-func searchSkipVirtualDir(actualRoot, path string, entry fs.DirEntry) bool {
-	if actualRoot != string(filepath.Separator) || !entry.IsDir() {
+func searchSkipVirtualDir(actualRoot, path string, isDir bool) bool {
+	if actualRoot != string(filepath.Separator) || !isDir {
 		return false
 	}
 	if filepath.Dir(path) != string(filepath.Separator) {
 		return false
 	}
-	switch entry.Name() {
+	switch filepath.Base(path) {
 	case "proc", "sys", "dev", "run":
 		return true
 	default:
@@ -256,8 +456,8 @@ func searchSkipVirtualDir(actualRoot, path string, entry fs.DirEntry) bool {
 }
 
 // madeByTools tells folders that programs fill by themselves: packages they
-// fetched and what they built. Nobody looks for those under what changed
-// lately. A search by name still finds everything in them.
+// fetched and what they built. Nobody looks for those under what changed lately.
+// A search by name still finds everything in them.
 func madeByTools(dir string) bool {
 	switch filepath.Base(dir) {
 	case "node_modules", "__pycache__", "site-packages":

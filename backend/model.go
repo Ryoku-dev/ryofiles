@@ -184,13 +184,23 @@ var kindByExtension = map[string]Kind{
 // reported as a link even when it points at a directory, and it is never
 // followed here.
 func kindOf(entry fs.DirEntry) Kind {
-	if entry.Type()&fs.ModeSymlink != 0 {
+	mode := entry.Type()
+	if entry.IsDir() {
+		mode |= fs.ModeDir
+	}
+	return kindOfModeName(mode, entry.Name())
+}
+
+// kindOfModeName is kindOf with the two facts a walk already has, so a reader
+// of a folder needs no entry of its own. A link is a link whatever it points at.
+func kindOfModeName(mode fs.FileMode, name string) Kind {
+	if mode&fs.ModeSymlink != 0 {
 		return KindLink
 	}
-	if entry.IsDir() {
+	if mode.IsDir() {
 		return KindDir
 	}
-	return kindOfName(entry.Name())
+	return kindOfName(name)
 }
 
 func kindOfName(name string) Kind {

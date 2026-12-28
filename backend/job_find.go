@@ -43,6 +43,11 @@ const (
 	findZipText  = 4 << 20 // unpacked, from all parts of one file
 )
 
+// searchMaxVisited is how many names one answer of files_look may read. The Find
+// bar has no such ceiling: it walks to the end, so a home with a million files
+// does not hide everything past the first two hundred thousand names.
+const searchMaxVisited = 200000
+
 // findTime is how long files are read for; a test makes it short.
 var findTime = 6 * time.Second
 
