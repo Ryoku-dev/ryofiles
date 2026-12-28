@@ -81,6 +81,11 @@ Item {
             glyph: sidebar.isSystem(device) ? "computer" : device.removable ? "usb" : "hard_drive"
         }))
         .concat([{ label: I18n.tr("Network"), glyph: "lan", path: "/mnt" }])
+    // The rows of the drives are made for these and look the rest up: what is free changes all
+    // through a copy, and a row made anew loses the keys. A text, so the same drives are no change.
+    readonly property string driveIds: JSON.stringify(sidebar.drives.map(sidebar.idOf))
+    // a row that is about to go finds nothing
+    function driveOf(id) { return sidebar.drives.find(place => sidebar.idOf(place) === id) || { label: "", glyph: "lan", path: "" }; }
     readonly property var today: [{ label: I18n.tr("Modified Today"), glyph: "today", hue: 3, path: "", recent: "today" }]
     readonly property var groups: [sidebar.places, sidebar.pins, sidebar.drives].filter(group => group.length > 0)
 
@@ -373,13 +378,15 @@ Item {
     component RailItem: RailButton {
         id: item
         required property var modelData
-        readonly property var device: modelData.device || null
-        readonly property string key: sidebar.idOf(modelData)
+        // a drive is known by its id
+        readonly property var spot: typeof modelData === "string" ? sidebar.driveOf(modelData) : modelData
+        readonly property var device: spot.device || null
+        readonly property string key: sidebar.idOf(spot)
         readonly property bool listed: !!sidebar.listed.shown[key]
         readonly property bool bare: sidebar.bare.y[key] !== undefined
-        place: modelData
+        place: spot
         group: (sidebar.parts.find(part => part.rows.includes(item.key)) || {}).id || ""
-        objectName: device ? "deviceRow" : modelData.recent === "today" ? "place-today" : "place-" + modelData.path
+        objectName: device ? "deviceRow" : spot.recent === "today" ? "place-today" : "place-" + spot.path
         note: !device ? "" : device.mounted === false ? I18n.tr("not mounted")
             : device.free ? I18n.tr("%1 free").arg(device.free) : device.size || ""
         // under the name: what is left on it, or its size and that nothing is mounted
@@ -400,7 +407,7 @@ Item {
         Behavior on there { enabled: sidebar.fold === 1; NumberAnimation { duration: Tone.unfold; easing.type: Easing.OutCubic } }
         // Some stand elsewhere in the order of the rows. They go here and come there, for
         // on the way they would cross the names of others.
-        readonly property bool swaps: !!modelData.recent || key === "/mnt"
+        readonly property bool swaps: !!spot.recent || key === "/mnt"
         y: swaps ? (bare && sidebar.fold < 0.5 ? sidebar.bare.y[key] : rowY) : sidebar.mix(bare ? sidebar.bare.y[key] : rowY, rowY)
         readonly property real sight: ((bare ? 1 - sidebar.near : 0) + there * sidebar.near)
             * (swaps ? Math.max(0, Math.abs(2 * sidebar.near - 1) * 1.6 - 0.6) : 1)
@@ -412,8 +419,8 @@ Item {
             parent: item
             anchors.fill: parent
             transfer: sidebar.transfer
-            folder: item.modelData.path && (!item.device || item.device.mounted !== false)
-                ? sidebar.resolved(item.modelData.path) : ""
+            folder: item.spot.path && (!item.device || item.device.mounted !== false)
+                ? sidebar.resolved(item.spot.path) : ""
         }
         RowTool {
             visible: !!item.device && !!item.device.removable
@@ -432,8 +439,8 @@ Item {
         }
         onClicked: {
             if (device && device.mounted === false && device.device) sidebar.mountPromptRequested(device);
-            else if (modelData.path) sidebar.navigate(modelData.path);
-            else if (modelData.recent) sidebar.recentRequested(modelData.recent);
+            else if (spot.path) sidebar.navigate(spot.path);
+            else if (spot.recent) sidebar.recentRequested(spot.recent);
         }
         onContextRequested: (x, y) => {
             if (device && sidebar.deviceMenuItems(device).length > 0) {
@@ -444,11 +451,11 @@ Item {
                 deviceMenu.open();
                 return;
             }
-            if (!modelData.path) return;
+            if (!spot.path) return;
             sidebar.contextMenuOpened();
             sidebar.openMenuAt(item, x, y);
-            sidebar.menuPath = modelData.path;
-            sidebar.menuCustom = !!modelData.custom;
+            sidebar.menuPath = spot.path;
+            sidebar.menuCustom = !!spot.custom;
             if (placeMenu.opened) placeMenu.placeAtAnchor();
             placeMenu.open();
         }
@@ -626,7 +633,7 @@ Item {
             Repeater { model: sidebar.places; RailItem {} }
             Repeater { model: sidebar.today; RailItem {} }
             Repeater { model: sidebar.pins; RailItem {} }
-            Repeater { model: sidebar.drives; RailItem {} }
+            Repeater { model: JSON.parse(sidebar.driveIds); RailItem {} }
             Repeater { model: sidebar.headings; GroupHead {} }
         }
     }

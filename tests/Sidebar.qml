@@ -437,6 +437,63 @@ ShellRoot {
                 tryVerify(() => main.width === 1280);
             }
 
+            // a drive row stays whole, and keeps the keys, when only its numbers move
+            function run_stay() {
+                main.Window.window.width = 1280;
+                tryVerify(() => main.width === 1280);
+                if (!bar.open) { mouseClick(part("sideToggle")); settled(true); }
+                if (Config.sideShut.includes("devices")) Config.setSideShut("devices", false);
+                const mk = (n, free, mounted) => ({ name: "MIKA " + n, label: "MIKA " + n, device: "/dev/mk" + n,
+                    drive: "/dev/mk" + n, path: "/run/media/mika/" + n, mounted: mounted, removable: false,
+                    unmountable: true, free: free, size: "8 GB", kind: "partition" });
+                const rowFor = dev => {
+                    let hit = null;
+                    (function walk(item) {
+                        if (item.objectName === "deviceRow" && item.device && item.device.device === dev) hit = item;
+                        for (const child of item.children) walk(child);
+                    })(bar);
+                    return hit;
+                };
+                main.devicesBusy = true; // the window leaves these made-up drives alone
+                main.devices = [mk(1, "1 GB", true), mk(2, "2 GB", true), mk(3, "3 GB", true)];
+                wait(150);
+                const r2 = rowFor("/dev/mk2");
+                verify(r2 !== null, "the second drive has a row");
+                r2.forceActiveFocus(Qt.TabFocusReason);
+                verify(r2.activeFocus, "the second row holds the keys");
+
+                // 1: only the second drive's free space moves
+                main.devices = [mk(1, "1 GB", true), mk(2, "7 GB", true), mk(3, "3 GB", true)];
+                wait(150);
+                const s1 = rowFor("/dev/mk2");
+                verify(s1 === r2, "new numbers build no row anew");
+                verify(s1.activeFocus, "it still holds the keys");
+                compare(findChild(s1, "rowNote").text, "7 GB free", "its second line shows the new number");
+
+                // 2: a row is never lent to another drive: one that comes or goes makes the
+                // rows anew, and each stands at once where a press will find it
+                main.devices = [mk(1, "1 GB", true), mk(4, "4 GB", true), mk(2, "7 GB", true), mk(3, "3 GB", true)];
+                compare(there(rowFor("/dev/mk4")).y - there(rowFor("/dev/mk1")).y, there(rowFor("/dev/mk2")).y - there(rowFor("/dev/mk4")).y);
+                for (const n of [4, 2]) tryCompare(rowFor("/dev/mk" + n), "opacity", 1); // it fades in
+                const told = [];
+                bar.unmountRequested.connect(device => told.push(device.device));
+                for (const n of [4, 2]) mouseClick(findChild(rowFor("/dev/mk" + n), "deviceUnmount"));
+                compare(told.join(), "/dev/mk4,/dev/mk2", "a press meets the drive it is on");
+                const kept = rowFor("/dev/mk2");
+                kept.forceActiveFocus(Qt.TabFocusReason);
+                verify(kept.activeFocus);
+
+                // 3: the second drive comes unmounted, the same row says so and offers Mount
+                main.devices = [mk(1, "1 GB", true), mk(4, "4 GB", true), mk(2, "7 GB", false), mk(3, "3 GB", true)];
+                wait(150);
+                const s3 = rowFor("/dev/mk2");
+                verify(s3 === kept && kept.activeFocus, "an unmount keeps the same row and the keys");
+                verify(findChild(s3, "rowNote").text.indexOf("not mounted") >= 0, "its note says it is not mounted");
+                verify(findChild(s3, "deviceMount") !== null, "its button is Mount");
+                verify(findChild(s3, "deviceUnmount") === null, "and no longer Unmount");
+                main.devicesBusy = false;
+            }
+
             // closed is remembered as well; files from before, damaged ones and
             // ones with words nobody knows open closed
             function run_closed() { bare(); }

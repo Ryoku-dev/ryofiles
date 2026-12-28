@@ -46,4 +46,6 @@ for bad in 'damaged {"sideOpen":tr' 'unknown {"sideOpen":"wide","sideShut":"[\"a
     run "${bad%% *}"
     cmp "$view" "$scratch/was"
 done
+run stay
+
 echo "Sidebar passed"
