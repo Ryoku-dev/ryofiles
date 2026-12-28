@@ -93,7 +93,8 @@ Item {
         name: I18n.tr("Name"), type: I18n.tr("Type"), size: I18n.tr("Size"),
         modified: I18n.tr("Modified"), owner: I18n.tr("Owner"), permissions: I18n.tr("Permissions")
     })
-    readonly property var columnKeys: Details.columns(Config.layout.detailColumns)
+    readonly property var chosenKeys: Details.columns(Config.layout.detailColumns)
+    readonly property var columnKeys: Details.fitting(chosenKeys, draftWidths || Details.readWidths(Config.layout.detailWidths), availableWidth, iconSize, dateWidth)
     readonly property int availableWidth: Math.max(0, Math.floor(width - chooseButton.width))
     property var draftWidths: null
     readonly property var sizes: Details.layout(columnKeys,
@@ -128,11 +129,11 @@ Item {
             Config.layout.detailWidths = "{}";
             Config.layout.detailColumns = Details.defaults.join(",");
         } else {
-            const keys = columnKeys.includes(key) ? columnKeys.filter(k => k !== key)
-                                                 : columnKeys.concat(key);
+            const keys = chosenKeys.includes(key) ? chosenKeys.filter(k => k !== key)
+                                                 : chosenKeys.concat(key);
             Config.layout.detailColumns = keys.join(",");
         }
-        if (!columnKeys.includes(metadata.sortKey)) Config.layout.sortKey = "name";
+        if (!chosenKeys.includes(metadata.sortKey)) Config.layout.sortKey = "name";
     }
 
     DetailsModel {
@@ -212,7 +213,7 @@ Item {
             closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
             Menu {
                 items: Details.optional.map(key => ({
-                    key: key, label: details.titles[key], checked: details.columnKeys.includes(key)
+                    key: key, label: details.titles[key], checked: details.chosenKeys.includes(key)
                 })).concat([{ divider: true }, { label: I18n.tr("Reset columns"), glyph: "restart_alt" }])
                 onTriggered: index => details.toggleColumn(items[index].key)
             }

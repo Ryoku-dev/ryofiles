@@ -81,6 +81,16 @@ ShellRoot {
                 main.clipboard = null;
                 main.dismissTask(task);
 
+
+                step("the details keep the names readable in a small window");
+                main.chooseView(Config.detailsLayout);
+                main.Window.window.width = 640;
+                tryVerify(() => main.width === 640 && main.activeListing.sizes.name >= 150, 3000, String(main.activeListing.sizes.name));
+                compare(main.activeListing.columnKeys.join(), "name,size,modified");
+                main.Window.window.width = 1280;
+                tryVerify(() => main.activeListing.columnKeys.join() === "name,type,size,modified");
+                main.chooseView(Config.tilesLayout);
+
                 console.log("Seen passed");
                 Qt.quit();
             }

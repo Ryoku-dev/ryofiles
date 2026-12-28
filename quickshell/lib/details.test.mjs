@@ -32,6 +32,14 @@ for (let width = 428; width <= 930; ++width) {
     checkFit(all, Details.layout(all, oversized, width, 92), width);
 }
 assert.ok(Details.layout(defaults, widths, 428, 39).name < 230);
+// Little room: the names stay readable and the other columns leave, the least wanted first.
+assert.deepEqual(Details.fitting(defaults, {}, 900, 39), defaults);
+assert.deepEqual(Details.fitting(all, {}, 900, 39), all);
+assert.deepEqual(Details.fitting(all, {}, 500, 39), defaults);
+assert.deepEqual(Details.fitting(defaults, {}, 440, 39, 190), ["name", "size", "modified"]);
+assert.deepEqual(Details.fitting(defaults, {}, 330, 39, 190), ["name", "modified"]);
+assert.deepEqual(Details.fitting(defaults, { type: 90 }, 330, 39, 190), ["name", "type", "modified"]);
+assert.deepEqual(Details.fitting(defaults, { name: 90 }, 440, 39, 190), defaults);
 // "p. m." behind the time has room, and the table still fits
 for (let width = 480; width <= 1800; width += 60) {
     const late = Details.layout(defaults, {}, width, 39, 190);

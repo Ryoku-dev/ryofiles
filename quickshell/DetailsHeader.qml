@@ -100,8 +100,8 @@ Item {
                     if (mouse.button === Qt.RightButton) {
                         headings.table.chooseColumns();
                     } else if (to >= 0) {
-                        const keys = Details.move(headings.table.columnKeys, heading.index, to);
-                        Config.layout.detailColumns = keys.join(",");
+                        const shown = headings.table.columnKeys, keys = Details.move(shown, heading.index, to);
+                        Config.layout.detailColumns = keys.concat(headings.table.chosenKeys.filter(key => !shown.includes(key))).join(",");
                     } else if (containsMouse) {
                         headings.table.sortBy(heading.modelData);
                     }
