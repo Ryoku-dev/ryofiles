@@ -313,7 +313,8 @@ to the open copy once its bytes lie there. Files are made with 0600 and folders 
 so while a copy is written only its owner can open it, also below a folder with a default
 list, whose names then have the mask 0. A copy gets its list shut first and open second,
 because btrfs changes the bits a moment before the list. Where a drive refuses the list, group and others
-get at most what every named person and group had. A list that is there but cannot be read
+get at most what every named person and group had. FAT, exFAT and NTFS keep no rights
+at all, a copy there shows the bits of the drive as before. A list that is there but cannot be read
 leaves the copy to its owner. This holds for copy, keep both, replace, duplicate, a move to
 another drive, the Trash across drives, reflinks, files with holes and FAT drives. A
 picture, film, sound or PDF made smaller is a copy in this sense too.
