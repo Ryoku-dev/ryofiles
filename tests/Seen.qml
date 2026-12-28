@@ -5,6 +5,7 @@
 import QtQuick
 import QtTest
 import Quickshell
+import Quickshell.Io
 import Lithic
 import "Singletons"
 
@@ -12,6 +13,10 @@ ShellRoot {
     FloatingWindow {
         implicitWidth: 1280
         implicitHeight: 800
+        FileView {
+            id: desktop
+            path: Quickshell.env("XDG_CONFIG_HOME") + "/ryoku/desktop.json"
+        }
         MainWindow {
             id: main
             anchors.fill: parent
@@ -122,6 +127,32 @@ ShellRoot {
                 main.setNotice("Copied 1 item", false);
                 pick("broken");
                 compare(main.notice, "");
+
+
+                step("the window has its own X in its corner, on Home and in a folder, and what stands there makes room");
+                const x = part("closeWindow"), box = item => item.mapToItem(main, 0, 0, item.width, item.height);
+                const apart = (name, from) => {
+                    const it = findChild(main, name);
+                    if (!it || !it.visible || !it.opacity) return true;
+                    const a = box(from || x), b = box(it);
+                    return b.x + b.width <= a.x || b.y >= a.y + a.height;
+                };
+                for (const width of [1280, 640, 480]) for (const home of [true, false]) {
+                    main.Window.window.width = width;
+                    if (home) main.navigate(main.homePath);
+                    else if (main.overview) main.goBack();
+                    const at = width + (home ? " Home" : " folder");
+                    tryVerify(() => main.width === width && main.overview === home, 3000, at);
+                    wait(900);
+                    verify(x.visible && box(x).x + box(x).width > width - 20 && box(x).y < 20, at + " " + box(x));
+                    for (const name of ["viewTools", "homeSpace", "leaveFolder", "folderName"]) verify(apart(name), at + ": " + name);
+                    if (!home) verify(apart("leaveFolder", part("viewTools")), at + ": the views lie over the tab");
+                }
+                main.Window.window.width = 1280;
+                desktop.setText('{"desktop":{"appearance":{"titleBars":true}}}');
+                tryVerify(() => !x.visible && main.cornerWidth === 0, 3000, "two of them under a title bar");
+                desktop.setText('{"desktop":{"appearance":{"titleBars":false}}}');
+                tryVerify(() => x.visible && main.cornerWidth > 0);
 
                 console.log("Seen passed");
                 Qt.quit();

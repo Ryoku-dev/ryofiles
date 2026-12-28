@@ -63,6 +63,7 @@ Item {
     // ── what they say ──
     property var last: ({})          // { path, title, at, file, count, files, pictures }
     property var disk: null          // { total, free }
+    property real corner: 0          // the room the window's X takes of the last tile above
     property var parts: []           // [{ name, path, size, files }]
     property var old: null           // { count, size, largest: [{ path, kind, size }] }
     property bool unseen: false      // there is no Downloads to look into
@@ -478,11 +479,12 @@ Item {
             turn: 1
             property int picked: -1
             id: diskTile
+            readonly property real corner: home.plan.wide ? home.corner : 0
             PaneTool {
                 objectName: "homeSpace"
                 visible: home.disk !== null
                 z: 1
-                x: I18n.rtl ? 10 : parent.width - width - 10
+                x: I18n.rtl ? 10 + diskTile.corner : parent.width - width - 10 - diskTile.corner
                 y: 9
                 glyph: "dashboard"
                 accessibleName: I18n.tr("What fills it")
@@ -493,7 +495,7 @@ Item {
                 x: 18
                 y: 16
                 width: parent.width - 36
-                Head { width: parent.width - 32; text: !home.disk ? "" : I18n.tr("%1 free of %2").arg(Files.formatSize(home.disk.free)).arg(Files.formatSize(home.disk.total)) }
+                Head { width: parent.width - 32 - diskTile.corner; text: !home.disk ? "" : I18n.tr("%1 free of %2").arg(Files.formatSize(home.disk.free)).arg(Files.formatSize(home.disk.total)) }
                 Item { width: 1; height: 14 }
                 Item {
                     id: gauge

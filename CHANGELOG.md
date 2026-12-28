@@ -8,6 +8,7 @@
 - **The kind "Document" finds letters, sheets and books too.** It only found PDFs before.
 - **Search finds words that stand apart.** "report 2024" finds `report_final-2024.txt` now, and `*.pdf` finds every PDF. Both found nothing before.
 - **A .tar.gz with an old file name in it opens again.** Names from an old Windows or Linux disk that are not UTF-8 made Ryofiles call its own archive damaged. Archives you packed before open too.
+- **The window has an X in its corner.** It is there on every page and in every style, and it asks first when you have words that are not saved. When the desktop draws a title bar with an X of its own, there is only that one. In a very narrow window the three view buttons, which lay over the name of the folder, are in the menu beside it.
 - **A move that could not keep tags and notes says so.** Some drives cannot hold them, and they were lost without a word. The message stands beside what was moved until you do the next thing.
 - **A folder with many files is listed sooner.** The list is the same as before.
 - **A copy keeps the tags and notes other programs put on your files.** A copied link keeps its date too. A drive that cannot hold them still gets the copy.

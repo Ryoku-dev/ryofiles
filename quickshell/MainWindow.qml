@@ -100,6 +100,24 @@ DesignScope {
     // The attached Window.window only resolves on Items, so keep the root's
     // window here for the closing handler below.
     readonly property var appWindow: Window.window
+    // the desktop's own title bar has its X already; only Umbriel draws one
+    readonly property bool titled: desktopFile.item !== null && desktopFile.item.titled
+    Loader {
+        id: desktopFile
+        active: !!Quickshell.env("UMBRIEL_SOCKET")
+        sourceComponent: FileView {
+            property bool titled: false
+            path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/ryoku/desktop.json"
+            blockLoading: true
+            watchChanges: true
+            printErrors: false
+            onFileChanged: reload()
+            onLoaded: try { titled = JSON.parse(text()).desktop.appearance.titleBars === true; } catch (error) { titled = false; }
+            onLoadFailed: titled = false
+        }
+    }
+    // what the X takes of the strip above the sheet
+    readonly property real cornerWidth: window.titled ? 0 : closeWindow.width + 2
     readonly property string folderTitle: {
         return window.placeTitle(window.currentPath);
     }
@@ -4329,6 +4347,7 @@ DesignScope {
                 Binding { target: home; when: window.overview && !stage.fromHome; restoreMode: Binding.RestoreNone; property: "x"; value: I18n.rtl ? 0 : frame.begins }
                 Binding { target: home; when: window.overview && !stage.fromHome; restoreMode: Binding.RestoreNone; property: "width"; value: Math.max(60, frame.width - frame.begins) }
                 height: frame.place.height
+                corner: window.cornerWidth
                 root: window.homePath
                 entries: window.overview ? window.files : []
                 transfer: fileDrag
@@ -4562,10 +4581,10 @@ DesignScope {
         KeepButton {
             id: keepResults
             objectName: "keepResults"
-            readonly property real edge: frame.width - tools.width - 14
+            readonly property real edge: frame.width - tools.width - 14 - window.cornerWidth
             property real shown: window.showsResults && window.searchSaid ? 1 : 0
             Behavior on shown { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
-            x: I18n.rtl ? tools.width + 14 : edge - width
+            x: I18n.rtl ? tools.width + 14 + window.cornerWidth : edge - width
             y: Math.round((window.lid - height) / 2)
             tall: 30
             opacity: shown * stage.beside
@@ -4579,10 +4598,12 @@ DesignScope {
         Row {
             id: tools
             objectName: "viewTools"
-            readonly property bool short: (window.overview ? home.foot.width : frame.width - frame.start) < 640
+            readonly property bool short: (window.overview ? home.foot.width : frame.width - frame.start - window.cornerWidth) < 640
             readonly property bool atHome: window.overview
+            // beside the tab of a small window there is no room for the views: they are in the menu
+            readonly property bool slim: !atHome && frame.width - frame.begins - FrameMetrics.tabWidth(window.width) - window.cornerWidth - (branchChip.visible ? branchChip.width : 0) < 240
             x: atHome ? home.x + home.foot.x + (I18n.rtl ? 8 : home.foot.width - width - 8)
-                : I18n.rtl ? 5 : parent.width - width - 5
+                : I18n.rtl ? 5 + window.cornerWidth : parent.width - width - 5 - window.cornerWidth
             y: atHome ? home.foot.y + 8 : 5
             opacity: atHome ? Math.max(0, Math.min(1, home.risen * 2 - 1)) : stage.beside
             visible: opacity > 0
@@ -4606,6 +4627,7 @@ DesignScope {
                 onClicked: if (!window.openDisk || Side.driveRow(window.openDisk) !== aim) return; else window.openDisk.removable ? window.requestEjectDevice(window.openDisk) : window.unmountDevice(window.openDisk)
             }
             BranchChip {
+                id: branchChip
                 repo: repository
                 short: tools.short
                 open: window.drawer === "changes"
@@ -4614,6 +4636,7 @@ DesignScope {
             }
             ViewSwitch {
                 id: viewSwitch
+                visible: !tools.slim
                 short: tools.short
                 value: window.overview ? "overview" : Config.currentLayout
                 choices: (window.currentPath === window.homePath && !window.showsResults
@@ -4682,6 +4705,21 @@ DesignScope {
                     onSearch: window.openSearchBar()
                 }
             }
+        }
+
+        // ── the window's own X, on every page; a drawer over Home covers it with its own ──
+        BarButton {
+            id: closeWindow
+            objectName: "closeWindow"
+            x: I18n.rtl ? 5 : parent.width - width - 5
+            y: 5
+            z: 4.2
+            visible: !window.titled
+            glyph: "close"
+            accessibleName: I18n.tr("Close window")
+            focusPolicy: Qt.TabFocus
+            // the same as when the desktop closes it: unsaved words are asked about first
+            onClicked: window.appWindow.close()
         }
 
         // the bar stands under the middle of the sheet and goes with it

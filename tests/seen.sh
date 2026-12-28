@@ -17,13 +17,14 @@ printf words > "$docs/The minutes of the yearly meeting of the allotment society
 printf 'not a picture' > "$docs/broken.jpg"
 printf 'not a sound' > "$docs/song.mp3"
 printf words > "$docs/a.txt"
+printf '{"desktop":{"appearance":{"titleBars":false}}}' > "$scratch/config/ryoku/desktop.json"
 
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Seen.qml; } > "$scratch/quickshell/shell.qml"
 cp tests/Case.qml "$scratch/quickshell/"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 
-env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
+env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 UMBRIEL_SOCKET=none \
     XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" \
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software RYOFILES_AUTOUPDATE=0 \
     LITHIC_DESIGN="${LITHIC_DESIGN:-lithic}" LITHIC_MODE="${LITHIC_MODE:-dark}" \
