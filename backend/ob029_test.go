@@ -66,8 +66,20 @@ func TestFailedCopyRemovesPartialTree(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, apiErr := copyEntry(testCtx, source, target); apiErr == nil {
-		t.Fatal("copy with a locked file succeeded")
+	if _, apiErr := copyEntry(testCtx, source, target); apiErr == nil || apiErr.Message != msgCouldNotRead {
+		t.Fatalf("copy with a locked file: %v", apiErr)
+	}
+	must(t, os.Chmod(filepath.Join(nested, "locked"), 0o600))
+	must(t, os.Chmod(nested, 0))
+	t.Cleanup(func() { os.Chmod(nested, 0o700) })
+	if _, apiErr := copyEntry(testCtx, source, target); apiErr == nil || apiErr.Message != msgCouldNotOpenFolder {
+		t.Fatalf("copy with a locked folder: %v", apiErr)
+	}
+	must(t, os.Chmod(nested, 0o700))
+	must(t, os.Chmod(target, 0o500))
+	t.Cleanup(func() { os.Chmod(target, 0o700) })
+	if _, apiErr := copyEntry(testCtx, source, target); apiErr == nil || apiErr.Message != msgWriteDenied {
+		t.Fatalf("copy into a locked folder: %v", apiErr)
 	}
 	if _, err := os.Lstat(filepath.Join(target, "src")); !os.IsNotExist(err) {
 		t.Fatalf("partial tree left behind: %v", err)

@@ -176,7 +176,7 @@ func copyPathAtWorkers(ctx context.Context, dirFd int, name string, root *os.Roo
 		}
 		src, err := openFolder(dirFd, name)
 		if err != nil {
-			return true, err
+			return true, unreadable(err, msgCouldNotOpenFolder)
 		}
 		dst, err := openBeneath(rfd, relative)
 		if err != nil {
@@ -337,7 +337,7 @@ func (t *treeJob) job(n *node, buf *[]byte) error {
 func (n *node) open() error {
 	src, err := openFolder(n.parent.src, n.name)
 	if err != nil {
-		return err
+		return unreadable(err, msgCouldNotOpenFolder)
 	}
 	dst, err := openBeneath(n.parent.dst, n.name)
 	if err != nil {
@@ -637,6 +637,14 @@ func fdPath(fd int) string {
 	return p
 }
 
+// unreadable says it is the source that is locked, the rest would blame the destination
+func unreadable(err error, says string) error {
+	if errors.Is(err, unix.EACCES) {
+		return apiError(errReadFailed, says)
+	}
+	return err
+}
+
 // openFolder pins a source directory without following its last link.
 func openFolder(parent int, name string) (int, error) {
 	return openThere(parent, name, &unix.OpenHow{
@@ -690,7 +698,7 @@ func (j *copier) copyFileCore(dstFd int, dstName string, srcFd int, srcName stri
 	fireCopyTrap(dstFd, srcFd, dstName)
 	src, err := openToRead(srcFd, srcName)
 	if err != nil {
-		return false, 0, nil, err
+		return false, 0, nil, unreadable(err, msgCouldNotRead)
 	}
 	defer unix.Close(src)
 	if err := askOpened(src, st); err != nil {
