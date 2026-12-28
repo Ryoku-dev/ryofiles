@@ -2595,6 +2595,22 @@ ext4 drives, unmounted and mounted again between job and undo.
 Tests: `job_proof_test.go`, `job_documents_test.go`, `job_private_test.go`,
 `tests/slow-trash.sh`.
 
+### 2026-12-27, thumbnails made from larger ones
+
+`backend/rescale.go` makes a smaller thumbnail from a larger one of the same
+file, in process, where a decoder process would start otherwise. What it
+decodes is our own PNG from the private cache, after the checks of a cache hit:
+opened without following a link, ours, 0600, and with the address, time and
+size of the source in it. It is read through one handle, is at most the cap of
+one cache entry and 1024 pixels a side, and goes through `safeDecode`. Whatever
+fails is a miss, and the source goes to the sandbox as before. An entry made
+this way is marked and is never the start of another. Small stills never come
+here: the Go decoders read them again under their caps.
+
+Verified with `go test -count=1 ./...` and `go test -race -count=1 ./...` in
+`backend/`. `rescale_test.go` covers an entry of another version of the file,
+one readable by others, one cut short, both caps, and a cancelled request.
+
 ## Still open after the 2026-11-29 pass
 
 - inotify watches only the folder currently open (not Trash or subfolders);

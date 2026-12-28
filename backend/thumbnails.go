@@ -341,6 +341,13 @@ func thumbnailForContext(ctx context.Context, path string, size int) (ThumbnailR
 		return ThumbnailResult{}, flight.err
 	}
 	still, config, inProcess := probeStill(clean, info, signature, n)
+	// A small still is read again as fast as a kept thumbnail, and is sharper.
+	if !inProcess {
+		if result, ok := rescaledThumbnail(ctx, clean, normal, key, uri, size, info); ok {
+			flight.result = result
+			return flight.result, nil
+		}
+	}
 	route := chooseRoute(decoder, still, config, inProcess, size)
 	flight.result, flight.err = renderThumbnail(ctx, clean, info, route, normal, failed, key, uri, size)
 
@@ -539,7 +546,7 @@ func renderStill(ctx context.Context, source string, info os.FileInfo, format st
 		fail()
 		return ThumbnailResult{}, apiError(errThumbnail, msgInvalidPreview)
 	}
-	target, apiErr := writeThumbnail(data, normal, key, uri, info)
+	target, apiErr := writeThumbnail(data, normal, key, uri, info, false)
 	if apiErr != nil {
 		return ThumbnailResult{}, apiErr
 	}
@@ -612,7 +619,7 @@ func renderSandbox(ctx context.Context, source string, info os.FileInfo, decoder
 		fail()
 		return ThumbnailResult{}, apiError(errThumbnail, msgInvalidPreview)
 	}
-	target, apiErr := writeThumbnail(image, normal, key, uri, info)
+	target, apiErr := writeThumbnail(image, normal, key, uri, info, false)
 	if apiErr != nil {
 		return ThumbnailResult{}, apiErr
 	}
@@ -631,9 +638,12 @@ func sourceMetadata(uri string, info os.FileInfo) map[string]string {
 
 // writeThumbnail stores the PNG atomically, so a cache entry is always
 // complete or absent, never half written.
-func writeThumbnail(data []byte, normal, key, uri string, info os.FileInfo) (string, *APIError) {
+func writeThumbnail(data []byte, normal, key, uri string, info os.FileInfo, rescaled bool) (string, *APIError) {
 	meta := sourceMetadata(uri, info)
 	meta["Software"] = "ryofiles 1.0"
+	if rescaled {
+		meta[rescaledMark] = "1"
+	}
 	image, err := writePNGMetadata(data, meta)
 	limits, largest := limitsOf(normal)
 	if err != nil || int64(len(image)) > largest {

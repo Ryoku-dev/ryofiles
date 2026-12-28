@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -163,6 +164,26 @@ func (index *cacheIndex) pruneLocked() {
 			delete(index.entries, key)
 		}
 	}
+}
+
+// larger names the entries of one source that are above size, largest first:
+// the most pixels give the sharpest result. base is the source's key at the
+// default size, the others add "-<size>". Each size the window can ask for is
+// looked up, because a walk of the index at every miss held up small pictures.
+func (index *cacheIndex) larger(base string, size int) []string {
+	index.mu.Lock()
+	defer index.mu.Unlock()
+	if !index.loaded {
+		index.loadLocked()
+	}
+	var keys []string
+	for has := thumbnailMaxSize; has > size; has -= thumbnailStep {
+		key := base + "-" + strconv.Itoa(has)
+		if _, ok := index.entries[key]; ok {
+			keys = append(keys, key)
+		}
+	}
+	return keys
 }
 
 func (index *cacheIndex) remove(key string) {
