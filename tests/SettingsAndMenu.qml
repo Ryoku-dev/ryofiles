@@ -256,6 +256,14 @@ ShellRoot {
                 askToggle.toggled();
                 tryCompare(settingsWin, "documentsInside", true);
                 verify(askToggle.checked);
+                // The page asks how it stands when it opens, and a press may follow at once. The
+                // backend answers the two in any order; the press has the last word.
+                for (let i = 0; i < 60; i++) {
+                    settingsWin.askDocuments("");
+                    settingsWin.askDocuments(i % 2 ? "on" : "off");
+                    wait(20);
+                    tryCompare(settingsWin, "documentsInside", i % 2 === 1, 500, "press " + i);
+                }
                 Backend.operation("documents", { mode: "off" }, () => settingsWin.openTab(4));
                 tryCompare(askToggle, "checked", false);
                 tryCompare(settingsWin, "documentsTrouble", "");

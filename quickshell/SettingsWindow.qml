@@ -36,8 +36,12 @@ FloatingWindow {
     // may a question look inside documents; the backend keeps the answer
     property bool documentsInside: false
     property string documentsTrouble: ""
+    // two asks can be answered in any order: the last one counts
+    property int _documentsAsk: 0
     function askDocuments(mode) {
+        const ask = ++settingsWin._documentsAsk;
         Backend.operation("documents", { mode: mode }, (ok, code, message, result) => {
+            if (ask !== settingsWin._documentsAsk) return;
             settingsWin.documentsTrouble = ok ? "" : I18n.tr("This could not be read or changed");
             if (ok) settingsWin.documentsInside = result.inside === true;
         });
