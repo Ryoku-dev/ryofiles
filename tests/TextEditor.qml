@@ -113,7 +113,7 @@ ShellRoot {
                 keyClick(Qt.Key_End, Qt.ControlModifier);
                 type("More");
                 keyClick(Qt.Key_Return);
-                mouseClick(findChild(main, "closeWindow"));
+                main.Window.window.close();
                 wait(100);
                 compare(text.asking, "leave");
                 answer("keep");

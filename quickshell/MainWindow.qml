@@ -100,22 +100,8 @@ DesignScope {
     // The attached Window.window only resolves on Items, so keep the root's
     // window here for the closing handler below.
     readonly property var appWindow: Window.window
-    // the desktop's own title bar has its X already; only Umbriel draws one
-    readonly property bool titled: desktopFile.item !== null && desktopFile.item.titled
-    Loader {
-        id: desktopFile
-        active: !!Quickshell.env("UMBRIEL_SOCKET")
-        sourceComponent: FileView {
-            property bool titled: false
-            path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/ryoku/desktop.json"
-            blockLoading: true
-            watchChanges: true
-            printErrors: false
-            onFileChanged: reload()
-            onLoaded: try { titled = JSON.parse(text()).desktop.appearance.titleBars === true; } catch (error) { titled = false; }
-            onLoadFailed: titled = false
-        }
-    }
+    // the window draws no X of its own; whether it does is the owner's to say
+    readonly property bool titled: true
     // what the X takes of the strip above the sheet
     readonly property real cornerWidth: window.titled ? 0 : closeWindow.width + 2
     readonly property string folderTitle: {
