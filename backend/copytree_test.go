@@ -687,7 +687,8 @@ func TestHolesAreWrittenOutWhereADriveKeepsNone(t *testing.T) {
 	if got, err := os.ReadFile(full); err != nil || !bytes.Equal(got, want) {
 		t.Fatal("the image arrived changed")
 	}
-	if err := unix.Stat(full, &st); err != nil || st.Blocks*512 < size {
+	// where blocks can be shared the copy shares them, holes too, and at once
+	if err := unix.Stat(full, &st); err != nil || (st.Blocks*512 < size && !clonesWork(t)) {
 		t.Fatalf("a hole was asked for: %d of %d bytes on the disk", st.Blocks*512, size)
 	}
 }
