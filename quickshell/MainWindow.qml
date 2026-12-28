@@ -156,7 +156,7 @@ DesignScope {
     property var _restoreSearchPending: ({})
     property var _listingOwners: ({})
     property var _tabListingPending: ({})
-    // the listing asked again because a search went: the folder was there all along
+    // a listing asked of a folder that is shown already, after a search or a tab change
     property int _quiet: 0
     // the search was run again in place of the listing under it
     property bool _behind: false
@@ -1377,7 +1377,7 @@ DesignScope {
         Backend.cancelTileReads();
         Backend.resetThumbnails();
         window.previewRefresh++;
-        window.refreshListing(tab.path);
+        window._quiet = window.refreshListing(tab.path);
         if (window._restoreSearchPending[tab.id]) {
             delete window._restoreSearchPending[tab.id];
             if (tab.path !== Protocol.trashLocation
@@ -3533,7 +3533,8 @@ DesignScope {
         if (!samePlace) stage.turn(window.usingBackend && !window.showsResults ? window.currentPath : "", path);
         window.unread = false;
         // a folder that says what it said before is not laid out anew
-        if (!(id === window._quiet && samePlace && Files.same(window.files, decorated))) window.files = decorated;
+        const kept = id === window._quiet && samePlace && Files.same(window.files, decorated);
+        if (!kept) window.files = decorated;
         window.currentPath = path;
         window.folderCounts = Object.assign({}, window.folderCounts, { [path]: decorated.filter(file => window.showHidden || !file.hidden).length });
         window.history[window.historyIndex] = path;
@@ -3562,7 +3563,7 @@ DesignScope {
             if (arrival.look && found.length) window.lookAt(found[0].path);
             if (arrival.filters) window.runSearch(arrival.query || "", arrival.filters, false);
         }
-        stage.land();
+        if (!kept) stage.land();
         if (window.askedPath) {
             const asked = window.askedPath;
             window.askedPath = "";

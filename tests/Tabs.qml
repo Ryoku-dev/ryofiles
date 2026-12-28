@@ -250,6 +250,43 @@ ShellRoot {
                 placeMenuItems.triggered(placeMenuItems.items.findIndex(item => item.action === "removePlace"));
                 tryCompare(placeMenu, "visible", false);
                 tryVerify(() => !Config.pinnedPlaces.includes(alpha));
+                // 12. A listing that says what the tab shows changes nothing, and
+                // the pictures come without a second layout.
+                console.log("Tabs same");
+                const pics = root.slice(0, root.lastIndexOf("/")) + "/pics";
+                const other = main.activeTabId;
+                const picTab = main.newTab(pics);
+                waitFolder(pics);
+                tryVerify(() => main.files.length === 6);
+                const pictured = () => {
+                    for (let i = 0; i < 6; i++) {
+                        const tile = box.view.itemAtIndex(i);
+                        if (!tile || tile.preview.previewFile === "") return false;
+                    }
+                    return true;
+                };
+                const back = () => {
+                    main.selectTab(other);
+                    wait(400);
+                    const asked = main.lastListingId;
+                    main.selectTab(picTab);
+                    const held = main.files, plan = box.view.plan;
+                    tryVerify(() => main.lastListingId > asked && main.currentPath === pics, 5000);
+                    verify(box.view.plan === plan, "and the sheet is not laid out a second time");
+                    return held;
+                };
+                tryVerify(pictured, 8000, "the pictures of a new tab");
+                const held = back();
+                wait(100);
+                verify(main.files === held, "the tab's files are not replaced by a listing that says the same");
+                tryVerify(pictured, 8000, "away and back, every picture is there");
+                main.selectTab(other);
+                wait(400);
+                let made = false;
+                Backend.operation("createFile", { path: pics, name: "new.txt" }, () => made = true);
+                tryVerify(() => made);
+                main.selectTab(picTab);
+                tryVerify(() => main.files.length === 7, 5000, "a file that came while the tab was away shows");
                 console.log("Tabs passed");
                 Qt.quit();
             }

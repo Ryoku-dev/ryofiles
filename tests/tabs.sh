@@ -19,6 +19,19 @@ printf root > "$docs/alpha.txt"
 printf inside > "$docs/alpha/inside.txt"
 printf beta > "$docs/beta/beta.txt"
 
+mkdir -p "$scratch/home/pics"
+python3 -I - "$scratch/home/pics" << 'EOF'
+import struct, sys, zlib
+
+def chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+for n in range(6):
+    png = chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 48, 8, 2, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress((b"\x00" + bytes((n * 40, 128, 255)) * 64) * 48)) + chunk(b"IEND", b"")
+    with open(f"{sys.argv[1]}/p{n}.png", "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + png)
+EOF
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Tabs.qml; } > "$scratch/quickshell/shell.qml"
 cp tests/Case.qml "$scratch/quickshell/"
