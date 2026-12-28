@@ -146,6 +146,22 @@ ShellRoot {
                 keyClick(Qt.Key_Z, Qt.ControlModifier);
                 tryVerify(() => list(home + "/P") === all, 15000, main.notice);
 
+                // a stop on the way leaves the rest to be done again, and says so
+                main.redo();
+                main.dismissTask(main.tasks.find(one => one.kind === "recipe" && !one.finished).id);
+                tryVerify(() => !main.undoBusy, 15000);
+                compare(main.notice, "Stopped");
+                verify(!main.noticeIsError);
+                verify(main.operationHistory.redo.length === 1, "Stop does nothing");
+                main.redo();
+                tryVerify(() => list(home + "/P") === "Small,a.jpg,b.jpg,c.png" && !main.undoBusy, 15000, main.notice);
+                compare(list(home + "/P/Small"), "a 1920.jpg,b 1920.jpg,c 1920.jpg,notes.txt");
+                while (main.operationHistory.undo.length) {
+                    main.undo();
+                    tryVerify(() => !main.undoBusy, 15000, main.notice);
+                }
+                compare(list(home + "/P"), all);
+
                 // 7. Steps move by Alt and the arrows, and go by Delete. A recipe that
                 // is not as it was kept can be kept again.
                 main.recipePane.openId = null;

@@ -2187,12 +2187,14 @@ DesignScope {
         const forward = undo ? plan.parts.slice().reverse() : plan.parts;
         const outcome = forward.map(one => ({ done: [], left: one.part.items.slice() }));
         const pruned = [];
-        let failed = "", slot = 0;
+        let failed = "", slot = 0, stopped = false, request = 0;
         window.undoBusy = true;
         const taskId = window.startTask("recipe", undo ? I18n.tr("Taking back %1").arg(name) : I18n.tr("Doing %1 again").arg(name), plan.parts.length);
+        window._taskStops[taskId] = () => { stopped = true; Backend.stop(request); };
         const over = () => {
             window.undoBusy = false;
-            window.finishTask(taskId, !failed);
+            delete window._taskStops[taskId];
+            if (stopped) window.dismissTask(taskId); else window.finishTask(taskId, !failed);
             const done = [], left = [];
             forward.forEach((one, at) => {
                 if (outcome[at].done.length) done.push({ kind: one.part.kind, items: outcome[at].done });
@@ -2201,22 +2203,25 @@ DesignScope {
             window.operationHistory = History.applyRecipe(window.operationHistory, direction, done, left);
             window._lateHistory.splice(0).forEach(window.record);
             if (pruned.length) window.pruneClipboard(pruned);
-            if (!failed) return window.finishOperation(true, "", undo ? I18n.tr("Took back %1").arg(name) : I18n.tr("Did %1 again").arg(name));
+            if (!failed && !left.length) return window.finishOperation(true, "", undo ? I18n.tr("Took back %1").arg(name) : I18n.tr("Did %1 again").arg(name));
             besidePane.load();
             const listing = window.refreshCurrentView(true);
-            window.setNotice((undo ? I18n.tr("Stopped taking back %1: %2") : I18n.tr("Stopped doing %1 again: %2")).arg(name).arg(failed), true);
+            window.setNotice(!failed ? I18n.tr("Stopped")
+                : (undo ? I18n.tr("Stopped taking back %1: %2") : I18n.tr("Stopped doing %1 again: %2")).arg(name).arg(failed), failed !== "");
             if (listing) window.partialRefresh = listing;
         };
         const next = () => {
-            if (failed || slot >= plan.parts.length) return over();
+            if (failed || stopped || slot >= plan.parts.length) return over();
             const one = plan.parts[slot++], mine = outcome[undo ? plan.parts.length - slot : slot - 1];
             const steps = one.plan.steps;
             let at = 0;
             const send = () => {
+                if (stopped && at < steps.length) return over();
                 if (at >= steps.length) { window.advanceTask(taskId, 1); return next(); }
                 const step = steps[at++];
                 const took = items => { mine.done.push(...items); mine.left = step.items ? [] : mine.left.slice(1); send(); };
-                const go = () => Backend.operation(one.plan.command, step.fields, (ok, code, message, result) => {
+                const go = () => request = stopped ? over() : Backend.operation(one.plan.command, step.fields, (ok, code, message, result) => {
+                    if (stopped && code === "cancelled") return over();
                     // a folder that is there again is what was asked for
                     if (!ok && !(code === "exists" && one.plan.kind === "create" && !undo)) { failed = message || I18n.tr("Operation failed"); return over(); }
                     took(ok ? window._stepDone(one.plan, direction, step, result, pruned) : [step.record]);
