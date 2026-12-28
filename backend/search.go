@@ -126,6 +126,8 @@ func searchFiles(ctx context.Context, req Request) (SearchResult, *APIError) {
 	f.recent = f.newest && lowerQuery == "" && content == ""
 	workers := walkersFor(actualRoot)
 	f.slots = make([][]byte, workers)
+	f.pace = newFound(ctx, f.list)
+	defer f.pace.stop()
 
 	if err := walkFolders(ctx, actualRoot, workers, f.look, f.skip); err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -181,6 +183,7 @@ type finder struct {
 	recent    bool
 	free      chan struct{}
 	slots     [][]byte
+	pace      *foundPace
 
 	mu      sync.Mutex
 	kept    []pick
@@ -303,6 +306,7 @@ func (f *finder) keep(it pick) {
 		if len(f.kept) == searchMaxResults {
 			f.mark()
 		}
+		f.pace.grew()
 		return
 	}
 	if f.newest {
@@ -314,6 +318,7 @@ func (f *finder) keep(it pick) {
 	f.kept[0] = it
 	f.down(0)
 	f.mark()
+	f.pace.grew()
 }
 
 // worse says which of two matches the answer would rather let go: the older one
@@ -393,6 +398,19 @@ func (f *finder) truncated(kept int) bool {
 		return f.over
 	}
 	return kept == searchMaxResults
+}
+
+// list is the answer so far, for a notice while the walk runs. A link's target
+// is not asked for: it would wait on the disk for a row that may yet go away.
+func (f *finder) list() SearchResult {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return SearchResult{
+		Path:           f.asked,
+		Entries:        f.rows(),
+		Truncated:      f.truncated(len(f.kept)),
+		ContentSkipped: int(f.skipped.Load()),
+	}
 }
 
 // walkOrder compares two paths the way a walk of a folder tells them: names byte

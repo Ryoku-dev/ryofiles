@@ -299,6 +299,18 @@ unmount or switch off another.
 Proof: `go test -run 'Device' ./backend` (`TestDeviceIDHoldsFilesystemAndDrive`,
 `TestDeviceActionsRefuseAnotherDrive`, `TestEjectDeviceStopsWhenTheDriveIsSwapped`) and
 `tests/device-mount.sh`, where another stick comes while the question is open.
+### 2026-12-28, the find walk reads folders at once
+
+`searchFiles` walks through `walkFolders` (`walk.go`): up to eight folders at a time,
+each worker parsing `getdents` records from its own buffer with every length checked
+before use, and `DT_UNKNOWN` falling back to `fstatat` with `AT_SYMLINK_NOFOLLOW`.
+Folders still open by path from an `O_NOFOLLOW` descriptor, links are still neither
+followed nor gone into, and a target is asked for only once the link stands in the
+answer. The answer is the same names in the same order, kept in a heap of five hundred.
+The cap of 200,000 looked-at names left Find, which hid the rest of a home with a
+million files; `files_look` keeps its own copy. A new unsolicited event `found`
+(`found.go`, id 0, `request` the search's id) tells the list so far as it is kept, never
+after the answer. Tests: `walk_test.go`, `found_test.go`, `TestSearchAnswersAsBefore`.
 
 ### 2026-12-27, a tile read says that it only decorates
 
