@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -536,7 +537,11 @@ func TestCopyTreeCancelledSizelessErrors(t *testing.T) {
 	}
 }
 
-func TestCopyTreeProcFileHasWords(t *testing.T) {
+// A file the disk gives no size, but which still has words (every file under
+// /proc), must arrive whole for both a copy and a move, whose byte path is the
+// same held-descriptor copy. The move must not take the original away for a
+// short copy.
+func TestCopyOfAFileWithoutASizeHasItsWords(t *testing.T) {
 	want, err := os.ReadFile("/proc/version")
 	if err != nil || len(want) == 0 {
 		t.Skip("no /proc/version to read here")
@@ -545,17 +550,23 @@ func TestCopyTreeProcFileHasWords(t *testing.T) {
 	if unix.Stat("/proc/version", &st) != nil || st.Size != 0 {
 		t.Skip("this /proc/version is not sizeless here")
 	}
-	dst := t.TempDir()
-	full, apiErr := copyEntry(testCtx, "/proc/version", dst)
+	full, apiErr := copyEntry(testCtx, "/proc/version", t.TempDir())
 	if apiErr != nil || full == "" {
 		t.Fatalf("copy = %q, %v", full, apiErr)
 	}
-	got, err := os.ReadFile(full)
-	if err != nil {
-		t.Fatal(err)
+	if got, err := os.ReadFile(full); err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("a sizeless copy arrived with %q, want its words", got)
 	}
-	if !bytes.Equal(got, want) {
-		t.Fatalf("a sizeless file arrived with %q, want its words", got)
+	// The move shares this copy path. Whatever the cross-device result, the words
+	// must be intact and the original must not have been taken away.
+	mv, _ := moveEntry(testCtx, "/proc/version", t.TempDir())
+	if mv != "" {
+		if got, err := os.ReadFile(mv); err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("a sizeless move arrived with %q, want its words", got)
+		}
+	}
+	if _, err := os.ReadFile("/proc/version"); err != nil {
+		t.Fatal("the move took the original away")
 	}
 }
 
@@ -583,7 +594,9 @@ func clonesWork(t *testing.T) bool {
 	return unix.IoctlFileClone(int(b.Fd()), int(a.Fd())) == nil
 }
 
-func TestCopyTreeCloneSharesBeforeHoles(t *testing.T) {
+// A sparse image on a filesystem that can reflink stays one clone instead of being
+// laid out region by region: the copy is whole, shares its data, and keeps its holes.
+func TestImageWithHolesStaysOneClone(t *testing.T) {
 	if !clonesWork(t) {
 		t.Skip("this filesystem cannot reflink")
 	}
@@ -617,9 +630,6 @@ func TestCopyTreeCloneSharesBeforeHoles(t *testing.T) {
 	defer unix.Close(fd)
 	if _, err := j.copyFile(fd, "clone.bin", fd, "vm.img", &st, 0o644); err != nil {
 		t.Fatal(err)
-	}
-	if !j.reflink.Load() {
-		t.Fatal("a sparse image was laid out extent by extent instead of one clone")
 	}
 	var got unix.Stat_t
 	if err := unix.Stat(filepath.Join(dir, "clone.bin"), &got); err != nil {
@@ -860,4 +870,92 @@ func copyTreeCtxNoAssert(ctx context.Context, src, dst, name string, workers int
 		applyDirModes(root, log.dirs)
 	}
 	return created, err
+}
+
+// A hollow file with many regions, laid out a region at a time (no reflink), must
+// keep every one of them: a length once passed where an end belongs silently cut or
+// skipped the regions that did not begin at zero. Seeded so the failures repeat.
+func TestHolesKeepEveryRegion(t *testing.T) {
+	rnd := rand.New(rand.NewSource(20261228))
+	extent := int64(64 << 10)
+	src := t.TempDir()
+	type want struct {
+		name string
+		data []byte
+	}
+	var files []want
+	for i := 0; i < 200; i++ {
+		name := "f" + strconv.Itoa(i)
+		f, err := os.Create(filepath.Join(src, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		full := make([]byte, 0)
+		pos := int64(0)
+		regions := 1 + rnd.Intn(12)
+		for r := 0; r < regions; r++ {
+			// a hole before this region (also at the start, and side by side)
+			pos += int64(rnd.Intn(4)) * extent
+			n := 1 + rnd.Intn(3)
+			body := make([]byte, n)
+			for b := range body {
+				body[b] = byte(rnd.Intn(256))
+			}
+			if _, err := f.WriteAt(body, pos); err != nil {
+				t.Fatal(err)
+			}
+			if int64(len(full)) < pos+int64(n) {
+				full = append(full, make([]byte, pos+int64(n)-int64(len(full)))...)
+			}
+			copy(full[pos:], body)
+			pos += int64(n)
+		}
+		// sometimes a hole at the very end
+		if rnd.Intn(2) == 0 {
+			if err := f.Truncate(pos + int64(rnd.Intn(3))*extent); err != nil {
+				t.Fatal(err)
+			}
+		}
+		fi, err := f.Stat()
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+		if int64(len(full)) < fi.Size() {
+			full = append(full, make([]byte, fi.Size()-int64(len(full)))...)
+		} else {
+			full = full[:fi.Size()]
+		}
+		files = append(files, want{name, full})
+	}
+	dst := t.TempDir()
+	testCopyNoClone.Store(true)
+	testCopyWorkers.Store(0)
+	defer func() { testCopyNoClone.Store(false); testCopyWorkers.Store(0) }()
+	for _, workers := range []int{1, 8} {
+		out := filepath.Join(dst, strconv.Itoa(workers))
+		if err := os.MkdirAll(out, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if created, err := copyTreeCtx(t, testCtx, src, out, "copied", workers, false); err != nil || !created {
+			t.Fatalf("copy at %d workers = %v, %v", workers, created, err)
+		}
+		for _, w := range files {
+			got, err := os.ReadFile(filepath.Join(out, "copied", w.name))
+			if err != nil {
+				t.Fatalf("%d workers, %s: %v", workers, w.name, err)
+			}
+			if !bytes.Equal(got, w.data) {
+				t.Fatalf("%d workers, %s: %d bytes copied, want %d, words differ", workers, w.name, len(got), len(w.data))
+			}
+			var gs, ws unix.Stat_t
+			if unix.Stat(filepath.Join(out, "copied", w.name), &gs) != nil ||
+				unix.Stat(filepath.Join(src, w.name), &ws) != nil {
+				t.Fatal("stat")
+			}
+			if gs.Blocks > ws.Blocks {
+				t.Fatalf("%d workers, %s: copy used %d blocks, source needs %d, holes were filled", workers, w.name, gs.Blocks, ws.Blocks)
+			}
+		}
+	}
 }

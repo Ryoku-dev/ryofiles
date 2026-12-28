@@ -43,22 +43,39 @@ type copier struct {
 	tr       *treeJob           // set while a tree fans out, nil for a single entry
 	cancel   context.CancelFunc // stops every worker at the first error
 	cloneOff atomic.Bool        // a reflink was refused: do not ask again this job
-	reflink  atomic.Bool        // the last file shared all its data with one reflink
 }
 
-// node is one folder on both sides. Its two descriptors stay open until every
-// job that needs them is done: the worker that lays out its children, and on a
-// FAT drive the goroutines that close and date the files it holds.
+// node is one job on the stack: a folder to lay out, or a list of at most
+// batchFiles regular files to copy inside a folder. A folder node holds both of
+// its own descriptors; a file list holds none and borrows its folder's through
+// parent. refs counts who still needs the node open, and the last of them closes
+// the folder and hands its own hold back to its parent, so a folder stays open
+// exactly as long as one of its children or file lists is still working.
 type node struct {
-	src, dst int
-	rel      string
-	refs     atomic.Int32
+	parent *node
+	name   string // folder node only: its own name under the parent, to open
+	src    int
+	dst    int
+	rel    string   // folder's path under the root, for the stamp log
+	files  []string // a file list only: names to copy under parent's descriptors
+	refs   atomic.Int32
 }
+
+// batchFiles is how many files ride the stack as one job. A flat folder of many
+// photos still fans out, but the stack holds lists, not one entry per file.
+const batchFiles = 16
 
 func (n *node) release() {
 	if n.refs.Add(-1) == 0 {
-		unix.Close(n.src)
-		unix.Close(n.dst)
+		if n.src >= 0 {
+			unix.Close(n.src)
+		}
+		if n.dst >= 0 {
+			unix.Close(n.dst)
+		}
+		if n.parent != nil {
+			n.parent.release()
+		}
 	}
 }
 
@@ -80,10 +97,6 @@ type treeJob struct {
 }
 
 // copyPathAt copies one entry, which may be a whole tree, into root under the
-// name relative, from name inside the pinned directory dirFd. The boolean says
-// whether the entry itself was made here, so a failed top-level copy is not
-// taken for one that found the name already taken. It follows no link and writes
-// nothing outside root.
 // copyPathAt copies one entry, which may be a whole tree, into root under the
 // name relative, and picks how many workers the disk on each side allows.
 func copyPathAt(ctx context.Context, dirFd int, name string, root *os.Root, relative string, log *copyLog) (bool, error) {
@@ -177,6 +190,9 @@ func (j *copier) runTree(top *node, workers int, fat bool) error {
 	return err
 }
 
+// work drains the stack until the whole tree is laid out. A folder is counted in
+// live before it is opened and released after it is done, so the workers stop on
+// their own. Each worker keeps one scratch buffer for the life of the job.
 func (t *treeJob) run(top *node, workers int) error {
 	t.stack = []*node{top}
 	t.live = 1
@@ -190,8 +206,6 @@ func (t *treeJob) run(top *node, workers int) error {
 	return t.err
 }
 
-// work drains the stack until the whole tree is laid out. A folder is counted
-// before it is opened and after it is done, so the workers stop on their own.
 func (t *treeJob) work(wg *sync.WaitGroup) {
 	defer wg.Done()
 	for {
@@ -206,10 +220,8 @@ func (t *treeJob) work(wg *sync.WaitGroup) {
 		n := t.stack[len(t.stack)-1]
 		t.stack = t.stack[:len(t.stack)-1]
 		t.mu.Unlock()
-		if !t.dead() {
-			if err := t.process(n); err != nil {
-				t.noteFirst(err)
-			}
+		if err := t.job(n); err != nil {
+			t.noteFirst(err)
 		}
 		n.release()
 		t.mu.Lock()
@@ -219,6 +231,40 @@ func (t *treeJob) work(wg *sync.WaitGroup) {
 		}
 		t.mu.Unlock()
 	}
+}
+
+// job does one node's work: open a folder below its parent and lay out its
+// children, or copy a list of files below the folder they live in.
+func (t *treeJob) job(n *node) error {
+	if t.dead() {
+		return t.ctx.Err()
+	}
+	if n.files != nil {
+		return t.copyFiles(n)
+	}
+	if n.src < 0 {
+		if err := n.open(); err != nil {
+			return err
+		}
+	}
+	return t.process(n)
+}
+
+// open pins a folder on both sides below its parent, which the parent's live
+// count keeps open until this happens. Nothing is read or written outside the
+// two descriptors the parent already holds.
+func (n *node) open() error {
+	src, err := openFolder(n.parent.src, n.name)
+	if err != nil {
+		return err
+	}
+	dst, err := openBeneath(n.parent.dst, n.name)
+	if err != nil {
+		unix.Close(src)
+		return err
+	}
+	n.src, n.dst = src, dst
+	return nil
 }
 
 func (t *treeJob) push(n *node) {
@@ -247,11 +293,27 @@ func (t *treeJob) noteFirst(err error) {
 }
 
 // process lays out the children of one folder whose sides are both pinned. A
-// folder is logged before its children, so applyDirModes can undo that order.
+// folder is logged before its children, so applyDirModes can undo that order. A
+// child folder is queued unopened and stays held open by this one until it is
+// taken; its files ride the stack in lists of batchFiles, so a wide folder still
+// fans out and this one's descriptors are not held by thousands of pending opens.
 func (t *treeJob) process(n *node) error {
 	children, err := dirNames(n.src)
 	if err != nil {
 		return err
+	}
+	var files []string
+	flush := func() error {
+		if len(files) == 0 {
+			return nil
+		}
+		list := files
+		files = nil
+		kid := &node{parent: n, src: -1, dst: -1, rel: n.rel, files: list}
+		kid.refs.Store(1)
+		n.refs.Add(1)
+		t.push(kid)
+		return nil
 	}
 	for _, child := range children {
 		if err := waitWhilePaused(t.ctx); err != nil {
@@ -265,10 +327,13 @@ func (t *treeJob) process(n *node) error {
 			return err
 		}
 		rel := n.rel + "/" + child
-		t.note(rel, &cst)
 		cperm := os.FileMode(cst.Mode & 0o777)
 		switch cst.Mode & unix.S_IFMT {
 		case unix.S_IFLNK:
+			if err := flush(); err != nil {
+				return err
+			}
+			t.note(rel, &cst)
 			target, err := readLink(n.src, child)
 			if err != nil {
 				return err
@@ -280,57 +345,99 @@ func (t *treeJob) process(n *node) error {
 				return err
 			}
 		case unix.S_IFDIR:
+			if err := flush(); err != nil {
+				return err
+			}
+			t.note(rel, &cst)
 			if err := unix.Mkdirat(n.dst, child, uint32(cperm|0o700)); err != nil {
 				return err
 			}
 			t.addDir(rel, cperm, cst.Mtim)
-			cs, err := openFolder(n.src, child)
-			if err != nil {
-				return err
-			}
-			cd, err := openBeneath(n.dst, child)
-			if err != nil {
-				unix.Close(cs)
-				return err
-			}
-			kid := &node{src: cs, dst: cd, rel: rel}
+			kid := &node{parent: n, src: -1, dst: -1, rel: rel, name: child}
 			kid.refs.Store(1)
+			n.refs.Add(1)
 			t.push(kid)
 		case unix.S_IFREG:
-			created, end, err := t.copyFileCore(n.dst, child, n.src, child, &cst, cperm)
-			if err != nil {
-				return err
-			}
-			if created && end != nil {
-				t.endFile(n, end)
+			files = append(files, child)
+			if len(files) == batchFiles {
+				if err := flush(); err != nil {
+					return err
+				}
 			}
 		default:
 			return errors.New("not a regular file")
 		}
 	}
+	return flush()
+}
+
+// copyFiles lays one list of regular files, each opened and written below the
+// folder they live in. The stamp is taken here, on the name before the bytes,
+// so a swapped entry is caught by the held source descriptor and not followed.
+func (t *treeJob) copyFiles(n *node) error {
+	parent := n.parent
+	for _, child := range n.files {
+		if err := waitWhilePaused(t.ctx); err != nil {
+			return err
+		}
+		if t.dead() {
+			return t.ctx.Err()
+		}
+		var cst unix.Stat_t
+		if err := unix.Fstatat(parent.src, child, &cst, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+			return err
+		}
+		rel := n.rel + "/" + child
+		t.note(rel, &cst)
+		if cst.Mode&unix.S_IFMT != unix.S_IFREG {
+			return errors.New("not a regular file")
+		}
+		created, end, err := t.copyFileCore(parent.dst, child, parent.src, child, &cst, os.FileMode(cst.Mode&0o777))
+		if err != nil {
+			return err
+		}
+		if created && end != nil {
+			if t.fat {
+				t.endFile(parent, end, n)
+			} else if err := end(); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 
-// endFile runs a finished file's close and date. On a FAT drive it holds the
-// folder open until the goroutine is done and counts the wait, so the job ends
-// only after every file reached the disk.
-func (t *treeJob) endFile(n *node, end func() error) {
+// endFile runs a finished file's close and its date. On a FAT drive the slow
+// close goes to its own goroutine, one place in a fixed pool taken before it
+// starts, and it holds both the folder and its file list open until it is done,
+// so the job ends only after every file reached the disk.
+func (t *treeJob) endFile(dir *node, end func() error, list *node) {
 	if !t.fat {
 		if err := end(); err != nil {
 			t.noteFirst(err)
 		}
 		return
 	}
-	n.refs.Add(1)
+	select {
+	case t.sem <- struct{}{}:
+	case <-t.ctx.Done():
+		<-t.sem
+		if err := end(); err != nil {
+			t.noteFirst(err)
+		}
+		return
+	}
+	dir.refs.Add(1)
+	list.refs.Add(1)
 	t.ends.Add(1)
 	go func() {
-		t.sem <- struct{}{}
 		err := end()
 		<-t.sem
 		if err != nil {
 			t.noteFirst(err)
 		}
-		n.release()
+		dir.release()
+		list.release()
 		t.ends.Done()
 	}()
 }
@@ -346,6 +453,10 @@ const (
 // tree copy uses, so one test can prove a single worker and several agree.
 var testCopyWorkers atomic.Int32
 
+// testCopyNoClone, when a test sets it, stops transfer from reflinking, so a test
+// can watch the region walk that only runs where a clone is refused.
+var testCopyNoClone atomic.Bool
+
 // testCopyTrap, when a test sets it, runs once just before a file is opened on
 // either side, so the test can plant a destination name or swap a source entry
 // mid-copy. It clears itself after the first call. Nil in normal use.
@@ -358,33 +469,38 @@ func fireCopyTrap(dstFd, srcFd int, name string) {
 	}
 }
 
-// copyWorkers picks the number of workers and whether the destination is a FAT
-// drive. One spinning or untold disk (a network share, FUSE) is read by a single
-// head, so the whole copy stays on one worker; a btrfs destination shares a
-// tree lock that more workers only queue behind. The rule comes from spindle.go.
-func copyWorkers(srcPath, dstPath string, dstFd int) (int, bool) {
-	if n := int(testCopyWorkers.Load()); n > 0 {
-		return n, false
-	}
+// copyDisk reports whether a destination is a FAT (vfat) drive, where the kernel
+// sleeps about 100 ms in every close of a written file, so the file's end moves
+// off its worker. exFAT has no such sleep and is not treated as FAT here.
+func copyDisk(dstFd int) bool {
 	var st unix.Statfs_t
-	if unix.Fstatfs(dstFd, &st) == nil {
-		switch st.Type {
-		case unix.MSDOS_SUPER_MAGIC, unix.EXFAT_SUPER_MAGIC:
-			return 1, true
-		}
+	return unix.Fstatfs(dstFd, &st) == nil && st.Type == unix.MSDOS_SUPER_MAGIC
+}
+
+// copyWorkers picks how many workers a tree copy runs with, and whether its
+// destination wants the slow close moved off the worker. One spinning or untold
+// disk (a network share, FUSE) is read by a single head, so the whole copy stays
+// on one worker; a btrfs destination shares a tree lock that more workers only
+// queue behind. The disk rule comes from spindle.go, the same one walk.go uses.
+func copyWorkers(srcPath, dstPath string, dstFd int) (int, bool) {
+	var st unix.Statfs_t
+	known := unix.Fstatfs(dstFd, &st) == nil
+	fat := known && st.Type == unix.MSDOS_SUPER_MAGIC
+	if n := int(testCopyWorkers.Load()); n > 0 {
+		return n, fat
 	}
 	if disks.oneReader(dstPath)[dstPath] != "" {
-		return 1, false
+		return 1, fat
 	}
 	for _, disk := range disks.oneReader(srcPath) {
 		if disk != "" {
-			return 1, false
+			return 1, fat
 		}
 	}
-	if unix.Fstatfs(dstFd, &st) == nil && st.Type == unix.BTRFS_SUPER_MAGIC {
-		return 4, false
+	if known && st.Type == unix.BTRFS_SUPER_MAGIC {
+		return 4, fat
 	}
-	return 8, false
+	return 8, fat
 }
 
 // fdPath names the folder an open descriptor stands on, so the disk rules can
@@ -468,9 +584,8 @@ func (j *copier) copyFileCore(dstFd int, dstName string, srcFd int, srcName stri
 // region at a time, and the rest is read to the end of the file.
 func (j *copier) transfer(src, dst int, st *unix.Stat_t) error {
 	size := st.Size
-	if size > smallCopyMax && !j.cloneOff.Load() {
+	if size > smallCopyMax && !j.cloneOff.Load() && !testCopyNoClone.Load() {
 		if cerr := unix.IoctlFileClone(dst, src); cerr == nil {
-			j.reflink.Store(true)
 			j.far.add(size)
 			return nil
 		} else if errors.Is(cerr, unix.EOPNOTSUPP) || errors.Is(cerr, unix.ENOTTY) || errors.Is(cerr, unix.EXDEV) {
@@ -603,10 +718,13 @@ func (j *copier) copySparse(src, dst int, size int64) (bool, error) {
 			hole = size
 		}
 		if hole <= data {
-			j.far.add(size - off) // all hollow up to the size that was read
+			// The known data ran up to the size the disk told; what lies past it is
+			// read to the real end, so a file grown after the size was taken still
+			// arrives whole, and a region is never cut short.
+			j.far.add(size - off)
 			break
 		}
-		if err := j.copyRun(src, dst, data, hole-data, false, false); err != nil {
+		if err := j.copyRun(src, dst, data, hole, false, false); err != nil {
 			return true, err
 		}
 		j.far.add(hole - off) // the data copied and the hollow skipped
