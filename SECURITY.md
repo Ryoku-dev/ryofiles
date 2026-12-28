@@ -299,6 +299,7 @@ unmount or switch off another.
 Proof: `go test -run 'Device' ./backend` (`TestDeviceIDHoldsFilesystemAndDrive`,
 `TestDeviceActionsRefuseAnotherDrive`, `TestEjectDeviceStopsWhenTheDriveIsSwapped`) and
 `tests/device-mount.sh`, where another stick comes while the question is open.
+
 ### 2026-12-28, a copy writes what the file really holds
 
 `copytree.go` copies a folder through held descriptors on both sides, several files at

@@ -189,9 +189,6 @@ func (j *copier) runTree(top *node, workers int, fat bool) error {
 	return err
 }
 
-// work drains the stack until the whole tree is laid out. A folder is counted in
-// live before it is opened and released after it is done, so the workers stop on
-// their own. Each worker keeps one scratch buffer for the life of the job.
 func (t *treeJob) run(top *node, workers int) error {
 	t.stack = []*node{top}
 	t.live = 1
@@ -205,6 +202,9 @@ func (t *treeJob) run(top *node, workers int) error {
 	return t.err
 }
 
+// work drains the stack until the whole tree is laid out. A node is counted in
+// live before it is opened and released after it is done, so the workers stop on
+// their own. Each worker keeps one scratch buffer for the life of the job.
 func (t *treeJob) work(wg *sync.WaitGroup) {
 	defer wg.Done()
 	var scratch []byte // one buffer per worker, kept for the whole job
@@ -426,7 +426,6 @@ func (t *treeJob) endFile(dir *node, end func() error, list *node) {
 	select {
 	case t.sem <- struct{}{}:
 	case <-t.ctx.Done():
-		<-t.sem
 		if err := end(); err != nil {
 			t.noteFirst(err)
 		}
@@ -608,10 +607,8 @@ func (j *copier) copyFileCore(dstFd int, dstName string, srcFd int, srcName stri
 	return true, written, end, nil
 }
 
-// transfer moves the bytes. Order matters: one reflink shares a whole file, holes
-// included, so a sparse image on btrfs stays one clone instead of being laid out
-// extent by extent. Where a reflink is refused, a file with holes is copied a
-// region at a time, and the rest is read to the end of the file.
+// transfer moves the bytes and says how long the copy came to. A clone is asked
+// for first, then the holes are kept, then the rest is read to its real end.
 func (j *copier) transfer(src, dst int, st *unix.Stat_t, buf *[]byte) (int64, error) {
 	size := st.Size
 	// One reflink shares a whole file, holes included, so a sparse image stays one
@@ -641,10 +638,6 @@ func (j *copier) transfer(src, dst int, st *unix.Stat_t, buf *[]byte) (int64, er
 			// The size was a hint. What grew past it still belongs to the file.
 			return j.copyStream(src, dst, size, buf, true)
 		}
-		if err := j.copyRun(src, dst, 0, size, true, buf); err != nil {
-			return 0, err
-		}
-		return size, nil
 	}
 	// A small file is read straight into the worker's buffer and written back: no
 	// copy_file_range, and one more read at the spot says where the file ends.

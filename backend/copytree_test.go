@@ -807,6 +807,31 @@ func TestCopyTreeFatEndsDelayed(t *testing.T) {
 	})
 }
 
+// A stop that comes while files wait for their slow close must end the job, not
+// leave it waiting for a place nobody gives back.
+func TestCopyTreeFatStopsAtOnce(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manyFiles(t, src, 1500, 200)
+	for i := range 40 {
+		ctx, cancel := context.WithCancel(context.Background())
+		time.AfterFunc(time.Duration(i)*200*time.Microsecond, cancel)
+		done := make(chan error, 1)
+		go func() {
+			_, err := copyTreeCtx(t, ctx, src, dir, "copied"+strconv.Itoa(i), 8, true)
+			done <- err
+		}()
+		select {
+		case <-done:
+		case <-time.After(20 * time.Second):
+			t.Fatal("a stopped copy never came back")
+		}
+	}
+}
+
 // A tree copy stopped by the pause gate must grow nothing while it is held, then
 // finish whole when it is let go, and every worker stops and starts as one job.
 func TestCopyTreePauseHoldsWhole(t *testing.T) {
