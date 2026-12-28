@@ -560,6 +560,64 @@ verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, i
                 compare(deep.fills.length, 0, "and no turns are started for it");
                 view.fillingChanged.disconnect(fill);
                 view.room = room;
+
+                // a tab lands like a folder: the panel is told once, and the rows
+                // come in turns, already there for the pointer and the keys
+                console.log("BIGFOLDER tabs");
+                const wide = main.Window.window.width, preview = Config.showPreview;
+                main.Window.window.width = 1300;
+                Config.setShowPreview(true);
+                tryVerify(() => !main.isCompact, 3000);
+                const beside = findChild(main, "previewPane");
+                const first = main.activeTabId;
+                main.selectShown(main.shownFiles[2]);
+                const mine = main.shownFiles[2].path;
+                const second_ = main.newTab(forty);
+                tryVerify(() => main.currentPath === forty && rows.count === 40, 5000);
+                main.selectShown(main.shownFiles[4]);
+                const theirs = main.shownFiles[4].path;
+                wait(200);
+                compare(beside.path, theirs);
+                const heard = [];
+                // facts that come later set the same entry again, so each word counts once
+                const hear = word => { if (!heard.includes(word)) heard.push(word); };
+                const onPath = () => hear("path " + beside.path);
+                const onEntry = () => hear("entry " + (beside.entry ? beside.entry.path : ""));
+                beside.pathChanged.connect(onPath);
+                beside.entryChanged.connect(onEntry);
+                view.room = 0;
+                deep.filler = turns;
+                main.selectTab(first);
+                // in the tick of the change: the choice is the tab's, the panel not yet told
+                compare(main.selectedPaths.join(), mine);
+                compare(heard.length, 0, "the panel is not told in the middle of the change: " + heard.join());
+                wait(150);
+                compare(heard.sort().join(), ["entry " + mine, "path " + mine].join(), "told once, of the tab that is open");
+                verify(view._waiting.length > 5 && view.filling, "the rows of the other folder come in turns");
+                const next = rows.itemAtIndex(3);
+                verify(!next.drawn);
+                keyClick(Qt.Key_Down);
+                compare(main.selectedPaths.join(), next.modelData.path, "Down before a row is drawn");
+                const tapped = rows.itemAtIndex(5);
+                verify(!tapped.drawn);
+                mouseClick(tapped, 40, view.rowHeight / 2);
+                compare(main.selectedPaths.join(), tapped.modelData.path, "and so does a click");
+                drawAll();
+                heard.length = 0;
+                main.selectTab(second_);
+                wait(150);
+                compare(heard.sort().join(), ["entry " + theirs, "path " + theirs].join(), "and once on the way back");
+                beside.pathChanged.disconnect(onPath);
+                beside.entryChanged.disconnect(onEntry);
+                drawAll();
+                main.closeTab(second_);
+                wait(150);
+                deep.filler = null;
+                view.room = room;
+                main.clearSelection();
+                Config.setShowPreview(preview);
+                main.Window.window.width = wide;
+                wait(150);
                 // 8. the panel beside the files is told once for a landing, and it
                 // never speaks of one folder with the name of another.
                 main.chooseLayout(Config.tilesLayout);

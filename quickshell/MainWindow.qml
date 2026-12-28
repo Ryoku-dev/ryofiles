@@ -1340,6 +1340,9 @@ DesignScope {
     }
 
     function _loadTab(tab) {
+        window._heldLanding(tab.path !== window.currentPath, () => window._openTab(tab));
+    }
+    function _openTab(tab) {
         window.asking = false;
         window._stopSearchDebounce();
         findBar.closeFilterPopup();
@@ -1364,6 +1367,8 @@ DesignScope {
         // does not see the previous tab's results against the new selection.
         window.selectedPaths = (tab.selectedPaths || []).slice();
         window.selectionAnchor = tab.selectionAnchor || "";
+        // the arrows go on from this tab's choice, not from the other's
+        window.cursorPath = window.selectedPaths.length === 1 ? window.selectedPaths[0] : window.selectionAnchor;
         window._switchingTab = false;
         stage.land();
         if (!window.searchBarOpen && findBar.searchField.activeFocus)
@@ -3466,14 +3471,19 @@ DesignScope {
         property var go: null
         onTriggered: { later.running = false; later.go(); }
     }
-    function _showListing(ownerId, id, path, entries, stamp, prepared) {
+    // another: the sheet shows another folder, whose rows come in turns
+    function _heldLanding(another, land) {
         window.paneHeld = true;
-        if (window.detailsView && ownerId === window.activeTabId && path !== window.currentPath && window._tabListingPending[ownerId] === id) fileDetails.land();
-        try { window._listed(ownerId, id, path, entries, stamp, prepared); }
+        if (another && window.detailsView) fileDetails.land();
+        try { land(); }
         finally {
             paneTurn.running = false;
             paneTurn.running = true;
         }
+    }
+    function _showListing(ownerId, id, path, entries, stamp, prepared) {
+        window._heldLanding(ownerId === window.activeTabId && path !== window.currentPath && window._tabListingPending[ownerId] === id,
+            () => window._listed(ownerId, id, path, entries, stamp, prepared));
     }
 
     function _listed(ownerId, id, path, entries, stamp, prepared) {
