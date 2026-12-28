@@ -231,6 +231,16 @@ ShellRoot {
                 keyClick(Qt.Key_Escape);
                 wait(300);
 
+
+                step("a file that comes back to a taken name says which one it has now, and keeps it in the way on");
+                main.operationHistory = ({ undo: [{ kind: "trash", items: [{ from: main.homePath + "/Documents/a.txt", to: "/t/files/a.txt" }] }], redo: [] });
+                const sent = Object.keys(Backend._pending);
+                main.undo();
+                const restore = Object.keys(Backend._pending).find(id => !sent.includes(id));
+                Backend._dispatch(JSON.stringify({ id: Number(restore), ok: true, result: main.homePath + "/Documents/a (1).txt" }));
+                tryCompare(main, "notice", "Restored 1 item; Renamed to a (1).txt");
+                compare(main.operationHistory.redo[0].items[0].from, main.homePath + "/Documents/a (1).txt");
+
                 console.log("Seen passed");
                 Qt.quit();
             }

@@ -1631,6 +1631,12 @@ DesignScope {
             window.pumpConflicts();
     }
 
+    function restoredWords(back) {
+        const words = back.length === 1 ? I18n.tr("Restored 1 item") : I18n.tr("Restored %1 items").arg(back.length);
+        const other = back.filter(item => item.was && Files.basename(item.was) !== Files.basename(item.is));
+        return !other.length ? words : I18n.tr("%1; %2").arg(words).arg(other.length === 1
+            ? I18n.tr("Renamed to %1").arg(Files.basename(other[0].is)) : I18n.tr("Renamed %1 items").arg(other.length));
+    }
     function lossTold(words) { return I18n.tr("%1; %2").arg(words).arg(I18n.tr("tags and notes were not kept, this drive cannot hold them")); }
 
     function runOperations(command, requests, success, onSuccess, recordHistory = true) {
@@ -1798,7 +1804,7 @@ DesignScope {
                 shown = window.lossTold(shown);
                 failed = window.lossTold(failed || I18n.tr("Operation failed"));
             }
-            window.finishOperation(ok, failed, shown, ok && (stopped || skipped > 0 || notesLost));
+            window.finishOperation(ok, failed, typeof shown === "function" ? shown(recorded) : shown, ok && (stopped || skipped > 0 || notesLost));
             window._keepWords = ok && notesLost;
             // What just landed in this folder is what you want to act on next.
             if (ok && !window.searchActive && ["copy", "move", "link", "extract", "compress"].includes(command))
@@ -1972,6 +1978,10 @@ DesignScope {
                 // keep the endpoint current for the next undo/redo.
                 if (plan.kind === "trash" && direction === "redo") itemTo = result;
                 else if (plan.kind === "restore" && direction === "undo") itemFrom = result;
+            } else if (plan.command === "restoreTrashItem" && typeof result === "string" && result) {
+                // its name may have been taken, and it has another one now
+                if (plan.kind === "trash") itemFrom = result;
+                else itemTo = result;
             }
             items = [{ from: itemFrom, to: itemTo, across: !!step.across }];
         }
@@ -2005,6 +2015,7 @@ DesignScope {
         const taskId = tracked ? window.startTask(command, window.operationLabel(command), plan.steps.length) : 0;
         const succeeded = [];
         const pruned = [];
+        const back = [];
         let completed = 0;
         let notesLost = false;
         // how far each step is that runs now: over two disks one can take minutes
@@ -2017,6 +2028,7 @@ DesignScope {
                     completed++;
                     if (lost) notesLost = true;
                     succeeded.push(...window._stepDone(plan, direction, step, result, pruned));
+                    if (command === "restoreTrashItem" && result) back.push({ was: step.dest, is: result });
                 }
                 running.delete(step);
                 share();
@@ -2045,9 +2057,7 @@ DesignScope {
                     } else if (plan.kind === "trash" || plan.kind === "restore") {
                         const restoring = (plan.kind === "trash") === (direction === "undo");
                         if (restoring) {
-                            success = succeeded.length === 1
-                                ? I18n.tr("Restored 1 item")
-                                : I18n.tr("Restored %1 items").arg(succeeded.length);
+                            success = window.restoredWords(back);
                         } else {
                             success = succeeded.length === 1
                                 ? I18n.tr("Moved 1 item to trash")
@@ -3159,10 +3169,14 @@ DesignScope {
         }
         if (kind === "restore") {
             if (!paths.length) return;
-            const success = paths.length === 1
-                ? I18n.tr("Restored 1 item")
-                : I18n.tr("Restored %1 items").arg(paths.length);
-            window.runOperations("restoreTrashItem", window.pathFields(paths), success, null);
+            // where they came from, so a file that gets another name is told
+            const restore = stats => {
+                const was = {};
+                stats.forEach(stat => was[stat.path] = stat.originalPath);
+                window.runOperations("restoreTrashItem", window.pathFields(paths, { conflict: "keep-both" }),
+                    done => window.restoredWords(done.map(item => ({ was: was[item.from], is: item.to }))), null);
+            };
+            Backend.stat(paths, restore, () => restore([]));
             return;
         }
         if (kind === "recipes") {

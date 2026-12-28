@@ -273,7 +273,8 @@ function stepsFor(entry, direction) {
                 to: item.to,
                 source: source,
                 dest: dest,
-                fields: { path: restoring ? trashPath : originalPath }
+                // where its name was taken meanwhile it comes back beside that one
+                fields: restoring ? { path: trashPath, conflict: "keep-both" } : { path: originalPath }
             });
         }
     }

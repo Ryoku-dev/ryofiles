@@ -119,7 +119,7 @@ let trashState = History.push(History.make(), {
 assert.equal(History.peekUndo(trashState).kind, "trash");
 const undoTrash = History.stepsFor(History.peekUndo(trashState), "undo");
 assert.equal(undoTrash.command, "restoreTrashItem");
-assert.deepEqual(undoTrash.steps[0].fields, { path: "/home/.local/share/Trash/files/a.txt" });
+assert.deepEqual(undoTrash.steps[0].fields, { path: "/home/.local/share/Trash/files/a.txt", conflict: "keep-both" });
 trashState = History.applyResult(trashState, "undo", undoTrash.steps);
 assert.equal(History.peekRedo(trashState).kind, "trash");
 const redoTrash = History.stepsFor(History.peekRedo(trashState), "redo");
@@ -140,7 +140,7 @@ restoreState = History.applyResult(restoreState, "undo", undoRestore.steps);
 assert.equal(History.peekRedo(restoreState).kind, "restore");
 const redoRestore = History.stepsFor(History.peekRedo(restoreState), "redo");
 assert.equal(redoRestore.command, "restoreTrashItem");
-assert.deepEqual(redoRestore.steps[0].fields, { path: "/home/.local/share/Trash/files/a.txt" });
+assert.deepEqual(redoRestore.steps[0].fields, { path: "/home/.local/share/Trash/files/a.txt", conflict: "keep-both" });
 
 // Create is undone by trashing the created item and redone with its command.
 let createState = History.push(History.make(), {
