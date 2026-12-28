@@ -640,6 +640,57 @@ func TestPauseOverTheWire(t *testing.T) {
 	sameTree(t, source, filepath.Join(target, "from"))
 }
 
+// A paused job hands its seat back, and several loops of one job waking from
+// the pause together must take it again once, not once each. A place taken and
+// never handed back is a seat of the long pool lost for good.
+func TestSeatSurvivesWakingTogether(t *testing.T) {
+	// The pool stands roomy, so a seat that over-claims is counted rather than
+	// left waiting on a full channel.
+	pool := make(chan struct{}, 1024)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ctx = withPause(ctx)
+	gate := pauseOf(ctx)
+	gate.seat = &seat{sem: pool}
+	gate.set(true) // every loop waits at the gate before the first wake
+
+	arrived := make(chan struct{}, 8)
+	release := make(chan struct{})
+	var wg sync.WaitGroup
+	for range 8 { // the loops of one job, all parked at the gate
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				if waitWhilePaused(ctx) != nil {
+					return
+				}
+				arrived <- struct{}{}
+				<-release
+			}
+		}()
+	}
+	// The racing window between reading a free seat and claiming it is a few
+	// instructions wide, so one wake trips it only now and then; repeats until a
+	// lost place cannot hide in the noise, and each lost place stays lost.
+	for range 8000 {
+		gate.set(false) // one change wakes all eight at once: each asks for a seat
+		for range 8 {
+			<-arrived
+		}
+		gate.set(true) // pause again, so the loops hand the seat back
+		for range 8 {
+			release <- struct{}{}
+		}
+	}
+	gate.seat.drop() // the place a still-held seat owns goes back
+	cancel()         // wake the loops so they leave the gate
+	wg.Wait()
+	if left := len(pool); left != 0 {
+		t.Fatalf("%d places of the pool were lost for good", left)
+	}
+}
+
 // Paused before it began, a replace has not yet taken the old file away.
 func TestPausedReplaceLeavesTheOldOne(t *testing.T) {
 	dir := t.TempDir()

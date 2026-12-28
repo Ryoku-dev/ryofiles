@@ -49,17 +49,18 @@ func (s *seat) take(ctx context.Context) bool {
 	if s == nil {
 		return true
 	}
+	// The lock is held across the send, so one goroutine claims the place while
+	// the others wait for its outcome or for their context. Letting go first
+	// allowed two loops of one job waking from a pause to each take a place and
+	// then hand back only one, so a place of the pool was lost for good.
 	s.mu.Lock()
-	held := s.held
-	s.mu.Unlock()
-	if held {
+	defer s.mu.Unlock()
+	if s.held {
 		return true
 	}
 	select {
 	case s.sem <- struct{}{}:
-		s.mu.Lock()
 		s.held = true
-		s.mu.Unlock()
 		return true
 	case <-ctx.Done():
 		return false
