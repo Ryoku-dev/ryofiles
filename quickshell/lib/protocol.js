@@ -535,7 +535,7 @@ function validateClipboardResult(result) {
 // 4 MiB byte limit without needing a Web API like TextEncoder in QML.
 var maxRequestCodeUnits = 1000000;
 // The same number as apiVersion in backend/model.go: raise both together.
-var apiVersion = 8;
+var apiVersion = 9;
 // Metadata is asked for in small batches, so visible rows never wait for all.
 var statBatchCodeUnits = 16000;
 var codes = { requestTooLarge: "request_too_large", unknownCommand: "unknown_command", changed: "changed", password: "password", noFolder: "no_folder", cancelled: "cancelled" };
@@ -594,12 +594,36 @@ var kinds = {
     clearClipboard: "clearClipboard",
     jobAsk: "jobAsk",
     jobView: "jobView",
+    appsFor: "appsFor",
     operation: "operation",
     ping: "ping",
     cancel: "cancel",
     pause: "pause",
     resume: "resume"
 };
+
+// the limits are the ones in backend/openwith.go
+var maxAppsForRows = 20;
+var maxAppIdChars = 255;
+var maxAppNameChars = 4096;
+var maxAppIconChars = 512;
+
+function validateAppsForResult(result) {
+    if (!result || !Array.isArray(result.apps)) return null;
+    const out = [];
+    for (const item of result.apps) {
+        if (!item || typeof item.id !== "string" || !item.id.endsWith(".desktop")
+            || item.id.indexOf("/") >= 0 || item.id.length > maxAppIdChars
+            || item.id.charAt(0) === ".") return null;
+        if (typeof item.name !== "string" || item.name === ""
+            || item.name.length > maxAppNameChars) return null;
+        const icon = typeof item.icon === "string" ? item.icon : "";
+        if (icon.length > maxAppIconChars) return null;
+        out.push({ id: item.id, name: item.name, icon: icon });
+        if (out.length >= maxAppsForRows) break;
+    }
+    return out;
+}
 
 // What the backend speaks. One from before the number existed sends none.
 function validatePingResult(result) {
@@ -642,6 +666,7 @@ function validatorFor(kind) {
     if (kind === kinds.shapes) return validateShapesResult;
     if (kind === kinds.overview) return validateOverviewResult;
     if (kind === kinds.devices) return validateDevicesResult;
+    if (kind === kinds.appsFor) return validateAppsForResult;
     if (kind === kinds.mountDevice || kind === kinds.unmountDevice || kind === kinds.ejectDevice) return validateDeviceActionResult;
     if (kind === kinds.setClipboard) return validateClipboardStateResult;
     if (kind === kinds.getClipboard) return validateClipboardResult;
@@ -685,6 +710,7 @@ if (typeof module !== "undefined" && module.exports) {
         validateShapesResult: validateShapesResult,
         validateOverviewResult: validateOverviewResult,
         validateDevicesResult: validateDevicesResult,
+        validateAppsForResult: validateAppsForResult,
         validateDeviceActionResult: validateDeviceActionResult,
         validatePermissionsResult: validatePermissionsResult,
         validateClipboardStateResult: validateClipboardStateResult,

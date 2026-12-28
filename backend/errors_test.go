@@ -121,6 +121,7 @@ func TestErrorMessageContract(t *testing.T) {
 		msgTooManyPaths:         "too many paths",
 		msgNoApp:                "No app could open this file",
 		msgUnsafeDesktop:        "Open desktop entries as text",
+		msgOpenWithFailed:       "This app could not be opened",
 		msgCancelled:            "request cancelled",
 		msgBusy:                 "too many requests",
 		msgUnknownCommand:       "unknown command",

@@ -22,6 +22,8 @@ FocusScope {
     property string undoLabel: I18n.tr("Undo")
     property string redoLabel: I18n.tr("Redo")
     property Item submenu: null
+    property Item sideMenu: null
+    readonly property bool appsWait: !!sideMenu && sideMenu.blocked === true
     property int selectionCount: 0
     property bool atTrash: false
     property bool canRestore: false
@@ -115,6 +117,11 @@ FocusScope {
             list.push({ divider: true });
         }
         list.push({ label: I18n.tr("Open"), action: "open" });
+        if (!fileMenu.isFolder && !fileMenu.atTrash)
+            list.push({
+                label: I18n.tr("Open With"), action: "openWith", submenu: true,
+                panel: fileMenu.sideMenu, disabled: fileMenu.appsWait
+            });
         if (fileMenu.isFolder)
             list.push({ label: I18n.tr("Open in New Tab"), action: "openInNewTab" }, { label: I18n.tr("Open Beside"), action: "openBeside" }, { label: I18n.tr("What Fills It"), action: "space" });
         if (fileMenu.isArchive && !fileMenu.atTrash)
@@ -171,7 +178,12 @@ FocusScope {
 
     function containsPress(source, x, y) {
         if (!visible) return false;
-        return contains(mapFromItem(source, x, y)) || (!!submenu && submenu.containsPress(source, x, y));
+        return contains(mapFromItem(source, x, y)) || (!!submenu && submenu.containsPress(source, x, y))
+            || (!!sideMenu && sideMenu.containsPress(source, x, y));
+    }
+
+    function panel(index) {
+        return items[index]?.panel || submenu;
     }
 
     function focusRow(index) {
@@ -214,8 +226,8 @@ FocusScope {
             entry.toggle(index);
             return;
         }
-        if (entry?.submenu && submenu) {
-            submenu.openFor(menuRows.itemAt(index), true);
+        if (entry?.submenu && panel(index) && !entry.disabled) {
+            panel(index).openFor(menuRows.itemAt(index), true);
             return;
         }
         if (entry && entry.action && !entry.disabled)
@@ -237,8 +249,9 @@ FocusScope {
     Keys.onUpPressed: moveFocus(-1)
     Keys.onDownPressed: moveFocus(1)
     Keys.onPressed: event => {
-        if (submenu && items[focusedIndex]?.submenu
-                && event.key === (submenu.opensLeft ? Qt.Key_Left : Qt.Key_Right)) {
+        const side = panel(focusedIndex);
+        if (side && items[focusedIndex]?.submenu
+                && event.key === (side.opensLeft ? Qt.Key_Left : Qt.Key_Right)) {
             trigger(focusedIndex);
             event.accepted = true;
         } else if (event.key === Qt.Key_Home) {
@@ -258,6 +271,7 @@ FocusScope {
     onVisibleChanged: {
         if (!visible) {
             if (submenu) submenu.visible = false;
+            if (sideMenu) sideMenu.visible = false;
             viewport.contentY = 0;
             // A hidden child scope must not take the next menu's keystrokes.
             focusedIndex = -1;
@@ -326,7 +340,7 @@ FocusScope {
                 readonly property bool divider: !!modelData.divider
                 readonly property bool danger: !!modelData.danger
                 readonly property bool disabled: !!modelData.disabled
-                readonly property bool expanded: !!modelData.submenu && !!fileMenu.submenu?.visible
+                readonly property bool expanded: !!modelData.submenu && !!fileMenu.panel(index)?.visible
                 property bool hovered: false
                 property bool pressed: false
                 property bool keyboardFocus: false
@@ -407,15 +421,30 @@ FocusScope {
                         id: icon
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
-                        name: row.modelData.glyph || ""
+                        name: row.modelData.glyph || (mark.art === "" ? row.modelData.fallback || "" : "")
                         visible: name !== ""
                         size: Tone.menuIcon
                         ink: row.disabled ? Lithic.fg3
                             : row.danger ? Lithic.jasper : Lithic.fg2
                     }
+                    Image {
+                        id: mark
+                        readonly property string art: Icons.path(row.modelData.icon || "", "")
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: art !== "" && !icon.visible
+                        source: art
+                        sourceSize.width: Tone.menuIcon * 2
+                        sourceSize.height: Tone.menuIcon * 2
+                        width: Tone.menuIcon
+                        height: Tone.menuIcon
+                        fillMode: Image.PreserveAspectFit
+                        asynchronous: true
+                    }
                     Label {
                         anchors.left: parent.left
-                        anchors.leftMargin: icon.visible ? icon.width + Tone.menuGap : 0
+                        anchors.leftMargin: icon.visible || mark.visible
+                            ? Tone.menuIcon + Tone.menuGap : 0
                         anchors.right: parent.right
                         anchors.rightMargin: arrow.visible ? arrow.width + Tone.menuGap
                             : suffix.visible ? suffix.width + Tone.menuGap : 0
@@ -431,7 +460,7 @@ FocusScope {
                         visible: !!row.modelData.submenu
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        name: fileMenu.submenu?.opensLeft ? "chevron_left" : "chevron_right"
+                        name: fileMenu.panel(row.index)?.opensLeft ? "chevron_left" : "chevron_right"
                         size: Tone.menuIcon
                         ink: Lithic.fg2
                     }
@@ -459,8 +488,10 @@ FocusScope {
                     onContainsMouseChanged: row.hovered = containsMouse
                     // Opening a menu under a stationary cursor must not
                     // dismiss a submenu the keyboard just entered.
-                    onPositionChanged: if (containsMouse && fileMenu.submenu)
-                        fileMenu.submenu.hoverRow(row)
+                    onPositionChanged: {
+                        const side = fileMenu.panel(row.index);
+                        if (containsMouse && side) side.hoverRow(row)
+                    }
                     onPressedChanged: {
                         row.pressed = pressed;
                         if (pressed)

@@ -104,6 +104,12 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 	case "open":
 		apiErr := openEntry(ctx, req.Path)
 		return struct{}{}, apiErr
+	case "appsFor":
+		apps, apiErr := openWithApps(ctx, req.Path)
+		return openWithAnswer{Apps: apps}, apiErr
+	case "openWith":
+		apiErr := openWithFile(ctx, req.Path, req.Name)
+		return struct{}{}, apiErr
 	case "setWallpaper":
 		apiErr := setWallpaper(ctx, req.Path)
 		return struct{}{}, apiErr

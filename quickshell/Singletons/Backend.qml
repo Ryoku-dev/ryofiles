@@ -272,6 +272,11 @@ Singleton {
             { callback: callback, onFailure: onFailure });
     }
 
+    // the apps for one file, the usual one first
+    function appsFor(path, callback, onFailure) {
+        return backend._send(Protocol.kinds.appsFor, { path: path }, { callback: callback, onFailure: onFailure });
+    }
+
     // The start of a text file, in coloured pieces. lines is the most to answer
     // with; 0 asks for all the backend is willing to read.
     // A file that keeps a key or a password answers as "secret", without its

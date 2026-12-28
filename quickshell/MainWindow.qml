@@ -5308,6 +5308,16 @@ DesignScope {
                     host: fileMenu
                     onChosen: (command, extension) => window.startOperation(command, fileMenu.filePath, extension)
                 }
+                sideMenu: OpenWithMenu {
+                    id: openWithMenu
+                    host: fileMenu
+                    onChosen: id => {
+                        fileMenu.visible = false;
+                        Backend.operation("openWith", { path: fileMenu.filePath, name: id }, (ok, code, message) => {
+                            window.setNotice(ok ? "" : I18n.tr(message), !ok);
+                        });
+                    }
+                }
             }
         }
     }
@@ -5572,7 +5582,7 @@ DesignScope {
         // held a moment too long, it must not run back through the folders
         autoRepeat: false
         enabled: !viewMenu.visible && !fileDetails.columnsOpen
-            && !dropMenu.visible && !dialogVisible && !createMenu.visible
+            && !dropMenu.visible && !dialogVisible && !createMenu.visible && !openWithMenu.visible
             && !findBar.filterPopupVisible
         onActivated: {
             // a drawn plan is what Escape says no to

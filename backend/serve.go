@@ -45,6 +45,7 @@ func cancelableCommand(cmd string) bool {
 	switch cmd {
 	case commandThumbnail, "mediaInfo", commandReadText, commandShapes, commandPeek,
 		commandOverview, "search", "trash", "emptyTrash", "deleteTrashItem", "restoreTrashItem", "copy", "move", "open",
+		"appsFor", "openWith",
 		"listArchive", "lookInto", "space", "copies", "alike", "extract", "compress", "shrink", "jobUndo", "jobAgain", "gitStatus", "gitBranches", "gitDiff", "gitAdd", "gitDrop", "gitCommit":
 		return true
 	default:

@@ -111,6 +111,7 @@ const (
 	msgNoPaths            = "no paths"
 	msgTooManyPaths       = "too many paths"
 	msgUnsafeDesktop      = "Open desktop entries as text"
+	msgOpenWithFailed     = "This app could not be opened"
 	msgCancelled          = "request cancelled"
 	msgBusy               = "too many requests"
 	msgUnknownCommand     = "unknown command"

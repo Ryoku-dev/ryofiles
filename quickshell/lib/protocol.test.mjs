@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { apiVersion, validatePingResult, validateJobAskResult, validateJobViewResult, parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validatePauseResult, validateResumeResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validateArchiveResult, validateSpaceResult, validateCopiesResult, validateAlikeResult, validateGitStatusResult, validateGitDiffResult, validateGitDoneResult, validateGitBranchesResult, validateLookResult, validateEditTextResult, validateSaveTextResult, validateInkTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
+const { apiVersion, validatePingResult, validateJobAskResult, validateJobViewResult, parseLine, validateListResult, validateSearchResult, validateWatchResult, validateStatResult, validateFolderSizeResult, validateStartPathResult, validateCancelResult, validatePauseResult, validateResumeResult, validateThumbnailResult, validateMediaInfoResult, validateReadTextResult, validateArchiveResult, validateSpaceResult, validateCopiesResult, validateAlikeResult, validateGitStatusResult, validateGitDiffResult, validateGitDoneResult, validateGitBranchesResult, validateLookResult, validateEditTextResult, validateSaveTextResult, validateInkTextResult, validatePeekResult, validateShapesResult, validateOverviewResult, validateDevicesResult, validateDeviceActionResult, validateAppsForResult, validatePermissionsResult, validateClipboardStateResult, validateClipboardResult, kinds, validatorFor, requestFits, maxRequestCodeUnits, isStaleListing, trashLocation } = require("./protocol.js");
 
 function check(name, fn) {
     fn();
@@ -28,7 +28,23 @@ check("a new command raises the number", () => {
         if (kind !== "operation") assert.ok(code.includes('"' + kind + '"'), kind + " is known to the backend");
     const handled = go("handler.go").match(/case ("\w+"(?:, "\w+")*|commandThumbnail)/g).join();
     // Changed on purpose? Raise apiVersion on both sides, then write the new pair here.
-    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "8 0a9dfc494d44");
+    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "9 6215b00441ea");
+});
+
+check("validates the apps this machine has for a file", () => {
+    const apps = [{ id: "first.desktop", name: "First App", icon: "/a/paint.png" }];
+    assert.deepEqual(validateAppsForResult({ apps }), apps);
+    assert.deepEqual(validateAppsForResult({ apps: [{ id: "a.desktop", name: "A", icon: 4 }] }),
+        [{ id: "a.desktop", name: "A", icon: "" }], "an icon that is not words is none");
+    assert.deepEqual(validateAppsForResult({ apps: [] }), [], "no app is an empty list, not a failure");
+    assert.equal(validateAppsForResult(null), null);
+    assert.equal(validateAppsForResult({}), null);
+    for (const bad of [{ id: "first", name: "A" }, { id: "/usr/share/applications/first.desktop", name: "A" },
+        { id: "../first.desktop", name: "A" }, { id: ".hidden.desktop", name: "A" },
+        { id: "a".repeat(251) + ".desktop", name: "A" }, { id: "first.desktop", name: "" },
+        { id: "first.desktop", name: "A".repeat(4097) }, { id: "first.desktop", name: "A", icon: "i".repeat(513) }])
+        assert.equal(validateAppsForResult({ apps: [bad] }), null, JSON.stringify(bad).slice(0, 60));
+    assert.equal(validatorFor(kinds.appsFor), validateAppsForResult);
 });
 
 check("validates the ask button's answers and a plan to draw", () => {
