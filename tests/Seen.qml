@@ -53,6 +53,7 @@ ShellRoot {
                 step("every row of the menu has its sign's room, and the panel's says when there is no room for it");
                 const menu = part("viewMenuItems"), row = action => menu.items.find(item => item.menuAction === action);
                 compare(menu.items.filter(item => !item.divider && !item.glyph).map(item => item.label).join(), "");
+                compare(menu.items.find(item => item.label === "View size").shortcut, Config.sizeSummary);
                 verify(row("togglePreview").glyph === "check" && !row("togglePreview").disabled);
                 main.navigate(main.homePath);
                 tryVerify(() => main.overview && row("togglePreview").disabled && row("togglePreview").glyph !== "check");
