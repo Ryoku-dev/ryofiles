@@ -350,6 +350,48 @@ func TestArchiveFaults(t *testing.T) {
 	}
 }
 
+// A list of words or a row of zeros in a .gz is one file, whatever bsdtar takes
+// it for, and a damaged one is still damaged.
+func TestArchiveSingleFile(t *testing.T) {
+	needUnpacker(t)
+	for name, words := range map[string]string{
+		"one": "hello\n", "fruit": "apple\nbanana\ncherry\n", "files": "a type=file\nb type=dir\n", "zeros": strings.Repeat("\x00", 20000),
+	} {
+		dir := t.TempDir()
+		var data bytes.Buffer
+		gz := gzip.NewWriter(&data)
+		_, _ = gz.Write([]byte(words))
+		_ = gz.Close()
+		path := filepath.Join(dir, name+".txt.gz")
+		writeTestFile(t, path, data.String())
+		if list, apiErr := listArchive(t.Context(), path); apiErr != nil || len(list.Entries) != 1 || list.Entries[0].Name != name+".txt" {
+			t.Errorf("%s: list %+v %v", name, list, apiErr)
+		}
+		for _, only := range []string{"", name + ".txt"} {
+			got, apiErr := extractArchive(t.Context(), path, dir, only, "")
+			if out, _ := os.ReadFile(got); apiErr != nil || string(out) != words {
+				t.Errorf("%s %q: %q %v", name, only, got, apiErr)
+			}
+		}
+		writeTestFile(t, path, data.String()[:data.Len()-6])
+		if got, apiErr := extractArchive(t.Context(), path, dir, "", ""); apiErr == nil || apiErr.Message != msgArchiveBroken {
+			t.Errorf("%s cut: %q %v", name, got, apiErr)
+		}
+		noStage(t, dir)
+	}
+	// a tar stays a tar without the word in its name, also one empty file of it
+	dir := t.TempDir()
+	path := filepath.Join(dir, "backup.gz")
+	tarGz(t, path, tar.Header{Name: "full", Typeflag: tar.TypeReg, Mode: 0o644}, tar.Header{Name: "bare/", Typeflag: tar.TypeDir, Mode: 0o755},
+		tar.Header{Name: "link", Linkname: "full", Typeflag: tar.TypeSymlink, Mode: 0o777})
+	if got, apiErr := extractArchive(t.Context(), path, dir, "", ""); apiErr != nil || tree(t, got) != "bare/\nfull=evil\nlink -> full" {
+		t.Error(got, apiErr)
+	}
+	if got, apiErr := extractArchive(t.Context(), path, dir, "bare", ""); apiErr != nil || got != filepath.Join(dir, "bare") {
+		t.Error(got, apiErr)
+	}
+}
+
 // A stop leaves nothing, on the way in and on the way out.
 func TestArchiveStop(t *testing.T) {
 	needUnpacker(t)

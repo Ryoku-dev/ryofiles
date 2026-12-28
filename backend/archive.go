@@ -188,6 +188,19 @@ func unpack(ctx context.Context, tool string, args []string, source, outDir, pas
 // squeezed is a single file that was made smaller, not an archive of files.
 var squeezed = map[string]bool{".gz": true, ".xz": true, ".zst": true, ".bz2": true, ".lz4": true, ".lzma": true}
 
+func noArchive(source string, apiErr *APIError) bool {
+	return apiErr != nil && apiErr.Message == msgArchiveUnknown && squeezed[strings.ToLower(filepath.Ext(source))]
+}
+
+// maybeSingle says that a name like notes.txt.gz promises one squeezed file.
+// bsdtar takes a list of words for a list of files and a row of zeros for an
+// empty archive, so for such a name an archive in which nothing has a size, or
+// that is damaged, is taken as the one file. bsdcat still tells real damage.
+func maybeSingle(source string) bool {
+	ext := filepath.Ext(source)
+	return squeezed[strings.ToLower(ext)] && !strings.EqualFold(filepath.Ext(strings.TrimSuffix(source, ext)), ".tar")
+}
+
 // archiveStem is the name of an archive without the ends that make it one.
 func archiveStem(name string) string {
 	ext := filepath.Ext(name)
@@ -240,7 +253,8 @@ func listArchive(ctx context.Context, path string) (ArchiveResult, *APIError) {
 	apiErr := unpack(ctx, "bsdtar", []string{"-t", "-v", "--numeric-owner", "-f", "-"}, source, "", "", writer)
 	writer.Close()
 	<-read
-	if apiErr != nil && apiErr.Message == msgArchiveUnknown && squeezed[strings.ToLower(filepath.Ext(source))] {
+	broken := apiErr != nil && apiErr.Message == msgArchiveBroken
+	if noArchive(source, apiErr) || maybeSingle(source) && (broken || apiErr == nil && result.Size == 0) {
 		name := archiveStem(filepath.Base(path))
 		return ArchiveResult{Path: path, Files: 1, Size: -1, Entries: []ArchiveEntry{{Name: name, Kind: kindOfName(name), Size: -1}}}, nil
 	}
@@ -343,8 +357,16 @@ func extractArchive(ctx context.Context, archive, target, only, password string)
 		args = append(args, "--", patternSigns.Replace(only))
 	}
 	stem := archiveStem(filepath.Base(archive))
-	apiErr = unpack(ctx, "bsdtar", args, source, out, password, nil)
-	if apiErr != nil && apiErr.Message == msgArchiveUnknown && squeezed[strings.ToLower(filepath.Ext(source))] {
+	single := false
+	if maybeSingle(source) {
+		list, listErr := listArchive(ctx, source)
+		single = listErr == nil && list.Size < 0
+	}
+	if !single {
+		apiErr = unpack(ctx, "bsdtar", args, source, out, password, nil)
+		single = noArchive(source, apiErr)
+	}
+	if single {
 		file, err := root.OpenFile(filepath.Join(stage, stem), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 		if err != nil {
 			return "", classifyOpError(err)

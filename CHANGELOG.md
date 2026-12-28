@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A small list in a .gz, .xz or .bz2 unpacks.** A file with one word in each line was called damaged, and a file of zeros empty.
 - **Ryofiles says when no app could open a file.** It said "Operation failed" before.
 - **Search finds accents in names from a Mac.** A Mac writes é as two signs, so "café" did not find the file. It works both ways now, for names and for words inside files, also in Korean and Japanese.
 - **The kind "Document" finds letters, sheets and books too.** It only found PDFs before.
