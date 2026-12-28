@@ -36,3 +36,4 @@ env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 UMBRIEL_SOCKET=none \
     timeout 60 "${RYOKU_QS:-qs}" -p "$scratch/quickshell" 2>&1 | tee "$scratch/log"
 
 grep -q 'Seen passed' "$scratch/log"
+if grep -E 'TypeError|ReferenceError|Unable to assign|Binding loop' "$scratch/log"; then exit 1; fi

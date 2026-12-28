@@ -39,7 +39,8 @@ Item {
             required property string modelData
             required property int index
             readonly property bool active: headings.table.sortKey === modelData
-            x: headings.edge(I18n.rtl ? index + 1 : index)
+            // a column that is leaving has no place any more
+            x: headings.edge(I18n.rtl ? index + 1 : index) || 0
             width: headings.table.sizes[modelData]
             height: headings.height
             clip: true
