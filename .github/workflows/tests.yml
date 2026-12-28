@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: 2026 Ryofiles contributors
+# SPDX-License-Identifier: GPL-3.0-only
+
+# release.yml gates pull requests on unstable and main and needs write access to publish,
+# so this read-only job tests pushes to unstable-dev. The window's tests/*.sh need
+# Quickshell and stay on a developer machine.
+name: Tests on unstable-dev
+
+on:
+  push:
+    branches: [unstable-dev]
+  workflow_dispatch:
+
+permissions: { contents: read }
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Install the tools the tests use when present
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bubblewrap ffmpeg poppler-utils strace udisks2 libglib2.0-bin \
+            shared-mime-info libarchive-tools ghostscript
+          # Ubuntu 24.04 hides user namespaces, so lift it for this throwaway runner.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      # Each step runs what the earlier ones did, so one failure never hides the rest,
+      # and !cancelled() stops the run when a newer push cancels it. Go's whole text is
+      # the log: -v prints a skip reason and a build error fails no test.
+      - name: Go tests
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          rc=0
+          for mod in backend updater; do
+            echo "::group::$mod"
+            (cd "$mod" && go test -v -count=1 ./... 2>&1 | tee "$RUNNER_TEMP/$mod.log") || rc=1
+            echo "::endgroup::"
+          done
+          exit $rc
+      - name: JavaScript, release helper and icon checks
+        if: ${{ !cancelled() }}
+        run: |
+          rc=0
+          for test in quickshell/lib/*.test.mjs; do
+            node "$test" || rc=1
+          done
+          tests/release.sh || rc=1
+          tests/app-icon.sh || rc=1
+          exit $rc
+      # The lines that say why it is red also cover a package that died before any
+      # test failed: a build error, a panic in TestMain, and the run timeout.
+      - name: Say what passed, failed and every skip
+        if: ${{ !cancelled() }}
+        run: |
+          for mod in backend updater; do
+            log="$RUNNER_TEMP/$mod.log"
+            { printf '## %s\n' "$mod"
+              if [ -s "$log" ]; then
+                count() { grep -c -- "$1" "$log" || true; }
+                echo "pass $(count '--- PASS'), fail $(count '--- FAIL'), skip $(count '--- SKIP'), each subtest counted"
+                grep -E -e '--- FAIL|^FAIL|^panic|build failed' "$log" || true
+                grep -B1 -- '--- SKIP' "$log" || true
+              else
+                echo 'no log: go test did not reach this module'
+              fi; } | tee -a "$GITHUB_STEP_SUMMARY"
+          done

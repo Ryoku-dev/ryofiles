@@ -251,7 +251,9 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
 - Tarball installs still update from Clem's releases, which lack this work,
   and `scripts/release.sh --push` targets that repo. Ryoku users get the
   package the desktop repo pins.
-- CI runs on Clem's branch names, not on `unstable-dev`: run the suites here.
+- `tests.yml` runs the Go, JS, release helper and icon tests on every push to
+  `unstable-dev`. That is 2 of the 49 `tests/*.sh`; the window tests are not in
+  it, run those here.
 
 ## Upstream state, 2026-12-16
 
