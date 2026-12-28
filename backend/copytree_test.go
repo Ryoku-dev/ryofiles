@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -319,6 +320,7 @@ func TestCopyTreeCancelLeavesNothing(t *testing.T) {
 		t.Run(strconv.Itoa(workers)+"worker", func(t *testing.T) {
 			testCopyWorkers.Store(int32(workers))
 			defer testCopyWorkers.Store(0)
+			defer func() { testCopyCount.Store(false); testCopyHold.Store(nil) }()
 			dir := t.TempDir()
 			src := filepath.Join(dir, "src")
 			if err := os.MkdirAll(src, 0o755); err != nil {
@@ -330,17 +332,18 @@ func TestCopyTreeCancelLeavesNothing(t *testing.T) {
 				if err := os.MkdirAll(dst, 0o755); err != nil {
 					t.Fatal(err)
 				}
+				// The copy itself asks for the stop, at a file somewhere on its way: from
+				// outside, a quick disk was through with all of them before it came.
 				ctx, cancel := context.WithCancel(context.Background())
-				done := goCopy(ctx, src, dst, false)
-				// Wait until the copy has made its top folder and begun filling it, so the
-				// cancel lands in the middle rather than before the first step.
-				for range 2000000 {
-					if names, err := os.ReadDir(filepath.Join(dst, "src")); err == nil && len(names) > 0 {
-						break
+				var files atomic.Int32
+				hold := func() {
+					if files.Add(1) == int32(1+i*150) {
+						cancel()
 					}
-					time.Sleep(time.Microsecond)
 				}
-				cancel()
+				testCopyHold.Store(&hold)
+				testCopyCount.Store(true)
+				done := goCopy(ctx, src, dst, false)
 				if got := <-done; got.err == nil {
 					t.Fatal("a cancelled copy reported success")
 				}
