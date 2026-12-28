@@ -62,6 +62,7 @@ type Request struct {
 	Content        string    `json:"content,omitempty"`
 	ShowHidden     bool      `json:"showHidden,omitempty"`
 	Text           string    `json:"text,omitempty"`
+	Entered        bool      `json:"entered,omitempty"`
 	Stamp          string    `json:"stamp,omitempty"`
 	From           int       `json:"from,omitempty"`
 	Longest        int       `json:"longest,omitempty"`

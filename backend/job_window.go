@@ -211,6 +211,10 @@ func noRyoniFor() string {
 // jobAsk opens Oni Helper's bubble about what the window shows.
 func jobAsk(ctx context.Context, req Request) (any, *APIError) {
 	helper, err := exec.LookPath("oni-helper")
+	// who only searched and pressed Enter did not ask for Oni Helper
+	if err != nil && req.Entered {
+		return AskResult{Status: "missing"}, nil
+	}
 	if err != nil {
 		if system := noRyoniFor(); system != "" {
 			return AskResult{Status: "missing", Said: "Ask needs Ryoni, and Ryoni is not available for " + system + " yet."}, nil

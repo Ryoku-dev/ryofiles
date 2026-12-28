@@ -615,6 +615,22 @@ ShellRoot {
                 main.clearSearch();
                 tryVerify(() => !main.searchActive);
 
+                // 11l. Without Oni Helper the button leads to where it is installed from, Enter to nothing
+                Quickshell.execDetached(["rm", Quickshell.env("HOME") + "/../bin/oni-helper"]);
+                wait(300);
+                main.asking = true;
+                searchField.text = "nobody has this name";
+                waitSearch(0);
+                searchBar.firstWanted();
+                wait(500);
+                compare(main.notice, "");
+                Quickshell.execDetached(["sh", "-c", "echo button >> \"$HOME/../opened\""]);
+                wait(200);
+                mouseClick(askOffer);
+                wait(500);
+                main.clearSearch();
+                tryVerify(() => !main.searchActive);
+
                 // 12. Search is unavailable in Trash and says so.
                 main.navigate("trash:");
                 tryVerify(() => main.atTrash);

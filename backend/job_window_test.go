@@ -125,6 +125,13 @@ func TestJobAskWithoutTheHelper(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "ryoku-shell"), []byte("#!/bin/sh\necho \"$*\" > "+said+"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	// Enter after a search is no wish to install anything
+	if result, _ := Handle(Request{Cmd: "jobAsk", Text: "xyzzy", Entered: true}); result != (AskResult{Status: "missing"}) {
+		t.Fatal(result)
+	}
+	if _, err := os.Stat(said); err == nil {
+		t.Fatal("Enter opened the page of Oni Helper")
+	}
 	if result, _ := Handle(Request{Cmd: "jobAsk"}); result != (AskResult{Status: "missing"}) || b.read("said") != "hub open oni-helper\n" {
 		t.Fatal(result, b.read("said"))
 	}

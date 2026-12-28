@@ -35,9 +35,15 @@ cp tests/Case.qml "$scratch/quickshell/"
 # what the bubble is opened with
 mkdir "$scratch/bin"
 printf '#!/bin/sh\necho "$*" >> "%s/asked"; cat >> "%s/asked"; echo >> "%s/asked"\n' "$scratch" "$scratch" "$scratch" > "$scratch/bin/oni-helper"
-chmod +x "$scratch/bin/oni-helper"
+printf '#!/bin/sh\necho "$*" >> "%s/opened"\n' "$scratch" > "$scratch/bin/ryoku-shell"
+chmod +x "$scratch/bin/oni-helper" "$scratch/bin/ryoku-shell"
+# this computer's programs without its own Oni Helper, for the part where there is none
+mkdir "$scratch/tools"
+IFS=: read -ra places <<< "$PATH"
+for place in "${places[@]}"; do cp -sn "$place"/* "$scratch/tools/" 2>/dev/null || true; done
+rm -f "$scratch/tools/oni-helper"
 
-env -i PATH="$scratch/bin:$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
+env -i PATH="$scratch/bin:$scratch/tools" HOME="$scratch/home" LANG=C.UTF-8 \
     XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" \
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software RYOFILES_AUTOUPDATE=0 \
     LITHIC_DESIGN="${LITHIC_DESIGN:-lithic}" LITHIC_MODE="${LITHIC_MODE:-dark}" \
@@ -46,3 +52,5 @@ env -i PATH="$scratch/bin:$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
 grep -q 'Search passed' "$scratch/log"
 [ "$(grep -c '^ask files$' "$scratch/asked")" = 2 ]
 [ "$(grep -c '"question":"what fills this disk"' "$scratch/asked")" = 2 ]
+# only the button opened the page of Oni Helper
+[ "$(grep -v '^icons$' "$scratch/opened")" = "$(printf 'button\nhub open oni-helper')" ]

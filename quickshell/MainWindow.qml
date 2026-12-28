@@ -2307,8 +2307,9 @@ DesignScope {
         };
     }
     // question stands in the bubble's field; the person sends it
-    function ask(question) {
-        Backend.operation("jobAsk", Object.assign({ text: question || "" }, window.askContext()), (ok, code, message, result) => {
+    // entered: by Enter in the find bar, which does nothing where Oni Helper is missing
+    function ask(question, entered) {
+        Backend.operation("jobAsk", Object.assign({ text: question || "", entered: entered === true }, window.askContext()), (ok, code, message, result) => {
             if (!ok) window.setNotice(message, true);
             else if (result && result.said) window.setNotice(result.said, true);
         });
@@ -5250,7 +5251,7 @@ DesignScope {
                 }
                 if (window.searchPending && !window.searchResults.length) window._openFirst = true;
                 else if (window.searchActive && window.searchResults.length) window.openHit(window.searchResults[0]);
-                else if (window.searchActive && window.searchText.trim() !== "") window.ask(window.searchText.trim());
+                else if (window.searchActive && window.searchText.trim() !== "") window.ask(window.searchText.trim(), true);
             }
             onCloseRequested: window.clearSearch()
             onFiltersEdited: filters => {
