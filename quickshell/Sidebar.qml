@@ -597,7 +597,7 @@ Item {
             width: sidebar.width
             height: sidebar.mix(sidebar.bare.height, sidebar.listed.height)
 
-            // The keys of a drive that is gone stay here, where Return does nothing, and go on
+            // The keys of a drive that is gone stay here and do nothing, until an arrow or Tab goes on
             // from where it stood.
             property real gap: 0
             function back(drive, reason) {
@@ -610,8 +610,9 @@ Item {
             }
             Keys.onPressed: event => {
                 const by = { [Qt.Key_Down]: 1, [Qt.Key_Tab]: 1, [Qt.Key_Up]: -1, [Qt.Key_Backtab]: -1 }[event.key];
-                event.accepted = icons.activeFocus && by !== undefined;
-                if (event.accepted) icons.leave(by);
+                // no key may go on to the files: Return would open the one that is chosen there
+                event.accepted = icons.activeFocus;
+                if (event.accepted && by) icons.leave(by);
             }
 
             // the open place, on the one wash that travels

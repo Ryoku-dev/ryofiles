@@ -543,10 +543,16 @@ ShellRoot {
                 main.devices = [];
                 wait(50);
                 compare(at(), "nowhere", "it is pulled out");
+                // the files take no key either, though one of them is chosen
+                const folder = main.currentPath, file = main.shownFiles[0].path;
+                main.selectedPaths = [file];
+                compare(main.selectedPath, file);
                 told.length = 0;
-                keyClick(Qt.Key_Return);
-                keyClick(Qt.Key_Space);
-                compare(told.join(), "", "and nothing opens in its place");
+                for (const key of [Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space, Qt.Key_Backspace, Qt.Key_X, Qt.Key_Menu]) {
+                    keyClick(key);
+                    wait(100);
+                    compare([told.join(), main.currentPath, main.selectedPath, main.drawer, at()].join(" | "), ["", folder, file, "", "nowhere"].join(" | "), "key " + key);
+                }
                 keyClick(Qt.Key_Down);
                 verify(at() !== "nowhere", "the keys go on from there");
                 // keys that are elsewhere stay there

@@ -266,6 +266,7 @@ ShellRoot {
                 }
                 // Two presses at once: what is written is the last one, as the switch says.
                 for (let i = 0; i < 60; i++) {
+                    if (i > 29) settingsWin.askDocuments(i % 2 ? "on" : "off"); // and three
                     settingsWin.askDocuments(i % 2 ? "off" : "on");
                     settingsWin.askDocuments(i % 2 ? "on" : "off");
                     wait(20);
