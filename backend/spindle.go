@@ -4,6 +4,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -12,6 +13,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // A spinning disk answers one read at a time: the head moves for a fraction of a
@@ -163,6 +166,13 @@ func (d *spindles) look(now time.Time) {
 	if data, err := os.ReadFile(mountinfoPath); err == nil {
 		mounts = parseMounts(data)
 		sort.SliceStable(mounts, func(a, b int) bool { return len(mounts[a].point) > len(mounts[b].point) })
+		// btrfs gives each volume a number of its own that no disk answers to
+		for n, one := range mounts {
+			var st unix.Stat_t
+			if strings.HasPrefix(one.device, "0:") && strings.HasPrefix(one.source, "/dev/") && unix.Stat(one.source, &st) == nil {
+				mounts[n].device = fmt.Sprintf("%d:%d", unix.Major(st.Rdev), unix.Minor(st.Rdev))
+			}
+		}
 	}
 	// A drive that is gone leaves its number to the next one, and that disk may not
 	// turn at all, so the answers of the old table go with it.
@@ -170,6 +180,52 @@ func (d *spindles) look(now time.Time) {
 		d.byKey = nil
 	}
 	d.mounts, d.forced = mounts, forced
+}
+
+// oneReader names, for root and for every mount below it, the disk that only one
+// reader at a time may walk, or "" where many may. That is a disk that turns, and
+// one nobody can tell: a network share or a drive behind FUSE.
+func (d *spindles) oneReader(root string) map[string]string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if now := time.Now(); !d.read || now.Sub(d.at) > spindleWaits {
+		d.look(now)
+	}
+	name := func(path string) string {
+		if key := longest(d.forced, path); key != "" {
+			return key
+		}
+		for _, mount := range d.mounts {
+			if within(path, mount.point) {
+				if mount.untold() || d.head(mount.device, false) != nil {
+					return mount.device
+				}
+				return ""
+			}
+		}
+		return ""
+	}
+	out := map[string]string{root: name(root)}
+	for _, mount := range d.mounts {
+		if within(mount.point, root) {
+			out[mount.point] = name(mount.point)
+		}
+	}
+	for _, point := range d.forced {
+		if within(point, root) {
+			out[point] = name(point)
+		}
+	}
+	return out
+}
+
+// untold says that nothing tells what a mount stands on. Memory is no disk at all.
+func (m mountEntry) untold() bool {
+	switch m.kind {
+	case "", "tmpfs", "ramfs", "overlay":
+		return false
+	}
+	return strings.HasPrefix(m.kind, "fuse") || !strings.HasPrefix(m.source, "/dev/")
 }
 
 // head answers the spindle of one key, asking the device the first time it is

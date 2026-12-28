@@ -299,10 +299,12 @@ unmount or switch off another.
 Proof: `go test -run 'Device' ./backend` (`TestDeviceIDHoldsFilesystemAndDrive`,
 `TestDeviceActionsRefuseAnotherDrive`, `TestEjectDeviceStopsWhenTheDriveIsSwapped`) and
 `tests/device-mount.sh`, where another stick comes while the question is open.
+
 ### 2026-12-28, the find walk reads folders at once
 
-`searchFiles` walks through `walkFolders` (`walk.go`): up to eight folders at a time,
-each worker parsing `getdents` records from its own buffer with every length checked
+`searchFiles` walks through `walkFolders` (`walk.go`): up to sixteen folders at a time,
+and one at a time on each disk that turns or that nobody can tell (a network share, a
+drive behind FUSE), wherever it lies below the start (`spindles.oneReader`), each worker parsing `getdents` records from its own buffer with every length checked
 before use, and `DT_UNKNOWN` falling back to `fstatat` with `AT_SYMLINK_NOFOLLOW`.
 Folders still open by path from an `O_NOFOLLOW` descriptor, links are still neither
 followed nor gone into, and a target is asked for only once the link stands in the

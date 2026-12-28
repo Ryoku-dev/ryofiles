@@ -124,7 +124,7 @@ func searchFiles(ctx context.Context, req Request) (SearchResult, *APIError) {
 		free:      make(chan struct{}, searchContentReaders),
 	}
 	f.recent = f.newest && lowerQuery == "" && content == ""
-	workers := walkersFor(actualRoot)
+	workers := walkReaders()
 	f.slots = make([][]byte, workers)
 	f.pace = newFound(ctx, f.list)
 	defer f.pace.stop()

@@ -18,7 +18,7 @@ import (
 
 // walkWorkers is how many folders the walk reads at once. Up to sixteen each
 // one still made a search faster; past that the workers wait for each other. A
-// disk with one head is kept at one by walkersFor.
+// disk that takes one reader gets one, wherever it lies below the start: a lane.
 const walkWorkers = 16
 
 // walkBuffer holds a few hundred directory records. getdents answers with at
@@ -30,15 +30,8 @@ const walkBuffer = 64 << 10
 // then the length, the type, and the name to the end of the record.
 const walkHeader = 19
 
-// walkersFor says how many folders to read at once below path. A disk with one
-// head answers reads one at a time whatever asks, so several workers only make
-// the head move back and forth.
-func walkersFor(path string) int {
-	if spindleFor(path) != nil {
-		return 1
-	}
-	return min(walkWorkers, max(2, runtime.GOMAXPROCS(0)))
-}
+// walkReaders is how many workers a walk gets on this PC.
+func walkReaders() int { return min(walkWorkers, max(2, runtime.GOMAXPROCS(0))) }
 
 // under names a thing inside a folder, and keeps one slash at the top.
 func under(dir, name string) string {
@@ -48,36 +41,87 @@ func under(dir, name string) string {
 	return dir + "/" + name
 }
 
+// lane is the folders of one disk that takes one reader at a time. More of them
+// would only move its head back and forth, and a folder that is opened meanwhile
+// would wait behind them all.
+type lane struct {
+	paths []string
+	busy  bool
+}
+
 // folderStack is the walk's work: paths of folders still to read, the last one
 // pushed taken first. It is over when nothing is left and nobody is reading.
 type folderStack struct {
 	mu      sync.Mutex
 	cond    sync.Cond
-	paths   []string
+	open    lane             // folders any number may read at once
+	lanes   []*lane          // one for each disk that takes one reader
+	starts  map[string]*lane // where a disk begins
 	reading int
 	dead    bool
 }
 
+// newFolderStack looks once where disks begin below root. One that is plugged in
+// during the walk is read like the folder it lies in.
+func newFolderStack(root string) *folderStack {
+	s := &folderStack{starts: map[string]*lane{}}
+	s.cond.L = &s.mu
+	named := map[string]*lane{"": &s.open}
+	for point, disk := range disks.oneReader(root) {
+		if named[disk] == nil {
+			named[disk] = &lane{}
+			s.lanes = append(s.lanes, named[disk])
+		}
+		s.starts[point] = named[disk]
+	}
+	s.push(root, &s.open)
+	return s
+}
+
+// push adds a folder that was found in one of the lane from.
+func (s *folderStack) push(path string, from *lane) {
+	if own := s.starts[path]; own != nil {
+		from = own
+	}
+	from.paths = append(from.paths, path)
+}
+
+// next finds a lane with a folder that may be read now. A slow disk goes first:
+// it has the longest way to go.
+func (s *folderStack) next() *lane {
+	for _, one := range s.lanes {
+		if !one.busy && len(one.paths) > 0 {
+			return one
+		}
+	}
+	if len(s.open.paths) > 0 {
+		return &s.open
+	}
+	return nil
+}
+
 // take waits for a folder to read. The end wakes everyone: an empty stack with
 // nobody reading is the walk being done, and a cancel makes it dead at once.
-func (s *folderStack) take() (string, bool) {
+func (s *folderStack) take() (string, *lane, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for {
 		if s.dead {
-			return "", false
+			return "", nil, false
 		}
-		if n := len(s.paths); n > 0 {
-			last := s.paths[n-1]
-			s.paths[n-1] = ""
-			s.paths = s.paths[:n-1]
+		if from := s.next(); from != nil {
+			n := len(from.paths)
+			last := from.paths[n-1]
+			from.paths[n-1] = ""
+			from.paths = from.paths[:n-1]
+			from.busy = true
 			s.reading++
-			return last, true
+			return last, from, true
 		}
 		if s.reading == 0 {
 			s.dead = true
 			s.cond.Broadcast()
-			return "", false
+			return "", nil, false
 		}
 		s.cond.Wait()
 	}
@@ -86,17 +130,18 @@ func (s *folderStack) take() (string, bool) {
 // giveBack returns the folder just read and adds the ones inside it. Both happen
 // under one lock, or the last reader could end the walk between them with
 // folders still in its hand.
-func (s *folderStack) giveBack(subs []string) {
+func (s *folderStack) giveBack(from *lane, subs []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.reading--
+	from.busy = false
 	if s.dead {
 		return
 	}
 	for i := len(subs) - 1; i >= 0; i-- {
-		s.paths = append(s.paths, subs[i])
+		s.push(subs[i], from)
 	}
-	if s.reading == 0 && len(s.paths) == 0 {
+	if s.reading == 0 && s.next() == nil {
 		s.dead = true
 	}
 	s.cond.Broadcast()
@@ -123,8 +168,7 @@ func walkFolders(ctx context.Context, root string, workers int,
 	walkCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	stack := &folderStack{paths: []string{root}}
-	stack.cond.L = &stack.mu
+	stack := newFolderStack(root)
 	stop := context.AfterFunc(walkCtx, stack.halt)
 	defer stop()
 
@@ -138,7 +182,7 @@ func walkFolders(ctx context.Context, root string, workers int,
 			var buf []byte
 			var subs []string
 			for {
-				dir, ok := stack.take()
+				dir, from, ok := stack.take()
 				if !ok {
 					return
 				}
@@ -147,7 +191,7 @@ func walkFolders(ctx context.Context, root string, workers int,
 				if len(subs) > 1 {
 					sort.Strings(subs)
 				}
-				stack.giveBack(subs)
+				stack.giveBack(from, subs)
 				if err != nil {
 					mark.Lock()
 					if failed == nil {

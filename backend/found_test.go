@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -149,6 +150,24 @@ func TestFoundTellsWhileASearchRuns(t *testing.T) {
 	}
 	if len(parts[len(parts)-1].Entries) < 200 {
 		t.Errorf("the last notice holds %d of 360 names", len(parts[len(parts)-1].Entries))
+	}
+}
+
+// A notice that is being written when the search ends is waited for.
+func TestFoundStopWaitsForTheNoticeUnderWay(t *testing.T) {
+	paceForTest(t, 0, time.Millisecond)
+	begun := make(chan struct{})
+	var over atomic.Bool
+	p := newFound(withFound(context.Background(), func(SearchResult) {
+		close(begun)
+		time.Sleep(50 * time.Millisecond)
+		over.Store(true)
+	}), func() SearchResult { return SearchResult{} })
+	p.grew()
+	<-begun
+	p.stop()
+	if !over.Load() {
+		t.Fatal("stop came back while a notice was still being written")
 	}
 }
 

@@ -325,3 +325,70 @@ func TestWalkFoldersEndsOnACancelFromEach(t *testing.T) {
 		t.Fatalf("%d goroutines left behind by the walk", left)
 	}
 }
+
+// A disk that turns gets one reader wherever it lies below the start, while the
+// rest of the tree is read by many. So does a share nobody can tell.
+func TestWalkFoldersReadsASlowDiskAlone(t *testing.T) {
+	root := t.TempDir()
+	for _, part := range []string{"fast", "turns", "fast/share", "turns/chip"} {
+		for n := range 12 {
+			if err := os.MkdirAll(filepath.Join(root, part, "d"+strconv.Itoa(n), "in"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	table := ""
+	for n, row := range []string{
+		"8:48 / " + root + " rw - ext4 /dev/sdd1 rw",
+		"8:16 / " + root + "/turns rw shared:1 - ext4 /dev/sdb1 rw",
+		"8:48 /chip " + root + "/turns/chip rw - ext4 /dev/sdd1 rw",
+		"0:77 / " + root + "/fast/share rw - fuse.sshfs me@host: rw",
+	} {
+		table += "3" + strconv.Itoa(n) + " 1 " + row + "\n"
+	}
+	oldTable, oldBlock, oldDisks := mountinfoPath, blockRoot, disks
+	t.Cleanup(func() { mountinfoPath, blockRoot, disks = oldTable, oldBlock, oldDisks })
+	mountinfoPath = filepath.Join(t.TempDir(), "mountinfo")
+	if err := os.WriteFile(mountinfoPath, []byte(table), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	blockRoot = slowTree(t)
+	disks = &spindles{slow: rotates}
+
+	for start, wantOpen := range map[string]bool{root: true, root + "/turns": true, root + "/turns/d3": false} {
+		var mu sync.Mutex
+		now, most, seen := map[string]int{}, map[string]int{}, 0
+		err := walkFolders(context.Background(), start, 8, func(_ int, dir string, _ int, _ []byte, _ fs.FileMode) bool {
+			disk := "open"
+			switch {
+			case within(dir, root+"/turns/chip"):
+			case within(dir, root+"/turns"):
+				disk = "turns"
+			case within(dir, root+"/fast/share"):
+				disk = "share"
+			}
+			mu.Lock()
+			seen++
+			now[disk]++
+			most[disk] = max(most[disk], now[disk])
+			mu.Unlock()
+			time.Sleep(2 * time.Millisecond)
+			mu.Lock()
+			now[disk]--
+			mu.Unlock()
+			return true
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if most["turns"] != 1 || most["share"] > 1 {
+			t.Errorf("from %s: %d readers on the disk that turns, %d on the share, want one each", start, most["turns"], most["share"])
+		}
+		if wantOpen && most["open"] < 2 {
+			t.Errorf("from %s: the fast disk was read by %d at once", start, most["open"])
+		}
+		if want := map[string]int{root: 100, root + "/turns": 49, root + "/turns/d3": 1}[start]; seen != want {
+			t.Errorf("from %s: %d names, want %d", start, seen, want)
+		}
+	}
+}

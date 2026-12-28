@@ -27,7 +27,10 @@ var mountinfoPath = "/proc/self/mountinfo"
 
 // mountEntry is one mount: the disk it is from, which part of that disk, and
 // where it hangs.
-type mountEntry struct{ device, root, point string }
+type mountEntry struct {
+	device, root, point string
+	kind, source        string // the file system and what it was mounted from
+}
 
 // parseMounts reads mountinfo content. Fields 3 to 5 are the device, the root
 // inside it and the mount point; the kernel octal-escapes spaces, tabs,
@@ -42,7 +45,12 @@ func parseMounts(data []byte) []mountEntry {
 		}
 		point := unescapeMountPoint(fields[4])
 		if filepath.IsAbs(point) {
-			mounts = append(mounts, mountEntry{device: fields[2], root: unescapeMountPoint(fields[3]), point: point})
+			one := mountEntry{device: fields[2], root: unescapeMountPoint(fields[3]), point: point}
+			// a dash ends the optional fields, whose number varies
+			if at := slices.Index(fields[5:], "-") + 5; at > 5 && len(fields) > at+2 {
+				one.kind, one.source = fields[at+1], unescapeMountPoint(fields[at+2])
+			}
+			mounts = append(mounts, one)
 		}
 	}
 	return mounts
