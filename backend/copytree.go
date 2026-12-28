@@ -982,8 +982,11 @@ type inFolder struct {
 
 // dirNames lists the entries of a pinned directory, self names left out.
 func dirNames(fd int) ([]inFolder, error) {
+	return dirNamesWith(fd, make([]byte, walkBuffer))
+}
+
+func dirNamesWith(fd int, buf []byte) ([]inFolder, error) {
 	var out []inFolder
-	buf := make([]byte, walkBuffer)
 	for {
 		n, err := unix.Getdents(fd, buf)
 		if err != nil {

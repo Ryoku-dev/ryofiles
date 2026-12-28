@@ -13,6 +13,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // every field one at a time and all together, so one added later cannot be left out
@@ -88,6 +91,137 @@ func TestReplyLinesAreTheEncoders(t *testing.T) {
 	}
 }
 
+// the same fields without the method, so the encoder does the work itself
+type encodersList ListResult
+
+// the listing as it was made before, straight from os.ReadDir
+func readDirList(t *testing.T, dir string, dates bool) encodersList {
+	t.Helper()
+	stamp := folderStamp(dir)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := encodersList{Path: dir, Dated: dates, Stamp: stamp, Entries: []Entry{}}
+	for _, entry := range entries {
+		row := Entry{Name: entry.Name(), Path: filepath.Join(dir, entry.Name()), Kind: kindOf(entry)}
+		if row.Kind == KindLink {
+			row.LinkKind = targetKindOf(row.Path)
+		}
+		if info, err := entry.Info(); dates && err == nil {
+			row.Modified = info.ModTime().Unix()
+		}
+		list.Entries = append(list.Entries, row)
+	}
+	return list
+}
+
+func wantSameLine(t *testing.T, dir string, dates bool) {
+	t.Helper()
+	raw, err := json.Marshal(readDirList(t, dir, dates))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := json.Marshal(Response{ID: 9, OK: true, Result: raw})
+	result, apiErr := listDir(dir, dates)
+	got, err := replyLine(9, result, apiErr)
+	if err != nil || !bytes.Equal(got, want) {
+		at := 0
+		for at < len(got) && at < len(want) && got[at] == want[at] {
+			at++
+		}
+		t.Errorf("dates %v: differs at byte %d: %.200q, want %.200q (%v)", dates, at, got[at:], want[at:], err)
+	}
+	// and for whoever hands the result to the encoder
+	if marshalled, err := json.Marshal(result); err != nil || !bytes.Equal(marshalled, raw) {
+		t.Errorf("dates %v: Marshal of the result differs, %v", dates, err)
+	}
+}
+
+func TestListingLinesAreByteForByte(t *testing.T) {
+	odd := []string{
+		"plain.jpg", "B.PNG", "a b", ".hidden", "quo\"te", "back\\slash", "<tag>&amp", "r&b", "a<b", "a>b", "del\x7f", "new\nline\ttab",
+		"\x01\x1f\x7f", "é ü 漢字 🙂", "line\u2028sep\u2029", "bad\xff\xfeutf8", "\ufffd", "cut\xc3",
+	}
+	for name, names := range map[string][]string{"empty": nil, "one": {"a"}, "many": nil, "odd": odd} {
+		for _, folder := range []string{"f", "f <\"&\u2028é>"} {
+			t.Run(name+" in "+folder, func(t *testing.T) {
+				dir := filepath.Join(t.TempDir(), folder)
+				if err := os.Mkdir(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if name == "many" {
+					for i := range 3000 {
+						makeTree(t, dir, fmt.Sprintf("%c%04d.txt", "zaZ_9"[i%5], i))
+					}
+				}
+				for _, file := range names {
+					makeTree(t, dir, file)
+				}
+				if name == "odd" {
+					makeTree(t, dir, "sub/")
+					for link, to := range map[string]string{"to file": "a b", "to folder": "sub", "broken": "gone", "to \"é": "/"} {
+						if err := os.Symlink(to, filepath.Join(dir, link)); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if err := unix.Mkfifo(filepath.Join(dir, "pipe.txt"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					// a date before 1970 with a part of a second
+					before := unix.NsecToTimespec(-1500000000)
+					if err := unix.UtimesNanoAt(unix.AT_FDCWD, filepath.Join(dir, "a b"), []unix.Timespec{before, before}, 0); err != nil {
+						t.Fatal(err)
+					}
+				}
+				// or the stamp differs between the two readings of a folder just made
+				if err := os.Chtimes(dir, time.Unix(1e9, 5), time.Unix(1e9, 5)); err != nil {
+					t.Fatal(err)
+				}
+				wantSameLine(t, dir, false)
+				wantSameLine(t, dir, true)
+			})
+		}
+	}
+	wantSameLine(t, "/", false)
+}
+
+// one field at a time, so that one added later cannot be left out of the listing
+func TestListResultFieldsAreAllWritten(t *testing.T) {
+	text := "a<\"\xff"
+	fill := func(v reflect.Value, i int) {
+		switch f := v.Field(i); f.Kind() {
+		case reflect.String:
+			f.SetString(text)
+		case reflect.Bool:
+			f.SetBool(true)
+		case reflect.Int64:
+			f.SetInt(-3)
+		case reflect.Slice:
+			f.Set(reflect.ValueOf([]Entry{{}}))
+		default:
+			t.Fatalf("teach appendJSON and this test about %s", v.Type().Field(i).Name)
+		}
+	}
+	lists := []ListResult{{}, {Entries: []Entry{}}, {Path: "/", Entries: []Entry{{Name: "a", Path: "/a"}, {Name: "a", Path: "/b/a"}}}}
+	for i := range reflect.TypeFor[ListResult]().NumField() {
+		var one ListResult
+		fill(reflect.ValueOf(&one).Elem(), i)
+		lists = append(lists, one)
+	}
+	for i := range reflect.TypeFor[Entry]().NumField() {
+		var one Entry
+		fill(reflect.ValueOf(&one).Elem(), i)
+		lists = append(lists, ListResult{Path: "/a", Entries: []Entry{one, one}})
+	}
+	for _, list := range lists {
+		want, err := json.Marshal(encodersList(list))
+		if got := list.appendJSON(nil); err != nil || !bytes.Equal(got, want) {
+			t.Errorf("by hand  %s\nencoder  %s %v", got, want, err)
+		}
+	}
+}
+
 type writes [][]byte
 
 func (w *writes) Write(p []byte) (int, error) {
@@ -129,4 +263,21 @@ func BenchmarkList20000(b *testing.B) {
 			}
 		})
 	}
+}
+
+// a pipe there cannot be asked, and that is no reason to show nothing
+func TestAFolderThatMayOnlyBeReadIsListed(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	dir := filepath.Join(t.TempDir(), "shut")
+	makeTree(t, dir, "file")
+	if err := unix.Mkfifo(filepath.Join(dir, "pipe"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o700) })
+	wantSameLine(t, dir, true)
 }

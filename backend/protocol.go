@@ -132,8 +132,12 @@ func okResponse(id int, result any) ([]byte, error) {
 		crossDevice = moved.crossDevice
 		notesLost = moved.notesLost
 	}
-	raw, err := json.Marshal(payload)
-	if err != nil {
+	var raw []byte
+	var err error
+	// Marshal would read a listing a second time to check it
+	if list, ok := payload.(ListResult); ok {
+		raw = list.appendJSON(nil)
+	} else if raw, err = json.Marshal(payload); err != nil {
 		return nil, fmt.Errorf("marshal result: %w", err)
 	}
 	return appendResponse(make([]byte, 0, len(raw)+128), Response{
