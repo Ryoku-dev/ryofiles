@@ -328,7 +328,10 @@ Item {
                                 hoverEnabled: true
                                 focusPolicy: Qt.NoFocus
                                 Accessible.name: modelData.name
-                                onClicked: root.chosen(modelData)
+                                // the card can get another file while it is held: that one was not pressed
+                                property string aim: ""
+                                onPressed: aim = modelData.path
+                                onClicked: if (modelData.path === aim) root.chosen(modelData)
                                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                                 contentItem: Item {
                                     CutRect {

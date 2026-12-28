@@ -229,6 +229,21 @@ ShellRoot {
                 askFor("report");
                 waitSearch(2);
 
+                // 3c. A press opens the file it went down on, or nothing: the folder can
+                //     change under a held card, and the card stands for the next file.
+                const opened = [];
+                answer.chosen.connect(entry => opened.push(entry.name));
+                const away = answer.shown[0].path, next = answer.shown[1].name;
+                const at = first.mapToItem(main, 40, 40);
+                mousePress(main, at.x, at.y);
+                verify(first.pressed);
+                main.searchResults = main.searchResults.filter(file => file.path !== away);
+                tryVerify(() => first.modelData.name === next);
+                verify(first.pressed && first.visible, "the card stayed under the press");
+                mouseRelease(main, at.x, at.y);
+                wait(50);
+                compare(opened.join(), "", "the next file was not the one pressed");
+
                 // 4. Down commits immediately, puts the results on the sheet and
                 //    moves focus to them.
                 commitQuery("notes");
