@@ -60,6 +60,14 @@ ShellRoot {
                 compare(home.kept.map(place => place.name), ["Pictures", "Documents"]);
                 tryVerify(() => home.disk !== null && home.disk.total > 0);
                 compare(main.notice, "");
+                // a look stopped half way says nothing of which folders are there
+                Backend.lookAgain();
+                home.refresh();
+                Backend.cancelTileReads();
+                wait(100);
+                compare(home.kept.map(place => place.name), ["Pictures", "Documents"]);
+                wait(Backend.restallWait + 500);
+                compare(home.kept.map(place => place.name), ["Pictures", "Documents"]);
                 tryCompare(home, "risen", 1);
                 wait(300);
                 verify(covered(main, []).length > 8);

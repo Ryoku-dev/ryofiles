@@ -452,7 +452,8 @@ Singleton {
     }
     function cover(path, callback) {
         backend.peekFolder(path, peek => {
-            if (peek === undefined) return callback(undefined);
+            // the second word says the look itself was stopped: not known whether it is there
+            if (peek === undefined) return callback(undefined, true);
             if (!peek) return callback(null);
             const prints = peek.cards.map(card => ({ path: card.path, kind: card.kind, file: "" }));
             const drawn = prints.filter(print => Prefetch.eligible(print.kind));
