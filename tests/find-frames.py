@@ -130,7 +130,7 @@ def sheet(key, old, new, out):
 def main():
     old = run(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] != "-" else {}
     new = run(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] != "-" else {}
-    out = sys.argv[3] if len(sys.argv) > 3 else "/var/tmp/ov-pi/out/slowdrive/frames"
+    out = sys.argv[3] if len(sys.argv) > 3 else "find-frames"
     os.makedirs(out, exist_ok=True)
     wrote = 0
     for key in sorted(set(old) | set(new)):
