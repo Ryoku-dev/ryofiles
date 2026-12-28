@@ -65,6 +65,22 @@ ShellRoot {
                 main.finishTask(task, false);
                 tryVerify(() => part("work-" + task) && findChild(part("work-" + task), "workStatus").text.startsWith("Failed"), 3000);
 
+
+                step("what happened can be read while files are carried and work stands above it");
+                const bar = part("searchBar"), told = part("noticeWords");
+                main.clipboard = { mode: "cut", paths: [main.shownFiles[0].path] };
+                for (const wide of [1280, 640]) {
+                    main.Window.window.width = wide;
+                    main.setNotice("The minutes of the yearly meeting could not be read: you may not open this folder", true);
+                    tryVerify(() => main.width === wide && told.visible);
+                    tryVerify(() => !told.truncated && told.height <= bar.line, 3000, wide + ": " + told.width + " of " + told.implicitWidth);
+                }
+                main.setNotice("", false);
+                verify(part("carried").visible, "the carried files are back");
+                main.Window.window.width = 1280;
+                main.clipboard = null;
+                main.dismissTask(task);
+
                 console.log("Seen passed");
                 Qt.quit();
             }

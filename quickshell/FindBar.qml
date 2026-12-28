@@ -153,8 +153,9 @@ Item {
     // however tall it grows, its corners stay those of the slim line
     readonly property real corner: Lithic.partCorner("search", root.width, root.line)
     readonly property real more: (work.visible && !root.asking ? work.height + 18 : 0)
-    readonly property real wide: Math.min(root.room, root.asking || field.activeFocus ? 596 : root.open ? 460 : root.tasks.length ? 420
-        : (root.telling ? Math.max(380, tale.implicitWidth + (undo.visible ? undo.width + 8 : 0) + 160) : 380) + (tray.visible ? tray.width : 0)
+    readonly property real wide: Math.min(root.room, root.asking || field.activeFocus ? 596 : root.open ? 460
+        : root.tasks.length && !root.telling ? 420
+        : (root.telling ? Math.max(root.tasks.length ? 420 : 380, tale.implicitWidth + (undo.visible ? undo.width + 8 : 0) + 160) : 380) + (tray.visible ? tray.width : 0)
             + (stack.visible ? stack.width : 0))
     // while files are dragged the bar is the way onto the shelf
     readonly property bool offers: root.transfer.active && !root.asking && !root.shelfOpen
@@ -360,7 +361,8 @@ Item {
                 Row {
                     id: tray
                     objectName: "carried"
-                    visible: root.carried !== null && !root.open && !field.activeFocus
+                    // in a small window the words go first; it is back when they have been read
+                    visible: root.carried !== null && !root.open && !field.activeFocus && !(root.telling && root.room < 620)
                     height: parent.height
                     spacing: 6
                     rightPadding: 2
