@@ -55,6 +55,9 @@ func (p *progress) at(done int64) {
 	p.tell(min(done, total), total)
 }
 
+// measureAfter is how long a copy runs before it is worth a second walk of its files.
+var measureAfter = 250 * time.Millisecond
+
 // measure adds up what a copy will move while the copy already runs, so the
 // count starts late instead of the work. A tree that cannot be read has no total.
 func measure(ctx context.Context, path string) (stop func()) {
@@ -64,6 +67,12 @@ func measure(ctx context.Context, path string) (stop func()) {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	go func() {
+		// Most copies are over before anyone could see a bar: they are not added up.
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(measureAfter):
+		}
 		var sum int64
 		err := filepath.WalkDir(path, func(_ string, entry fs.DirEntry, err error) error {
 			if err = errors.Join(err, ctx.Err()); err != nil {

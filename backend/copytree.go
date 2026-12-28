@@ -60,11 +60,17 @@ type node struct {
 	rel    string   // folder's path under the root, for the stamp log
 	files  []string // a file list only: names to copy under parent's descriptors
 	refs   atomic.Int32
+	// finish is what a folder still gets once all below it is done: its rights and its
+	// date, set through its own descriptor just before that closes.
+	finish bool
+	perm   os.FileMode
+	mtim   unix.Timespec
 }
 
 // batchFiles is how many files ride the stack as one job. A flat folder of many
-// photos still fans out, but the stack holds lists, not one entry per file.
-const batchFiles = 16
+// photos still fans out, but the stack holds lists, not one entry per file. A folder
+// with fewer files is one worker's own: two in one folder wait for each other.
+const batchFiles = 64
 
 func (n *node) release() {
 	if n.refs.Add(-1) == 0 {
@@ -72,6 +78,10 @@ func (n *node) release() {
 			unix.Close(n.src)
 		}
 		if n.dst >= 0 {
+			if n.finish {
+				_ = unix.Fchmod(n.dst, uint32(n.perm))
+				setTime(n.dst, n.mtim)
+			}
 			unix.Close(n.dst)
 		}
 		if n.parent != nil {
@@ -249,7 +259,7 @@ func (t *treeJob) job(n *node, buf *[]byte) error {
 			return err
 		}
 	}
-	return t.process(n)
+	return t.process(n, buf)
 }
 
 // open pins a folder on both sides below its parent, which the parent's live
@@ -299,30 +309,34 @@ func (t *treeJob) noteFirst(err error) {
 // child folder is queued unopened and stays held open by this one until it is
 // taken; its files ride the stack in lists of batchFiles, so a wide folder still
 // fans out and this one's descriptors are not held by thousands of pending opens.
-func (t *treeJob) process(n *node) error {
+// The last list is copied here and now.
+func (t *treeJob) process(n *node, buf *[]byte) error {
 	children, err := dirNames(n.src)
 	if err != nil {
 		return err
 	}
 	var files []string
-	flush := func() error {
-		if len(files) == 0 {
-			return nil
-		}
-		list := files
-		files = nil
-		kid := &node{parent: n, src: -1, dst: -1, rel: n.rel, files: list}
+	list := func() *node {
+		kid := &node{parent: n, src: -1, dst: -1, rel: n.rel, files: files}
 		kid.refs.Store(1)
 		n.refs.Add(1)
-		t.push(kid)
-		return nil
+		files = nil
+		return kid
 	}
-	for _, child := range children {
+	for _, entry := range children {
+		child := entry.name
 		if err := waitWhilePaused(t.ctx); err != nil {
 			return err
 		}
 		if t.dead() {
 			return t.ctx.Err()
+		}
+		if entry.kind.IsRegular() {
+			// its stamp is taken when its turn comes
+			if files = append(files, child); len(files) == batchFiles {
+				t.push(list())
+			}
+			continue
 		}
 		var cst unix.Stat_t
 		if err := unix.Fstatat(n.src, child, &cst, unix.AT_SYMLINK_NOFOLLOW); err != nil {
@@ -332,9 +346,6 @@ func (t *treeJob) process(n *node) error {
 		cperm := os.FileMode(cst.Mode & 0o777)
 		switch cst.Mode & unix.S_IFMT {
 		case unix.S_IFLNK:
-			if err := flush(); err != nil {
-				return err
-			}
 			t.note(rel, &cst)
 			target, err := readLink(n.src, child)
 			if err != nil {
@@ -347,30 +358,31 @@ func (t *treeJob) process(n *node) error {
 				return err
 			}
 		case unix.S_IFDIR:
-			if err := flush(); err != nil {
-				return err
-			}
 			t.note(rel, &cst)
 			if err := unix.Mkdirat(n.dst, child, uint32(cperm|0o700)); err != nil {
 				return err
 			}
-			t.addDir(rel, cperm, cst.Mtim)
 			kid := &node{parent: n, src: -1, dst: -1, rel: rel, name: child}
+			if cperm&0o700 == 0o700 {
+				kid.finish, kid.perm, kid.mtim = true, cperm, cst.Mtim
+			} else {
+				// closed to its owner only at the very end: a copy that fails must
+				// still be able to clear it away
+				t.addDir(rel, cperm, cst.Mtim)
+			}
 			kid.refs.Store(1)
 			n.refs.Add(1)
 			t.push(kid)
-		case unix.S_IFREG:
-			files = append(files, child)
-			if len(files) == batchFiles {
-				if err := flush(); err != nil {
-					return err
-				}
-			}
 		default:
 			return errors.New("not a regular file")
 		}
 	}
-	return flush()
+	if len(files) == 0 {
+		return nil
+	}
+	last := list()
+	defer last.release()
+	return t.copyFiles(last, buf)
 }
 
 // copyFiles lays one list of regular files, each opened and written below the
@@ -588,8 +600,14 @@ func (j *copier) copyFile(dstFd int, dstName string, srcFd int, srcName string, 
 	return created, err
 }
 
-// copyFileCore lays the bytes and hands back the file's end (close, then its
-// date) instead of running it, so a tree on a FAT drive can move that slow work
+// setTime sets the date of an open file or folder. A filesystem that cannot store it
+// keeps the copy anyway.
+func setTime(fd int, to unix.Timespec) {
+	_ = unix.UtimesNanoAt(fd, "", []unix.Timespec{to, to}, unix.AT_EMPTY_PATH)
+}
+
+// copyFileCore lays the bytes and hands back the file's end (its date, then the
+// close) instead of running it, so a tree on a FAT drive can move that slow work
 // off its worker. It also hands back the length the copy came to. The caller runs
 // end, or the tree files it away. end is nil when no file was made or the copy
 // failed.
@@ -622,11 +640,10 @@ func (j *copier) copyFileCore(dstFd int, dstName string, srcFd int, srcName stri
 		return true, 0, nil, err
 	}
 	end := func() error {
-		cerr := unix.Close(dst)
 		// A copy keeps its date to the nanosecond, or sorting by date stops meaning
 		// anything. A filesystem that cannot store it keeps the copy anyway.
-		_ = unix.UtimesNanoAt(dstFd, dstName, []unix.Timespec{st.Mtim, st.Mtim}, unix.AT_SYMLINK_NOFOLLOW)
-		return cerr
+		setTime(dst, st.Mtim)
+		return unix.Close(dst)
 	}
 	return true, written, end, nil
 }
@@ -893,9 +910,15 @@ func readLink(dirFd int, name string) (string, error) {
 	return string(buf[:n]), nil
 }
 
+// inFolder is one entry of a folder: its name and what the folder says it is.
+type inFolder struct {
+	name string
+	kind fs.FileMode
+}
+
 // dirNames lists the entries of a pinned directory, self names left out.
-func dirNames(fd int) ([]string, error) {
-	var out []string
+func dirNames(fd int) ([]inFolder, error) {
+	var out []inFolder
 	buf := make([]byte, walkBuffer)
 	for {
 		n, err := unix.Getdents(fd, buf)
@@ -908,8 +931,8 @@ func dirNames(fd int) ([]string, error) {
 		if n == 0 {
 			return out, nil
 		}
-		if !cutRecords(fd, buf[:n], func(name []byte, _ fs.FileMode) {
-			out = append(out, string(name))
+		if !cutRecords(fd, buf[:n], func(name []byte, kind fs.FileMode) {
+			out = append(out, inFolder{string(name), kind})
 		}) {
 			return nil, unix.EIO
 		}
