@@ -10,6 +10,7 @@
 - **Ryofiles says what stood in the way.** A file that may not be read, a folder the Trash may not take from and a disk that fills up while unpacking each have their own message now.
 - **Network drives that are slow to answer are asked again.** One late answer could end a search, a count or a copy.
 - **Searching for words inside files no longer stops when a file cannot be read.** Ryofiles had to start its helper again.
+- **Zips from an old Windows show all their files.** Files with Japanese or accented names were left out of the list without a word, and a zip with only such names looked empty.
 - **Files with old names work like all others.** A name from an old Windows or Linux disk that is not UTF-8 could not be opened, copied, moved, renamed or thrown away. It can now, and it is shown with the letters it had in old Windows.
 - **A small list in a .gz, .xz or .bz2 unpacks.** A file with one word in each line was called damaged, and a file of zeros empty.
 - **Ryofiles says when no app could open a file.** It said "Operation failed" before.

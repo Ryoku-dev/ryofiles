@@ -19,6 +19,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -296,7 +297,7 @@ func archiveEntry(line string) (ArchiveEntry, bool) {
 		name, _, _ = strings.Cut(name, " link to ")
 	}
 	name = strings.TrimPrefix(path.Clean("/"+plainName(name)), "/")
-	if name == "" || !utf8.ValidString(name) {
+	if name == "" {
 		return ArchiveEntry{}, false
 	}
 	entry.Name, entry.Kind = name, kindOfName(name)
@@ -391,12 +392,12 @@ func extractArchive(ctx context.Context, archive, target, only, password string)
 		return filepath.Join(folder, name), classifyLanding(err)
 	}
 
-	inside, err := fs.ReadDir(root.FS(), stage)
+	inside, err := os.ReadDir(out)
 	if err != nil || len(inside) == 0 {
 		return "", apiError(errUnsupported, msgArchiveEmpty)
 	}
 	var name string
-	if first := inside[0].Name(); len(inside) == 1 && utf8.ValidString(first) {
+	if first := inside[0].Name(); len(inside) == 1 {
 		name, err = land(out, first, root, folder, first)
 	} else {
 		_ = root.Chmod(stage, 0o755)
@@ -552,9 +553,40 @@ func land(dir, from string, root *os.Root, folder, name string) (string, error) 
 	return taken, err
 }
 
+// walkRoot is fs.WalkDir in a root. That one refuses a name that is not UTF-8.
+func walkRoot(root *os.Root, name string, visit fs.WalkDirFunc) error {
+	info, err := root.Lstat(name)
+	if err != nil {
+		return visit(name, nil, err)
+	}
+	var walk func(name string, entry fs.DirEntry) error
+	walk = func(name string, entry fs.DirEntry) error {
+		if err := visit(name, entry, nil); err != nil || !entry.IsDir() {
+			return err
+		}
+		dir, err := root.Open(name)
+		if err != nil {
+			return visit(name, entry, err)
+		}
+		inside, err := dir.ReadDir(-1)
+		dir.Close()
+		if err != nil {
+			return visit(name, entry, err)
+		}
+		slices.SortFunc(inside, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+		for _, one := range inside {
+			if err := walk(filepath.Join(name, one.Name()), one); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return walk(name, fs.FileInfoToDirEntry(info))
+}
+
 // dropStage removes what was not used, also from folders nobody may write in.
 func dropStage(root *os.Root, stage string) {
-	_ = fs.WalkDir(root.FS(), stage, func(name string, entry fs.DirEntry, err error) error {
+	_ = walkRoot(root, stage, func(name string, entry fs.DirEntry, err error) error {
 		if entry != nil && entry.IsDir() && err == nil {
 			_ = root.Chmod(name, 0o700)
 		}
@@ -677,7 +709,7 @@ func compressEntries(ctx context.Context, paths []string, target, name string) (
 			top = keepBothName(base, n)
 		}
 		taken[top] = true
-		err = fs.WalkDir(from.FS(), base, func(file string, entry fs.DirEntry, err error) error {
+		err = walkRoot(from, base, func(file string, entry fs.DirEntry, err error) error {
 			if err == nil {
 				err = waitWhilePaused(ctx)
 			}

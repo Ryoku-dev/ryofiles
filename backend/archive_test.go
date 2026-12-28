@@ -368,6 +368,62 @@ func TestArchiveFaults(t *testing.T) {
 	}
 }
 
+// The listing shows what has such a name, and each of them comes out alone. A
+// folder with one is packed with what is in it, and a shut one leaves no stage.
+func TestArchiveOldNamesAreListed(t *testing.T) {
+	needUnpacker(t)
+	for _, end := range []string{".zip", ".tar.gz"} {
+		dir := t.TempDir()
+		deep := filepath.Join(dir, "box", "\xfcber", "\xe4 [1]")
+		if err := os.MkdirAll(deep, 0o755); err != nil {
+			t.Skip("names here must be UTF-8")
+		}
+		writeTestFile(t, filepath.Join(deep, "\x93\x8c*.txt"), "tokyo")
+		made, apiErr := compressEntries(t.Context(), []string{filepath.Join(dir, "box")}, dir, "box"+end)
+		if apiErr != nil {
+			t.Fatal(end, apiErr)
+		}
+		list, apiErr := listArchive(t.Context(), made)
+		if apiErr != nil || len(list.Entries) != 4 {
+			t.Fatalf("%s: %q %v", end, list.Entries, apiErr)
+		}
+		only := "box/\xfcber/\xe4 [1]/\x93\x8c*.txt"
+		if !slices.ContainsFunc(list.Entries, func(one ArchiveEntry) bool { return one.Name == only }) {
+			t.Fatalf("%s: %q", end, list.Entries)
+		}
+		one, apiErr := extractArchive(t.Context(), made, dir, only, "")
+		if words, _ := os.ReadFile(one); apiErr != nil || string(words) != "tokyo" || filepath.Base(one) != "\x93\x8c*.txt" {
+			t.Fatalf("%s: %q %v", end, one, apiErr)
+		}
+		// a thing alone at the top keeps its own name
+		top, apiErr := compressEntries(t.Context(), []string{filepath.Join(dir, "box", "\xfcber")}, dir, "top"+end)
+		if apiErr != nil {
+			t.Fatal(end, apiErr)
+		}
+		if got, apiErr := extractArchive(t.Context(), top, dir, "", ""); apiErr != nil || got != filepath.Join(dir, "\xfcber") || tree(t, got) != tree(t, filepath.Dir(deep)) {
+			t.Fatalf("%s: %q %v", end, got, apiErr)
+		}
+		noStage(t, dir)
+	}
+	dir := t.TempDir()
+	stage := filepath.Join(dir, stagePrefix+"x")
+	shut := filepath.Join(stage, "\xfcber")
+	if err := os.MkdirAll(shut, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(shut, "a"), "a")
+	if err := os.Chmod(shut, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	dropStage(root, filepath.Base(stage))
+	noStage(t, dir)
+}
+
 // A list of words or a row of zeros in a .gz is one file, whatever bsdtar takes
 // it for, and a damaged one is still damaged.
 func TestArchiveSingleFile(t *testing.T) {
