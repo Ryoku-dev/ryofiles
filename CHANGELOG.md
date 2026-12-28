@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Home searches once.** It went through all your folders two or three times whenever it opened. It now does so once, and stops when you go on to a folder.
 - **A folder that is a shortcut to another disk takes files.** Downloads or Pictures kept on a second disk that way refused every paste, new folder and unpack.
 - **Folders with shortcuts to other places can be copied.** One such shortcut, or a pipe, refused the whole folder: a Python environment, a Wine folder, most settings folders. They are copied as they are.
 - **A paste checks the whole way to its folder.** A new file, a move and an unpack do too.

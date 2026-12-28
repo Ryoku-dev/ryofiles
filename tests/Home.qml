@@ -119,6 +119,19 @@ ShellRoot {
                 tryVerify(() => main.overview && home.visible && home.opacity === 1);
                 verify(stage.front.opacity === 0, "no sheet lies under the overview");
 
+                // The search for the latest files walks all of Home: refreshes that come
+                // together share one, and it stops when the reader goes on.
+                const searches = () => Object.values(Backend._pending).filter(pending => pending.kind === "search").length;
+                home.refresh();
+                home.refresh();
+                compare(searches(), 1);
+                Config.setHomeOverview(false);
+                compare(searches(), 0);
+                Config.setHomeOverview(true);
+                compare(searches(), 1);
+                tryVerify(() => searches() === 0 && home.lately.length > 0);
+                tryVerify(() => main.overview && !stage.turning && home.visible && home.opacity === 1);
+
                 // 3. A folder opens out of its drawing, which keeps its place until then.
                 tryVerify(() => home.folder(root + "/Pictures") !== null);
                 const art = home.folder(root + "/Pictures");

@@ -148,6 +148,8 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
   the time of a frame: a blocked window draws none.
 - `outsideClickArea` in `MainWindow` decides a double click, because the panel
   moves the files after the first one. `tests/home.sh` covers it.
+- `Home` keeps one search for its latest files at a time (`_lookLately`) and
+  ends it when it leaves the screen (2026-12-27).
 - `FilePreview` draws a file in every view; `rich` is the tile. A picture asks
   for `pictureSize`, and `Backend.pixelRatio` turns that into screen pixels.
 - Qt's JavaScript engine searches `Map` and `Set` one entry at a time. Never
