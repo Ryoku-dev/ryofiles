@@ -138,3 +138,17 @@ assert.equal(Details.needsStat("size"), true);
     assert.notEqual(Details.nameOrder(shown, files.slice(), false, true), first, "another folder sorts anew");
     assert.notEqual(Details.nameOrder(shown, files, true, true), first, "hidden files coming back sorts anew");
 }
+
+// a few tabs keep their orders at once, and a closed one gives its files up
+{
+    const folders = Array.from({ length: 9 }, (_, i) => [{ name: "f" + i, path: "/f" + i }]);
+    const order = i => Details.nameOrder(folders[i], folders[i], false, true);
+    const first = order(0), second = order(1);
+    assert.equal(order(0), first, "back from another tab the order is the same");
+    for (let i = 2; i < 9; i++) order(i);
+    assert.equal(order(0), first, "the ones used last stay");
+    assert.notEqual(order(1), second, "no more than eight are remembered");
+    const last = order(8);
+    Details.forget(folders[8]);
+    assert.notEqual(order(8), last, "a closed tab's order is let go");
+}

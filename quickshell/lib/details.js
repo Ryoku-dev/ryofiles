@@ -167,17 +167,19 @@ function sort(rows, key, ascending, stats) {
     return inOrder(rows.map(row => ({ row: row, key: row.name.replace(digits, run => run.padStart(12, "0")) })), order).map(item => item.row);
 }
 
-// The order by name of a folder's own list, kept whole across a search: while
-// the folder, the hidden choice and the direction are the same arrays and
-// values as last time, the very same order comes back and nothing is sorted.
-let lastOrder = null;
+// The order by name of a folder's own list, kept whole across a search and for
+// the last few tabs: the same folder, hidden choice and direction sort nothing.
+let orders = [];
 function nameOrder(list, files, showHidden, up) {
-    if (lastOrder && lastOrder.files === files && lastOrder.shown === showHidden
-        && lastOrder.up === up) return lastOrder.order;
-    lastOrder = { files: files, shown: showHidden, up: up, order: sort(list, "name", up, null) };
-    return lastOrder.order;
+    const at = orders.findIndex(one => one.files === files && one.shown === showHidden && one.up === up);
+    const one = at < 0 ? { files: files, shown: showHidden, up: up, order: sort(list, "name", up, null) }
+        : orders.splice(at, 1)[0];
+    orders.unshift(one);
+    if (orders.length > 8) orders.pop();
+    return one.order;
 }
+function forget(files) { orders = orders.filter(one => one.files !== files); }
 
 if (typeof module !== "undefined" && module.exports) {
-    module.exports = { defaults, columns, readWidths, layout, resize, move, needsStat, batches, inOrder, sort, nameOrder };
+    module.exports = { defaults, columns, readWidths, layout, resize, move, needsStat, batches, inOrder, sort, nameOrder, forget };
 }

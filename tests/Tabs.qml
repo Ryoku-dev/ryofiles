@@ -279,6 +279,9 @@ ShellRoot {
                 const held = back();
                 wait(100);
                 verify(main.files === held, "the tab's files are not replaced by a listing that says the same");
+                const order = main.shownFiles;
+                back();
+                verify(main.shownFiles === order, "away and back, the tab keeps its order");
                 tryVerify(pictured, 8000, "away and back, every picture is there");
                 main.selectTab(other);
                 wait(400);

@@ -1435,7 +1435,9 @@ DesignScope {
         const wasActive = id === window.activeTabId;
         window._cancelSearchForTab(id);
         const remaining = window.tabs.filter(tab => tab.id !== id);
+        const gone = window.tabs[index].files;
         window.tabs = remaining;
+        if (!remaining.some(tab => tab.files === gone)) Details.forget(gone);
         if (!wasActive) return;
         window._loadTab(remaining[Math.min(index, remaining.length - 1)]);
     }
