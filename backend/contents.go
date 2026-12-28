@@ -135,49 +135,42 @@ func (t *textSearch) whole(data []byte) bool {
 }
 
 // scan looks for the needle around every place its byte p stands, in either
-// case. Finds thick for the ground covered mean p is the wrong byte to hang on,
-// and say so; the next rarest one, or today's way, takes the file over.
+// case. Each case keeps its own next place, so a case the text never uses is
+// looked for once and not again after every find. Finds thick for the ground
+// covered mean p is the wrong byte to hang on; the next one takes over.
 func (t *textSearch) scan(data []byte, p probeByte) (found, busy bool) {
-	scanned, hits := 0, 0
-	for at := 0; at < len(data); {
-		i := indexBoth(data[at:], p.lo, p.hi)
-		if i < 0 {
+	low := nextByte(data, p.lo, 0)
+	high := len(data)
+	if p.hi != p.lo {
+		high = nextByte(data, p.hi, 0)
+	}
+	for hits := 1; ; hits++ {
+		i := min(low, high)
+		if i == len(data) {
 			return false, false
 		}
-		i += at
-		scanned += i - at + 1
-		at = i + 1
-		hits++
-		if len(t.needle) == 1 {
-			return true, false
-		}
-		if hits > 8 && hits*32 > scanned {
+		if hits > 8 && hits*32 > i {
 			return false, true
 		}
 		for _, off := range p.at {
-			start := i - off
-			if start >= 0 && start+len(t.needle) <= len(data) && foldHolds(data[start:], t.needle) {
+			if start := i - off; start >= 0 && foldHolds(data[start:], t.needle) {
 				return true, false
 			}
 		}
+		if i == low {
+			low = nextByte(data, p.lo, i+1)
+		} else {
+			high = nextByte(data, p.hi, i+1)
+		}
 	}
-	return false, false
 }
 
-// indexBoth finds the nearer of the two bytes from the start of data.
-func indexBoth(data []byte, lo, hi byte) int {
-	if lo == hi {
-		return bytes.IndexByte(data, lo)
+// nextByte is where c stands next at or after from, the length when it does not.
+func nextByte(data []byte, c byte, from int) int {
+	if i := bytes.IndexByte(data[from:], c); i >= 0 {
+		return from + i
 	}
-	a := bytes.IndexByte(data, lo)
-	if a == 0 {
-		return 0
-	}
-	b := bytes.IndexByte(data, hi)
-	if b < 0 || (a >= 0 && a < b) {
-		return a
-	}
-	return b
+	return len(data)
 }
 
 // foldHolds says whether the text ahead starts on the needle, ASCII case aside.
@@ -209,6 +202,16 @@ const (
 type textReader struct {
 	buf []byte
 	big chan struct{} // one of searchContentReaders places
+	// held says this worker stands on one of those places now
+	held bool
+}
+
+// letGo gives a grown buffer and its shared place back after a file.
+func (r *textReader) letGo() {
+	if r.held {
+		r.buf, r.held = nil, false
+		<-r.big
+	}
 }
 
 // hold opens name through the folder's descriptor and says whether its words
@@ -228,6 +231,8 @@ func (r *textReader) hold(ctx context.Context, fd int, name string, t *textSearc
 	if unix.Fstat(inner, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG {
 		return false, false, false
 	}
+	// a big buffer keeps its shared place until the words in it are looked at
+	defer r.letGo()
 	data, grown, bad := r.slurp(ctx, inner)
 	if bad {
 		return false, false, true
@@ -243,21 +248,11 @@ func (r *textReader) hold(ctx context.Context, fd int, name string, t *textSearc
 
 // slurp reads the whole file into the worker's buffer. A zero byte in the first
 // searchBinaryProbe says it is no one's text and ends the read there; a file past
-// the cap says grown. The buffer stays the worker's between files unless it grew
-// past readHold, and a buffer past readHold needs one of the shared places.
+// the cap says grown. A buffer past readHold needs one of the shared places first.
 func (r *textReader) slurp(ctx context.Context, inner int) (data []byte, grown, bad bool) {
 	if r.buf == nil {
 		r.buf = make([]byte, readStart)
 	}
-	held := false
-	defer func() {
-		if held {
-			<-r.big
-		}
-		if len(r.buf) > readHold {
-			r.buf = nil
-		}
-	}()
 	got := 0
 	for {
 		if got == len(r.buf) {
@@ -265,10 +260,10 @@ func (r *textReader) slurp(ctx context.Context, inner int) (data []byte, grown, 
 				return nil, true, false
 			}
 			next := min(2*len(r.buf), searchContentMaxBytes+1)
-			if next > readHold && !held {
+			if next > readHold && !r.held {
 				select {
 				case r.big <- struct{}{}:
-					held = true
+					r.held = true
 				case <-ctx.Done():
 					return nil, false, true
 				}

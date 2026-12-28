@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -166,5 +167,54 @@ func TestSearchContentKeepsItsAllocations(t *testing.T) {
 	used := end.TotalAlloc - start.TotalAlloc
 	if used > 20<<20 {
 		t.Errorf("the search allocated %d MB for 2000 texts, want under 20 MB", used>>20)
+	}
+}
+
+// A text that never uses one case of the letter looked for must not be read to
+// its end again after every find: eight megabytes took minutes that way.
+func TestTextSearchIsNotSlowedByAMissingCase(t *testing.T) {
+	for _, line := range []string{
+		"Z" + strings.Repeat("-", 49), "z" + strings.Repeat("-", 49),
+	} {
+		data := bytes.Repeat([]byte(line), searchContentMaxBytes/len(line))
+		start := time.Now()
+		if newTextSearch("zoo").holds(data) {
+			t.Fatal("found words that are not there")
+		}
+		if took := time.Since(start); took > 3*time.Second {
+			t.Fatalf("%q: %v for one text", line[:1], took)
+		}
+	}
+}
+
+// All workers together stay under the memory cap, so a big buffer keeps its
+// place while its words are looked at and gives it back after the file.
+func TestTextReaderGivesItsBigBufferBack(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "big.txt"), bytes.Repeat([]byte("word "), 800_000), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(fd)
+	r := &textReader{big: make(chan struct{}, 1)}
+	folder, err := unix.Openat(fd, "big.txt", unix.O_RDONLY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, grown, bad := r.slurp(context.Background(), folder); grown || bad || len(r.big) != 1 {
+		t.Fatalf("a big text read without its place: grown %v bad %v places %d", grown, bad, len(r.big))
+	}
+	unix.Close(folder)
+	r.letGo()
+	for range 2 {
+		if found, skipped, wrong := r.hold(context.Background(), fd, "big.txt", newTextSearch("absent")); found || skipped || wrong {
+			t.Fatal(found, skipped, wrong)
+		}
+		if len(r.big) != 0 || r.buf != nil {
+			t.Fatal("a big buffer was kept after its file")
+		}
 	}
 }

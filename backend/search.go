@@ -558,7 +558,3 @@ func searchTypeMatches(filter string, kind Kind) bool {
 		return string(kind) == filter
 	}
 }
-
-// The search no longer reads a file whole and lowers it whole: textSearch and
-// textReader in contents.go do the work, and the tests keep a copy of the old
-// way beside them.
