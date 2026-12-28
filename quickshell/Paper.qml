@@ -220,7 +220,7 @@ Sheet {
                     facts: board.facts
                     // what was found lately stands in no order of its own
                     order: !board.facts || board.places && board.facts.order === "name" ? "" : board.facts.order
-                    placeOf: index => { const cell = board.plan.cells[index]; return cell ? cell.y : 0; }
+                    placeOf: index => board.placeOf(index)
                 }
                 // An empty sheet says why, and a failed read says so here too, so
                 // blank space is never a guess.

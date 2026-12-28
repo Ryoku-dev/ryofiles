@@ -16,6 +16,10 @@ docs="$scratch/home/Documents"
 for n in a b c; do printf x > "$docs/$n.txt"; done
 mkdir -p "$docs"/{big,empty,other}
 seq -f "$docs/big/f%03g.txt" 1 600 | xargs -n1 touch
+mkdir -p "$scratch/home"/huge
+seq -f "$scratch/home/huge/f%05g.txt" 1 20000 | xargs -n400 touch
+mkdir -p "$scratch/home/three"
+seq -f "$scratch/home/three/f%04g.txt" 1 3000 | xargs -n400 touch
 printf x > "$docs/empty/g.txt"
 for n in p q r; do printf x > "$docs/other/$n.txt"; done
 printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"],"historyIndex":0}]}\n' "$docs" "$docs" > "$scratch/config/ryofiles/session.json"

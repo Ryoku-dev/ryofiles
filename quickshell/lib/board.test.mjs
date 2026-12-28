@@ -163,4 +163,29 @@ assert.ok([...Array(50)].some((_, i) => Board.spring(0.62, 27, i / 100) > 1.01))
     assert.ok(list.cells[0].y >= list.heads[0].y + look.head && list.heads[1].y > list.cells[2].y);
     assert.equal(Board.lines([1, 1], look).height, look.top + look.step);
 }
+// A plan made in pieces is the plan made at once: the row a piece leaves
+// unfilled waits for the files that fill it, so no tile moves when the rest
+// comes.
+{
+    let seed = 7;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const many = n => Array.from({ length: n }, () => Math.round((0.5 + rnd() * 2.3) * 100) / 100);
+    for (const trial of [[0, 3], [1, 1], [9, 4], [140, 7], [400, 2]]) {
+        const [n, each] = trial;
+        const ratios = many(n);
+        const piece = { ...look, width: 220 + Math.round(rnd() * 1900), tall: 90 + Math.round(rnd() * 80),
+            names: many(n).map(r => Math.round(r * 60)), deep: rnd() > 0.5 };
+        const cut = { cells: [], rows: [], heads: [], height: 0 };
+        let left = 0, fed = 0, y = piece.top;
+        while (fed < n) {
+            fed = Math.min(n, fed + 1 + Math.floor(rnd() * each));
+            const went = Board.onward(cut, ratios.slice(left, fed), piece, y, left, fed === n);
+            y = went.y;
+            left = went.left;
+        }
+        cut.height = Math.max(0, y);
+        assert.deepEqual(cut, Board.tiles(ratios, piece), `pieces of about ${each} of ${n} at ${piece.width}`);
+    }
+}
+
 console.log("board ok");

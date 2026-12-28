@@ -58,6 +58,14 @@ function shortened(name, width, lines, letter) {
 //   names: how wide the name of every file is, for those that need two lines
 //   deep: a name may take three
 function _rows(ratios, look, top, first, out) {
+    return onward(out, ratios, look, top, first, true).y;
+}
+
+// The rows above, from the file `first` on. `last` says the folder ends with
+// them: until the files that fill a row are known its height is a guess, so a
+// piece that is not last leaves that row to the next. Returns { y, left }: the
+// height under the rows it laid and the first file it did not lay.
+function onward(out, ratios, look, top, first, last) {
     const wide = Math.max(1, look.width - 2 * look.inset);
     const of = ratio => Math.max(ratio, look.least / look.tall);
     let from = 0;
@@ -70,6 +78,7 @@ function _rows(ratios, look, top, first, out) {
             if (sum * look.tall >= room) { to++; break; }
         }
         const full = sum * look.tall >= room;
+        if (!full && !last) break;
         const height = full ? Math.min(look.tallest, room / sum) : look.tall;
         const extra = _extra(ratios.slice(from, to), look, height, first + from);
         // even the flattest file stays inside the sheet
@@ -82,7 +91,7 @@ function _rows(ratios, look, top, first, out) {
         y += height + look.foot + extra + look.between;
         from = to;
     }
-    return y;
+    return { y: y, left: first + from };
 }
 
 // tiles: all files in one run.   groups: [{ title, count, wide, isNew, alone }],
@@ -288,4 +297,4 @@ function spring(z, w, t) {
 function seconds(z, w) { return (z >= 1 ? 9.2 : 6.9 / z) / w; }
 
 if (typeof module !== "undefined" && module.exports)
-    module.exports = { shapeOf, ratio, shortened, tiles, fitting, lines, span, step, day, days, blend, same, mix, spring, seconds };
+    module.exports = { shapeOf, ratio, shortened, tiles, onward, fitting, lines, span, step, day, days, blend, same, mix, spring, seconds };

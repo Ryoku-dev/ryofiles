@@ -172,6 +172,73 @@ Flickable {
         if (board._stale && board.width > 0) board._lay({});
     }
 
+    // ── a big folder laid in pieces ──
+    // This frame places the files that stand near the screen, the frames after it
+    // the rest, about 6 ms of work in each. _whole() finishes the sheet in the
+    // call of anyone who reaches past what is placed.
+    property var _build: null
+    Timer {
+        id: builder
+        interval: 8
+        repeat: true
+        onTriggered: {
+            board._rest();
+            if (board._build) return;
+            builder.stop();
+            // what lies around the screen may reach further now; the rest rises as it began
+            surroundings.near = Plan.span(board.plan.rows, board.contentY - board.height * 0.6, board.contentY + board.height * 1.6);
+            surroundings.restart();
+        }
+    }
+    function _break() {
+        builder.stop();
+        board._build = null;
+    }
+    function _whole() {
+        if (board._build) board._rest(Infinity);
+    }
+    // min: place until the sheet is that high, or the folder ends
+    function _rest(min) {
+        const part = board._build;
+        if (!part) return;
+        const files = part.files, look = part.look, out = part.out, marks = part.marks;
+        const letter = board.letter, wide = board.width, rtl = I18n.rtl;
+        const began = Date.now();
+        while (part.left < files.length) {
+            const to = Math.min(files.length, part.fed + (part.fed ? 700 : 120));
+            for (let i = part.done; i < to; i++) {
+                const file = files[i];
+                part.ratios[i] = board._ratio(file);
+                look.names[i] = (marks[file.path] && marks[file.path].fresh || Files.fileName(file)).length * letter;
+            }
+            part.done = to;
+            const went = Plan.onward(out, part.ratios.slice(part.left, to), look, part.y, part.left, to >= files.length);
+            for (let i = part.left; i < went.left; i++) {
+                const cell = out.cells[i];
+                if (rtl) {
+                    cell.x = wide - cell.x - cell.w;
+                    cell.ax = cell.w - cell.ax - cell.aw;
+                    cell.nx = cell.w - cell.nx - cell.nw;
+                }
+                part.at[files[i].path] = i;
+            }
+            part.y = went.y;
+            part.left = went.left;
+            part.fed = to;
+            if (min === undefined ? Date.now() - began > 6 : part.y >= min) break;
+        }
+        out.height = Math.max(0, part.y);
+        if (part.left < files.length) return;
+        board._build = null;
+        board.plan = { cells: out.cells, rows: out.rows, heads: out.heads, height: out.height };
+    }
+    // where a file lies on the sheet, for the marks of the scroll bar
+    function placeOf(index) {
+        if (board._build && board._build.left <= index) board._whole();
+        const cell = board.plan.cells[index];
+        return cell ? cell.y : 0;
+    }
+
     function _ratio(entry) {
         const shape = Backend.shapes[entry.path];
         const kind = Files.artKind(entry);
@@ -194,9 +261,10 @@ Flickable {
         const held = board.held;
         board._stale = false;
         const files = board.entries;
-        const ratios = files.map(board._ratio);
         const marks = board.drawn ? board.drawn.marks : {};
-        const look = board.listed ? board.look : Object.assign({ names: files.map(file => (marks[file.path] && marks[file.path].fresh || Files.fileName(file)).length * board.letter), deep: files.some(file => marks[file.path] && marks[file.path].fresh) }, board.look);
+        const piece = how.fresh && files.length > 500 && !board.listed && !board.drawn && !board.dated && board.fit <= 0;
+        const ratios = piece ? null : files.map(board._ratio);
+        const look = board.listed ? board.look : Object.assign({ names: piece ? [] : files.map(file => (marks[file.path] && marks[file.path].fresh || Files.fileName(file)).length * board.letter), deep: piece ? false : files.some(file => marks[file.path] && marks[file.path].fresh) }, board.look);
         const resized = board.windowWidth !== board._lastWidth;
         board._lastWidth = board.windowWidth;
         const old = board.plan;
@@ -214,22 +282,36 @@ Flickable {
                 return { title: title, count: group.count, isNew: group.isNew, alone: group.kind === "stay",
                     wide: heading.advanceWidth(title + (group.isNew ? "  " + I18n.tr("New") : "")) };
             }) : null;
-        let plan;
+        let plan = null, at = null;
         board._days = false;
-        if (board.listed) plan = Plan.lines(ratios, look, groups);
+        board._break();
+        if (piece) {
+            const part = board._build = { files: files, look: look, marks: marks, ratios: [], at: at = {},
+                out: { cells: [], rows: [], heads: [], height: 0 }, y: look.top, left: 0, fed: 0, done: 0 };
+            board._laying = true;
+            board.plan = part.out;
+            board.contentY = 0;
+            board._rest(board.height * 1.6 + look.top);
+            if (board._build) builder.restart();
+            else builder.stop();
+            plan = board.plan;
+        }
+        else if (board.listed) plan = Plan.lines(ratios, look, groups);
         else if (groups) plan = Plan.tiles(ratios, look, groups);
         else if (board._days = board.dated && !!board.facts && files.every(file => board.facts.dateOf(file) !== undefined))
             plan = Plan.tiles(ratios, look, Plan.days(files, board.facts.dateOf, new Date())
                 .map(group => { const title = board._title(group); return { title: title, count: group.count, wide: heading.advanceWidth(title) }; }));
         else plan = Plan.tiles(ratios, look);
-        if (I18n.rtl) for (const cell of plan.cells) {
+        if (I18n.rtl && !piece) for (const cell of plan.cells) {
             cell.x = board.width - cell.x - cell.w;
             cell.ax = cell.w - cell.ax - cell.aw;
             cell.nx = cell.w - cell.nx - cell.nw;
         }
         const known = how.fresh ? {} : board._at;
-        const at = {};
-        files.forEach((file, i) => at[file.path] = i);
+        if (!at) {
+            at = {};
+            files.forEach((file, i) => at[file.path] = i);
+        }
         board._at = at;
         // a shorter sheet moves its own top: the files for that are made below
         board._laying = true;
@@ -272,6 +354,7 @@ Flickable {
 
     // Files that got other names keep their tiles, so they glide to their places.
     function became(moved) {
+        board._whole();
         const tiles = {}, at = {};
         for (const path in board._at) at[moved[path] || path] = board._at[path];
         for (const path of Object.keys(board._tiles)) {
@@ -516,6 +599,7 @@ Flickable {
     // ── what others ask ──
     function itemAtIndex(index) {
         board.flush();
+        if (board._build && board._build.left <= index) board._whole();
         const entry = board.entries[index], near = surroundings.seen;
         // one on screen whose turn has not come yet
         if (entry && !board._tiles[entry.path] && near && index >= near.first && index <= near.last) board._take(index, board.plan.cells[index], true);
@@ -528,13 +612,17 @@ Flickable {
         }
         return null;
     }
-    function indexOf(path) { return board._at[path] === undefined ? -1 : board._at[path]; }
+    function indexOf(path) {
+        if (board._build && board._build.at[path] === undefined) board._whole();
+        return board._at[path] === undefined ? -1 : board._at[path];
+    }
     readonly property int firstIndex: { void plan; return Math.max(0, Plan.span(plan.rows, contentY + 4, contentY + height).first); }
     readonly property int lastIndex: { void plan; return Plan.span(plan.rows, contentY, contentY + height).last; }
 
     // Bring a file into sight, clear of the bar at the foot. mode is GridView's.
     function positionViewAtIndex(index, mode) {
         board.flush();
+        if (board._build && board._build.left <= index) board._whole();
         const cell = board.plan.cells[index];
         if (!cell) return;
         board.cancelFlick();
@@ -551,6 +639,9 @@ Flickable {
     // where an arrow key lands from a file
     function step(index, move) {
         board.flush();
+        // any key may want a file past what is laid, and a row of a partial
+        // plan is not the last row of the folder
+        if (board._build) board._whole();
         const way = !I18n.rtl ? move : move === "left" ? "right" : move === "right" ? "left" : move;
         return Plan.step(board.plan, index, way, Math.max(1, board.height - board.footRoom));
     }
