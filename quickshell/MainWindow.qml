@@ -1353,6 +1353,8 @@ DesignScope {
         window.currentPath = tab.path;
         window.history = (tab.history && tab.history.length ? tab.history : [tab.path]).slice();
         window.historyIndex = Math.max(0, Math.min(tab.historyIndex || 0, window.history.length - 1));
+        // two tabs on one folder have one list between them: the change to it tells nobody
+        const twin = window.files === tab.files;
         window.files = tab.files || [];
         window.searchText = tab.searchText || "";
         window.searchBarOpen = !!tab.searchBarOpen;
@@ -1379,6 +1381,7 @@ DesignScope {
         Backend.resetThumbnails();
         window.previewRefresh++;
         window._quiet = window.refreshListing(tab.path);
+        if (twin) window._quiet = 0;
         if (window._restoreSearchPending[tab.id]) {
             delete window._restoreSearchPending[tab.id];
             if (tab.path !== Protocol.trashLocation

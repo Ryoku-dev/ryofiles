@@ -5,6 +5,7 @@
 import QtQuick
 import QtTest
 import Quickshell
+import Quickshell.Io
 import "Singletons"
 
 ShellRoot {
@@ -15,6 +16,8 @@ ShellRoot {
             id: main
             anchors.fill: parent
         }
+
+        Process { id: writer }
 
         Case {
             when: main.usingBackend && main.files.length >= 2
@@ -290,6 +293,17 @@ ShellRoot {
                 tryVerify(() => made);
                 main.selectTab(picTab);
                 tryVerify(() => main.files.length === 7, 5000, "a file that came while the tab was away shows");
+                // 13. A file grows, and the other tab on this folder says so too.
+                console.log("Tabs twin");
+                main.chooseLayout(Config.detailsLayout);
+                main.newTab(pics);
+                const size = () => (main.activeListing.lookup(pics + "/new.txt") || {}).size;
+                tryVerify(() => size() === 0, 5000, "the details of the second tab");
+                writer.command = ["sh", "-c", "printf grown > \"$1\"", "sh", pics + "/new.txt"];
+                writer.running = true;
+                tryVerify(() => !writer.running);
+                main.selectTab(picTab);
+                tryVerify(() => size() === 5, 5000, "a file that grew has its new size in the other tab");
                 console.log("Tabs passed");
                 Qt.quit();
             }
