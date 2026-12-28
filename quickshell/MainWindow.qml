@@ -1177,6 +1177,8 @@ DesignScope {
     // Record which tab owns a listing request so an older or background reply
     // can never overwrite the wrong tab. The newest request for a tab wins.
     function _requestListing(path, tabId) {
+        // any read makes the one owed to the closed find bar needless
+        reread.stop();
         const target = path || window.currentPath;
         const owner = tabId || window.activeTabId;
         const id = target === Protocol.trashLocation ? Backend.listTrash()
