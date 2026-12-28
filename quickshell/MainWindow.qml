@@ -364,7 +364,7 @@ DesignScope {
         if (Reader.mayRead(entry.kind)) textPane.show(entry);
         else textPane.clear();
     }
-    onSelectedEntryChanged: window._follow()
+    onSelectedEntryChanged: { window._follow(); window.tellPane(); }
 
     readonly property var openFolder: {
         if (!window.panelShown || window.selectedPaths.length || window.showsResults) return null;
@@ -374,6 +374,33 @@ DesignScope {
         const counts = {};
         for (const file of window._orderedFiles) counts[file.kind] = (counts[file.kind] || 0) + 1;
         return counts;
+    }
+    onOpenFolderChanged: window.tellPane()
+    // The panel is told of the folder, the choice in it and the picked files in one
+    // word, in the order that never leaves it without a picture to draw. A landing
+    // holds the word until it is through, so the panel is dressed once.
+    property bool paneHeld: false
+    function tellPane() {
+        if (!window.panelShown || window.paneHeld) return;
+        previewPane.entry = window.selectedEntry;
+        previewPane.stat = window.selectedStats;
+        previewPane.folderSize = window.selectedFolderSize;
+        previewPane.selectedCount = window.selectedPaths.length;
+        previewPane.path = window.selectedPath;
+        const marks = window.selectedPaths.length > 1
+            ? window.selectedPaths.slice(0, 3).map(window.findEntry).filter(entry => entry) : [];
+        const held = previewPane.chosen;
+        if (held.length !== marks.length || marks.some((entry, at) => held[at] !== entry)) previewPane.chosen = marks;
+        previewPane.place = window.openFolder;
+    }
+    onPanelShownChanged: window.tellPane()
+    onSelectedStatsChanged: window.tellPane()
+    onSelectedFolderSizeChanged: window.tellPane()
+    // A landing is told in the frame after it: the files, the choice and the way
+    // stand together by then, so the panel is dressed once for the whole folder.
+    FrameAnimation {
+        id: paneTurn
+        onTriggered: { paneTurn.running = false; window.paneHeld = false; window.tellPane(); }
     }
     property int previewRefresh: 0
     property string selectionAnchor: ""
@@ -458,6 +485,7 @@ DesignScope {
         if (fileDrag.active) fileDrag.cancel();
         window.refreshSelectedStats();
         window._noteLeftOff();
+        window.tellPane();
     }
 
     readonly property string statusText: {
@@ -3407,7 +3435,16 @@ DesignScope {
         onTriggered: { later.running = false; later.go(); }
     }
     function _showListing(ownerId, id, path, entries, stamp, prepared) {
+        window.paneHeld = true;
         if (window.detailsView && ownerId === window.activeTabId && path !== window.currentPath && window._tabListingPending[ownerId] === id) fileDetails.land();
+        try { window._listed(ownerId, id, path, entries, stamp, prepared); }
+        finally {
+            paneTurn.running = false;
+            paneTurn.running = true;
+        }
+    }
+
+    function _listed(ownerId, id, path, entries, stamp, prepared) {
         if (id === window._reread && ownerId === window.activeTabId && path === window.currentPath) {
             const decorated = Files.decorate(entries);
             if (!(id === window._quiet && Files.same(window.files, decorated))) window.files = decorated;
@@ -4633,18 +4670,8 @@ DesignScope {
                 wideSize: Math.max(1024, Math.min(Backend.viewMost, Math.ceil(window.drawerWidth * Backend.pixelRatio / 512) * 512))
                 // it keeps what it showed while it slides away, and a hidden one
                 // decodes and reads nothing
-                Binding { target: previewPane; when: window.panelShown; restoreMode: Binding.RestoreNone; property: "entry"; value: window.selectedEntry }
-                Binding { target: previewPane; when: window.panelShown; restoreMode: Binding.RestoreNone; property: "stat"; value: window.selectedStats }
-                Binding { target: previewPane; when: window.panelShown; restoreMode: Binding.RestoreNone; property: "folderSize"; value: window.selectedFolderSize }
-                Binding { target: previewPane; when: window.panelShown; restoreMode: Binding.RestoreNone; property: "selectedCount"; value: window.selectedPaths.length }
-                Binding { target: previewPane; when: window.panelShown; restoreMode: Binding.RestoreNone; property: "path"; value: window.selectedPath }
-                Binding {
-                    target: previewPane; when: window.panelShown; restoreMode: Binding.RestoreNone; property: "chosen"
-                    value: window.selectedPaths.length > 1 ? window.selectedPaths.slice(0, 3).map(window.findEntry).filter(entry => entry) : []
-                }
                 refreshTick: window.previewRefresh
                 atTrash: window.atTrash
-                place: window.openFolder
                 canCreate: window.canCreate
                 onActed: kind => {
                     if (kind === "open") window.activateEntry(window.selectedPath, true);

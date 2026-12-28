@@ -459,7 +459,7 @@ Item {
                 x: -8
                 width: parent.width + 16
                 topPadding: 22
-                Label { x: 8; width: latest.width - 16; horizontalAlignment: Text.AlignLeft; bottomPadding: 6; text: I18n.tr("Changed last"); typeRole: "row"; font.pixelSize: 14; font.weight: Font.Bold }
+                Label { x: 8; opacity: pane._came(5); width: latest.width - 16; horizontalAlignment: Text.AlignLeft; bottomPadding: 6; text: I18n.tr("Changed last"); typeRole: "row"; font.pixelSize: 14; font.weight: Font.Bold }
                 Repeater {
                     model: latest.list
                     T.AbstractButton {

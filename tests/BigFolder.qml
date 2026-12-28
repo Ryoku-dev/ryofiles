@@ -519,6 +519,113 @@ verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, i
                 compare(deep.fills.length, 0, "and no turns are started for it");
                 view.fillingChanged.disconnect(fill);
                 view.room = room;
+                // 8. the panel beside the files is told once for a landing, and it
+                // never speaks of one folder with the name of another.
+                main.chooseLayout(Config.tilesLayout);
+                tryVerify(() => !main.detailsView, 3000);
+                main.Window.window.width = 1300;
+                wait(300);
+                tryVerify(() => !main.isCompact, 3000, "the window is wide enough for the panel");
+                Config.setShowPreview(true);
+                main.navigate(other);
+                wait(300);
+                deep.pane = findChild(main, "previewPane");
+                verify(deep.pane !== null, "the panel stands beside the files");
+                deep.tells = []; deep.watching = true; deep.sample("before");
+                main.navigate(big);
+                for (let tries = 0; tries < 900 && main.files.length !== 600; tries++) wait(5);
+                wait(80);
+                deep.watching = false;
+                const told = deep.tells;
+                compare(told.filter(t => t.why === "place").length, 1, "a landing tells the panel of its folder once");
+                for (const word of ["path", "count", "entry"])
+                    verify(told.filter(t => t.why === word).length <= 1, "and its " + word + " once at most");
+                for (const t of told.slice(1)) {
+                    compare(t.path, big, "the panel never speaks of another folder than the open one");
+                    compare(t.sum, t.files, "and its counts are the files of that folder: " + t.sum + " of " + t.files);
+                }
+                let made = 0, dressed = 0;
+                for (let i = 1; i < told.length; i++) {
+                    if (told[i].art && told[0].art && told[i].art !== told[0].art) made++;
+                    if (told[i].button && told[0].button && told[i].button !== told[0].button) dressed++;
+                }
+                verify(made <= 1, "the panel's picture was made " + made + " times in the landing");
+                verify(dressed <= 1, "and its buttons " + dressed + " times");
+                console.log("BIGFOLDER pane told " + told.length + " times, picture " + made + ", buttons " + dressed);
+
+                // while the panel fades in, the heading over what changed last is
+                // never ahead of the buttons above it
+                const latest = findChild(deep.pane, "paneLatest");
+                tryVerify(() => latest.visible, 5000, "the panel says what changed last");
+                wait(300);
+                const heading = latest.children[0], buttons = deep.action(deep.pane).parent;
+                compare(heading.text, "Changed last");
+                const settled = deep.pane.settled;
+                for (const at of [0, 0.3, 0.6, 0.8, 0.95]) {
+                    deep.pane.settled = at;
+                    verify(heading.opacity <= buttons.opacity, "at " + at + " the heading stands at " + heading.opacity + ", the buttons at " + buttons.opacity);
+                }
+                deep.pane.settled = 1;
+                compare(heading.opacity, 1, "and at the end it is all there");
+                deep.pane.settled = settled;
+
+                // going back, after a file was chosen there
+                findChild(main, "fileListPane").forceActiveFocus();
+                keyClick(Qt.Key_Down);
+                wait(120);
+                main.navigate(other);
+                wait(300);
+                deep.tells = []; deep.watching = true; deep.sample("before");
+                main.goBack();
+                for (let tries = 0; tries < 900 && main.currentPath !== big; tries++) wait(5);
+                wait(80);
+                deep.watching = false;
+                const back = deep.tells;
+                compare(back.filter(t => t.why === "place").length, 1, "going back tells the panel of its folder once");
+                for (const word of ["path", "count", "entry"])
+                    verify(back.filter(t => t.why === word).length <= 1, "and its " + word + " once at most");
+                for (const t of back.slice(1)) {
+                    compare(t.path, big, "going back speaks of the folder it goes to");
+                    compare(t.sum, t.files, "and counts its files");
+                }
+                made = 0; dressed = 0;
+                for (let i = 1; i < back.length; i++) {
+                    if (back[i].art && back[0].art && back[i].art !== back[0].art) made++;
+                    if (back[i].button && back[0].button && back[i].button !== back[0].button) dressed++;
+                }
+                verify(made <= 1, "going back makes the picture " + made + " times");
+                verify(dressed <= 1, "and the buttons " + dressed + " times");
+
+                // a landing in the middle of another, both before the next frame: the
+                // panel hears of the last one alone, and of a choice made right after
+                main.navigate(docs);
+                tryVerify(() => main.currentPath === docs, 5000);
+                wait(300);
+                const listed = (dir, names) => names.map(name => ({ name: name, path: dir + "/" + name, kind: "text" }));
+                const land = (id, dir, names) => {
+                    main._tabListingPending[main.activeTabId] = id;
+                    main._showListing(main.activeTabId, id, dir, listed(dir, names), "s" + id);
+                };
+                deep.tells = []; deep.watching = true;
+                land(9001, big, ["f001.txt", "f002.txt"]);
+                land(9002, other, ["p.txt", "q.txt", "r.txt"]);
+                wait(150);
+                deep.watching = false;
+                compare(deep.tells.filter(t => t.why === "place").length, 1, "two landings in a frame tell the panel once");
+                for (const t of deep.tells) {
+                    compare(t.path, other, "and never of the folder that was passed");
+                    compare(t.sum, 3);
+                }
+
+                land(9003, big, ["f001.txt", "f002.txt"]);
+                main.selectShown(main.shownFiles[1]);
+                wait(150);
+                compare(deep.pane.path, big + "/f002.txt", "a choice made right after a landing is shown");
+                compare(deep.pane.entry.name, "f002.txt");
+
+                Config.setShowPreview(false);
+                main.Window.window.width = 900;
+
 
                 console.log("BigFolder passed");
                 Qt.quit();

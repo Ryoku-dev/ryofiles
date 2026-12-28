@@ -44,3 +44,4 @@ env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
     timeout 90 "${RYOKU_QS:-qs}" -p "$scratch/quickshell" 2>&1 | tee "$scratch/log"
 
 grep -q 'BigFolder passed' "$scratch/log"
+! grep -a 'Binding loop' "$scratch/log"
