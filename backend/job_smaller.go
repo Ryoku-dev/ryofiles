@@ -666,10 +666,12 @@ func filmSize(wide, high, kbps int) (int, int) {
 }
 
 // ffmpegTold reads ffmpeg's progress lines and moves the count along its part.
+// ffmpeg's own time can step back near the end, the count does not.
 type ffmpegTold struct {
 	far      *progress
 	seconds  float64
 	from, to int64
+	part     float64
 	rest     []byte
 }
 
@@ -683,8 +685,8 @@ func (t *ffmpegTold) Write(p []byte) (int, error) {
 		t.rest = rest
 		if value, ok := bytes.CutPrefix(line, []byte("out_time_us=")); ok && t.seconds > 0 {
 			if us, err := strconv.ParseInt(string(value), 10, 64); err == nil {
-				part := min(1, max(0, float64(us)/1e6/t.seconds))
-				t.far.at(t.from + int64(part*float64(t.to-t.from)))
+				t.part = min(1, max(t.part, float64(us)/1e6/t.seconds))
+				t.far.at(t.from + int64(t.part*float64(t.to-t.from)))
 			}
 		}
 	}

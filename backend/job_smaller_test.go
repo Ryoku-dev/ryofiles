@@ -225,6 +225,20 @@ func checkFilm(t *testing.T, made string, seconds float64, wide, high int) {
 	}
 }
 
+// On a busy PC ffmpeg told 3.9 seconds and then 3.5 of a film of four.
+func TestFilmCountNeverGoesBack(t *testing.T) {
+	far := &progress{}
+	told := &ffmpegTold{far: far, seconds: 4, from: 400, to: 1000}
+	for _, one := range []struct {
+		line string
+		want int64
+	}{{"out_time_us=N/A\n", 0}, {"out_time_us=2000000\n", 700}, {"out_time_us=3900000\n", 985}, {"out_time_us=3500000\n", 985}, {"out_time_us=4100000\n", 1000}} {
+		if _, err := told.Write([]byte(one.line)); err != nil || far.done.Load() != one.want {
+			t.Errorf("%q: %d %v, want %d", one.line, far.done.Load(), err, one.want)
+		}
+	}
+}
+
 // A phone film: stored lying down, shown upright, with a place in its tags.
 func TestSmallerFilm(t *testing.T) {
 	needMedia(t)
