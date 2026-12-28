@@ -3400,7 +3400,13 @@ DesignScope {
     }
 
     Timer { id: patience; property var over: null; interval: 150; onTriggered: over() }
-    function _showListing(ownerId, id, path, entries, stamp) {
+    // one more thing that is waited for: a frame, to land a big folder whole
+    FrameAnimation {
+        id: later
+        property var go: null
+        onTriggered: { later.running = false; later.go(); }
+    }
+    function _showListing(ownerId, id, path, entries, stamp, prepared) {
         if (id === window._reread && ownerId === window.activeTabId && path === window.currentPath) {
             const decorated = Files.decorate(entries);
             if (!(id === window._quiet && Files.same(window.files, decorated))) window.files = decorated;
@@ -3418,7 +3424,7 @@ DesignScope {
             if (window.tabs[i].id === ownerId) ownerTab = window.tabs[i];
         }
         if (!ownerTab) return;
-        const decorated = Files.decorate(entries);
+        const decorated = prepared || Files.decorate(entries);
         if (ownerId !== window.activeTabId) {
             window.tabs = window.tabs.map(tab => tab.id === ownerId
                 ? Object.assign({}, tab, {
@@ -3527,6 +3533,13 @@ DesignScope {
             // A slow disk is not waited for.
             // In another order than by name the first may be any of them.
             const here = ownerId === window.activeTabId, again = window.currentPath === path;
+            // a big new folder is made ready in this tick and drawn in the next frame
+            let prepared = null;
+            if (here && !again && entries.length > 500) {
+                prepared = Files.decorate(entries);
+                if (!window.detailsView && !window.daysView && Config.sortKey === "name") Details.nameOrder(FileSearch.matches(prepared, "", window.showHidden), prepared,
+                    window.showHidden, window.sortAscending);
+            }
             const most = Backend.shapesBatch * (window.daysView || Config.sortKey !== "name" || !window.sortAscending ? 8 : 1);
             const unknown = !here || again || window.detailsView ? []
                 : entries.filter(entry => entry.kind === "image" && !Backend.shapes[entry.path]).slice(0, most).map(entry => entry.path);
@@ -3536,7 +3549,7 @@ DesignScope {
                 if (shown) return;
                 shown = true;
                 if (here) fileDetails.ahead = facts;
-                window._showListing(ownerId, id, path, entries, stamp);
+                window._showListing(ownerId, id, path, entries, stamp, prepared);
             };
             const come = () => { if (--left === 0) show(); };
             for (const paths of Details.batches(unknown, Backend.shapesBatch, Infinity)) {
@@ -3549,6 +3562,11 @@ DesignScope {
                     left++;
                     Backend.stat(paths, rows => { for (const row of rows) if (row) facts[row.path] = row; come(); }, come, true);
                 }
+            if (prepared) {
+                left++;
+                later.go = come;
+                later.running = true;
+            }
             come();
             if (shown) return;
             patience.over = show;
@@ -3965,11 +3983,8 @@ DesignScope {
     readonly property var filteredFiles: window.showsResults
         ? window.searchResults
         : window.folderFiles
-    // the folder's own list and order outlive a search, so the way back is the
-    // very array that stood here before, not one sorted anew
+    // it outlives a search, so the way back finds the order it had (nameOrder)
     readonly property var folderFiles: FileSearch.matches(window.files, "", window.showHidden)
-    readonly property var folderOrdered: Details.nameOrder(window.folderFiles, window.files,
-        window.showHidden, window.sortAscending)
     onFilteredFilesChanged: {
         // hardly ever a chosen file or a live drag: the lists have nothing to prune
         if (window.selectedPaths.length === 0
@@ -3992,7 +4007,7 @@ DesignScope {
             && window.recentDate && window.recentDate !== "any" ? window.filteredFiles
         : window.detailsView || Config.sortKey !== "name" ? fileDetails.ordered
         : window.showsResults ? Details.sort(window.filteredFiles, "name", window.sortAscending, null)
-        : window.folderOrdered
+        : Details.nameOrder(window.folderFiles, window.files, window.showHidden, window.sortAscending)
 
     implicitWidth: 820
     implicitHeight: 560

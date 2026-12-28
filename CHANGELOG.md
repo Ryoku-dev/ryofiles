@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A big folder opens with a shorter stop.** The order and the signs of its files are worked out once, and the folder is drawn a frame later.
 - **Closing the find bar does not stop the window.** In a folder of 20,000 files the window stood still for up to a quarter of a second when you emptied the line or closed the bar, because the whole folder was laid out anew. It goes on within a frame or two now. The cards of the answer stay too: a new answer only says what each card stands for.
 - **Find reads many folders at once.** Searching used to open one folder, wait, then the next, so a search of a whole home was a long silent wait. Several folders are read together now, and the same names in the same order come faster than before. A disk that turns and a network folder are still read one folder at a time, so opening a folder there does not wait for the search. A search also reads past the first two hundred thousand names, where it used to stop counting and show nothing of what lay beyond.
 - **A slow disk lets you go first.** On a spinning USB drive, opening a folder used to wait many seconds behind the cards and pictures of the folder you left. What you press is read within a few movements of the disk now, the reading that only decorates tiles waits behind it, and two tiles at most are read from such a disk at once. Leaving a folder stops the reading of its tiles. Fast disks are as they were.
