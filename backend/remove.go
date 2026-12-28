@@ -5,6 +5,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -106,7 +107,11 @@ func (r *remover) work() {
 }
 
 func (r *remover) folder(f *leaving, buf []byte) {
-	if err := r.open(f); err != nil {
+	err := r.open(f)
+	if err != nil && errors.Is(err, unix.EACCES) && r.opensByName(f.parent, f.name) {
+		err = r.open(f)
+	}
+	if err != nil {
 		// an empty folder that may not be read still goes in a delete for good
 		// and what took its name since it was listed goes as a file
 		if r.copied != nil || unix.Unlinkat(f.parent.src, f.name, unix.AT_REMOVEDIR) != nil && unix.Unlinkat(f.parent.src, f.name, 0) != nil {
@@ -164,8 +169,44 @@ func (r *remover) release(f *leaving) {
 				continue
 			}
 		}
-		r.fail(unix.Unlinkat(f.parent.src, f.name, unix.AT_REMOVEDIR))
+		err := unix.Unlinkat(f.parent.src, f.name, unix.AT_REMOVEDIR)
+		if err != nil && errors.Is(err, unix.EACCES) && r.opens(f.parent) {
+			err = unix.Unlinkat(f.parent.src, f.name, unix.AT_REMOVEDIR)
+		}
+		r.fail(err)
 	}
+}
+
+// opens gives the owner rwx to a folder of the item that may not be written, the
+// way Go's module cache makes them, so what is inside can be taken out. A move
+// leaves the originals as they are, and the folder above the item is not the item.
+func (r *remover) opens(f *leaving) bool {
+	if r.copied != nil || f.parent == nil {
+		return false
+	}
+	var st unix.Stat_t
+	if unix.Fstat(f.src, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR {
+		return false
+	}
+	return unix.Fchmod(f.src, st.Mode&0o0777|0o700) == nil
+}
+
+// opensByName is for a folder that cannot even be opened: it is pinned without
+// following a link and changed through /proc/self/fd, as permissions.go does
+func (r *remover) opensByName(d *leaving, name string) bool {
+	if r.copied != nil {
+		return false
+	}
+	fd, err := unix.Openat(d.src, name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return false
+	}
+	defer unix.Close(fd)
+	var st unix.Stat_t
+	if unix.Fstat(fd, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR {
+		return false
+	}
+	return unix.Chmod(fmt.Sprintf("/proc/self/fd/%d", fd), st.Mode&0o0777|0o700) == nil
 }
 
 func (r *remover) unchanged(rel string, st *unix.Stat_t) bool {
@@ -192,6 +233,9 @@ func (r *remover) entry(d *leaving, name, rel string, folder bool) {
 		st.Mode = unix.S_IFDIR // as listed, folder() sees when it is none any more
 	} else if r.copied == nil {
 		err := unix.Unlinkat(d.src, name, 0)
+		if err != nil && errors.Is(err, unix.EACCES) && r.opens(d) {
+			err = unix.Unlinkat(d.src, name, 0)
+		}
 		if err == nil {
 			return
 		}

@@ -32,65 +32,31 @@ func testDeleteTrashItemWithClosedFolders(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("root ignores directory permissions")
 	}
-	for _, one := range []struct {
-		name  string
-		mode  os.FileMode
-		files []string // under item/closed
-		left  []string // under item, none when the delete works
-	}{
-		{"empty 0000", 0o000, nil, nil},
-		{"empty 0500", 0o500, nil, nil},
-		{"full 0000", 0o000, []string{"f"}, []string{"closed", "closed/f"}},
-		{"full 0500", 0o500, []string{"f", "open/f"}, []string{"closed", "closed/f", "closed/open"}},
-		{"full 0600", 0o600, []string{"f"}, []string{"closed", "closed/f"}},
-	} {
-		t.Run(one.name, func(t *testing.T) {
+	for _, mode := range []os.FileMode{0o000, 0o300, 0o500, 0o600, 0o700} {
+		t.Run(fmt.Sprintf("%04o", mode), func(t *testing.T) {
 			_, trash := trashTestHome(t)
 			item := filepath.Join(trash, "item")
 			closed := filepath.Join(item, "closed")
-			if err := os.MkdirAll(closed, 0o755); err != nil {
+			if err := os.MkdirAll(filepath.Join(closed, "open"), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			writeTestFile(t, filepath.Join(item, "beside"), "x")
-			for _, rel := range one.files {
-				if err := os.MkdirAll(filepath.Dir(filepath.Join(closed, rel)), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				writeTestFile(t, filepath.Join(closed, rel), "x")
-			}
+			writeTestFile(t, filepath.Join(closed, "f"), "x")
+			writeTestFile(t, filepath.Join(closed, "open", "f"), "x")
 			writeTrashInfo(t, trash, "item", "[Trash Info]\nPath=/home/clem/item\n")
-			if err := os.Chmod(closed, one.mode); err != nil {
+			if err := os.Chmod(closed, mode); err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { os.Chmod(closed, 0o755) })
 
-			apiErr := deleteTrashItem(testCtx, item)
-			_, infoErr := os.Lstat(filepath.Join(trashInfoDir(trash), "item.trashinfo"))
-			if one.left == nil {
-				if apiErr != nil || !os.IsNotExist(infoErr) {
-					t.Fatalf("delete = %+v, record %v", apiErr, infoErr)
-				}
-				if _, err := os.Lstat(item); !os.IsNotExist(err) {
-					t.Fatal("the item stayed")
-				}
-				return
+			if apiErr := deleteTrashItem(testCtx, item); apiErr != nil {
+				t.Fatalf("delete = %+v", apiErr)
 			}
-			if apiErr == nil || infoErr != nil {
-				t.Fatalf("delete = %+v, record %v: want an error and the record kept", apiErr, infoErr)
+			if got := treeOf(t, trash); len(got) != 0 {
+				t.Fatalf("left %q", got)
 			}
-			if info, err := os.Lstat(closed); err != nil || info.Mode().Perm() != one.mode {
-				t.Fatalf("closed folder = %v, %v: its rights changed", info, err)
-			}
-			os.Chmod(closed, 0o755)
-			var left []string
-			filepath.WalkDir(item, func(path string, _ fs.DirEntry, err error) error {
-				if rel, _ := filepath.Rel(item, path); rel != "." {
-					left = append(left, rel)
-				}
-				return err
-			})
-			if !slices.Equal(left, one.left) {
-				t.Fatalf("left %q, want %q", left, one.left)
+			if _, err := os.Lstat(filepath.Join(trashInfoDir(trash), "item.trashinfo")); !os.IsNotExist(err) {
+				t.Fatal("the record stayed behind the thing it describes")
 			}
 		})
 	}
@@ -474,6 +440,86 @@ func TestDeleteTrashItemDeepInside(t *testing.T) {
 	}
 	if got := treeOf(t, trash); !slices.Equal(got, []string{"item", "item/sub", "item/sub/keep"}) {
 		t.Fatalf("left %q", got)
+	}
+}
+
+// A folder of the item may not be written, the way Go's module cache makes them.
+// Deleting for good opens it, so the thing inside is not held there forever.
+func TestDeleteTrashItemOpensAFolderThatMayNotBeWritten(t *testing.T) {
+	forWorkers(t, testDeleteTrashItemOpensAFolderThatMayNotBeWritten)
+}
+
+func testDeleteTrashItemOpensAFolderThatMayNotBeWritten(t *testing.T) {
+	_, trash := trashTestHome(t)
+	makeTree(t, trash, "item/cache/a/b/c.txt", "item/cache/a/keep.txt", "item/loose.txt")
+	for _, folder := range []string{"item/cache", "item/cache/a/b"} {
+		must(t, os.Chmod(filepath.Join(trash, folder), 0o555))
+	}
+	if apiErr := deleteTrashItem(testCtx, filepath.Join(trash, "item")); apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	if got := treeOf(t, trash); len(got) != 0 {
+		t.Fatalf("left %q", got)
+	}
+}
+
+// One that may not even be read is opened by its descriptor, because there is no
+// other way to what is inside it.
+func TestDeleteTrashItemOpensAFolderThatMayNotBeRead(t *testing.T) {
+	forWorkers(t, testDeleteTrashItemOpensAFolderThatMayNotBeRead)
+}
+
+func testDeleteTrashItemOpensAFolderThatMayNotBeRead(t *testing.T) {
+	_, trash := trashTestHome(t)
+	makeTree(t, trash, "item/shut/deep/f.txt", "item/shut/other.txt")
+	must(t, os.Chmod(filepath.Join(trash, "item", "shut", "deep"), 0))
+	if apiErr := deleteTrashItem(testCtx, filepath.Join(trash, "item")); apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	if got := treeOf(t, trash); len(got) != 0 {
+		t.Fatalf("left %q", got)
+	}
+}
+
+// The folder above the item is not the item. Nothing outside it is opened up.
+func TestDeleteTrashItemKeepsTheRootItCannotWrite(t *testing.T) {
+	_, trash := trashTestHome(t)
+	makeTree(t, trash, "item/sub/f.txt")
+	writeTrashInfo(t, trash, "item", "[Trash Info]\nPath=/home/clem/item\n")
+	must(t, os.Chmod(trash, 0o555))
+	t.Cleanup(func() { must(t, os.Chmod(trash, 0o700)) })
+	if apiErr := deleteTrashItem(testCtx, filepath.Join(trash, "item")); apiErr == nil {
+		t.Fatal("a read-only trash root deleted its item")
+	}
+	if fi, err := os.Stat(trash); err != nil {
+		t.Fatal(err)
+	} else if fi.Mode().Perm() != 0o555 {
+		t.Fatalf("root was opened to %v", fi.Mode().Perm())
+	}
+	if _, err := os.Lstat(filepath.Join(trashInfoDir(trash), "item.trashinfo")); err != nil {
+		t.Fatal("the record went while the thing stayed")
+	}
+}
+
+// A move takes the originals away only when the copy holds: widening a folder
+// that was never asked to change would edit what the person still has.
+func TestMoveKeepsAFolderThatMayNotBeWrittenAsItWas(t *testing.T) {
+	dir := t.TempDir()
+	forceExdev(t)
+	source := filepath.Join(dir, "folder")
+	makeTree(t, dir, "folder/sub/f.txt", "target/")
+	must(t, os.Chmod(filepath.Join(source, "sub"), 0o555))
+	t.Cleanup(func() { must(t, os.Chmod(filepath.Join(source, "sub"), 0o755)) })
+	if _, apiErr := moveEntry(testCtx, source, filepath.Join(dir, "target", "folder")); apiErr == nil {
+		t.Fatal("a folder that may not be written moved without a word")
+	}
+	if fi, err := os.Stat(filepath.Join(source, "sub")); err != nil {
+		t.Fatal(err)
+	} else if fi.Mode().Perm() != 0o555 {
+		t.Fatalf("the original was opened to %v", fi.Mode().Perm())
+	}
+	if _, err := os.Stat(filepath.Join(source, "sub", "f.txt")); err != nil {
+		t.Fatal("the original was lost")
 	}
 }
 

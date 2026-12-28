@@ -289,6 +289,20 @@ only through descriptors opened with `RESOLVE_NO_SYMLINKS`. A shortcut from a pl
 hidden folder still takes no files (`leadsIntoHidden`), so a planted one brings nothing into
 autostart. Pipes and sockets are made anew, devices are refused. Proof: `ob005_test.go`,
 `hardening_test.go`.
+### 2026-12-28, deleting a folder that may not be written
+
+A delete for good opens a folder of the Trash item that answers `EACCES`. Go's
+module cache and other tools leave folders the owner may not write, so the thing
+inside stayed in the Trash forever and emptied stopped there too.
+`backend/remove.go` gives the owner rwx through the folder's own descriptor, and
+for one that cannot even be opened through an `O_PATH` descriptor read at
+`/proc/self/fd`, as `permissions.go` does. Only a delete for good asks, only for a
+folder below the item, never the Trash root or anything above it, and never
+through a link. A move leaves every original's rights as they are, because the
+copy is what has to hold first. `emptyTrash` still runs `gio trash --empty`; when
+that fails without being cancelled it takes what `listTrash` still shows, item by
+item, so one holdout does not stop the rest. Proof: `remove_test.go`,
+`trash_test.go`.
 
 ### 2026-12-28, a copy keeps the user attributes
 
@@ -305,8 +319,8 @@ workers where the disk allows. Folders are opened below their parent's descripto
 following links, and each one is closed once, after the last thing below it, so no worker can
 hold a number that names another folder by then. A move still checks every copy first, then
 each original's stamp and its copy once more right before it goes. A delete from the Trash now
-also refuses a link on the way that stays inside the Trash. Emptying the Trash is still
-`gio trash --empty`.
+also refuses a link on the way that stays inside the Trash. Emptying the Trash
+stayed `gio trash --empty` alone until the entry above.
 
 Proof: `remove_test.go`, which holds a worker inside a folder, changes things under the walk
 and kills a move 60 times.

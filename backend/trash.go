@@ -48,12 +48,26 @@ func gioError(ctx context.Context, err error) *APIError {
 }
 
 // emptyTrash permanently deletes the contents of the desktop Trash. The
-// location is chosen by GIO, not by a path from the UI.
+// location is chosen by GIO, not by a path from the UI. What gio could not
+// take is taken here, so a folder it may not write keeps nothing forever.
 func emptyTrash(ctx context.Context) *APIError {
 	timed, cancel := context.WithTimeout(ctx, emptyTimeout)
 	defer cancel()
 	if err := gioRunner(timed, "trash", "--empty"); err != nil {
-		return gioError(timed, err)
+		if apiErr := gioError(timed, err); apiErr.Code == errCancelled {
+			return apiErr
+		}
+		list, _ := listTrash()
+		for _, entry := range list.Entries {
+			if timed.Err() != nil {
+				return apiError(errCancelled, msgCancelled)
+			}
+			// an item that stays is found by the look below, not by a word here
+			deleteTrashItem(timed, entry.Path)
+		}
+		if left, _ := listTrash(); len(left.Entries) > 0 {
+			return apiError(errOperation, msgOperation)
+		}
 	}
 	return nil
 }

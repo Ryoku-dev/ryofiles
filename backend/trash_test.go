@@ -6,6 +6,9 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -38,10 +41,85 @@ func TestEmptyTrashSucceeds(t *testing.T) {
 }
 
 func TestEmptyTrashReportsFailure(t *testing.T) {
+	_, trash := trashTestHome(t)
+	makeTree(t, trash, "held.txt")
+	writeTrashInfo(t, trash, "held.txt", "[Trash Info]\nPath=/home/clem/held.txt\n")
+	must(t, os.Chmod(trash, 0o555))
+	t.Cleanup(func() { must(t, os.Chmod(trash, 0o700)) })
 	useFakeGio(t, func(context.Context, ...string) error { return errors.New("gio failed") })
 	err := emptyTrash(context.Background())
 	if err == nil || err.Code != errOperation {
 		t.Fatalf("error = %+v, want %s", err, errOperation)
+	}
+}
+
+// An empty that found nothing left is not a failure, whatever gio said.
+func TestEmptyTrashOfNothingSucceeds(t *testing.T) {
+	trashTestHome(t)
+	useFakeGio(t, func(context.Context, ...string) error { return errors.New("gio failed") })
+	if err := emptyTrash(context.Background()); err != nil {
+		t.Fatalf("error = %+v, want the empty Trash taken for done", err)
+	}
+}
+
+// gio stops at a folder it may not write, so what it left is taken away here.
+func TestEmptyTrashDeletesWhatGioLeft(t *testing.T) {
+	_, trash := trashTestHome(t)
+	makeTree(t, trash, "box/cache/a/f.txt", "note.txt")
+	must(t, os.Chmod(filepath.Join(trash, "box", "cache"), 0o555))
+	writeTrashInfo(t, trash, "box", "[Trash Info]\nPath=/home/clem/box\n")
+	writeTrashInfo(t, trash, "note.txt", "[Trash Info]\nPath=/home/clem/note.txt\n")
+	useFakeGio(t, func(context.Context, ...string) error { return errors.New("gio failed") })
+
+	if err := emptyTrash(context.Background()); err != nil {
+		t.Fatalf("error = %+v", err)
+	}
+	if got := treeOf(t, trash); len(got) != 0 {
+		t.Fatalf("files left %q", got)
+	}
+	if got := treeOf(t, trashInfoDir(trash)); len(got) != 0 {
+		t.Fatalf("records left %q", got)
+	}
+}
+
+// One item that will not go must not hold the others.
+func TestEmptyTrashKeepsGoingAfterAFailure(t *testing.T) {
+	home, trash := trashTestHome(t)
+	stick := t.TempDir()
+	makeMountTrash(t, stick)
+	writeMountinfo(t, home, stick)
+	makeTree(t, trash, "at")
+	writeTrashInfo(t, trash, "at", "[Trash Info]\nPath=/home/clem/at\n")
+	onStick := filepath.Join(stick, ".Trash-"+strconv.Itoa(os.Getuid()), "files")
+	writeTestFile(t, filepath.Join(onStick, "on-stick.txt"), "x")
+	must(t, os.Chmod(onStick, 0o555))
+	t.Cleanup(func() { must(t, os.Chmod(onStick, 0o700)) })
+	useFakeGio(t, func(context.Context, ...string) error { return errors.New("gio failed") })
+
+	err := emptyTrash(context.Background())
+	if err == nil || err.Code != errOperation {
+		t.Fatalf("error = %+v, want %s", err, errOperation)
+	}
+	if _, err := os.Lstat(filepath.Join(trash, "at")); !os.IsNotExist(err) {
+		t.Fatal("the home item waited for the one that would not go")
+	}
+}
+
+// A cancel is a person stopping the empty, not a job to take over.
+func TestEmptyTrashOfACancelLeavesTheTrashAlone(t *testing.T) {
+	_, trash := trashTestHome(t)
+	makeTree(t, trash, "keep.txt")
+	writeTrashInfo(t, trash, "keep.txt", "[Trash Info]\nPath=/home/clem/keep.txt\n")
+	useFakeGio(t, func(context.Context, ...string) error { return context.Canceled })
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	err := emptyTrash(ctx)
+	if err == nil || err.Code != errCancelled {
+		t.Fatalf("error = %+v, want %s", err, errCancelled)
+	}
+	if _, statErr := os.Lstat(filepath.Join(trash, "keep.txt")); statErr != nil {
+		t.Fatal("a cancel deleted what it was told to leave")
 	}
 }
 
@@ -99,10 +177,11 @@ func TestHandleContextDispatchesTrash(t *testing.T) {
 }
 
 func TestHandleContextDispatchesEmptyTrash(t *testing.T) {
+	trashTestHome(t)
 	useFakeGio(t, func(context.Context, ...string) error { return errors.New("gio failed") })
 	result, err := HandleContext(context.Background(), Request{Cmd: "emptyTrash"})
-	if err == nil {
-		t.Fatal("expected the handler to report failure")
+	if err != nil {
+		t.Fatalf("unexpected error %+v", err)
 	}
 	if _, ok := result.(struct{}); !ok {
 		t.Fatalf("result = %T, want struct{}", result)
