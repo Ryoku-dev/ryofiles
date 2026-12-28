@@ -62,6 +62,8 @@ ShellRoot {
                 tryVerify(() => main.currentPath === big && main.files.length === 600, 3000);
                 compare(main.files[0].name, "f001.txt", "it still comes in order");
                 compare(main.files[599].name, "f600.txt");
+                compare(main.shownFiles.length, 600, "and the tiles show this folder");
+                compare(main.shownFiles[0].path, big + "/f001.txt");
 
                 // 2. three entries: no frame is waited for.
                 deep.hadReply = false;
@@ -71,6 +73,7 @@ ShellRoot {
                 compare(deep.pathLater, other, "a small folder opens in the tick itself");
                 compare(main.currentPath, other);
                 compare(main.files.length, 3);
+                compare(main.shownFiles.map(file => file.name), ["p.txt", "q.txt", "r.txt"], "with its own files on the tiles");
 
                 // 3. another folder pressed between the reply and the frame.
                 deep.hadReply = false;

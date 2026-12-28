@@ -233,6 +233,17 @@ ShellRoot {
                     compare(main.selectedPaths, [a, b]);
                     drop(0, item(2), Qt.NoModifier, true);
                     verify(!menu.visible);
+                    // one of the dragged files leaves the list, not the one in the hand: the drag ends
+                    const hand = item(1), all = main.files, transfer = hand.transfer;
+                    mousePress(hand, hand.width / 2, hand.height / 2);
+                    mouseMove(hand, hand.width / 2 + 24, hand.height / 2, 10, Qt.LeftButton);
+                    compare(transfer.paths, [a, b]);
+                    main.files = all.filter(file => file.path !== a);
+                    tryVerify(() => !transfer.active);
+                    mouseRelease(main, 1, 1);
+                    main.files = all;
+                    main.selectedPaths = [a, b];
+                    wait(300);
                     // the folder changes under the hand: the list waits for the drop
                     const held = item(0), goal = item(2);
                     mousePress(held, held.width / 2, held.height / 2);
