@@ -197,7 +197,11 @@ func (r *remover) opensByName(d *leaving, name string) bool {
 	if r.copied != nil {
 		return false
 	}
-	fd, err := unix.Openat(d.src, name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	const pin = unix.O_PATH | unix.O_NOFOLLOW | unix.O_CLOEXEC
+	fd, err := unix.Openat(d.src, name, pin, 0)
+	if errors.Is(err, unix.EACCES) && r.opens(d) {
+		fd, err = unix.Openat(d.src, name, pin, 0) // the folder around it may not be searched
+	}
 	if err != nil {
 		return false
 	}

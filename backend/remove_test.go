@@ -501,6 +501,21 @@ func TestDeleteTrashItemKeepsTheRootItCannotWrite(t *testing.T) {
 	}
 }
 
+// It lists its folders but does not let anyone into them, so none can be opened.
+func TestDeleteTrashItemOpensAFolderThatHoldsOnlyFolders(t *testing.T) {
+	forWorkers(t, func(t *testing.T) {
+		for _, mode := range []os.FileMode{0o400, 0o600} {
+			_, trash := trashTestHome(t)
+			makeTree(t, trash, "item/closed/open/f", "item/closed/other/deep/f")
+			must(t, os.Chmod(filepath.Join(trash, "item/closed"), mode))
+			if err := deleteTrashItem(testCtx, filepath.Join(trash, "item")); err != nil {
+				t.Errorf("%o: %+v", mode, err)
+				must(t, os.Chmod(filepath.Join(trash, "item/closed"), 0o700))
+			}
+		}
+	})
+}
+
 // A move takes the originals away only when the copy holds: widening a folder
 // that was never asked to change would edit what the person still has.
 func TestMoveKeepsAFolderThatMayNotBeWrittenAsItWas(t *testing.T) {
