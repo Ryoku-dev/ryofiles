@@ -316,3 +316,33 @@ func TestAFolderThatMayOnlyBeReadIsListed(t *testing.T) {
 	t.Cleanup(func() { os.Chmod(dir, 0o700) })
 	wantSameLine(t, dir, true)
 }
+
+// os.Lstat asked again when a FUSE drive answered EINTR, so nothing may be lost to one here
+func TestAnInterruptedDriveIsAskedAgain(t *testing.T) {
+	dir := t.TempDir()
+	makeTree(t, dir, "folder/", "file")
+	if err := unix.Mkfifo(filepath.Join(dir, "pipe"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fd, err := unix.Open(dir, unix.O_DIRECTORY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(fd)
+	asked := map[string]int{}
+	was := askEntry
+	t.Cleanup(func() { askEntry = was })
+	askEntry = func(fd int, name string, st *unix.Stat_t, flags int) error {
+		if asked[name]++; asked[name]%3 != 0 {
+			return unix.EINTR
+		}
+		return was(fd, name, st, flags)
+	}
+	wantSameLine(t, dir, true)
+	if kind := direntKind(unix.DT_UNKNOWN, fd, []byte("folder")); !kind.IsDir() {
+		t.Errorf("a folder on a drive without types is taken for %v", kind)
+	}
+	if asked["file"] == 0 || asked["pipe"] == 0 {
+		t.Errorf("not asked through lookAt: %v", asked)
+	}
+}

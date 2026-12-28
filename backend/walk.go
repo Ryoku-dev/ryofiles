@@ -476,7 +476,7 @@ func direntKind(dt uint8, fd int, name []byte) fs.FileMode {
 		return fs.ModeIrregular
 	}
 	var st unix.Stat_t
-	if err := unix.Fstatat(fd, string(name), &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+	if err := lookAt(fd, string(name), &st); err != nil {
 		return fs.ModeIrregular
 	}
 	switch st.Mode & unix.S_IFMT {
@@ -488,4 +488,16 @@ func direntKind(dt uint8, fd int, name []byte) fs.FileMode {
 		return 0
 	}
 	return fs.ModeIrregular
+}
+
+// a var so a test can play a drive that is interrupted
+var askEntry = unix.Fstatat
+
+// lookAt asks again when a network or FUSE drive says it was interrupted, as os.Lstat does
+func lookAt(fd int, name string, st *unix.Stat_t) error {
+	for {
+		if err := askEntry(fd, name, st, unix.AT_SYMLINK_NOFOLLOW); err != unix.EINTR {
+			return err
+		}
+	}
 }

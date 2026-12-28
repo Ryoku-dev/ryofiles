@@ -56,7 +56,7 @@ func listDir(path string, dates bool) (ListResult, *APIError) {
 		// on a drive that tells no type this is also how one looks that has just gone
 		if one.kind == fs.ModeIrregular {
 			var st unix.Stat_t
-			if errors.Is(unix.Fstatat(fd, one.name, &st, unix.AT_SYMLINK_NOFOLLOW), unix.ENOENT) {
+			if errors.Is(lookAt(fd, one.name, &st), unix.ENOENT) {
 				continue
 			}
 		}
@@ -98,7 +98,7 @@ func dateEntries(fd int, entries []Entry, workers int) {
 			}
 			for i := end - dateRun; i < min(end, len(entries)); i++ {
 				var st unix.Stat_t
-				if unix.Fstatat(fd, entries[i].Name, &st, unix.AT_SYMLINK_NOFOLLOW) == nil {
+				if lookAt(fd, entries[i].Name, &st) == nil {
 					entries[i].Modified = st.Mtim.Sec
 				}
 			}
