@@ -223,6 +223,20 @@ ShellRoot {
                 facts.close();
                 tryCompare(facts, "visible", false);
 
+
+                step("what to do with an answer does not lie on where to look");
+                main.openSearchBar();
+                part("searchField").text = "broken";
+                tryVerify(() => part("keepSearch") && part("keepSearch").visible, 5000);
+                wait(400);
+                verify(apart("keepSearch", part("searchScope")) && apart("keepSearch", part("searchFilterButton")), "it lies on them");
+                verify(box(part("keepSearch")).x >= 0);
+                grabImage(main).save("/tmp/keep.png");
+                keyClick(Qt.Key_Escape);
+                wait(300);
+                keyClick(Qt.Key_Escape);
+                wait(300);
+
                 console.log("Seen passed");
                 Qt.quit();
             }

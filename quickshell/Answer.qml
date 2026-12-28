@@ -400,20 +400,22 @@ Item {
             Item {
                 id: scopeRow
                 width: words.inner
-                height: 32
+                height: narrow ? 68 : 32
                 visible: !root.drawn.goes
+                // what to do with the answer goes under where to look, or it would lie on it
+                readonly property bool narrow: root.said && width < scopes.width + filterButton.width + 6 + keep.width + (every.visible ? every.width + 6 : 0) + 8
                 // the words of what was found, on a line of their own where the row would cut them
                 readonly property real room: width - filterButton.x - filterButton.width - 20 - (keep.visible ? width - keep.x : every.visible ? every.width : 0)
                 readonly property string told: root.note !== "" ? root.note : root.drawn.pending ? I18n.tr("Searching...")
                     : !root.drawn.hits.length ? "" : root.drawn.marked >= 0 ? I18n.tr("%1 found").arg(root.drawn.hits.length + (root.drawn.truncated ? "+" : ""))
                     : (root.drawn.hits.length === 1 ? I18n.tr("1 found. Enter opens it.") : I18n.tr("%1 found. Enter opens the first.").arg(root.drawn.hits.length + (root.drawn.truncated ? "+" : "")))
                         + (root.drawn.skipped > 0 ? "  " + I18n.tr("Skipped %1 large files for content").arg(root.drawn.skipped) : "")
-                readonly property bool tight: room < 210
+                readonly property bool tight: narrow || room < 210
                 Segmented {
                     id: scopes
                     objectName: "searchScope"
                     anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
+                    y: Math.round((32 - height) / 2)
                     model: [I18n.tr("Here"), I18n.tr("Everywhere")]
                     Binding on currentIndex { value: root.scope === "everywhere" ? 1 : 0 }
                     accessibleName: I18n.tr("Search scope")
@@ -424,7 +426,7 @@ Item {
                     objectName: "searchFilterButton"
                     anchors.left: scopes.right
                     anchors.leftMargin: 6
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenter: scopes.verticalCenter
                     part: "iconButton"
                     kind: root.drawn.filters.length ? "gold" : "quiet"
                     width: 30
@@ -445,12 +447,13 @@ Item {
                     anchors.leftMargin: 12
                     anchors.right: keep.visible ? keep.left : every.left
                     anchors.rightMargin: 8
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenter: scopes.verticalCenter
                     visible: root.said && !scopeRow.tight
                 }
                 KeepButton {
                     id: keep
                     objectName: "keepSearch"
+                    y: scopeRow.narrow ? 36 : 0
                     anchors.right: parent.right
                     anchors.rightMargin: every.visible ? every.width + 6 : 0
                     Behavior on anchors.rightMargin { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutCubic } }
@@ -462,6 +465,7 @@ Item {
                 PaneButton {
                     id: every
                     objectName: "showAll"
+                    y: keep.y
                     anchors.right: parent.right
                     visible: root.drawn.found
                     text: I18n.tr("Show all")
