@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"golang.org/x/sys/unix"
@@ -57,7 +58,17 @@ func restoreTrashItem(ctx context.Context, path string) (string, *APIError) {
 		return "", apiErr
 	}
 
-	destRoot, realParent, destErr := openDestinationFolder(filepath.Dir(original))
+	// a folder the person deleted after the file is made again, so the Trash does
+	// not hold the file forever
+	wants := filepath.Dir(original)
+	undo, ok := makeRoom(wants, rootPath)
+	if !ok {
+		return "", apiError(errBadTarget, msgRestoreFolder)
+	}
+	back := false
+	defer func() { undo(back) }()
+
+	destRoot, realParent, destErr := openDestinationFolder(wants)
 	if destErr != nil {
 		return "", apiError(errBadTarget, msgRestoreFolder)
 	}
@@ -120,5 +131,106 @@ func restoreTrashItem(ctx context.Context, path string) (string, *APIError) {
 	// if this cleanup fails. A completed restore must not be reported as an
 	// error the UI would show as a failure.
 	_ = unix.Unlinkat(int(infoDir.Fd()), relative+".trashinfo", 0)
+	back = true
 	return restored, nil
+}
+
+// fstabPath names the folders the system mounts. A var so a test can hold one.
+var fstabPath = "/etc/fstab"
+
+// makeRoom builds the folders a restore needs below the deepest one that is
+// still there, from its descriptor and without following a link. It gives back
+// what it made, or says it made nothing, when the disk the record was written to
+// is not there any more, or the deepest folder left is not ours to write.
+func makeRoom(wants, rootPath string) (func(bool), bool) {
+	var steps []string
+	top := wants
+	for {
+		if _, err := os.Stat(top); err == nil {
+			break
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return nil, false // a folder we may not look at is not ours to guess
+		}
+		steps = append([]string{filepath.Base(top)}, steps...)
+		if above := filepath.Dir(top); above != top {
+			top = above
+			continue
+		}
+		return nil, false
+	}
+	if len(steps) == 0 {
+		return func(bool) {}, true
+	}
+	// the drive may be out with its folder left behind, and a file under a mount
+	// point that comes back later is lost to the person
+	if here, root := deviceAt(top), deviceAt(rootPath); here == 0 || root == 0 || here != root {
+		return nil, false
+	}
+	for _, out := range fixedMountsNotInSight() {
+		if within(wants, out) {
+			return nil, false
+		}
+	}
+	fd, err := openDirNoSymlinks(top)
+	if err != nil {
+		return nil, false
+	}
+	if unix.Faccessat(fd, ".", unix.W_OK, unix.AT_EACCESS) != nil {
+		unix.Close(fd)
+		return nil, false
+	}
+	fds, ours := []int{fd}, make([]bool, len(steps))
+	undo := func(restored bool) {
+		if !restored {
+			for i := min(len(fds)-1, len(steps)-1); i >= 0; i-- {
+				if ours[i] {
+					unix.Unlinkat(fds[i], steps[i], unix.AT_REMOVEDIR)
+				}
+			}
+		}
+		for _, one := range fds {
+			unix.Close(one)
+		}
+	}
+	for i, step := range steps {
+		switch err := unix.Mkdirat(fds[i], step, 0o755); {
+		case err == nil:
+			ours[i] = true
+		case !errors.Is(err, unix.EEXIST):
+			undo(false)
+			return nil, false
+		}
+		next, err := openFolder(fds[i], step)
+		if err != nil {
+			undo(false)
+			return nil, false
+		}
+		fds = append(fds, next)
+	}
+	return undo, true
+}
+
+// fixedMountsNotInSight are the folders /etc/fstab names that the kernel does not
+// report as mounted now, read the way trash_roots.go looks for a drive.
+func fixedMountsNotInSight() []string {
+	data, err := os.ReadFile(fstabPath)
+	if err != nil {
+		return nil
+	}
+	now, err := os.ReadFile(mountinfoPath)
+	if err != nil {
+		return nil // with no table from the kernel nothing can be called out of sight
+	}
+	present := parseMountPoints(now)
+	var out []string
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if point := unescapeMountPoint(fields[1]); filepath.IsAbs(point) && !slices.Contains(present, point) {
+			out = append(out, point)
+		}
+	}
+	return out
 }

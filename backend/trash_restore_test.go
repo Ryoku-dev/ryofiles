@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -261,18 +262,198 @@ func TestRestoreTrashItemRefusesExistingDestination(t *testing.T) {
 	}
 }
 
-func TestRestoreTrashItemRefusesMissingFolder(t *testing.T) {
+// A folder that went away is made again: what is in the Trash is the person's
+// own, and nothing else stands where it belongs.
+func TestRestoreTrashItemMakesTheFolderThatWentAway(t *testing.T) {
 	home, root := trashTestHome(t)
-	original := filepath.Join(home, "Gone", "note.txt")
+	must(t, os.Mkdir(filepath.Join(home, "Documents"), 0o700))
+	control := filepath.Join(home, "control")
+	must(t, os.Mkdir(control, 0o755))
+	original := filepath.Join(home, "Documents", "Deep", "Deeper", "note.txt")
+	item := makeTrashedItem(t, root, "note.txt", original)
+
+	restored, apiErr := restoreTrashItem(context.Background(), item)
+	if apiErr != nil {
+		t.Fatalf("error = %+v", apiErr)
+	}
+	if restored != original {
+		t.Fatalf("restored = %q, want %q", restored, original)
+	}
+	if data, err := os.ReadFile(original); err != nil || string(data) != "payload" {
+		t.Fatalf("file = %q err = %v", data, err)
+	}
+	made, err := os.Stat(filepath.Join(home, "Documents", "Deep"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want, _ := os.Stat(control); made.Mode().Perm() != want.Mode().Perm() {
+		t.Fatalf("made folder %v, want a fresh mkdir %v", made.Mode().Perm(), want.Mode().Perm())
+	}
+	if _, err := os.Lstat(filepath.Join(trashInfoDir(root), "note.txt.trashinfo")); !os.IsNotExist(err) {
+		t.Fatal("the record stayed after the file went back")
+	}
+}
+
+// The deepest folder left is not ours to write, so nothing is guessed below it.
+func TestRestoreTrashItemMakesNothingWhereItCannotWrite(t *testing.T) {
+	home, root := trashTestHome(t)
+	shut := filepath.Join(home, "Shut")
+	must(t, os.Mkdir(shut, 0o755))
+	must(t, os.Chmod(shut, 0o555))
+	t.Cleanup(func() { must(t, os.Chmod(shut, 0o755)) })
+	original := filepath.Join(shut, "Deep", "note.txt")
 	item := makeTrashedItem(t, root, "note.txt", original)
 
 	_, apiErr := restoreTrashItem(context.Background(), item)
-	if apiErr == nil || apiErr.Code != errBadTarget || apiErr.Message != msgRestoreFolder {
+	if apiErr == nil || apiErr.Message != msgRestoreFolder {
 		t.Fatalf("error = %+v, want %s", apiErr, msgRestoreFolder)
 	}
-	if _, err := os.Stat(item); err != nil {
-		t.Fatal("trash item was moved despite missing folder")
+	if _, err := os.Lstat(filepath.Join(shut, "Deep")); !os.IsNotExist(err) {
+		t.Fatal("a folder was made where it may not write")
 	}
+	if _, err := os.Stat(item); err != nil {
+		t.Fatal("the item went without the folder")
+	}
+}
+
+// A drive that is out keeps its place empty until it is plugged in again: the
+// record shows another disk, so folders there would only hide the file.
+func TestRestoreTrashItemMakesNothingOnAnotherDisk(t *testing.T) {
+	home, root := trashTestHome(t)
+	stick := filepath.Join(home, "stick")
+	must(t, os.Mkdir(stick, 0o755))
+	original := filepath.Join(stick, "photos", "note.txt")
+	item := makeTrashedItem(t, root, "note.txt", original)
+	useDevices(t, map[string]uint64{stick: 7})
+
+	_, apiErr := restoreTrashItem(context.Background(), item)
+	if apiErr == nil || apiErr.Message != msgRestoreFolder {
+		t.Fatalf("error = %+v, want %s", apiErr, msgRestoreFolder)
+	}
+	if got := treeOf(t, stick); len(got) != 0 {
+		t.Fatalf("made on the drive that is out: %q", got)
+	}
+}
+
+// A folder named in /etc/fstab is a mount, whether or not the disk behind it is
+// there now. An unplugged one is not filled by guess.
+func TestRestoreTrashItemMakesNothingUnderAFixedMount(t *testing.T) {
+	home, root := trashTestHome(t)
+	plug := filepath.Join(home, "plug")
+	must(t, os.Mkdir(plug, 0o755))
+	useFstab(t, home, plug, false)
+	item := makeTrashedItem(t, root, "note.txt", filepath.Join(plug, "docs", "note.txt"))
+
+	_, apiErr := restoreTrashItem(context.Background(), item)
+	if apiErr == nil || apiErr.Message != msgRestoreFolder {
+		t.Fatalf("error = %+v, want %s", apiErr, msgRestoreFolder)
+	}
+	if got := treeOf(t, plug); len(got) != 0 {
+		t.Fatalf("made under a mount that is out: %q", got)
+	}
+
+	// the same drive with the kernel saying it is in takes the file back
+	useFstab(t, home, plug, true)
+	item = makeTrashedItem(t, root, "note.txt", filepath.Join(plug, "book", "note.txt"))
+	if _, apiErr := restoreTrashItem(context.Background(), item); apiErr != nil {
+		t.Fatalf("error = %+v, want a mounted folder to be made", apiErr)
+	}
+}
+
+// What is made for a restore that does not happen goes back with it, and only
+// what is still empty.
+func TestRestoreTrashItemTakesBackWhatItMade(t *testing.T) {
+	home, root := trashTestHome(t)
+	must(t, os.Mkdir(filepath.Join(home, "Documents"), 0o700))
+	original := filepath.Join(home, "Documents", "Deep", "note.txt")
+	item := makeTrashedItem(t, root, "note.txt", original)
+	back := renameNoReplaceAt
+	renameNoReplaceAt = func(int, string, int, string) error { return unix.EEXIST }
+	t.Cleanup(func() { renameNoReplaceAt = back })
+
+	_, apiErr := restoreTrashItem(context.Background(), item)
+	if apiErr == nil {
+		t.Fatal("a taken name was written over")
+	}
+	if _, err := os.Lstat(filepath.Join(home, "Documents", "Deep")); !os.IsNotExist(err) {
+		t.Fatal("the folder made for a failed restore stayed")
+	}
+	if got := treeOf(t, root); len(got) != 1 || got[0] != "note.txt" {
+		t.Fatalf("trash = %q", got)
+	}
+}
+
+func TestMadeFoldersGoOnlyWhileTheyAreEmpty(t *testing.T) {
+	home, root := trashTestHome(t)
+	full, ok := makeRoom(filepath.Join(home, "full", "deeper"), root)
+	if !ok {
+		t.Fatal("makeRoom refused its own home")
+	}
+	writeTestFile(t, filepath.Join(home, "full", "deeper", "by Somebody"), "x")
+	full(false)
+	if got := treeOf(t, filepath.Join(home, "full")); !slices.Equal(got, []string{"deeper", "deeper/by Somebody"}) {
+		t.Fatalf("left %q, want what a person put there", got)
+	}
+
+	empty, ok := makeRoom(filepath.Join(home, "empty", "deeper"), root)
+	if !ok {
+		t.Fatal("makeRoom refused its own home")
+	}
+	empty(false)
+	if got := treeOf(t, home); !slices.Contains(got, "full") || slices.Contains(got, "empty") {
+		t.Fatalf("left %q, want the empty ones gone", got)
+	}
+}
+
+// Nothing is made through a link, not even one that leads nowhere.
+func TestRestoreTrashItemMakesNothingThroughALink(t *testing.T) {
+	home, root := trashTestHome(t)
+	link := filepath.Join(home, "aside")
+	must(t, os.Symlink(filepath.Join(home, "gone"), link))
+	original := filepath.Join(link, "deep", "note.txt")
+	item := makeTrashedItem(t, root, "note.txt", original)
+
+	_, apiErr := restoreTrashItem(context.Background(), item)
+	if apiErr == nil || apiErr.Message != msgRestoreFolder {
+		t.Fatalf("error = %+v, want %s", apiErr, msgRestoreFolder)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the link became %v, %v", fi, err)
+	}
+	if got := treeOf(t, home); slices.Contains(got, "aside/deep") || slices.Contains(got, "gone") {
+		t.Fatalf("left %q", got)
+	}
+}
+
+// useDevices lets a test say which folder stands on which disk.
+func useDevices(t *testing.T, byPath map[string]uint64) {
+	t.Helper()
+	back := deviceAt
+	deviceAt = func(path string) uint64 {
+		for top, dev := range byPath {
+			if path == top || within(path, top) {
+				return dev
+			}
+		}
+		return back(path)
+	}
+	t.Cleanup(func() { deviceAt = back })
+}
+
+// useFstab names one fixed mount and says whether the kernel sees it now.
+func useFstab(t *testing.T, home, point string, mounted bool) {
+	t.Helper()
+	lines := "1232 283 0:28 /@ / rw,relatime shared:1 - btrfs /dev/nvme1n1p2 rw\n"
+	if mounted {
+		lines += "36 35 0:30 / " + point + " rw,relatime shared:2 - ext4 /dev/sdz rw\n"
+	}
+	mounts := filepath.Join(home, "live-mountinfo")
+	must(t, os.WriteFile(mounts, []byte(lines), 0o644))
+	book := filepath.Join(home, "fstab")
+	must(t, os.WriteFile(book, []byte("# a stick\n/dev/sdz "+point+" ext4 defaults 0 2\n"), 0o644))
+	backF, backM := fstabPath, mountinfoPath
+	fstabPath, mountinfoPath = book, mounts
+	t.Cleanup(func() { fstabPath, mountinfoPath = backF, backM })
 }
 
 func TestRestoreTrashItemRefusesShortcutIntoHidden(t *testing.T) {
