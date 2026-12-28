@@ -3966,6 +3966,9 @@ DesignScope {
         ? window.searchResults
         : FileSearch.matches(window.files, "", window.showHidden)
     onFilteredFilesChanged: {
+        // hardly ever a chosen file or a live drag: the lists have nothing to prune
+        if (window.selectedPaths.length === 0
+            && !(fileDrag.active && fileDrag.origin === window.currentPath)) return;
         const kept = Selection.visibleOnly(window.selectedPaths, window.filteredFiles.map(entry => entry.path));
         // what is dragged must still be there
         if (fileDrag.active && fileDrag.origin === window.currentPath && Selection.visibleOnly(fileDrag.paths, kept).length !== fileDrag.paths.length) fileDrag.cancel();

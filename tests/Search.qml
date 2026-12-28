@@ -253,6 +253,18 @@ ShellRoot {
                 verify(main.showsResults);
                 compare(main.statusText, "1 result");
 
+                // 4b. A search leaves behind only what the reader can still see.
+                commitQuery("report");
+                waitSearch(2);
+                verify(main.showsResults);
+                main.selectedPaths = [root + "/sub/report-deep.md", root + "/notes.txt"];
+                main.selectionAnchor = root + "/sub/report-deep.md";
+                commitQuery("");
+                waitRestored();
+                compare(main.selectedPaths.length, 1, "files the folder lacks leave the selection");
+                compare(main.selectedPaths[0], root + "/notes.txt");
+                compare(main.selectionAnchor, "", "an anchor the folder lacks is given up");
+
                 // 5. Clearing the query and committing restores the folder.
                 commitQuery("");
                 waitRestored();
