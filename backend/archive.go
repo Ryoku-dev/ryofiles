@@ -15,6 +15,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -91,7 +92,8 @@ func (l *unpackLog) Write(p []byte) (int, error) {
 }
 
 // spareOn says how much a disk has left beyond what an archive must not take.
-func spareOn(dir string) int64 {
+// A var so a test can play a disk that is nearly full.
+var spareOn = func(dir string) int64 {
 	var disk unix.Statfs_t
 	if unix.Statfs(dir, &disk) != nil {
 		return 0
@@ -164,6 +166,7 @@ func unpack(ctx context.Context, tool string, args []string, source, outDir, pas
 	<-watched
 
 	said := string(log.said)
+	var exit *exec.ExitError
 	switch {
 	case errors.Is(cause, errArchivePassword) && password == "":
 		return apiError(errPassword, msgPassword)
@@ -180,6 +183,10 @@ func unpack(ctx context.Context, tool string, args []string, source, outDir, pas
 	case strings.Contains(said, "Unrecognized archive format"):
 		return apiError(errUnsupported, msgArchiveUnknown)
 	case strings.Contains(said, "No space left"), strings.Contains(said, "File too large"):
+		return apiError(errOperation, msgNoSpace)
+	case outDir == "":
+	// stopped at the size a file may have here, the room that is left
+	case errors.As(runErr, &exit) && exit.ExitCode() == 128+int(unix.SIGXFSZ), spareOn(outDir) <= 0:
 		return apiError(errOperation, msgNoSpace)
 	}
 	return apiError(errOperation, msgArchiveBroken)

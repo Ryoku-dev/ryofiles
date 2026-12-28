@@ -551,3 +551,21 @@ func TestLookInto(t *testing.T) {
 		t.Fatal(left)
 	}
 }
+
+// bsdtar is stopped without a word there, and people threw good archives away.
+func TestUnpackingOntoAFullDiskSaysSo(t *testing.T) {
+	needUnpacker(t)
+	dir := t.TempDir()
+	must(t, os.Mkdir(filepath.Join(dir, "in"), 0o755))
+	must(t, os.WriteFile(filepath.Join(dir, "in", "big"), bytes.Repeat([]byte("x"), 1<<20), 0o644))
+	pack, apiErr := compressEntries(testCtx, []string{filepath.Join(dir, "in")}, dir, "in.zip")
+	if apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	was := spareOn
+	t.Cleanup(func() { spareOn = was })
+	spareOn = func(string) int64 { return 64 << 10 }
+	if _, apiErr := extractArchive(testCtx, pack, dir, "", ""); apiErr == nil || apiErr.Message != msgNoSpace {
+		t.Errorf("unpacking said %v", apiErr)
+	}
+}
