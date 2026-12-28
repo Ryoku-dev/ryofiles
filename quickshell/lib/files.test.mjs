@@ -107,3 +107,45 @@ assert.equal(same(decorate(listed), decorate([])), false);
 assert.equal(same(decorate(listed), decorate([{ name: "a.txt", path: "/a.txt", kind: "image" }])), false);
 assert.equal(same(decorate(listed), decorate([{ name: "a.txt", path: "/a.txt", kind: "file", modified: 5 }])), false);
 assert.equal(same(decorate([{ name: "a.txt", path: "/a.txt", kind: "file", modified: 5 }]), decorate(listed)), false);
+
+// Rows come out as if every entry were looked at on its own, also when each
+// kind and ending is worked out once per call: a memo must not bend a detail,
+// reach one call into the next, or trip over a name like __proto__.
+function plainDecorate(entries) {
+    const rows = [];
+    for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        const baseKind = entry.kind === "link" ? (entry.linkKind || "file") : entry.kind;
+        rows.push({
+            name: entry.name,
+            relative: entry.relative || "",
+            path: entry.path,
+            kind: entry.kind,
+            linkKind: entry.linkKind || "",
+            icon: Files.iconFor(baseKind),
+            detail: Files.detailOf(entry.kind, entry.name),
+            hidden: String(entry.name || "").indexOf(".") === 0
+        });
+        if (entry.modified !== undefined) rows[i].modified = entry.modified;
+    }
+    return rows;
+}
+{
+    const kinds = ["dir", "file", "text", "image", "video", "audio", "archive", "link", "unknown",
+        "__proto__", "constructor", ""];
+    const names = [".bashrc", "LICENSE", "a.md", "b.MD", "c.markdown", "d.abcdefg", "e.__proto__",
+        "f.constructor", "g.SH", "h.tsv", "i", "", undefined, "j.co"];
+    const entries = [];
+    for (const kind of kinds) for (const name of names) {
+        entries.push({ name, path: "/x/" + entries.length, kind,
+            linkKind: kind === "link" ? "dir" : "", modified: 5 });
+        entries.push({ name, path: "/y/" + entries.length, kind, linkKind: "__proto__" });
+    }
+    assert.deepEqual(decorate(entries), plainDecorate(entries), "one look gives the same rows");
+    assert.deepEqual(decorate(entries), plainDecorate(entries), "a second call remembers nothing");
+    const few = decorate([{ name: "a.md", path: "/a.md", kind: "text" },
+        { name: "b.md", path: "/b.md", kind: "text", modified: 2 }]);
+    assert.deepEqual(few, plainDecorate([{ name: "a.md", path: "/a.md", kind: "text" },
+        { name: "b.md", path: "/b.md", kind: "text", modified: 2 }]));
+    assert.equal(Object.getPrototypeOf({}), Object.prototype, "no map bent a prototype");
+}

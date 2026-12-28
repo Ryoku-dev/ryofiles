@@ -113,20 +113,35 @@ function iconName(data) {
 function decorate(entries) {
     if (!entries || typeof entries.length !== "number") return [];
 
+    // a folder shares its kinds and endings: work each out once per call, in
+    // maps no name can reach
+    var icons = Object.create(null), details = Object.create(null);
     var rows = [];
     for (var i = 0; i < entries.length; i++) {
         var entry = entries[i];
         // A link keeps its own kind but draws the target's base icon, so the
         // badge sits on a folder or a file rather than replacing it.
         var baseKind = entry.kind === "link" ? (entry.linkKind || "file") : entry.kind;
+        var icon = own(icons, baseKind);
+        if (icon === undefined) {
+            icon = iconFor(baseKind);
+            icons[baseKind] = icon;
+        }
+        var end = entry.kind === "text" ? ending(entry.name) : "";
+        var dkey = entry.kind + "\u0000" + end;
+        var detail = own(details, dkey);
+        if (detail === undefined) {
+            detail = detailOf(entry.kind, "x." + end);
+            details[dkey] = detail;
+        }
         rows.push({
             name: entry.name,
             relative: entry.relative || "",
             path: entry.path,
             kind: entry.kind,
             linkKind: entry.linkKind || "",
-            icon: iconFor(baseKind),
-            detail: detailOf(entry.kind, entry.name),
+            icon: icon,
+            detail: detail,
             hidden: String(entry.name || "").indexOf(".") === 0
         });
         if (entry.modified !== undefined) rows[i].modified = entry.modified;
@@ -219,6 +234,7 @@ if (typeof module !== "undefined" && module.exports) {
         iconFor: iconFor,
         glyphFor: glyphFor,
         ending: ending,
+        detailOf: detailOf,
         artKind: artKind,
         detailFor: detailFor,
         fileName: fileName,
