@@ -163,6 +163,7 @@ moment in the app's day, so it gets the strictest rules.
 Enforcement: `pause_test.go`, `tests/pause.sh`, `movedev_test.go`, `ob029_test.go`, `edit_test.go`, `archive_test.go`, `git_test.go`,
 `tests/file-gestures.sh`, `tests/text-editor.sh`, `tests/archive.sh`, `tests/git.sh`, `tests/shelf.sh`, `tests/kept.sh`,
 `tests/beside.sh`, `names_test.go`, `tests/names.sh`, `shrink_test.go`, `tests/recipe.sh`, `space_test.go`, `copies_test.go`, `tests/space.sh`,
+`oldnames_test.go`, `tests/old-names.sh`,
 the sandbox isolation test and the race suite.
 
 ## P5 Updates are transactional or they do not happen
