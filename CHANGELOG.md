@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Search finds words that stand apart.** "report 2024" finds `report_final-2024.txt` now, and `*.pdf` finds every PDF. Both found nothing before.
 - **A .tar.gz with an old file name in it opens again.** Names from an old Windows or Linux disk that are not UTF-8 made Ryofiles call its own archive damaged. Archives you packed before open too.
 - **A folder with many files is listed sooner.** The list is the same as before.
 - **A copy keeps the tags and notes other programs put on your files.** A copied link keeps its date too. A drive that cannot hold them still gets the copy.

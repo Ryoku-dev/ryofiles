@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -91,7 +92,6 @@ func searchFiles(ctx context.Context, req Request) (SearchResult, *APIError) {
 		return SearchResult{}, apiError(errReadFailed, msgCouldNotOpenFolder)
 	}
 
-	lowerQuery := strings.ToLower(query)
 	needsInfo := req.MinSize > 0 || req.MaxSize > 0
 	needsInfo = needsInfo || req.ModifiedAfter > 0 || req.ModifiedBefore > 0 || content != ""
 
@@ -103,14 +103,14 @@ func searchFiles(ctx context.Context, req Request) (SearchResult, *APIError) {
 		root:      actualRoot,
 		asked:     clean,
 		gap:       above(actualRoot),
-		query:     []byte(lowerQuery),
+		query:     newNameQuery(query),
 		filter:    filterType,
 		hidden:    req.ShowHidden,
 		needsInfo: needsInfo,
 		newest:    req.ModifiedAfter > 0,
 		free:      make(chan struct{}, searchContentReaders),
 	}
-	f.recent = f.newest && lowerQuery == "" && content == ""
+	f.recent = f.newest && query == "" && content == ""
 	workers := walkReaders()
 	f.slots = make([][]byte, workers)
 	if content != "" {
@@ -171,7 +171,7 @@ type finder struct {
 	root      string
 	asked     string
 	gap       string
-	query     []byte
+	query     nameQuery
 	seek      *textSearch
 	reads     []*textReader
 	filter    string
@@ -213,7 +213,7 @@ func (f *finder) look(worker int, dir string, fd int, name []byte, mode fs.FileM
 	if name[0] == '.' && !f.hidden {
 		return false
 	}
-	if len(f.query) > 0 && !nameHolds(f.query, name, &f.slots[worker]) {
+	if len(f.query.words) > 0 && !nameHolds(f.query, name, &f.slots[worker]) {
 		return folder
 	}
 	kind := kindOfModeName(mode, string(name))
@@ -276,7 +276,7 @@ func (f *finder) contents(ctx context.Context, worker int, dir string, fd int, n
 		if name[0] == '.' && !f.hidden {
 			continue
 		}
-		if len(f.query) > 0 && !nameHolds(f.query, []byte(name), &f.slots[worker]) {
+		if len(f.query.words) > 0 && !nameHolds(f.query, []byte(name), &f.slots[worker]) {
 			continue
 		}
 		kind := kindOfModeName(0, name)
@@ -483,26 +483,56 @@ func walkMark(c byte) int {
 	return int(c)
 }
 
-// nameHolds says whether a name carries the query. A name of bytes under 128 is
-// lowercased into the worker's own buffer and looked at there; one with a byte
-// over 127 goes the long way, as it did, since lowering is not the same in every
-// alphabet.
-func nameHolds(query, name []byte, scratch *[]byte) bool {
-	for _, c := range name {
-		if c > 127 {
-			return strings.Contains(strings.ToLower(string(name)), string(query))
+// nameQuery is what a name must hold: each word, in any order. A word with a *
+// or a ? in it can also stand for a whole name, as in *.pdf, and so can all the
+// words together, as in My photo*.jpg.
+type nameQuery struct {
+	words [][]byte
+	all   string
+}
+
+func newNameQuery(query string) nameQuery {
+	query = strings.ToLower(query)
+	asked := nameQuery{all: query}
+	for _, word := range strings.Fields(query) {
+		asked.words = append(asked.words, []byte(word))
+	}
+	return asked
+}
+
+var onlyStars = strings.NewReplacer(`\`, `\\`, `[`, `\[`)
+
+func nameFits(pattern string, name []byte) bool {
+	if !strings.ContainsAny(pattern, "*?") {
+		return false
+	}
+	fits, _ := path.Match(onlyStars.Replace(pattern), string(name))
+	return fits
+}
+
+// nameHolds says whether a name carries every word of the query, in any order. A
+// name of bytes under 128 is lowercased into the worker's own buffer and looked
+// at there; one with a byte over 127 goes the long way, as it did, since lowering
+// is not the same in every alphabet.
+func nameHolds(query nameQuery, name []byte, scratch *[]byte) bool {
+	var flat []byte
+	if slices.ContainsFunc(name, func(c byte) bool { return c > 127 }) {
+		flat = bytes.ToLower(name)
+	} else {
+		flat = append((*scratch)[:0], name...)
+		*scratch = flat
+		for i, c := range flat {
+			if c >= 'A' && c <= 'Z' {
+				flat[i] = c + ('a' - 'A')
+			}
 		}
 	}
-	if cap(*scratch) < len(name) {
-		*scratch = make([]byte, len(name))
-	}
-	flat := append((*scratch)[:0], name...)
-	for i, c := range flat {
-		if c >= 'A' && c <= 'Z' {
-			flat[i] = c + ('a' - 'A')
+	for _, word := range query.words {
+		if !bytes.Contains(flat, word) && !nameFits(string(word), flat) {
+			return nameFits(query.all, flat)
 		}
 	}
-	return bytes.Contains(flat, query)
+	return true
 }
 
 // Everywhere starts at the filesystem root. Skip the kernel's virtual trees

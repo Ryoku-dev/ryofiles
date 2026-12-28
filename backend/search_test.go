@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -73,6 +74,35 @@ func TestSearchNameRecursive(t *testing.T) {
 	}
 	if len(searchNames(withHidden.Entries)) != 3 {
 		t.Fatalf("hidden entries = %+v", withHidden.Entries)
+	}
+}
+
+// Words may stand apart and in any order, and *.pdf means every PDF.
+func TestSearchWordsAndPatterns(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"report_final-2024.txt", "2024 Report.PDF", "report.txt", "pdf notes.txt", "why?.txt", "Größe [1].pdf"} {
+		writeSearchFile(t, filepath.Join(dir, name), nil)
+	}
+	for query, want := range map[string][]string{
+		"report 2024":  {"2024 Report.PDF", "report_final-2024.txt"},
+		"*.pdf":        {"2024 Report.PDF", "Größe [1].pdf"},
+		"2024 *.pdf":   {"2024 Report.PDF"},
+		"r*2024.???":   {"report_final-2024.txt"},
+		"why?":         {"why?.txt"},
+		"GRÖßE [1]*":   {"Größe [1].pdf"},
+		"report *.odt": nil,
+	} {
+		got, apiErr := searchFiles(context.Background(), Request{Path: dir, Query: query})
+		if apiErr != nil {
+			t.Fatal(apiErr)
+		}
+		var names []string
+		for _, entry := range got.Entries {
+			names = append(names, entry.Name)
+		}
+		if !slices.Equal(names, want) {
+			t.Errorf("%s: %q, want %q", query, names, want)
+		}
 	}
 }
 
@@ -831,10 +861,10 @@ func TestNameHoldsMatchesToLower(t *testing.T) {
 	scratch := []byte(nil)
 	for _, name := range []string{"Report.txt", "rEport", "KELVIN", "Kx", "a b",
 		"\xff\xfeodd", "naïve", "ÉCLAT", "", "zzz"} {
-		for _, query := range []string{"report", "k", "kx", "a ", "odd", "éclat", "z"} {
+		for _, query := range []string{"report", "k", "kx", "b", "odd", "éclat", "z"} {
 			old := strings.Contains(strings.ToLower(name), strings.ToLower(query))
 			fresh := append([]byte(nil), name...)
-			if got := nameHolds([]byte(strings.ToLower(query)), fresh, &scratch); got != old {
+			if got := nameHolds(newNameQuery(query), fresh, &scratch); got != old {
 				t.Errorf("name %q query %q: got %v, strings.ToLower gives %v", name, query, got, old)
 			}
 		}
