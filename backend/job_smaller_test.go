@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"image"
 	"image/color/palette"
 	"image/gif"
@@ -84,7 +83,10 @@ func smaller(t *testing.T, path string, most int64) (string, *JobMaking) {
 		t.Fatal(err)
 	}
 	old := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
-	if err := errors.Join(os.Chmod(path, 0o640), os.Chtimes(path, old, old)); err != nil {
+	// its list names somebody and denies the group, which the bits do not show
+	list := rightsACL(rightsFixed(0x01, 6), rightsEnt(0x02, 4, rightsNamed), rightsFixed(0x04, 0), rightsFixed(0x10, 4), rightsFixed(0x20, 0))
+	rightsSet(t, path, aclXattrAccess, list)
+	if err := os.Chtimes(path, old, old); err != nil {
 		t.Fatal(err)
 	}
 	how, ending, why, apiErr := planSmaller(context.Background(), path, most)
@@ -109,6 +111,9 @@ func smaller(t *testing.T, path string, most int64) (string, *JobMaking) {
 	}
 	if !info.ModTime().Equal(old) || info.Mode().Perm() != 0o640 {
 		t.Errorf("date or access not kept: %v %v", info.ModTime(), info.Mode())
+	}
+	if got := rightsGet(t, landed, aclXattrAccess); !bytes.Equal(got, list) {
+		t.Errorf("access list not kept: %v", got)
 	}
 	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
 		t.Error("the old file changed")

@@ -116,7 +116,7 @@ func shrinkPicture(ctx context.Context, path string, longest, quality int) (stri
 	if asPNG {
 		ending = ".png"
 	}
-	return shrinkWrite(ctx, clean, info, longest, ending, encoded.Bytes())
+	return shrinkWrite(ctx, clean, file, info, longest, ending, encoded.Bytes())
 }
 
 // shrinkStopped says cancelled when the reader stopped it, and failed otherwise.
@@ -268,7 +268,7 @@ func opaqueImage(picture image.Image) bool {
 // shrinkWrite puts the new picture beside the old one: under a name of its own,
 // complete or not there at all, never over something. It has the old one's date
 // and access, as a copy would.
-func shrinkWrite(ctx context.Context, source string, info os.FileInfo, longest int, ending string, data []byte) (string, *APIError) {
+func shrinkWrite(ctx context.Context, source string, from *os.File, info os.FileInfo, longest int, ending string, data []byte) (string, *APIError) {
 	// the folder may be reached through a link, as Pictures on another disk is
 	beside, err := filepath.EvalSymlinks(filepath.Dir(source))
 	if err != nil {
@@ -293,8 +293,12 @@ func shrinkWrite(ctx context.Context, source string, info os.FileInfo, longest i
 		return "", apiError(errBadTarget, msgCannotCheck)
 	}
 
+	allowed, err := rightsBeside(root, from)
+	if err != nil {
+		return "", shrinkWriteError(err)
+	}
 	stage := stagePrefix + rand.Text()
-	out, err := root.OpenFile(stage, os.O_WRONLY|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW, info.Mode().Perm())
+	out, err := root.OpenFile(stage, os.O_WRONLY|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return "", shrinkWriteError(err)
 	}
@@ -305,6 +309,7 @@ func shrinkWrite(ctx context.Context, source string, info os.FileInfo, longest i
 		err = buffered.Flush()
 	}
 	if err == nil {
+		allowed.give(int(out.Fd()))
 		err = out.Sync()
 	}
 	if err := errors.Join(err, out.Close()); err != nil {

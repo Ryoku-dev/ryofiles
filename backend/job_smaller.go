@@ -999,7 +999,7 @@ func makeSmallerFile(ctx context.Context, change JobChange) (landed string, err 
 	default:
 		return "", apiError(errBadRequest, msgInvalidRequest)
 	}
-	if err := smallerWrite(ctx, root, folder, name, info, from); err != nil {
+	if err := smallerWrite(ctx, root, folder, name, file, info, from); err != nil {
 		return "", err
 	}
 	far.at(smallerAllDone)
@@ -1008,15 +1008,20 @@ func makeSmallerFile(ctx context.Context, change JobChange) (landed string, err 
 
 // smallerWrite puts the copy under a hidden name, syncs it and then gives it
 // its own, with the old file's date and access.
-func smallerWrite(ctx context.Context, root *os.Root, folder, name string, old os.FileInfo, from io.Reader) *APIError {
+func smallerWrite(ctx context.Context, root *os.Root, folder, name string, source *os.File, old os.FileInfo, from io.Reader) *APIError {
+	allowed, err := rightsBeside(root, source)
+	if err != nil {
+		return shrinkWriteError(err)
+	}
 	stage := stagePrefix + rand.Text()
-	out, err := root.OpenFile(stage, os.O_WRONLY|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW, old.Mode().Perm())
+	out, err := root.OpenFile(stage, os.O_WRONLY|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return shrinkWriteError(err)
 	}
 	defer root.Remove(stage)
 	_, err = io.Copy(out, contextReader{ctx, from})
 	if err == nil {
+		allowed.give(int(out.Fd()))
 		err = out.Sync()
 	}
 	err = errors.Join(err, out.Close())
