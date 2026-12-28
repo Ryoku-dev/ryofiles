@@ -62,7 +62,11 @@ Item {
             focusPolicy: Qt.TabFocus
             Accessible.role: Accessible.Button
             Accessible.name: step ? step.title : I18n.tr("More folders of this path")
-            onClicked: here ? root.edited() : step ? root.climbed(step.path) : more.show()
+            // the folder can change under a press, and this part then stands for another step
+            readonly property string mine: (step ? step.path : "") + " " + here
+            property string aim: ""
+            onPressed: aim = mine
+            onClicked: if (aim !== mine) return; else if (here) root.edited(); else if (step) root.climbed(step.path); else more.show()
             HoverHandler { cursorShape: Qt.PointingHandCursor }
 
             // a new one comes out of the folder before it

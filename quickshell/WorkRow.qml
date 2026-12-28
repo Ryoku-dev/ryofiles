@@ -29,6 +29,11 @@ Rectangle {
     signal dismiss(int id)
     signal pauseWanted(int id, bool on)
 
+    // The rows stay when the list changes. A press is for the job, and the state of it, that
+    // stood here when it went down.
+    readonly property string mine: row.task.id + " " + row.held + " " + row.task.finished
+    property string aim: ""
+
     objectName: "work-" + row.task.id
     width: parent.width
     height: Progress.rowHeight
@@ -121,7 +126,8 @@ Rectangle {
             visible: row.canPause && Progress.pausable(row.task)
             glyph: row.held ? "play_arrow" : "pause"
             accessibleName: row.held ? I18n.tr("Go on") : I18n.tr("Pause")
-            onClicked: row.pauseWanted(row.task.id, !row.held)
+            onPressed: row.aim = row.mine
+            onClicked: if (row.aim === row.mine) row.pauseWanted(row.task.id, !row.held)
         }
 
         PaneTool {
@@ -132,7 +138,8 @@ Rectangle {
             glyph: "close"
             tint: row.task.failed ? Lithic.jasper : "transparent"
             accessibleName: row.task.finished ? I18n.tr("Close work item") : I18n.tr("Stop")
-            onClicked: row.dismiss(row.task.id)
+            onPressed: row.aim = row.mine
+            onClicked: if (row.aim === row.mine) row.dismiss(row.task.id)
         }
     }
 

@@ -22,6 +22,8 @@ MouseArea {
     cursorShape: dragged && pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
     property point origin
     property bool dragged: false
+    // a row can be given another file under a press: that one was not pressed
+    property string aim: ""
     // what a pressable part tells the style's ripple: held, and where
     readonly property bool down: pressed && pressedButtons & Qt.LeftButton
     readonly property real pressX: origin.x
@@ -30,10 +32,12 @@ MouseArea {
     onPressed: mouse => {
         origin = Qt.point(mouse.x, mouse.y);
         dragged = false;
+        aim = entry.path;
     }
     onPositionChanged: mouse => {
         if (!(pressedButtons & Qt.LeftButton)) return;
         if (!dragged) {
+            if (entry.path !== aim) return;
             const distance = Math.abs(mouse.x - origin.x) + Math.abs(mouse.y - origin.y);
             if (distance < Qt.styleHints.startDragDistance) return;
             dragged = true;
@@ -47,7 +51,7 @@ MouseArea {
     }
     onCanceled: if (transfer && transfer.owner === pointer) transfer.cancel()
     onClicked: mouse => {
-        if (dragged) return;
+        if (dragged || entry.path !== aim) return;
         if (mouse.button === Qt.RightButton) contextRequested(mouse.x, mouse.y);
         else picked(mouse.modifiers);
     }

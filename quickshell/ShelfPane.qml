@@ -179,7 +179,9 @@ FocusScope {
                     visible: over.hovered || row.visualFocus || activeFocus
                     glyph: "close"
                     accessibleName: I18n.tr("Take off the shelf")
-                    onClicked: root.shelf.take([row.modelData.path])
+                    property string aim: ""
+                    onPressed: aim = row.modelData.path
+                    onClicked: if (aim === row.modelData.path) root.shelf.take([aim])
                 }
             }
         }
