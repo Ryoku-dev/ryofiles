@@ -65,7 +65,7 @@ func removeTree(parentFd, dstFd int, name, relative string, copied map[string]co
 	r := &remover{copied: copied, workers: workers}
 	r.cond = sync.NewCond(&r.mu)
 	// the folder above the tree has no parent, so it is never closed or removed here
-	r.entry(&leaving{src: parentFd, dst: dstFd}, name, relative)
+	r.entry(&leaving{src: parentFd, dst: dstFd}, name, relative, false)
 	if r.live == 0 {
 		return r.err
 	}
@@ -82,6 +82,7 @@ func removeTree(parentFd, dstFd int, name, relative string, copied map[string]co
 }
 
 func (r *remover) work() {
+	buf := make([]byte, walkBuffer)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for {
@@ -96,7 +97,7 @@ func (r *remover) work() {
 		f := r.stack[len(r.stack)-1]
 		r.stack = r.stack[:len(r.stack)-1]
 		r.mu.Unlock()
-		r.folder(f)
+		r.folder(f, buf)
 		r.mu.Lock()
 		if r.live--; r.live == 0 {
 			r.cond.Broadcast()
@@ -104,19 +105,20 @@ func (r *remover) work() {
 	}
 }
 
-func (r *remover) folder(f *leaving) {
+func (r *remover) folder(f *leaving, buf []byte) {
 	if err := r.open(f); err != nil {
 		// an empty folder that may not be read still goes in a delete for good
-		if r.copied != nil || unix.Unlinkat(f.parent.src, f.name, unix.AT_REMOVEDIR) != nil {
+		// and what took its name since it was listed goes as a file
+		if r.copied != nil || unix.Unlinkat(f.parent.src, f.name, unix.AT_REMOVEDIR) != nil && unix.Unlinkat(f.parent.src, f.name, 0) != nil {
 			r.fail(err)
 		}
 		r.release(f.parent)
 		return
 	}
-	names, err := dirNames(f.src)
+	names, err := dirNamesWith(f.src, buf)
 	r.fail(err)
 	for _, one := range names {
-		r.entry(f, one.name, f.rel+"/"+one.name)
+		r.entry(f, one.name, f.rel+"/"+one.name, one.kind.IsDir())
 	}
 	r.release(f)
 }
@@ -177,7 +179,7 @@ func (r *remover) unchanged(rel string, st *unix.Stat_t) bool {
 	return ok && was == now
 }
 
-func (r *remover) entry(d *leaving, name, rel string) {
+func (r *remover) entry(d *leaving, name, rel string, folder bool) {
 	if hook := testRemoveHook.Load(); hook != nil {
 		(*hook)(d.src, rel, func() bool {
 			r.mu.Lock()
@@ -186,7 +188,9 @@ func (r *remover) entry(d *leaving, name, rel string) {
 		})
 	}
 	var st unix.Stat_t
-	if r.copied == nil {
+	if r.copied == nil && folder {
+		st.Mode = unix.S_IFDIR // as listed, folder() sees when it is none any more
+	} else if r.copied == nil {
 		err := unix.Unlinkat(d.src, name, 0)
 		if err == nil {
 			return
