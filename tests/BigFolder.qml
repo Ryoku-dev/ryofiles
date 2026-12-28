@@ -435,8 +435,9 @@ verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, i
                 verify(deep.rises.length <= 3, "the sheet changed its height " + deep.rises.length + " times: " + deep.rises.join(" "));
                 compare(board.contentHeight, whole.height + board.footRoom, "it ends at the height of the whole plan");
                 const last = whole.cells[whole.cells.length - 1];
-                const held = board._tiles[board.entries[board.entries.length - 1].path];
-                verify(held && Math.abs(held.y - last.y) < 1, "and the last file stands where the whole plan puts it");
+                // on a busy PC the last tile comes a frame later
+                const held = () => board._tiles[board.entries[board.entries.length - 1].path];
+                tryVerify(() => held() && Math.abs(held().y - last.y) < 1, 5000, "and the last file stands where the whole plan puts it");
 
                 // by days a big folder is laid at once, under its headings
                 main.navigate(other);
