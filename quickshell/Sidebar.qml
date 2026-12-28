@@ -181,6 +181,8 @@ Item {
         property string note: ""
         // what stands under the name, in the caption role
         property string second: ""
+        // the same line with its first part left out, for when it has no room
+        property string brief: ""
         // the row of a drive: higher than the rest, also when it has nothing to say
         property bool deep: false
         // the group it folds with
@@ -282,10 +284,10 @@ Item {
             Label {
                 id: under
                 objectName: "rowNote"
-                visible: button.second !== ""
+                visible: button.shown !== ""
                 Accessible.ignored: true
                 width: pair.width
-                text: button.second
+                text: button.shown
                 horizontalAlignment: Text.AlignLeft
                 typeRole: "caption"
                 ink: button.open ? Tone.selectInk : Lithic.fg3
@@ -302,7 +304,21 @@ Item {
           }
         }
         readonly property color chosenInk: sidebar.near > 0.5 ? Tone.selectInk : Tone.accent
-        readonly property bool shortened: words.truncated || under.truncated
+        // The line is measured against the room it stands in, not against a list of
+        // languages. Its width comes from the buttons, so the words it holds cannot
+        // move it and the choice cannot feed on itself.
+        readonly property string shown: brief !== "" && letters.implicitWidth > under.width ? brief : second
+        // it says less than the row knows, so the hover keeps the rest
+        readonly property bool shortened: words.truncated || under.truncated || second !== shown
+        readonly property string whole: second === "" ? note : second
+        // the whole line, measured at the font of the row, never shown: it holds what
+        // could stand there, not what does, so the choice below cannot feed on itself
+        Text {
+            id: letters
+            visible: false
+            font: under.font
+            text: button.second
+        }
         // the place that opens gives a short nod
         property real nod: 1
         readonly property string _nod: Clock.name()
@@ -311,7 +327,7 @@ Item {
         Tooltip {
             parent: sidebar.stage
             anchorItem: button
-            text: button.note ? button.name + "  ·  " + button.note : button.name
+            text: button.whole === "" ? button.name : button.name + "  ·  " + button.whole
             visible: button.hovered && (!sidebar.open || button.shortened) && sidebar.transfer.enabled && !placeMenu.visible && !deviceMenu.visible
             // beside the rail, never over the next icon
             function calculatePlacement() {
@@ -369,6 +385,8 @@ Item {
         // under the name: what is left on it, or its size and that nothing is mounted
         second: !device ? "" : device.mounted === false && device.size
             ? device.size + "  ·  " + item.note : item.note
+        // the words matter more than the number, so an unmounted drive can give its size up
+        brief: device && device.mounted === false ? item.note : ""
         deep: sidebar.deepRow(item.key)
         plateKeep: sidebar.railKeep
 

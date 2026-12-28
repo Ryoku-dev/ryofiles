@@ -25,6 +25,16 @@ ShellRoot {
             function part(name) { return findChild(bar, name); }
             function row(name) { return findChild(bar, "place-" + name); }
             function there(item) { return item.mapToItem(bar, 0, 0); }
+            // a drive's row is built anew when the words change, so it is looked up again
+            function rowFor(dev) {
+                let found = null;
+                (function walk(item) {
+                    if (found) return;
+                    if (item.objectName === "deviceRow" && item.device && item.device.device === dev) found = item;
+                    for (const child of item.children) walk(child);
+                })(bar);
+                return found;
+            }
             function settled(open) { tryCompare(bar, "fold", open ? 1 : 0); wait(350); }
 
             function test_sidebar() {
@@ -212,6 +222,45 @@ ShellRoot {
                 // and no two rows share a line
                 const driven = all.filter(item => item.listed).sort((a, b) => a.y - b.y);
                 for (let i = 1; i < driven.length; i++) verify(driven[i].y >= driven[i - 1].y + driven[i - 1].height - 0.5, "drive rows stand clear");
+
+                // The line under a drive's name. A removable drive that is not mounted
+                // has two buttons, so it has 136 px of room; with the size in front, German
+                // needs 151 and Russian 146, so there the size steps out and the words
+                // stand whole.
+                main.devicesBusy = true;
+                const promo = { name: "PROMO", label: "PROMO", device: "/dev/sdw1", drive: "/dev/sdw", path: "", mounted: false, removable: true, unmountable: false, free: "", size: "931.5G", kind: "partition" };
+                // one on a real folder that no place names, to be the open place of its own
+                const deepFolder = home + "/Attic";
+                const kept = { name: "RYOKU", label: "RYOKU", device: "/dev/sdy1", drive: "/dev/sdy", path: deepFolder, mounted: true, removable: false, unmountable: true, free: "400 GB", size: "1 TB", kind: "partition" };
+                main.devices = disk.concat(stick, spare, quiet, promo, kept);
+                const words = () => { const r = rowFor("/dev/sdw1"), n = r && findChild(r, "rowNote"); return n ? n.text : ""; };
+                compare(words(), "931.5G  ·  not mounted", "english has room for size and words");
+                for (const [code, alone] of [["de", "nicht eingehängt"], ["ru", "не подключено"]]) {
+                    I18n.configLang = code;
+                    tryVerify(() => I18n.lang === code && words() === alone);
+                    const said = rowFor("/dev/sdw1"), line = findChild(said, "rowNote");
+                    verify(!line.truncated, alone + ": the line is not cut at all");
+                    verify(!line.text.includes("931.5G"), alone + ": the size stepped out of it");
+                    verify(said.Accessible.name.includes("931.5G"), alone + ": the spoken name keeps the size");
+                    verify(said.whole === "931.5G  ·  " + alone, alone + ": the hover keeps the size");
+                }
+                I18n.configLang = "en";
+                tryVerify(() => I18n.lang === "en" && words() === "931.5G  ·  not mounted");
+                // the spoken name of a drive holds its free space
+                compare(rowFor("/dev/sdz1").Accessible.name, "SANDISK ULTRA, 12.4 GB free");
+                // the coloured plate takes the height of the row it stands under. The
+                // places are opened by asking, not by clicking: in the other designs
+                // this row sits under the edge of the list.
+                main.navigate(deepFolder);
+                tryCompare(main, "currentPath", deepFolder);
+                tryCompare(part("sideWash"), "deep", 8, 5000, "a drive that is open gives its plate the extra height");
+                compare(part("sideWash").height, Tone.navRow + 8);
+                main.navigate(home);
+                tryCompare(main, "currentPath", home);
+                tryCompare(part("sideWash"), "deep", 0, 5000, "another place keeps the common height");
+                compare(part("sideWash").height, Tone.navRow);
+                main.navigate(home + "/Pictures");
+                tryCompare(main, "currentPath", home + "/Pictures");
 
                 // past the edge of its room, the list says so with the bar the
                 // other lists have, in the margin outside the buttons. The poll

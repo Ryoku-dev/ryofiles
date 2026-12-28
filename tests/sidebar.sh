@@ -11,7 +11,7 @@ trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
-mkdir -p "$scratch"/{backend,config/ryofiles,cache,runtime} "$scratch"/home/{Documents,Downloads,Pictures,Videos,"A folder with a very long name that no side bar has room for"}
+mkdir -p "$scratch"/{backend,config/ryofiles,cache,runtime} "$scratch"/home/{Documents,Downloads,Pictures,Videos,Attic,"A folder with a very long name that no side bar has room for"}
 chmod 700 "$scratch/runtime"
 printf one > "$scratch/home/Documents/one.txt"
 printf two > "$scratch/home/Pictures/two.txt"
