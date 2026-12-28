@@ -525,6 +525,35 @@ ShellRoot {
                 told.length = 0;
                 keyClick(Qt.Key_Space);
                 compare(told.join(), "");
+
+                // 5: the keys stay on a drive while others come and go, and while it is mounted
+                const at = () => { const item = main.Window.window.activeFocusItem; return item && item.railButton ? item.device ? item.device.device + " " + item.device.id : item.key : "nowhere"; };
+                const lists = [["another one comes", [mk(1, "1 GB", true), stick({ id: "A" })], "/dev/mk5 A"], ["it goes again", [stick({ id: "A" })], "/dev/mk5 A"],
+                    ["it is let go", [stick(Object.assign({ id: "A" }, out))], "/dev/mk5 A"], ["it is mounted", [stick({ id: "A" })], "/dev/mk5 A"],
+                    ["another stick has its name", [stick({ id: "B" })], "nowhere"]];
+                main.devices = [stick({ id: "A" })];
+                wait(50);
+                rowFor("/dev/mk5").forceActiveFocus(Qt.TabFocusReason);
+                for (const [what, list, where] of lists) {
+                    main.devices = list;
+                    wait(50);
+                    compare(at(), where, what);
+                }
+                rowFor("/dev/mk5").forceActiveFocus(Qt.TabFocusReason);
+                main.devices = [];
+                wait(50);
+                compare(at(), "nowhere", "it is pulled out");
+                told.length = 0;
+                keyClick(Qt.Key_Return);
+                keyClick(Qt.Key_Space);
+                compare(told.join(), "", "and nothing opens in its place");
+                keyClick(Qt.Key_Down);
+                verify(at() !== "nowhere", "the keys go on from there");
+                // keys that are elsewhere stay there
+                row("~").forceActiveFocus(Qt.TabFocusReason);
+                main.devices = [stick()];
+                wait(50);
+                verify(row("~").activeFocus);
                 main.devicesBusy = false;
             }
 

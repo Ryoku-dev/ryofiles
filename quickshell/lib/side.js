@@ -11,6 +11,13 @@ function driveRow(device, looks) {
     return JSON.stringify([device.device, looks ? "" : device.id, device.name, device.label, device.size, device.path, device.mounted]);
 }
 
+// Whether two such texts are one stick, mounted or not. Without an id it has to look the same.
+function sameDrive(a, b) {
+    if (a[0] !== "[" || b[0] !== "[") return a === b;
+    const one = JSON.parse(a), other = JSON.parse(b), upTo = one[1] ? 2 : 5;
+    return one.slice(0, upTo).join("\n") === other.slice(0, upTo).join("\n");
+}
+
 // The groups that are folded, as view.json keeps them.
 function shut(text) {
     try {
@@ -58,4 +65,4 @@ function rows(parts, folded, open, sizes) {
     return { y: y, heads: heads, shown: shown, height: Math.max(0, at - sizes.gap) };
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { groups, shut, toggled, icons, rows };
+if (typeof module !== "undefined" && module.exports) module.exports = { driveRow, sameDrive, groups, shut, toggled, icons, rows };

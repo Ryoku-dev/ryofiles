@@ -71,3 +71,15 @@ test("a kept state this Ryofiles does not know folds nothing", () => {
     assert.equal(Side.toggled('["recent","places"]', "recent", false), '["places"]');
     assert.equal(Side.toggled("{", "devices", true), '["devices"]');
 });
+
+test("a stick is the same one mounted or not, and another one under its name is not", () => {
+    const stick = { device: "/dev/sdb1", id: "A/one", name: "USB", label: "USB", size: "8G", path: "/run/media/x/USB", mounted: true };
+    const same = (a, b) => Side.sameDrive(Side.driveRow({ ...stick, ...a }), Side.driveRow({ ...stick, ...b }));
+    assert.ok(same({}, { path: "", mounted: false, name: "8G" }));
+    assert.ok(!same({}, { id: "B/two" }));
+    assert.ok(!same({}, { device: "/dev/sdc1" }));
+    assert.ok(!same({}, { id: "" }));
+    assert.ok(same({ id: "" }, { id: "", mounted: false, path: "" }));
+    assert.ok(!same({ id: "" }, { id: "", size: "16G" }));
+    assert.ok(Side.sameDrive("/mnt", "/mnt") && !Side.sameDrive("/mnt", Side.driveRow(stick)));
+});

@@ -597,6 +597,23 @@ Item {
             width: sidebar.width
             height: sidebar.mix(sidebar.bare.height, sidebar.listed.height)
 
+            // The keys of a drive that is gone stay here, where Return does nothing, and go on
+            // from where it stood.
+            property real gap: 0
+            function back(drive, reason) {
+                const row = icons.activeFocus && Array.from(icons.children).find(item => typeof item.modelData === "string" && item.visible && Side.sameDrive(item.modelData, drive));
+                if (row) row.forceActiveFocus(reason);
+            }
+            function leave(by) {
+                const all = sidebar.stops(), next = all.findIndex(item => item.parent !== icons || item.y >= icons.gap);
+                all[Math.max(0, by > 0 ? next : next - 1)].forceActiveFocus(by > 0 ? Qt.TabFocusReason : Qt.BacktabFocusReason);
+            }
+            Keys.onPressed: event => {
+                const by = { [Qt.Key_Down]: 1, [Qt.Key_Tab]: 1, [Qt.Key_Up]: -1, [Qt.Key_Backtab]: -1 }[event.key];
+                event.accepted = icons.activeFocus && by !== undefined;
+                if (event.accepted) icons.leave(by);
+            }
+
             // the open place, on the one wash that travels
             CutRect {
                 id: wash
@@ -636,7 +653,17 @@ Item {
             Repeater { model: sidebar.places; RailItem {} }
             Repeater { model: sidebar.today; RailItem {} }
             Repeater { model: sidebar.pins; RailItem {} }
-            Repeater { model: JSON.parse(sidebar.driveIds); RailItem {} }
+            Repeater {
+                model: JSON.parse(sidebar.driveIds)
+                RailItem {}
+                // the rows are new when a drive comes, goes or is mounted: the keys go along with theirs
+                onItemRemoved: (index, item) => {
+                    if (!item.activeFocus) return;
+                    icons.gap = item.y;
+                    icons.forceActiveFocus(item.focusReason);
+                    Qt.callLater(icons.back, item.modelData, item.focusReason);
+                }
+            }
             Repeater { model: sidebar.headings; GroupHead {} }
         }
     }
