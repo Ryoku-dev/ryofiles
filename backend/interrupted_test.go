@@ -98,3 +98,10 @@ func TestInterruptedLooksAreAskedAgain(t *testing.T) {
 		}
 	}
 }
+
+// The read says -1 beside its error, and that count once ended the program.
+func TestAFailedReadCountsNothing(t *testing.T) {
+	if n, eof, err := pull(testCtx, -1, make([]byte, 8)); n != 0 || eof || err == nil {
+		t.Errorf("read %d, ended %v, %v", n, eof, err)
+	}
+}

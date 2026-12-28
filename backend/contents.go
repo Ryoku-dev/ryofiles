@@ -311,7 +311,7 @@ func pull(ctx context.Context, inner int, dst []byte) (n int, eof bool, err erro
 			return n, false, ctx.Err()
 		}
 		got, rerr := unix.Read(inner, dst[n:])
-		n += got
+		n += max(got, 0) // -1 beside an error
 		if rerr != nil {
 			if errors.Is(rerr, unix.EINTR) {
 				continue
