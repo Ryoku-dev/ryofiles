@@ -8,6 +8,7 @@ import Quickshell.Io
 import Ryoku.Ui.Singletons
 import "../lib/prefetch.js" as Prefetch
 import "../lib/protocol.js" as Protocol
+import "../lib/side.js" as Side
 
 // The one process bridge to the Go backend. Requests go out as one JSON line
 // each; replies come back on stdout and are matched by id.
@@ -183,21 +184,20 @@ Singleton {
         backend._send(Protocol.kinds.devices, {}, { callback: callback, onFailure: onFailure });
     }
 
-    // The /dev name can go to the next stick, so the backend is told which one was meant.
-    function mountDevice(device, callback, onFailure) {
-        backend._send(Protocol.kinds.mountDevice, { device: device.device, deviceId: device.id },
-            { callback: callback, onFailure: onFailure });
+    // The /dev name can go to the next stick, so the backend is told which one was meant. One
+    // that was shown before that was known is looked up again, and has to look the same.
+    function _onDevice(kind, device, callback, onFailure) {
+        const send = one => backend._send(kind, { device: one.device, deviceId: one.id }, { callback: callback, onFailure: onFailure });
+        if (device.id) return send(device);
+        backend.devices(list => {
+            const now = list.find(other => Side.driveRow(other, true) === Side.driveRow(device, true));
+            if (now) send(now);
+            else onFailure("", "");
+        }, onFailure);
     }
-
-    function unmountDevice(device, callback, onFailure) {
-        backend._send(Protocol.kinds.unmountDevice, { device: device.device, deviceId: device.id },
-            { callback: callback, onFailure: onFailure });
-    }
-
-    function ejectDevice(device, callback, onFailure) {
-        backend._send(Protocol.kinds.ejectDevice, { device: device.device, deviceId: device.id },
-            { callback: callback, onFailure: onFailure });
-    }
+    function mountDevice(device, callback, onFailure) { backend._onDevice(Protocol.kinds.mountDevice, device, callback, onFailure); }
+    function unmountDevice(device, callback, onFailure) { backend._onDevice(Protocol.kinds.unmountDevice, device, callback, onFailure); }
+    function ejectDevice(device, callback, onFailure) { backend._onDevice(Protocol.kinds.ejectDevice, device, callback, onFailure); }
 
     // tile: the sizes and dates are for the order or the columns of a folder, not
     // for something the reader pressed, so they wait and are dropped with its tiles.

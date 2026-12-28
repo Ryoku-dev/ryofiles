@@ -375,7 +375,7 @@ func TestDeviceActionsRefuseAnotherDrive(t *testing.T) {
 
 func TestEjectDeviceStopsWhenTheDriveIsSwapped(t *testing.T) {
 	logPath := useFakeDeviceTools(t, switchOnChange(stick("AAAA", "one"), stick("AAAA", "two")), recordingUdisks)
-	if _, apiErr := ejectDevice(context.Background(), "/dev/sdb1", "AAAA/one"); apiErr == nil || apiErr.Code != errDeviceNotFound {
+	if _, apiErr := ejectDevice(context.Background(), "/dev/sdb1", "AAAA/one"); apiErr == nil || apiErr.Code != errDeviceEject || apiErr.Message != msgDeviceEjectHalf {
 		t.Fatalf("error = %+v", apiErr)
 	}
 	if got, want := readLog(t, logPath), "unmount --block-device /dev/sdb1 --no-user-interaction\n"; got != want {

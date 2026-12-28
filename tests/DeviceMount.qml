@@ -101,6 +101,24 @@ ShellRoot {
                 const unmounted = main.devices.find(device => device.device === "/dev/sdb1");
                 main.requestEjectDevice(unmounted);
                 tryVerify(() => confirm.opened);
+                confirm.close();
+                // one shown before it was known: another one that looks different is refused
+                const become = (serial, size) => {
+                    Quickshell.execDetached(["sh", "-c", "echo $2 > \"$1\"; echo $3 > \"${1%serial}size\"", "sh", Quickshell.env("DEVICE_SERIAL"), serial, size]);
+                    tryVerify(() => { main.refreshDevices(); return main.devices.some(device => device.size === size && device.id === (serial ? "/" + serial : "")); });
+                    tryVerify(() => !main.devicesBusy);
+                };
+                become("", "8G");
+                main.requestEjectDevice(main.devices.find(device => device.device === "/dev/sdb1"));
+                become("three", "16G");
+                confirm.confirmed();
+                confirm.close();
+                tryVerify(() => main.noticeIsError, 5000, "a stick that looks different is not the one asked about");
+                compare(main.devices.length, 1);
+                main.setNotice("", false);
+                become("one", "8G");
+                main.requestEjectDevice(main.devices.find(device => device.id === "/one"));
+                tryVerify(() => confirm.opened);
                 // another stick comes under the same name while the question is open
                 Quickshell.execDetached(["sh", "-c", "echo two > \"$1\"", "sh", Quickshell.env("DEVICE_SERIAL")]);
                 tryVerify(() => { main.refreshDevices(); return main.devices.some(device => device.id === "/two"); });
@@ -110,7 +128,10 @@ ShellRoot {
                 tryVerify(() => main.noticeIsError, 5000, "the stick that was asked about is gone");
                 verify(main.devices.some(device => device.id === "/two"));
                 tryVerify(() => !main.devicesBusy);
-                main.requestEjectDevice(main.devices.find(device => device.id === "/two"));
+                // shown before it was known, and the same one: it is looked up and switched off
+                become("", "8G");
+                main.requestEjectDevice(main.devices.find(device => device.device === "/dev/sdb1"));
+                become("two", "8G");
                 confirm.confirmed();
                 confirm.close();
                 tryVerify(() => !main.devices.some(device => device.device === "/dev/sdb1"));

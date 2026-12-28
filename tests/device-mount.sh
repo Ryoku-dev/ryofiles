@@ -16,6 +16,7 @@ mkdir -p "$scratch/config/ryofiles"
 printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"],"historyIndex":0}]}\n' "$scratch/home/Documents" "$scratch/home/Documents" > "$scratch/config/ryofiles/session.json"
 echo unmounted > "$scratch/state"
 echo one > "$scratch/serial"
+echo 8G > "$scratch/size"
 
 cat > "$scratch/tools/lsblk" << EOF
 #!/bin/sh
@@ -36,7 +37,7 @@ JSON
 JSON
     ;;
 esac
-} | sed "s/SERIAL/\$(cat "$scratch/serial")/"
+} | sed "s/SERIAL/\$(cat "$scratch/serial")/; s/8G/\$(cat "$scratch/size")/"
 EOF
 cat > "$scratch/tools/udisksctl" << EOF
 #!/bin/sh

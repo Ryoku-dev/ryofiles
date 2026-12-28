@@ -143,6 +143,21 @@ ShellRoot {
                     held(chain.stepAt(at).handle, () => main.recipeSteps = has.map(i => steps[i]));
                     if (chain.openId !== null) same(String(chain.openId), String(steps[had[at]].id), "step " + had + " then " + has);
                 }
+                // 5. The button above the files: the open disk becomes another one.
+                const disk = more => Object.assign({ name: "Stick", label: "Stick", device: "/dev/mk1", id: "A", path: main.currentPath, mounted: true,
+                    removable: true, unmountable: true, size: "8G", free: "1G", kind: "partition" }, more);
+                const letGo = findChild(main, "letGoDisk");
+                for (const [more, asked] of [[{ id: "B" }, null], [{ free: "2G" }, "A"]]) {
+                    main.devicesBusy = true; // the window leaves the made-up disk alone
+                    main.devices = [disk()];
+                    tryVerify(() => letGo.visible);
+                    wait(200);
+                    held(letGo, () => main.devices = [disk(more)]);
+                    same(String(main.ejectTarget && main.ejectTarget.id), String(asked), "the open disk with " + JSON.stringify(more));
+                    findChild(main, "ejectConfirm").close();
+                    main.ejectTarget = null;
+                    wait(300);
+                }
                 compare(bad.join("; "), "");
                 console.log("Held passed");
                 Qt.quit();

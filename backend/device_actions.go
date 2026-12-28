@@ -278,7 +278,7 @@ func ejectDevice(ctx context.Context, device, id string) (DeviceActionResult, *A
 			return DeviceActionResult{}, apiError(errDeviceEject, msgDeviceEjectFailed)
 		}
 		if !stillThere(ctx, name, id) {
-			return DeviceActionResult{}, apiError(errDeviceNotFound, msgDeviceNotFound)
+			return DeviceActionResult{}, apiError(errDeviceEject, msgDeviceEjectHalf)
 		}
 	}
 	driveDevice := "/dev/" + driveName

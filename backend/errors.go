@@ -94,6 +94,7 @@ const (
 	msgDeviceMountFailed    = "Could not mount that device"
 	msgDeviceUnmountFailed  = "Could not unmount that device"
 	msgDeviceEjectFailed    = "Could not eject that device"
+	msgDeviceEjectHalf      = "It was unmounted but not switched off"
 	msgSandbox              = "thumbnail sandbox is not installed"
 	msgSeccomp              = "no seccomp table for this architecture"
 	msgNoPreview            = "No preview available"
