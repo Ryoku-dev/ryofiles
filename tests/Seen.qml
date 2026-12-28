@@ -146,6 +146,7 @@ ShellRoot {
                     wait(900);
                     verify(x.visible && box(x).x + box(x).width > width - 20 && box(x).y < 20, at + " " + box(x));
                     for (const name of ["viewTools", "homeSpace", "leaveFolder", "folderName"]) verify(apart(name), at + ": " + name);
+                    if (home && width === 1280) fuzzyCompare(box(part("homeSpace")).y + part("homeSpace").height / 2, box(x).y + x.height / 2, 0.6);
                     if (!home) verify(apart("leaveFolder", part("viewTools")), at + ": the views lie over the tab");
                 }
                 main.Window.window.width = 1280;

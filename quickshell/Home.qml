@@ -485,7 +485,7 @@ Item {
                 visible: home.disk !== null
                 z: 1
                 x: I18n.rtl ? 10 + diskTile.corner : parent.width - width - 10 - diskTile.corner
-                y: 9
+                y: diskTile.corner ? 21 - height / 2 : 9 // in one line with the window's X
                 glyph: "dashboard"
                 accessibleName: I18n.tr("What fills it")
                 onClicked: home.mapped(home.root)
