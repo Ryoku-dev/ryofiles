@@ -98,7 +98,7 @@ func askDocuments(here jobHere) (jobAnswer, error) {
 		ID: rand.Text()[:12], Tool: "files_find", State: jobPlanned, Folder: here.open(), Asks: asksDocuments,
 		Says: "Look inside your documents to find things?", Yes: "Allow", Planned: time.Now().Unix(), Changes: []JobChange{},
 		// planView keeps 300 characters of it
-		Notes: []string{"Your documents are read on this computer, and this search never sends their text. The model only learns the names of the documents that contain the words it searched for",
+		Notes: []string{"Documents are read on this computer, and this search never sends their text. The model learns their names, folders, dates and sizes, and which of its words are in which",
 			"Your yes counts for every model you use with Ask, also for online ones",
 			"You can change it in the settings of Ryofiles, under Ask"},
 	}
