@@ -57,6 +57,16 @@ DesignScope {
     readonly property int footRoom: findBar.line + FrameMetrics.bayRoom + 22
     Binding { target: Backend; property: "pixelRatio"; value: window.QsWindow.window?.devicePixelRatio ?? 1 }
 
+    // Runs `ryogami wallpaper import <file>`, the same command Ryoku's
+    // Dolphin service menu (ryoku-set-wallpaper.desktop) uses.
+    Process {
+        id: wallpaperProcess
+        onExited: (exitCode, exitStatus) => {
+            if (exitCode !== 0)
+                window.setNotice(I18n.tr("Could not set the wallpaper"), true);
+        }
+    }
+
     readonly property bool overview: Config.homeOverview && window.currentPath === window.homePath && !window.showsResults && window.usingBackend
     readonly property bool detailsView: Config.currentLayout === Config.detailsLayout && !window.overview
     readonly property bool daysView: Config.currentLayout === Config.daysLayout
@@ -2749,6 +2759,11 @@ DesignScope {
             window.selectAll();
             return;
         }
+        if (kind === "wallpaper") {
+            wallpaperProcess.command = ["ryogami", "wallpaper", "import", path];
+            wallpaperProcess.running = true;
+            return;
+        }
         if (kind === "pin" || kind === "pinCurrent") {
             const target = kind === "pin" ? path : window.workPath;
             placesSidebar.pin(target);
@@ -2986,6 +3001,7 @@ DesignScope {
         // Only a real directory can be pinned; Trash item paths are virtual.
         fileMenu.isFolder = !!entry && entry.kind === "dir" && path.charAt(0) === "/";
         fileMenu.isArchive = !!entry && entry.kind === "archive";
+        fileMenu.isImage = !!entry && entry.kind === "image" && path.charAt(0) === "/";
         fileMenu.differs = !!entry && !there && !window.showsResults && Git.markOf(repository.marks, entry.name) !== "";
         fileMenu.alreadyPlaced = fileMenu.isFolder && rail.hasPlace(path);
         fileMenu.canPinCurrent = window.workPath.charAt(0) === "/"
