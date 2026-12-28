@@ -280,6 +280,26 @@ the format stays familiar and auditable.
 
 ## Change log
 
+### 2026-12-28, a drive is known by more than its /dev name
+
+`mountDevice`, `unmountDevice` and `ejectDevice` went by the `/dev` name alone. The
+kernel gives that name to the next stick, so a request made about one drive could
+unmount or switch off another.
+
+- `Device` carries `id`: the filesystem UUID and the serial of the drive, from the
+  `lsblk` reading that is made anyway. It is empty when neither is known.
+- The three commands take that id as `deviceId`. They compare it in the same reading
+  the action is decided on and answer `device_not_found` when it is another one.
+- An eject looks again after each unmount, which can take seconds, and before the
+  drive is switched off.
+- What stays open: `udisksctl` itself goes by the `/dev` name, so a drive swapped in
+  the moment between the last look and that call is not noticed. A drive with neither
+  a UUID nor a serial, and a window that sends no `deviceId`, are treated as before.
+
+Proof: `go test -run 'Device' ./backend` (`TestDeviceIDHoldsFilesystemAndDrive`,
+`TestDeviceActionsRefuseAnotherDrive`, `TestEjectDeviceStopsWhenTheDriveIsSwapped`) and
+`tests/device-mount.sh`, where another stick comes while the question is open.
+
 ### 2026-12-27, a tile read says that it only decorates
 
 The review of the slow-disk change found that the backend guessed which work

@@ -30,11 +30,11 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 	case "devices":
 		return listDevices(ctx)
 	case "mountDevice":
-		return mountDevice(ctx, req.Device)
+		return mountDevice(ctx, req.Device, req.DeviceID)
 	case "unmountDevice":
-		return unmountDevice(ctx, req.Device)
+		return unmountDevice(ctx, req.Device, req.DeviceID)
 	case "ejectDevice":
-		return ejectDevice(ctx, req.Device)
+		return ejectDevice(ctx, req.Device, req.DeviceID)
 	case "listTrash":
 		return listTrash()
 	case "startPath":

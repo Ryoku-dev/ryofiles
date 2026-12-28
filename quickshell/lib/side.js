@@ -5,6 +5,11 @@
 // side bar. Every place keeps its one item and travels between the two.
 var groups = ["places", "remote", "recent", "devices"];
 
+// What tells a drive from the next one under its /dev name, and mounted from not.
+function driveRow(device) {
+    return JSON.stringify([device.device, device.id, device.name, device.label, device.size, device.path, device.mounted]);
+}
+
 // The groups that are folded, as view.json keeps them.
 function shut(text) {
     try {

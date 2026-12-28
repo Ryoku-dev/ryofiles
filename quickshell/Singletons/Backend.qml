@@ -183,18 +183,19 @@ Singleton {
         backend._send(Protocol.kinds.devices, {}, { callback: callback, onFailure: onFailure });
     }
 
+    // The /dev name can go to the next stick, so the backend is told which one was meant.
     function mountDevice(device, callback, onFailure) {
-        backend._send(Protocol.kinds.mountDevice, { device: device },
+        backend._send(Protocol.kinds.mountDevice, { device: device.device, deviceId: device.id },
             { callback: callback, onFailure: onFailure });
     }
 
     function unmountDevice(device, callback, onFailure) {
-        backend._send(Protocol.kinds.unmountDevice, { device: device },
+        backend._send(Protocol.kinds.unmountDevice, { device: device.device, deviceId: device.id },
             { callback: callback, onFailure: onFailure });
     }
 
     function ejectDevice(device, callback, onFailure) {
-        backend._send(Protocol.kinds.ejectDevice, { device: device },
+        backend._send(Protocol.kinds.ejectDevice, { device: device.device, deviceId: device.id },
             { callback: callback, onFailure: onFailure });
     }
 

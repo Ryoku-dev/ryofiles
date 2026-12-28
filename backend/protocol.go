@@ -43,6 +43,7 @@ type Request struct {
 	Conflict      string   `json:"conflict,omitempty"`
 	NoCrossDevice bool     `json:"noCrossDevice,omitempty"`
 	Device        string   `json:"device,omitempty"`
+	DeviceID      string   `json:"deviceId,omitempty"`
 	Size          int      `json:"size,omitempty"`
 	Priority      int      `json:"priority,omitempty"`
 	// Tile says the ask only decorates a file tile, so it waits in its own lane and

@@ -89,6 +89,22 @@ func listedDevice(parsed lsblkOutput, name string) (Device, bool) {
 	return Device{}, false
 }
 
+// sameDevice reports whether the /dev name still belongs to the device the
+// window showed. Without an id, as from an older window, the name has to do.
+func sameDevice(parsed lsblkOutput, name, id string) bool {
+	device, _ := listedDevice(parsed, name)
+	return id == "" || device.ID == id
+}
+
+// stillThere looks again, for what took so long that a stick could be swapped.
+func stillThere(ctx context.Context, name, id string) bool {
+	if id == "" {
+		return true
+	}
+	parsed, apiErr := loadLSBLK(ctx)
+	return apiErr == nil && sameDevice(parsed, name, id)
+}
+
 func findBlockNode(nodes []blockDeviceNode, name string) (blockDeviceNode, bool) {
 	for _, node := range nodes {
 		if node.name == name {
@@ -128,7 +144,7 @@ func runUdisksctl(ctx context.Context, args ...string) error {
 
 // mountDevice mounts one unmounted block device through udisks and returns
 // the refreshed device list plus the new mount point when lsblk reports it.
-func mountDevice(ctx context.Context, device string) (DeviceActionResult, *APIError) {
+func mountDevice(ctx context.Context, device, id string) (DeviceActionResult, *APIError) {
 	name, ok := deviceNodeName(device)
 	if !ok {
 		return DeviceActionResult{}, apiError(errBadPath, msgBadPath)
@@ -136,6 +152,9 @@ func mountDevice(ctx context.Context, device string) (DeviceActionResult, *APIEr
 	parsed, apiErr := loadLSBLK(ctx)
 	if apiErr != nil {
 		return DeviceActionResult{}, apiErr
+	}
+	if !sameDevice(parsed, name, id) {
+		return DeviceActionResult{}, apiError(errDeviceNotFound, msgDeviceNotFound)
 	}
 	nodes := blockDeviceNodes(parsed)
 	node, found := findBlockNode(nodes, name)
@@ -175,7 +194,7 @@ func mountDevice(ctx context.Context, device string) (DeviceActionResult, *APIEr
 
 // unmountDevice unmounts one listed, user-mounted filesystem through udisks.
 // System partitions are refused so the installed system cannot be detached.
-func unmountDevice(ctx context.Context, device string) (DeviceActionResult, *APIError) {
+func unmountDevice(ctx context.Context, device, id string) (DeviceActionResult, *APIError) {
 	name, ok := deviceNodeName(device)
 	if !ok {
 		return DeviceActionResult{}, apiError(errBadPath, msgBadPath)
@@ -183,6 +202,9 @@ func unmountDevice(ctx context.Context, device string) (DeviceActionResult, *API
 	parsed, apiErr := loadLSBLK(ctx)
 	if apiErr != nil {
 		return DeviceActionResult{}, apiErr
+	}
+	if !sameDevice(parsed, name, id) {
+		return DeviceActionResult{}, apiError(errDeviceNotFound, msgDeviceNotFound)
 	}
 	nodes := blockDeviceNodes(parsed)
 	node, found := findBlockNode(nodes, name)
@@ -211,7 +233,7 @@ func unmountDevice(ctx context.Context, device string) (DeviceActionResult, *API
 // ejectDevice unmounts every mounted filesystem on a removable drive and
 // powers it off through udisks. Non-removable drives are refused so an
 // internal disk can never be powered off by this command.
-func ejectDevice(ctx context.Context, device string) (DeviceActionResult, *APIError) {
+func ejectDevice(ctx context.Context, device, id string) (DeviceActionResult, *APIError) {
 	name, ok := deviceNodeName(device)
 	if !ok {
 		return DeviceActionResult{}, apiError(errBadPath, msgBadPath)
@@ -219,6 +241,9 @@ func ejectDevice(ctx context.Context, device string) (DeviceActionResult, *APIEr
 	parsed, apiErr := loadLSBLK(ctx)
 	if apiErr != nil {
 		return DeviceActionResult{}, apiErr
+	}
+	if !sameDevice(parsed, name, id) {
+		return DeviceActionResult{}, apiError(errDeviceNotFound, msgDeviceNotFound)
 	}
 	nodes := blockDeviceNodes(parsed)
 	node, found := findBlockNode(nodes, name)
@@ -251,6 +276,9 @@ func ejectDevice(ctx context.Context, device string) (DeviceActionResult, *APIEr
 		}
 		if err := runUdisksctl(ctx, "unmount", "--block-device", mounted.device, "--no-user-interaction"); err != nil {
 			return DeviceActionResult{}, apiError(errDeviceEject, msgDeviceEjectFailed)
+		}
+		if !stillThere(ctx, name, id) {
+			return DeviceActionResult{}, apiError(errDeviceNotFound, msgDeviceNotFound)
 		}
 	}
 	driveDevice := "/dev/" + driveName

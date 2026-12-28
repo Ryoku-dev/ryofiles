@@ -101,6 +101,16 @@ ShellRoot {
                 const unmounted = main.devices.find(device => device.device === "/dev/sdb1");
                 main.requestEjectDevice(unmounted);
                 tryVerify(() => confirm.opened);
+                // another stick comes under the same name while the question is open
+                Quickshell.execDetached(["sh", "-c", "echo two > \"$1\"", "sh", Quickshell.env("DEVICE_SERIAL")]);
+                tryVerify(() => { main.refreshDevices(); return main.devices.some(device => device.id === "/two"); });
+                tryVerify(() => !main.devicesBusy);
+                confirm.confirmed();
+                confirm.close();
+                tryVerify(() => main.noticeIsError, 5000, "the stick that was asked about is gone");
+                verify(main.devices.some(device => device.id === "/two"));
+                tryVerify(() => !main.devicesBusy);
+                main.requestEjectDevice(main.devices.find(device => device.id === "/two"));
                 confirm.confirmed();
                 confirm.close();
                 tryVerify(() => !main.devices.some(device => device.device === "/dev/sdb1"));

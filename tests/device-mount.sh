@@ -15,14 +15,16 @@ chmod 700 "$scratch/runtime"
 mkdir -p "$scratch/config/ryofiles"
 printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"],"historyIndex":0}]}\n' "$scratch/home/Documents" "$scratch/home/Documents" > "$scratch/config/ryofiles/session.json"
 echo unmounted > "$scratch/state"
+echo one > "$scratch/serial"
 
 cat > "$scratch/tools/lsblk" << EOF
 #!/bin/sh
+{
 state=\$(cat "$scratch/state" 2>/dev/null || echo unmounted)
 case "\$state" in
   mounted)
     cat <<'JSON'
-{"blockdevices":[{"name":"sdb","type":"disk","rm":true,"hotplug":true,"fstype":null,"children":[{"name":"sdb1","label":"USB","type":"part","fstype":"vfat","mountpoint":"$scratch/media/USB","size":"8G"}]}]}
+{"blockdevices":[{"name":"sdb","type":"disk","rm":true,"hotplug":true,"serial":"SERIAL","fstype":null,"children":[{"name":"sdb1","label":"USB","type":"part","fstype":"vfat","mountpoint":"$scratch/media/USB","size":"8G"}]}]}
 JSON
     ;;
   ejected)
@@ -30,10 +32,11 @@ JSON
     ;;
   *)
     cat <<'JSON'
-{"blockdevices":[{"name":"sdb","type":"disk","rm":true,"hotplug":true,"fstype":null,"children":[{"name":"sdb1","label":"USB","type":"part","fstype":"vfat","mountpoint":null,"size":"8G"}]}]}
+{"blockdevices":[{"name":"sdb","type":"disk","rm":true,"hotplug":true,"serial":"SERIAL","fstype":null,"children":[{"name":"sdb1","label":"USB","type":"part","fstype":"vfat","mountpoint":null,"size":"8G"}]}]}
 JSON
     ;;
 esac
+} | sed "s/SERIAL/\$(cat "$scratch/serial")/"
 EOF
 cat > "$scratch/tools/udisksctl" << EOF
 #!/bin/sh
@@ -55,7 +58,7 @@ cp tests/Case.qml "$scratch/quickshell/"
     -o "$scratch/backend/ryofiles-backend" .)
 
 env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
-    DEVICE_MOUNT_PATH="$scratch/media/USB" \
+    DEVICE_MOUNT_PATH="$scratch/media/USB" DEVICE_SERIAL="$scratch/serial" \
     XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" \
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software RYOFILES_AUTOUPDATE=0 \
     LITHIC_DESIGN="${LITHIC_DESIGN:-lithic}" LITHIC_MODE="${LITHIC_MODE:-dark}" \
@@ -64,4 +67,5 @@ env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
 grep -q 'DeviceMount passed' "$scratch/log"
 grep -q '^mount --block-device /dev/sdb1 --no-user-interaction$' "$scratch/udisks.log"
 grep -q '^unmount --block-device /dev/sdb1 --no-user-interaction$' "$scratch/udisks.log"
-grep -q '^power-off --block-device /dev/sdb --no-user-interaction$' "$scratch/udisks.log"
+# once: the other stick, which came while the question was open, was left alone
+[[ $(grep -c '^power-off --block-device /dev/sdb --no-user-interaction$' "$scratch/udisks.log") == 1 ]]

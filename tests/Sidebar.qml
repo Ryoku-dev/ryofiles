@@ -483,14 +483,48 @@ ShellRoot {
                 kept.forceActiveFocus(Qt.TabFocusReason);
                 verify(kept.activeFocus);
 
-                // 3: the second drive comes unmounted, the same row says so and offers Mount
+                // 3: the second drive comes unmounted: its row says so and offers Mount
                 main.devices = [mk(1, "1 GB", true), mk(4, "4 GB", true), mk(2, "7 GB", false), mk(3, "3 GB", true)];
                 wait(150);
                 const s3 = rowFor("/dev/mk2");
-                verify(s3 === kept && kept.activeFocus, "an unmount keeps the same row and the keys");
                 verify(findChild(s3, "rowNote").text.indexOf("not mounted") >= 0, "its note says it is not mounted");
                 verify(findChild(s3, "deviceMount") !== null, "its button is Mount");
                 verify(findChild(s3, "deviceUnmount") === null, "and no longer Unmount");
+
+                // 4: a press meets the drive it went down on, or nothing
+                told.length = 0;
+                bar.mountRequested.connect(device => told.push("mount " + device.device));
+                bar.mountPromptRequested.connect(device => told.push("ask " + device.device));
+                bar.ejectRequested.connect(device => told.push("eject " + device.device));
+                bar.navigate.connect(path => told.push("open " + path));
+                const stick = more => Object.assign(mk(5, "1 GB", true), { removable: true }, more);
+                const held = (before, name, after) => {
+                    main.devices = [mk(1, "1 GB", true), before];
+                    tryCompare(rowFor("/dev/mk5"), "opacity", 1);
+                    const row = rowFor("/dev/mk5"), hit = name ? findChild(row, name) : row;
+                    const at = hit.mapToItem(main, name ? hit.width / 2 : 30, hit.height / 2);
+                    told.length = 0;
+                    mousePress(main, at.x, at.y);
+                    verify(hit.pressed, "the press is on " + (name || "the row"));
+                    main.devices = [mk(1, "1 GB", true), after];
+                    wait(60);
+                    mouseRelease(main, at.x, at.y);
+                    wait(60);
+                    return told.join();
+                };
+                compare(held(stick(), "deviceUnmount", stick({ free: "6 GB" })), "/dev/mk5", "a number changes nothing");
+                const others = [{ id: "B" }, { name: "OTHER", label: "OTHER" }, { size: "16 GB" }, { path: "/run/media/mika/other" }, { mounted: false, path: "" }];
+                for (const name of ["deviceUnmount", "deviceEject", ""])
+                    for (const other of others) compare(held(stick(), name, stick(other)), "", (name || "row") + " held while it became " + JSON.stringify(other));
+                const out = { mounted: false, path: "" };
+                for (const name of ["deviceMount", ""]) compare(held(stick(out), name, stick()), "", (name || "row") + " held while it was mounted");
+                // Return goes by the same rule: the keys do not pass to the other stick
+                main.devices = [stick()];
+                rowFor("/dev/mk5").forceActiveFocus(Qt.TabFocusReason);
+                main.devices = [stick({ id: "B" })];
+                told.length = 0;
+                keyClick(Qt.Key_Space);
+                compare(told.join(), "");
                 main.devicesBusy = false;
             }
 

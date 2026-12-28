@@ -3885,7 +3885,7 @@ DesignScope {
     function mountDevice(device) {
         if (!device || !device.device || window.devicesBusy) return;
         window.devicesBusy = true;
-        Backend.mountDevice(device.device, result => {
+        Backend.mountDevice(device, result => {
             window.devicesBusy = false;
             window.devices = result.devices;
             window.setNotice(I18n.tr("Mounted %1").arg(device.name), false);
@@ -3913,7 +3913,7 @@ DesignScope {
             return;
         }
         window.devicesBusy = true;
-        Backend.unmountDevice(device.device, result => {
+        Backend.unmountDevice(device, result => {
             window.devicesBusy = false;
             window.devices = result.devices;
             window.setNotice(I18n.tr("Unmounted %1").arg(device.name), false);
@@ -3943,7 +3943,7 @@ DesignScope {
     function ejectDevice(device) {
         if (!device || !device.device || window.devicesBusy) return;
         window.devicesBusy = true;
-        Backend.ejectDevice(device.device, result => {
+        Backend.ejectDevice(device, result => {
             window.devicesBusy = false;
             window.devices = result.devices;
             window.setNotice(I18n.tr("Ejected %1").arg(device.name), false);

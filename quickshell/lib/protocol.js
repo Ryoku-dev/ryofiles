@@ -401,6 +401,7 @@ function validateDevicesResult(result) {
             size: typeof item.size === "string" ? item.size : "",
             free: typeof item.free === "string" ? item.free : "",
             device: device,
+            id: typeof item.id === "string" ? item.id : "",
             mounted: mounted,
             removable: item.removable === true,
             unmountable: item.unmountable === true

@@ -83,9 +83,12 @@ Item {
         .concat([{ label: I18n.tr("Network"), glyph: "lan", path: "/mnt" }])
     // The rows of the drives are made for these and look the rest up: what is free changes all
     // through a copy, and a row made anew loses the keys. A text, so the same drives are no change.
-    readonly property string driveIds: JSON.stringify(sidebar.drives.map(sidebar.idOf))
+    // Another stick under the same name, or one that was mounted or let go, is a new row: a press
+    // that is held on the old one ends in nothing.
+    readonly property string driveIds: JSON.stringify(sidebar.drives.map(sidebar.rowOf))
+    function rowOf(place) { return place.device ? Side.driveRow(place.device) : place.path; }
     // a row that is about to go finds nothing
-    function driveOf(id) { return sidebar.drives.find(place => sidebar.idOf(place) === id) || { label: "", glyph: "lan", path: "" }; }
+    function driveOf(id) { return sidebar.drives.find(place => sidebar.rowOf(place) === id) || { label: "", glyph: "lan", path: "" }; }
     readonly property var today: [{ label: I18n.tr("Modified Today"), glyph: "today", hue: 3, path: "", recent: "today" }]
     readonly property var groups: [sidebar.places, sidebar.pins, sidebar.drives].filter(group => group.length > 0)
 
@@ -378,7 +381,7 @@ Item {
     component RailItem: RailButton {
         id: item
         required property var modelData
-        // a drive is known by its id
+        // a drive is known by its text
         readonly property var spot: typeof modelData === "string" ? sidebar.driveOf(modelData) : modelData
         readonly property var device: spot.device || null
         readonly property string key: sidebar.idOf(spot)
