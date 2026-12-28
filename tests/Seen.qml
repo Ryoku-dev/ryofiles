@@ -97,6 +97,17 @@ ShellRoot {
                 const page = findChild(main.activeListing.itemAtIndex(main.shownFiles.findIndex(file => file.name === "a.txt")), "firstWords");
                 verify(page.prose && page.strokeWidth === 1 && (Lithic.dark || page.strokeColor.a === 1 && !Qt.colorEqual(page.strokeColor, page.fill)));
 
+
+                step("Properties keeps the distance of the other dialogs");
+                pick("a.txt");
+                main.openProperties([main.selectedPath]);
+                const facts = part("propertiesDialog");
+                tryCompare(facts, "opened", true);
+                compare(facts.leftPadding, asks.leftPadding);
+                verify(facts.y >= 0 && facts.y + facts.height <= main.height, facts.y + " " + facts.height);
+                facts.close();
+                tryCompare(facts, "visible", false);
+
                 console.log("Seen passed");
                 Qt.quit();
             }

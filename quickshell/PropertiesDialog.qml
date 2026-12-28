@@ -32,8 +32,8 @@ Dialog {
     }
     title: I18n.tr("Properties")
     dialogWidth: 540
-    padding: Config.viewBase.padding
-    bottomPadding: Config.viewBase.padding
+    // as far from the edge as in every other dialog, where the window is tall enough
+    padding: parent && parent.height < 740 ? Config.viewBase.padding : Lithic.style.size.dialogPadding
     closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
     actions: [{ text: I18n.tr("Close"), kind: "gold" }]
     onClosed: dialog.closedByUser()
