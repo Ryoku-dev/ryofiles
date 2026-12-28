@@ -87,6 +87,15 @@ function inBox(areas, start, end, original, ctrl, shift) {
     return result;
 }
 
+// Answers has(path) for many paths. Qt's Set looks through all it holds for each
+// one it takes in: 20,000 chosen files stood the window still for a second.
+function among(paths) {
+    const table = Object.create(null);
+    let size = 0;
+    for (const path of paths) if (!table[path]) { table[path] = true; size++; }
+    return { size: size, has: path => table[path] === true, values: () => paths.values() };
+}
+
 // visibleOnly keeps the selected paths that are on screen, in selection
 // order. A search filter can hide selected rows; an action must never reach
 // a file the user cannot see, least of all a permanent delete in Trash.
@@ -106,6 +115,7 @@ if (typeof module !== "undefined" && module.exports) {
         step: step,
         typed: typed,
         inBox: inBox,
+        among: among,
         visibleOnly: visibleOnly
     };
 }

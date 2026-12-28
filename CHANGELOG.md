@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Choosing everything in a big folder does not stop the window.** With 20,000 files Ctrl+A held it for more than a second, and again when one of the chosen files went. Choosing takes about a twentieth of a second now.
 - **A big folder opens with a shorter stop.** With 3,000 files the window stood still for about 62 ms as tiles and 85 in the details list, now for 35 and 49. With 20,000 files it was 251 and 253, now 141 and 151. The order and the signs of the files are worked out once, and the folder is drawn a frame later.
 - **Closing the find bar does not stop the window.** In a folder of 20,000 files the window stood still for up to a quarter of a second when you emptied the line or closed the bar, because the whole folder was laid out anew. It goes on within a frame or two now. The cards of the answer stay too: a new answer only says what each card stands for.
 - **Find reads many folders at once.** Searching used to open one folder, wait, then the next, so a search of a whole home was a long silent wait. Several folders are read together now, and the same names in the same order come faster than before. A disk that turns and a network folder are still read one folder at a time, so opening a folder there does not wait for the search. A search also reads past the first two hundred thousand names, where it used to stop counting and show nothing of what lay beyond.

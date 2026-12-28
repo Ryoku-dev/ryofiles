@@ -84,6 +84,20 @@ ShellRoot {
                 compare(main.currentPath, deep.pressed, "the pressed folder keeps the screen");
                 compare(main.files.length, 1, "and nothing of the big one shows");
 
+                // 4. everything chosen: the work grows with the files, not with their square. Asked
+                // here, for Node's Set is quick and Qt's is not. 16 times 1,000 weighs 16,000.
+                const many = Array.from({ length: 16000 }, (_, i) => main.currentPath + "/file " + i);
+                const least = act => {
+                    let best = Infinity;
+                    for (let i = 0; i < 3; i++) { const began = Date.now(); act(); best = Math.min(best, Date.now() - began); }
+                    return best;
+                };
+                const parts = least(() => { for (let i = 0; i < 16; i++) main.selectedPaths = many.slice(i * 1000, i * 1000 + 1000); });
+                const whole = least(() => main.selectedPaths = many.slice());
+                verify(main.highlighted.has(many[15999]) && main.highlighted.size === 16000);
+verify(whole < 2 * parts + 20, "16,000 chosen at once took " + whole + " ms, in 16 parts " + parts);
+                main.clearSelection();
+
                 console.log("BigFolder passed");
                 Qt.quit();
             }

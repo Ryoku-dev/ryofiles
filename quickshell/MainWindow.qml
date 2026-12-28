@@ -284,11 +284,11 @@ DesignScope {
     property var arrival: null
     // the folder that is selected because the reader came out of it
     property string cameFrom: ""
-    readonly property var highlighted: selectionBox.dragging ? selectionBox.preview : new Set(window.selectedPaths)
+    readonly property var highlighted: selectionBox.dragging ? selectionBox.preview : Selection.among(window.selectedPaths)
     // cut files fade until they are pasted
-    readonly property var cutPaths: new Set(window.clipboard && window.clipboard.mode === "cut" ? window.clipboard.paths : [])
+    readonly property var cutPaths: Selection.among(window.clipboard && window.clipboard.mode === "cut" ? window.clipboard.paths : [])
     // and so do those that are the same in both folders while they are compared
-    readonly property var fadedPaths: besidePane.verdict ? new Set(besidePane.verdict.same) : window.cutPaths
+    readonly property var fadedPaths: besidePane.verdict ? Selection.among(besidePane.verdict.same) : window.cutPaths
     readonly property string selectedPath: window.selectedPaths.length
         ? window.selectedPaths[window.selectedPaths.length - 1] : ""
     readonly property var selectedEntry: {

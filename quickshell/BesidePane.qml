@@ -344,8 +344,8 @@ FocusScope {
             transfer: root.transfer
             live: root.shown
             entries: root.rows
-            marked: box.dragging ? box.preview : new Set(root.chosen)
-            cut: root.verdict ? new Set(root.verdict.same) : root.cut
+            marked: box.dragging ? box.preview : Selection.among(root.chosen)
+            cut: root.verdict ? Selection.among(root.verdict.same) : root.cut
             signs: root.verdict ? root.verdict.here : ({})
             // a drawer has no room for the table
             layout: Config.currentLayout === Config.tilesLayout ? Config.tilesLayout : Config.listLayout

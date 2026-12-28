@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { toggle, range, pick, all, visibleOnly, inBox, step, typed } = require("./selection.js");
+const { toggle, range, pick, all, among, visibleOnly, inBox, step, typed } = require("./selection.js");
 
 const visible = ["a", "b", "c", "d"];
 
@@ -24,6 +24,10 @@ assert.deepEqual(visibleOnly(["x", "y"], visible), []);
 assert.deepEqual(visibleOnly(["c", "a"], visible), ["c", "a"], "keeps selection order");
 assert.deepEqual(visibleOnly(null, visible), []);
 assert.deepEqual(visibleOnly(["a"], null), []);
+const some = among(["b", "a", "b", "__proto__"]);
+assert.deepEqual([some.size, some.has("a"), some.has("c"), some.has("__proto__"), some.has("constructor")], [3, true, false, true, false]);
+assert.equal(among(["a"]).values().next().value, "a");
+assert.equal(among([]).size, 0);
 // Inherited object keys are not paths on screen.
 assert.deepEqual(visibleOnly(["constructor", "__proto__"], visible), []);
 
