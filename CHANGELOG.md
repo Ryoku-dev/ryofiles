@@ -9,6 +9,7 @@
 - **Search finds words that stand apart.** "report 2024" finds `report_final-2024.txt` now, and `*.pdf` finds every PDF. Both found nothing before.
 - **A .tar.gz with an old file name in it opens again.** Names from an old Windows or Linux disk that are not UTF-8 made Ryofiles call its own archive damaged. Archives you packed before open too.
 - **Undo takes back a move to another drive.** It was not remembered, so Ctrl+Z after it took back whatever you did before that move. The files come back over the drives now, and Redo takes them there again.
+- **Undo takes back a move to another drive.** It was not remembered, so Ctrl+Z after it took back whatever you did before that move. The files come back over the drives now, and Redo takes them there again. You can hold or stop either on the way, and what a stop left can still be taken back.
 - **A file comes back from the Trash also when its name is taken.** It was refused, and Undo of a delete with it. It gets a free name beside the other one, as a copy does, and the message says which.
 - **Long names and small windows are easier to read.** Rename keeps a long name inside its dialog. The details leave out a column before they cut the names to two letters. Messages at the foot have the room to be read, and work that failed says "Failed" and why. A text file has an edge in light mode, and a file no picture can be made of shows its kind.
 - **The name of a folder is free in a very narrow window.** The three view buttons, which lay over it, are in the menu beside it.

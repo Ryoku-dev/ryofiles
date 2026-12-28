@@ -2018,14 +2018,44 @@ DesignScope {
         const back = [];
         let completed = 0;
         let notesLost = false;
-        // how far each step is that runs now: over two disks one can take minutes
+        // the request of each step that runs now, and how far it is: over two disks one can take minutes
         const running = new Map();
-        const share = () => { if (tracked) window.tasks = Progress.share(window.tasks, taskId, Array.from(running.values()).reduce((sum, part) => sum + part, 0)); };
+        const share = () => { if (tracked) window.tasks = Progress.share(window.tasks, taskId, Array.from(running.values()).reduce((sum, one) => sum + one.part, 0)); };
+        // while held, nothing new is sent: it waits here for the go-on
+        const waiting = [];
+        const gone = new Set();
+        const steps = plan.steps.slice();
+        let paused = false;
+        let stopped = false;
+        const hold = on => {
+            if (stopped || paused === on || !window._taskPauses[taskId]) return;
+            paused = on;
+            window.tasks = on ? Progress.pause(window.tasks, taskId, Date.now()) : Progress.resume(window.tasks, taskId, Date.now());
+            for (const one of running.values()) {
+                if (on) Backend.pause(one.id, ok => { if (!ok && !Backend.canPause) hold(false); });
+                else Backend.resume(one.id);
+            }
+            if (!on) waiting.splice(0).forEach(item => send(item.step, item.callback));
+        };
+        if (tracked) window._taskStops[taskId] = () => {
+            stopped = true;
+            steps.length = 0;
+            for (const one of running.values()) Backend.stop(one.id);
+            waiting.splice(0).forEach(item => item.callback(true, "", ""));
+        };
+        if (Progress.pausableCommand(command)) window._taskPauses[taskId] = hold;
 
-        Operations.runBatched(plan.steps, 4,
-            (step, callback) => Backend.operation(command, step.fields, (ok, code, message, result, crossDevice, source, lost) => {
+        function send(step, callback) {
+            if (paused) {
+                waiting.push({ step: step, callback: callback });
+                return;
+            }
+            const one = { id: 0, part: 0 };
+            running.set(step, one);
+            one.id = Backend.operation(command, step.fields, (ok, code, message, result, crossDevice, source, lost) => {
                 if (ok) {
                     completed++;
+                    gone.add(step);
                     if (lost) notesLost = true;
                     succeeded.push(...window._stepDone(plan, direction, step, result, pruned));
                     if (command === "restoreTrashItem" && result) back.push({ was: step.dest, is: result });
@@ -2033,18 +2063,31 @@ DesignScope {
                 running.delete(step);
                 share();
                 if (tracked) window.advanceTask(taskId, 1);
-                callback(ok, code, message);
-            }, part => { running.set(step, part); share(); }),
+                callback(ok || stopped && code === "cancelled", code, message);
+            }, part => { one.part = part; share(); });
+        }
+
+        Operations.runBatched(steps, 4, send,
             text => window.setNotice(text, true),
             (ok, failed) => {
                 window.undoBusy = false;
-                if (tracked) window.finishTask(taskId, ok);
-                window.operationHistory = History.applyResult(window.operationHistory, direction, succeeded);
+                delete window._taskStops[taskId];
+                delete window._taskPauses[taskId];
+                if (stopped) window.dismissTask(taskId);
+                else if (tracked) window.finishTask(taskId, ok);
+                // what a stop left where it was can still be taken back, or done again
+                const left = stopped ? plan.steps.filter(step => !gone.has(step)) : [];
+                window.operationHistory = History.applyResult(window.operationHistory, direction, succeeded,
+                    left.map(step => step.record || { from: step.from, to: step.to, across: !!step.across }));
                 window._lateHistory.splice(0).forEach(window.record);
                 if (pruned.length) window.pruneClipboard(pruned);
 
                 let success = "";
-                if (ok) {
+                if (ok && left.length) {
+                    success = completed === 0 ? I18n.tr("Stopped")
+                        : completed === 1 ? I18n.tr("Stopped after 1 item")
+                        : I18n.tr("Stopped after %1 items").arg(completed);
+                } else if (ok) {
                     if (command === "renameAll") {
                         success = direction === "undo"
                             ? I18n.tr("Undid the new names of %1 items").arg(succeeded.length)
@@ -2104,7 +2147,7 @@ DesignScope {
                             : I18n.tr("Redid move of %1 items").arg(succeeded.length);
                     }
                 }
-                window.finishOperation(ok, failed, notesLost ? window.lossTold(success) : success, notesLost);
+                window.finishOperation(ok, failed, notesLost ? window.lossTold(success) : success, notesLost || left.length > 0);
                 window._keepWords = ok && notesLost;
                 if (ok && !window.searchActive && command === "renameAll")
                     window.arrival = { select: plan.steps[0].renamed.map(item => item.to) };

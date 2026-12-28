@@ -273,6 +273,32 @@ ShellRoot {
                 tryCompare(main, "notice", "Restored 1 item; Renamed to a (1).txt");
                 compare(main.operationHistory.redo[0].items[0].from, main.homePath + "/Documents/a (1).txt");
 
+
+                step("the way back from another disk can be held and stopped, and what is left can still be taken back");
+                const far = n => ({ from: main.homePath + "/Documents/f" + n, to: "/t/f" + n, across: true });
+                main.operationHistory = ({ undo: [{ kind: "move", items: [1, 2, 3, 4, 5, 6].map(far) }], redo: [] });
+                const others = Object.keys(Backend._pending);
+                const mine = () => Object.keys(Backend._pending).filter(id => !others.includes(id) && Backend._pending[id].cmd === "move").map(Number);
+                main.undo();
+                const four = mine(), job = main.tasks.find(one => !one.finished).id;
+                compare(four.length, 4);
+                main.pauseTask(job, true);
+                verify(main.tasks.find(one => one.id === job).paused, "Pause does nothing");
+                Backend._dispatch(JSON.stringify({ id: four[0], ok: true, result: far(1).from }));
+                compare(mine().length, 3, "it went on while held");
+                main.pauseTask(job, false);
+                compare(mine().length, 4);
+                main.pauseTask(job, true);
+                Backend._dispatch(JSON.stringify({ id: four[1], ok: true, result: far(2).from }));
+                main.dismissTask(job);
+                mine().forEach(id => Backend._dispatch(JSON.stringify({ id: id, ok: false, code: "cancelled", error: "request cancelled" })));
+                verify(!main.undoBusy, "Stop does nothing");
+                verify(!main.tasks.some(one => one.id === job));
+                compare(main.notice, "Stopped after 2 items");
+                verify(!main.noticeIsError);
+                compare(main.operationHistory.redo[0].items, [far(1), far(2)]);
+                compare(main.operationHistory.undo[0].items, [far(3), far(4), far(5), far(6)]);
+
                 console.log("Seen passed");
                 Qt.quit();
             }

@@ -281,7 +281,8 @@ function stepsFor(entry, direction) {
     return { kind: kind, command: command, steps: steps };
 }
 
-function applyResult(state, direction, succeededItems) {
+// leftItems are those a stop left as they were: they stay the next to go.
+function applyResult(state, direction, succeededItems, leftItems) {
     var base = state || make();
     var isUndo = direction === "undo";
     if (!isUndo && direction !== "redo") return base;
@@ -305,6 +306,8 @@ function applyResult(state, direction, succeededItems) {
         if (nextTarget.length > MAX_ENTRIES)
             nextTarget = nextTarget.slice(nextTarget.length - MAX_ENTRIES);
     }
+    var rest = normalizeEntry({ kind: entry.kind, items: leftItems });
+    if (rest) nextSource.push(rest);
 
     return isUndo
         ? { undo: nextSource, redo: nextTarget }

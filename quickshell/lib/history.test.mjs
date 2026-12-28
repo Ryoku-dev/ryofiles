@@ -325,6 +325,17 @@ assert.equal(full.undo[0].items[0].from, "/d/10");
 console.log("ok history");
 
 // a file job stands once, moves between the sides, and another may put it back
+// a stop on the way back: what went is one to do again, the rest is still one to take back
+{
+    const History = createRequire(import.meta.url)("./history.js");
+    const [a, b] = ["a", "b"].map(name => ({ from: "/x/" + name, to: "/y/" + name, across: true }));
+    const state = History.push(History.make(), { kind: "move", items: [a, b] });
+    const half = History.applyResult(state, "undo", [a], [b]);
+    assert.deepEqual([half.undo, half.redo], [[{ kind: "move", items: [b] }], [{ kind: "move", items: [a] }]]);
+    assert.deepEqual(History.applyResult(state, "undo", [], [a, b]), state);
+    console.log("ok a stop on the way back");
+}
+
 {
     const History = createRequire(import.meta.url)("./history.js");
     const job = { kind: "job", id: "AAAAAAAAAAAA", what: "rename" };
