@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -79,6 +80,33 @@ func TestEmptyTrashDeletesWhatGioLeft(t *testing.T) {
 	}
 	if got := treeOf(t, trashInfoDir(trash)); len(got) != 0 {
 		t.Fatalf("records left %q", got)
+	}
+}
+
+// What is thrown away while gio still empties was never asked for, also under
+// a name that was free again.
+func TestEmptyTrashKeepsWhatCameMeanwhile(t *testing.T) {
+	_, trash := trashTestHome(t)
+	put := func(name string, age time.Duration) {
+		makeTree(t, trash, name)
+		writeTrashInfo(t, trash, name, "[Trash Info]\nPath=/home/clem/"+name+"\n")
+		when := time.Now().Add(-age)
+		must(t, os.Chtimes(filepath.Join(trashInfoDir(trash), name+".trashinfo"), when, when))
+	}
+	put("old.txt", time.Hour)
+	put("again.txt", time.Hour)
+	useFakeGio(t, func(context.Context, ...string) error {
+		must(t, os.Remove(filepath.Join(trash, "again.txt")))
+		put("again.txt", 0)
+		put("new.txt", 0)
+		return errors.New("gio failed")
+	})
+
+	if err := emptyTrash(context.Background()); err != nil {
+		t.Fatalf("error = %+v", err)
+	}
+	if got := treeOf(t, trash); len(got) != 2 || !slices.Contains(got, "again.txt") || !slices.Contains(got, "new.txt") {
+		t.Fatalf("left %q, want again.txt and new.txt", got)
 	}
 }
 

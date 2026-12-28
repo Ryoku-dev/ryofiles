@@ -316,8 +316,10 @@ for one that cannot even be opened through an `O_PATH` descriptor read at
 folder below the item, never the Trash root or anything above it, and never
 through a link. A move leaves every original's rights as they are, because the
 copy is what has to hold first. `emptyTrash` still runs `gio trash --empty`; when
-that fails without being cancelled it takes what `listTrash` still shows, item by
-item, so one holdout does not stop the rest. Proof: `remove_test.go`,
+that fails without being cancelled it takes what is left, item by item, so one
+holdout does not stop the rest. It takes only what lay there when the person
+pressed: each item is known by its name and the date of its record, and anything
+thrown away meanwhile stays. Proof: `remove_test.go`,
 `trash_test.go`.
 
 ### 2026-12-28, a copy keeps the user attributes

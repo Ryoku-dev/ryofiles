@@ -73,21 +73,45 @@ func gioTrashError(ctx context.Context, err error, path string) *APIError {
 func emptyTrash(ctx context.Context) *APIError {
 	timed, cancel := context.WithTimeout(ctx, emptyTimeout)
 	defer cancel()
+	was := trashRecords()
 	if err := gioRunner(timed, "trash", "--empty"); err != nil {
 		if apiErr := gioError(timed, err); apiErr.Code == errCancelled {
 			return apiErr
 		}
-		list, _ := listTrash()
-		for _, entry := range list.Entries {
+		// what is thrown away while gio works was never asked for and stays
+		left := func() (paths []string) {
+			for path, when := range trashRecords() {
+				if then, ok := was[path]; ok && then.Equal(when) {
+					paths = append(paths, path)
+				}
+			}
+			return paths
+		}
+		for _, path := range left() {
 			if timed.Err() != nil {
 				return apiError(errCancelled, msgCancelled)
 			}
 			// an item that stays is found by the look below, not by a word here
-			deleteTrashItem(timed, entry.Path)
+			deleteTrashItem(timed, path)
 		}
-		if left, _ := listTrash(); len(left.Entries) > 0 {
+		if len(left()) > 0 {
 			return apiError(errOperation, msgOperation)
 		}
 	}
 	return nil
+}
+
+// trashRecords gives every item with the date of its record: another date under
+// the same name is another item
+func trashRecords() map[string]time.Time {
+	list, _ := listTrash()
+	records := make(map[string]time.Time, len(list.Entries))
+	for _, entry := range list.Entries {
+		var when time.Time
+		if info, err := os.Lstat(filepath.Join(trashInfoDir(filepath.Dir(entry.Path)), entry.Name+".trashinfo")); err == nil {
+			when = info.ModTime()
+		}
+		records[entry.Path] = when
+	}
+	return records
 }
