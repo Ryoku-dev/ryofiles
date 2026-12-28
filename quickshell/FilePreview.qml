@@ -120,7 +120,8 @@ Item {
             // view-driven prefetch may already be warming the same tile, and
             // the callback still fires when this request merely joins it.
             const sent = Backend.thumbnail(path, size, preview.priority, function (file) {
-                if (ticket.dead || preview.thumbKey !== ticket.key) return;
+                // the tile itself can be gone by now
+                if (ticket.dead || !preview || preview.thumbKey !== ticket.key) return;
                 // dropped with everything else, but it is still wanted here
                 if (file === undefined) { if (preview.live) thumbRequest.restart(); return; }
                 preview.previewFile = file || "";
