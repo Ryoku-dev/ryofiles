@@ -4681,7 +4681,10 @@ DesignScope {
             readonly property bool short: (window.overview ? home.foot.width : frame.width - frame.start - window.cornerWidth) < 640
             readonly property bool atHome: window.overview
             // beside the tab of a small window there is no room for the views: they are in the menu
-            readonly property bool slim: !atHome && frame.width - frame.begins - FrameMetrics.tabWidth(window.width) - window.cornerWidth - (branchChip.visible ? branchChip.width : 0) < 240
+            readonly property bool slim: !atHome && room < 240
+            readonly property real room: frame.width - frame.begins - FrameMetrics.tabWidth(window.width) - window.cornerWidth - (branchChip.visible ? branchChip.width : 0)
+            // the way to the folder needs its place before a word on a button does
+            readonly property bool terse: short || !atHome && room < 550
             x: atHome ? home.x + home.foot.x + (I18n.rtl ? 8 : home.foot.width - width - 8)
                 : I18n.rtl ? 5 + window.cornerWidth : parent.width - width - 5 - window.cornerWidth
             y: atHome ? home.foot.y + 8 : 5
@@ -4741,9 +4744,9 @@ DesignScope {
                 objectName: "askButton"
                 glyph: "chat_bubble"
                 // the word stands there while there is room, as the names of the views do
-                part: tools.short ? "iconButton" : "button"
-                text: tools.short ? "" : I18n.tr("Ask")
-                width: tools.short ? 32 : implicitWidth
+                part: tools.terse ? "iconButton" : "button"
+                text: tools.terse ? "" : I18n.tr("Ask")
+                width: tools.terse ? 32 : implicitWidth
                 accessibleName: I18n.tr("Ask")
                 focusPolicy: Qt.TabFocus
                 onClicked: window.ask()
