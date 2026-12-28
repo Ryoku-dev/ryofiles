@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -239,5 +240,39 @@ func TestMoveReplyMetadataAndNoCrossDevice(t *testing.T) {
 	}
 	if !allowedResp.OK || !allowedResp.CrossDevice {
 		t.Fatalf("cross-device move response = %+v", allowedResp)
+	}
+}
+
+// the name is another file just while it is opened, so the copy holds that one and
+// the first has to stay
+func TestMoveKeepsAnOriginalSwappedWhileItIsOpened(t *testing.T) {
+	for _, what := range []string{"k/x", "k"} {
+		forceExdev(t)
+		dir := t.TempDir()
+		src, target := filepath.Join(dir, "src"), filepath.Join(dir, "target")
+		name, other := filepath.Join(src, "k", "x"), filepath.Join(src, "other")
+		if err := errors.Join(os.MkdirAll(filepath.Dir(name), 0o755), os.Mkdir(target, 0o755),
+			os.WriteFile(name, []byte("mine"), 0o644), os.WriteFile(other, []byte("else"), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+		swap := func() {
+			if err := unix.Renameat2(unix.AT_FDCWD, name, unix.AT_FDCWD, other, unix.RENAME_EXCHANGE); err != nil {
+				t.Error(err)
+			}
+		}
+		trap := func(int, int, string) { swap() }
+		testCopyTrap.Store(&trap)
+		testCopyHold.Store(&swap)
+		testCopyCount.Store(true)
+		_, apiErr := moveEntry(context.Background(), filepath.Join(src, what), target)
+		testCopyCount.Store(false)
+		testCopyHold.Store(nil)
+		testCopyTrap.Store(nil)
+		if apiErr == nil {
+			t.Errorf("%s: a move that copied another file said it was done", what)
+		}
+		if got, err := os.ReadFile(name); err != nil || string(got) != "mine" {
+			t.Errorf("%s: the original is gone: %q %v", what, got, err)
+		}
 	}
 }

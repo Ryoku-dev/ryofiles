@@ -510,7 +510,7 @@ func TestCopyTreeGrownFileArrivesWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unix.Close(fd)
-	if created, err := j.copyFile(fd, "out.bin", fd, "grew.txt", &st, 0o644); err != nil || !created {
+	if created, err := j.copyFile(fd, "out.bin", fd, "grew.txt", &st); err != nil || !created {
 		t.Fatalf("copy = %v, %v", created, err)
 	}
 	got, _ := os.ReadFile(filepath.Join(dir, "out.bin"))
@@ -535,7 +535,7 @@ func TestCopyTreeCancelledSizelessErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unix.Close(fd)
-	if _, err := j.copyFile(fd, "out.bin", fd, "empty.bin", &st, 0o644); err == nil {
+	if _, err := j.copyFile(fd, "out.bin", fd, "empty.bin", &st); err == nil {
 		t.Fatal("a cancelled copy of a sizeless file reported success")
 	}
 }
@@ -795,7 +795,7 @@ func TestImageWithHolesStaysOneClone(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unix.Close(fd)
-	if _, err := j.copyFile(fd, "clone.bin", fd, "vm.img", &st, 0o644); err != nil {
+	if _, err := j.copyFile(fd, "clone.bin", fd, "vm.img", &st); err != nil {
 		t.Fatal(err)
 	}
 	var got unix.Stat_t
@@ -846,7 +846,7 @@ func TestCopyTreeSparseTailAndProgress(t *testing.T) {
 	}
 	defer unix.Close(fd)
 	j.cloneOff.Store(true) // force the region-by-region path even where a clone works
-	if _, err := j.copyFile(fd, "out.bin", fd, "sparse.bin", &st, 0o644); err != nil {
+	if _, err := j.copyFile(fd, "out.bin", fd, "sparse.bin", &st); err != nil {
 		t.Fatal(err)
 	}
 	var got unix.Stat_t
@@ -1226,13 +1226,20 @@ func TestCopyTreeFatFilesUnderLowFdCap(t *testing.T) {
 }
 
 func TestCopyTreeCopiesTwoAtOnce(t *testing.T) {
+	copiesTwoAtOnce(t, 200, 4096)
+	// ten are one worker's own list, shared only because they are big
+	copiesTwoAtOnce(t, 10, shareSize)
+}
+
+func copiesTwoAtOnce(t *testing.T, count, size int) {
+	t.Helper()
 	dir := t.TempDir()
 	src := filepath.Join(dir, "src")
 	if err := os.MkdirAll(src, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for i := range 200 {
-		if err := os.WriteFile(filepath.Join(src, "f"+strconv.Itoa(i)), bytes.Repeat([]byte{byte(i)}, 4096), 0o644); err != nil {
+	for i := range count {
+		if err := os.WriteFile(filepath.Join(src, "f"+strconv.Itoa(i)), bytes.Repeat([]byte{byte(i)}, size), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1245,12 +1252,48 @@ func TestCopyTreeCopiesTwoAtOnce(t *testing.T) {
 	testCopyBusy.Store(0)
 	testCopyPeak.Store(0)
 	testCopyCount.Store(true)
-	t.Cleanup(func() { testCopyCount.Store(false); testCopyHold.Store(nil) })
+	defer func() { testCopyCount.Store(false); testCopyHold.Store(nil) }()
 	if created, err := copyTree(t, src, dst, "copied", 8); err != nil || !created {
 		t.Fatalf("copy = %v, %v", created, err)
 	}
 	if peak := int(testCopyPeak.Load()); peak < 2 {
-		t.Fatalf("a flat folder with 8 workers copied only %d file(s) at once", peak)
+		t.Fatalf("a folder of %d files with 8 workers copied only %d at once", count, peak)
+	}
+}
+
+// Where the space is set aside first, a file that ends early gives the rest back.
+func TestCopyGivesBackTheSpaceItDidNotNeed(t *testing.T) {
+	testCopyNoClone.Store(true)
+	t.Cleanup(func() { testCopyNoClone.Store(false) })
+	dir := t.TempDir()
+	want := bytes.Repeat([]byte("film "), 60_000)
+	src, err := os.Create(filepath.Join(dir, "src"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	if _, err := src.Write(want); err != nil {
+		t.Fatal(err)
+	}
+	dst, err := os.Create(filepath.Join(dir, "dst"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+	const claims = 64 << 20
+	st := unix.Stat_t{Size: claims, Blocks: claims / 512}
+	j := &copier{ctx: testCtx, log: &copyLog{}, far: progressOf(testCtx), reserves: true}
+	var buf []byte
+	n, err := j.transfer(int(src.Fd()), int(dst.Fd()), &st, &buf)
+	if err != nil || n != int64(len(want)) {
+		t.Fatalf("copied %d of %d bytes: %v", n, len(want), err)
+	}
+	if got, err := os.ReadFile(dst.Name()); err != nil || !bytes.Equal(got, want) {
+		t.Fatal("the copy came out changed")
+	}
+	unix.Fsync(int(dst.Fd()))
+	if err := unix.Fstat(int(dst.Fd()), &st); err != nil || st.Blocks*512 > 4<<20 {
+		t.Fatalf("%d bytes of the disk are still set aside", st.Blocks*512)
 	}
 }
 
@@ -1281,6 +1324,45 @@ func TestMoveKeepsAnOriginalWhoseCopyIsShort(t *testing.T) {
 	for _, name := range []string{"a.txt", "b.txt"} {
 		if _, err := os.Lstat(filepath.Join(src, name)); err != nil {
 			t.Fatalf("%s: the original went for a short copy", name)
+		}
+	}
+}
+
+// a reflinked small file has to be the same as one that was read, inline ones too
+func TestCopyTreeClonesSettledSmallFiles(t *testing.T) {
+	if !clonesWork(t) {
+		t.Skip("no reflinks here")
+	}
+	old := settleTime
+	settleTime = -time.Hour
+	t.Cleanup(func() { settleTime = old })
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src")
+	if err := os.Mkdir(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	when := time.Unix(1_600_000_000, 123_456_789)
+	sizes := []int{0, 1, 2000, 4096, 5000, smallCopyMax, smallCopyMax + 1}
+	for _, size := range sizes {
+		name := filepath.Join(src, strconv.Itoa(size))
+		if err := os.WriteFile(name, bytes.Repeat([]byte("ab"), size)[:size], 0o640); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(name, when, when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, apiErr := copyEntryWithConflict(context.Background(), src, filepath.Join(dir), conflictKeepBoth, "to"); apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	for _, size := range sizes {
+		name := filepath.Join(dir, "to", strconv.Itoa(size))
+		got, err := os.ReadFile(name)
+		if err != nil || !bytes.Equal(got, bytes.Repeat([]byte("ab"), size)[:size]) {
+			t.Fatalf("%d bytes: %v, %d read", size, err, len(got))
+		}
+		if info, err := os.Stat(name); err != nil || !info.ModTime().Equal(when) || info.Mode().Perm() != 0o640 {
+			t.Fatalf("%d bytes: %v %v", size, info.ModTime(), err)
 		}
 	}
 }

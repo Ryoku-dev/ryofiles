@@ -25,8 +25,7 @@ import (
 // same tree.
 
 const (
-	// smallCopyMax is a file that never asks for a reflink: reading it back is
-	// cheap, and asking the filesystem only costs a call that fails.
+	// smaller ones are read, asking for a reflink mostly costs a call that fails
 	smallCopyMax = 64 << 10
 	// cfrChunk is how much copy_file_range is asked for at a time.
 	cfrChunk = 4 << 20
@@ -34,6 +33,9 @@ const (
 	// copy_file_range are refused.
 	rwChunk = 1 << 20
 )
+
+// btrfs has written a small file out by then, a reflink before that waits for the disk
+var settleTime = time.Minute
 
 // copier carries the state of one tree copy, shared by its workers.
 type copier struct {
@@ -44,6 +46,8 @@ type copier struct {
 	cancel   context.CancelFunc // stops every worker at the first error
 	cloneOff atomic.Bool        // a reflink was refused: do not ask again this job
 	hollows  bool               // the destination's filesystem keeps holes
+	reserves bool               // ext4 is quicker when the space is set aside first
+	settled  int64              // btrfs: a small file unchanged since then is reflinked
 }
 
 // node is one job on the stack: a folder to lay out, or a list of at most
@@ -69,8 +73,12 @@ type node struct {
 
 // batchFiles is how many files ride the stack as one job. A flat folder of many
 // photos still fans out, but the stack holds lists, not one entry per file. A folder
-// with fewer files is one worker's own: two in one folder wait for each other.
-const batchFiles = 64
+// with fewer files is one worker's own, for two in one folder wait for each other,
+// unless its files are big.
+const (
+	batchFiles = 64
+	shareSize  = 256 << 10
+)
 
 func (n *node) release() {
 	if n.refs.Add(-1) == 0 {
@@ -105,6 +113,7 @@ type treeJob struct {
 	sem   chan struct{}
 	err   error
 	stop  bool
+	idle  atomic.Int32 // workers with nothing to do right now
 }
 
 // copyPathAt copies one entry, which may be a whole tree, into root under the
@@ -137,6 +146,13 @@ func copyPathAtWorkers(ctx context.Context, dirFd int, name string, root *os.Roo
 	defer rf.Close()
 	rfd := int(rf.Fd())
 	j.hollows = keepsHoles(rfd)
+	var fs unix.Statfs_t
+	if unix.Fstatfs(rfd, &fs) == nil {
+		j.reserves = fs.Type == unix.EXT4_SUPER_MAGIC
+		if fs.Type == unix.BTRFS_SUPER_MAGIC {
+			j.settled = time.Now().Add(-settleTime).Unix()
+		}
+	}
 
 	switch st.Mode & unix.S_IFMT {
 	case unix.S_IFLNK:
@@ -152,7 +168,7 @@ func copyPathAtWorkers(ctx context.Context, dirFd int, name string, root *os.Roo
 		}
 		return true, nil
 	case unix.S_IFREG:
-		return j.copyFile(rfd, relative, dirFd, name, &st, perm)
+		return j.copyFile(rfd, relative, dirFd, name, &st)
 	case unix.S_IFDIR:
 		// The real mode waits for the end (applyDirModes) so a read-only source
 		// folder can still be filled, and so a failed copy stays removable
@@ -223,7 +239,9 @@ func (t *treeJob) work(wg *sync.WaitGroup) {
 	for {
 		t.mu.Lock()
 		for t.live > 0 && len(t.stack) == 0 {
+			t.idle.Add(1)
 			t.cond.Wait()
+			t.idle.Add(-1)
 		}
 		if t.live == 0 {
 			t.mu.Unlock()
@@ -386,11 +404,25 @@ func (t *treeJob) process(n *node, buf *[]byte) error {
 }
 
 // copyFiles lays one list of regular files, each opened and written below the
-// folder they live in. The stamp is taken here, on the name before the bytes,
-// so a swapped entry is caught by the held source descriptor and not followed.
+// folder they live in. The stamp is that of the opened file, so a move takes no
+// other file away that got the name meanwhile.
 func (t *treeJob) copyFiles(n *node, buf *[]byte) error {
 	parent := n.parent
-	for _, child := range n.files {
+	files := n.files
+	// a big file hands half of the rest to a worker that has nothing to do
+	share := func(size int64) {
+		if size < shareSize || len(files) == 0 || t.idle.Load() == 0 {
+			return
+		}
+		half := &node{parent: parent, src: -1, dst: -1, rel: n.rel, files: files[len(files)/2:]}
+		half.refs.Store(1)
+		parent.refs.Add(1)
+		files = files[:len(files)/2]
+		t.push(half)
+	}
+	for len(files) > 0 {
+		child := files[0]
+		files = files[1:]
 		if err := waitWhilePaused(t.ctx); err != nil {
 			return err
 		}
@@ -398,18 +430,12 @@ func (t *treeJob) copyFiles(n *node, buf *[]byte) error {
 			return t.ctx.Err()
 		}
 		var cst unix.Stat_t
-		if err := unix.Fstatat(parent.src, child, &cst, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-			return err
-		}
 		rel := n.rel + "/" + child
-		t.note(rel, &cst)
-		if cst.Mode&unix.S_IFMT != unix.S_IFREG {
-			return errors.New("not a regular file")
-		}
-		created, written, end, err := t.copyFileCore(parent.dst, child, parent.src, child, &cst, os.FileMode(cst.Mode&0o777), buf)
+		created, written, end, err := t.copyFileCore(parent.dst, child, parent.src, child, &cst, buf, share)
 		if err != nil {
 			return err
 		}
+		t.note(rel, &cst)
 		if created {
 			// A move keeps its own check: never let the original go for a copy
 			// that came out shorter than what this read.
@@ -582,14 +608,13 @@ func openBeneath(parent int, name string) (int, error) {
 	})
 }
 
-// copyFile writes one regular file and keeps its date. The stamp was taken by
-// the caller before the bytes were read; an fstat of the open descriptor would
-// describe a different file if the name was swapped, so it is not used here. The
-// boolean says whether the file was made here, false when the name was taken.
-func (j *copier) copyFile(dstFd int, dstName string, srcFd int, srcName string, st *unix.Stat_t, perm os.FileMode) (bool, error) {
+// copyFile writes one regular file and keeps its date. The boolean says whether
+// the file was made here, false when the name was taken.
+func (j *copier) copyFile(dstFd int, dstName string, srcFd int, srcName string, st *unix.Stat_t) (bool, error) {
 	var buf []byte
-	created, written, end, err := j.copyFileCore(dstFd, dstName, srcFd, srcName, st, perm, &buf)
+	created, written, end, err := j.copyFileCore(dstFd, dstName, srcFd, srcName, st, &buf, nil)
 	if created && err == nil {
+		j.note(dstName, st) // the file we opened, not the one that had the name before
 		j.setLength(dstName, written)
 	}
 	if end != nil {
@@ -610,20 +635,26 @@ func setTime(fd int, to unix.Timespec) {
 // close) instead of running it, so a tree on a FAT drive can move that slow work
 // off its worker. It also hands back the length the copy came to. The caller runs
 // end, or the tree files it away. end is nil when no file was made or the copy
-// failed.
-func (j *copier) copyFileCore(dstFd int, dstName string, srcFd int, srcName string, st *unix.Stat_t, perm os.FileMode, buf *[]byte) (bool, int64, func() error, error) {
+// failed. st becomes what the opened file is, and opened hears its size.
+func (j *copier) copyFileCore(dstFd int, dstName string, srcFd int, srcName string, st *unix.Stat_t, buf *[]byte, opened func(size int64)) (bool, int64, func() error, error) {
 	fireCopyTrap(dstFd, srcFd, dstName)
-	src, err := unix.Openat2(srcFd, srcName, &unix.OpenHow{
-		Flags:   uint64(unix.O_RDONLY | unix.O_CLOEXEC),
-		Resolve: unix.RESOLVE_NO_SYMLINKS,
-	})
+	src, err := unix.Openat(srcFd, srcName, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return false, 0, nil, err
 	}
 	defer unix.Close(src)
+	if err := unix.Fstat(src, st); err != nil {
+		return false, 0, nil, err
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFREG {
+		return false, 0, nil, errors.New("not a regular file")
+	}
 
+	if opened != nil {
+		opened(st.Size)
+	}
 	dst, err := unix.Openat(dstFd, dstName,
-		unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, uint32(perm))
+		unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, st.Mode&0o777)
 	if err != nil {
 		return false, 0, nil, err
 	}
@@ -654,9 +685,10 @@ func (j *copier) transfer(src, dst int, st *unix.Stat_t, buf *[]byte) (int64, er
 	size := st.Size
 	// One reflink shares a whole file, holes included, so a sparse image stays one
 	// clone instead of being laid out extent by extent. A file too small to be worth
-	// a reflink is read instead, and never asks for one. The length of the copy is
-	// what the disk says it is, not what the source claimed.
-	if size > smallCopyMax && !j.cloneOff.Load() && !testCopyNoClone.Load() {
+	// a reflink is read instead. The length of the copy is what the disk says it
+	// is, not what the source claimed.
+	small := size <= smallCopyMax && st.Ctim.Sec >= j.settled
+	if size > 0 && !small && !j.cloneOff.Load() && !testCopyNoClone.Load() {
 		if cerr := unix.IoctlFileClone(dst, src); cerr == nil {
 			j.far.add(size)
 			var cs unix.Stat_t
@@ -688,9 +720,18 @@ func (j *copier) transfer(src, dst int, st *unix.Stat_t, buf *[]byte) (int64, er
 	// A known length: copy_file_range fills it, then one read at that place decides
 	// whether anything lies past it. There is no second copy_file_range that only
 	// answers zero at the end of the file.
+	if j.reserves {
+		_ = unix.Fallocate(dst, unix.FALLOC_FL_KEEP_SIZE, 0, size)
+	}
 	end, err := j.copyRun(src, dst, 0, size, true, buf)
 	if err != nil {
 		return 0, err
+	}
+	if j.reserves && end < size {
+		// the file ended early, so give back what was set aside behind it
+		if err := unix.Ftruncate(dst, end); err != nil {
+			return end, err
+		}
 	}
 	return j.copyStream(src, dst, end, buf, true)
 }
