@@ -18,7 +18,9 @@ printf alpha > "$docs/a"
 printf beta > "$docs/b"
 printf original > "$docs/target/b"
 ln -s missing "$docs/z"
-truncate -s 3G "$scratch/home/heavy"
+# with the backend of the tag slowcopy this takes a second or more to copy
+mkdir "$scratch/home/heavy"
+touch "$scratch/home/heavy/"{0001..3000}
 mkdir "$scratch/home/many"
 touch "$scratch/home/many/file-01 with a long name that wraps across all three lines of the grid even at the largest size"
 for i in {02..60}; do touch "$scratch/home/many/file-$i"; done
@@ -26,7 +28,7 @@ cp -R quickshell "$scratch/"
 # Reuse exactly the app's runtime flags for the Lithic palette.
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/FileGestures.qml; } > "$scratch/quickshell/shell.qml"
 cp tests/Case.qml "$scratch/quickshell/"
-(cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
+(cd backend && go build -tags slowcopy -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 
 env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
     XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" \

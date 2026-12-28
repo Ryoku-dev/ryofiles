@@ -17,13 +17,13 @@ at="$scratch/home"
 printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"],"historyIndex":0}]}\n' "$at/K" "$at/K" > "$scratch/config/ryofiles/session.json"
 printf 'keep\n' > "$at/K/keep.txt"
 for name in a b c; do printf '%s\n' "$name" > "$at/src/small/$name.txt"; done
-# a hundred thousand empty files take seconds to copy also on a fast PC, and weigh nothing
+# with the backend of the tag slowcopy these take seconds to copy, also on a fast PC
 python3 - "$at/src/big" <<'PY'
 import os, sys
 root = sys.argv[1]
-for d in range(85):
+for d in range(20):
     os.makedirs(f"{root}/d{d}")
-    for f in range(1200):
+    for f in range(300):
         open(f"{root}/d{d}/f{f}", "w").close()
 PY
 mkdir -p "$at"/D{1,2,3,4,5,6,7}
@@ -31,7 +31,7 @@ mkdir -p "$at"/D{1,2,3,4,5,6,7}
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Pause.qml; } > "$scratch/quickshell/shell.qml"
 cp tests/Case.qml "$scratch/quickshell/"
-(cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
+(cd backend && go build -tags slowcopy -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 
 env -i PATH="$PATH" HOME="$at" LANG=C.UTF-8 \
     XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" \
