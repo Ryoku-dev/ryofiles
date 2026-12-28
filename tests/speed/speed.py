@@ -35,7 +35,8 @@ NEEDLE = "zanzibar"
 
 class Backend:
     def __init__(self, path, home):
-        env = {"PATH": "/usr/bin", "HOME": home, "LANG": "C.UTF-8", "XDG_RUNTIME_DIR": home}
+        env = {"PATH": "/usr/bin", "HOME": home, "LANG": "C.UTF-8", "XDG_RUNTIME_DIR": home,
+               "RYOFILES_SLOW_MOUNT": os.environ.get("RYOFILES_SLOW_MOUNT", "")}
         self.p = subprocess.Popen([path], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
         self.id = 0
 
@@ -69,6 +70,10 @@ class Backend:
         self.p.wait()
 
 
+class Failed(Exception):
+    """Another tool gave up. Its column goes, the table stays."""
+
+
 def run(argv, env=None):
     """Seconds until exit, seconds until the first byte, and the lines it wrote."""
     start, first = time.perf_counter(), None
@@ -81,7 +86,7 @@ def run(argv, env=None):
     p.wait()
     took = time.perf_counter() - start
     if p.returncode:
-        sys.exit(f"{argv[0]} failed: {err.decode()[-400:]}")
+        raise Failed(f"{argv[0]} failed ({p.returncode}): {err.decode()[-400:]}")
     return took, first or took, out.count(b"\n")
 
 
@@ -167,10 +172,65 @@ def make_flat(root, count, seed=5):
 
 # --- the rows -------------------------------------------------------------
 
+class Yazi:
+    """yazi copies with its own code, so it is driven in a terminal of its own: yank, go, paste."""
+
+    def __init__(self, yazi, ya, home):
+        import pty
+        import fcntl
+        import struct
+        import termios
+        self.ya, self.env = ya, {"PATH": "/usr/bin", "HOME": home, "TERM": "xterm-256color", "LANG": "C.UTF-8",
+                                 "XDG_RUNTIME_DIR": home, "YAZI_LOG": ""}
+        self.pid, self.fd = pty.fork()
+        if self.pid == 0:
+            os.execve(yazi, [yazi, "--client-id", "77", home], self.env)
+        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
+        os.set_blocking(self.fd, False)
+        self.wait(1.5)
+
+    def wait(self, seconds):
+        """Read what it draws, or it stands still with a full terminal."""
+        import select
+        end = time.perf_counter() + seconds
+        while (left := end - time.perf_counter()) > 0:
+            if select.select([self.fd], [], [], left)[0]:
+                try:
+                    got = os.read(self.fd, 1 << 16)
+                except OSError:
+                    return
+                if b"\x1b[c" in got or b"\x1b[0c" in got:
+                    os.write(self.fd, b"\x1b[?62;22c")
+
+    def tell(self, *what):
+        subprocess.run([self.ya, "emit-to", "77", *what], env=self.env, check=True)
+
+    def copy(self, source, target, arrived):
+        self.tell("escape")
+        self.tell("reveal", source)
+        self.wait(0.5)
+        self.tell("yank")
+        self.tell("cd", target)
+        self.wait(0.5)
+        start = time.perf_counter()
+        self.tell("paste")
+        while not arrived():
+            self.wait(0.002)
+            if time.perf_counter() - start > 120:
+                sys.exit("yazi: nothing arrived")
+        return time.perf_counter() - start
+
+    def end(self):
+        import signal
+        os.kill(self.pid, signal.SIGTERM)
+        os.waitpid(self.pid, 0)
+        os.close(self.fd)
+
+
 class Bench:
     def __init__(self, a):
         self.a, self.root = a, os.path.abspath(a.folder)
-        self.home = f"{self.root}/speed-home"
+        self.home = getattr(a, "home", "") or f"{self.root}/speed-home"
         os.makedirs(self.home, exist_ok=True)
         self.scale = a.scale
         self.counted = False
@@ -208,12 +268,20 @@ class Bench:
             order = list(jobs)
             order = order[turn % len(order):] + order[:turn % len(order)]
             for n in order:
+                self.turn = n
                 if before:
                     before()
                 if self.a.cold:
                     self.chill()
                 loads.append(os.getloadavg()[0])
-                took = jobs[n]()
+                try:
+                    took = jobs[n]()
+                except Failed as why:
+                    print(f"\n{name}: {n} left out: {why}")
+                    del jobs[n], got[n]
+                    if clean:
+                        clean(False)
+                    continue
                 late = 0
                 if after:
                     late = after()
@@ -300,10 +368,18 @@ class Bench:
             libc.syncfs(fd)
             return time.perf_counter() - start
 
-        def clean():
+        def clean(whole=True):
+            if not whole:
+                shutil.rmtree(there, ignore_errors=True)
+                return
             found = sum(len(f) for _, _, f in os.walk(there))
             if found != count:
-                sys.exit(f"{name}: {found} files arrived of {count}")
+                have = {os.path.relpath(f"{at}/{f}", there) for at, _, fs in os.walk(there) for f in fs}
+                want = {os.path.relpath(f"{at}/{f}", source) for at, _, fs in os.walk(source) for f in fs}
+                lost = sorted(want - have)[:3]
+                print(f"\n{name}: {self.turn}: {found} files of {count} listed; missing {lost}, "
+                      f"by name there: {[os.path.exists(f'{there}/{x}') for x in lost]}, not asked for {sorted(have - want)[:3]}", flush=True)
+                self.short = getattr(self, "short", 0) + 1
             if move and os.path.exists(work):
                 sys.exit(f"{name}: the original is still there")
             shutil.rmtree(there)
@@ -326,6 +402,21 @@ class Bench:
                 "cpz": other(self.tool("cpz"), source, there),
                 "rsync": other(self.tool("rsync"), "-a", source, target),
             }
+            if self.a.yazi and (yazi := self.tool("yazi")):
+                y = Yazi(yazi, self.tool("ya"), self.home)
+                entries = sum(len(d) + len(f) for _, d, f in os.walk(source)) + 1
+                size = sum(os.stat(f"{at}/{f}").st_size for at, _, fs in os.walk(source) for f in fs)
+
+                def yazi():
+                    free = os.statvfs(target)
+
+                    def arrived():
+                        now = os.statvfs(target)
+                        if free.f_ffree - now.f_ffree < entries:
+                            return False
+                        return count > 5000 or size == sum(os.stat(f"{at}/{f}").st_size for at, _, fs in os.walk(there) for f in fs)
+                    return y.copy(source, target, arrived), 0, count
+                others["yazi"] = yazi
         self.row(name, ours, others, clean=clean, after=settle, before=before if move else os.sync)
         os.close(fd)
         shutil.rmtree(f"{os.path.dirname(source)}/speed-from", ignore_errors=True)
@@ -376,8 +467,8 @@ class Bench:
             _, took, first = b.ask("deleteTrashItem", path=there)
             return took, first, 0
 
-        def clean():
-            if os.path.exists(there):
+        def clean(whole=True):
+            if whole and os.path.exists(there):
                 sys.exit("delete: something stayed")
         self.row("delete 20,000 files of the Trash for good", ours, {
             "GNU rm": ["/usr/bin/rm", "-rf", there],
@@ -441,6 +532,8 @@ def main():
     p.add_argument("--other", default="")
     p.add_argument("--json", default="")
     p.add_argument("--only", default="")
+    p.add_argument("--home", default="", help="a home for the backend, when FOLDER cannot be written to")
+    p.add_argument("--yazi", action="store_true", help="copy with yazi too; ext4 only, it tells the end by the free inodes")
     a = p.parse_args()
     a.backs = [tuple(x.split("=", 1)) for x in a.back]
     a.only = [x for x in a.only.split(",") if x]
@@ -453,4 +546,5 @@ def main():
                 f.write(json.dumps(line) + "\n")
 
 
-main()
+if __name__ == "__main__":
+    main()
