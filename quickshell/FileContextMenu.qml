@@ -29,6 +29,8 @@ FocusScope {
     // already shows it.
     property bool isFolder: false
     property bool isArchive: false
+    // The target is an image that can become the Ryoku wallpaper.
+    property bool isImage: false
     // git has something to say about it
     property bool differs: false
     property bool alreadyPlaced: false
@@ -113,6 +115,8 @@ FocusScope {
             list.push({ divider: true });
         }
         list.push({ label: I18n.tr("Open"), action: "open" });
+        if (fileMenu.isImage && !fileMenu.atTrash)
+            list.push({ label: I18n.tr("Set as Ryoku Wallpaper"), action: "wallpaper" });
         if (fileMenu.isFolder)
             list.push({ label: I18n.tr("Open in New Tab"), action: "openInNewTab" }, { label: I18n.tr("Open Beside"), action: "openBeside" }, { label: I18n.tr("What Fills It"), action: "space" });
         if (fileMenu.isArchive && !fileMenu.atTrash)
