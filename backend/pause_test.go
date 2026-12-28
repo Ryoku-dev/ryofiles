@@ -27,7 +27,7 @@ import (
 func pausingJob(t *testing.T, at int64) (ctx context.Context, cancel context.CancelFunc, gate *pauseGate, paused <-chan struct{}) {
 	t.Helper()
 	old := progressPause
-	progressPause = time.Millisecond
+	progressPause = time.Microsecond // a quick disk copies it all within a millisecond
 	t.Cleanup(func() { progressPause = old })
 	ctx, cancel = context.WithCancel(withPause(t.Context()))
 	t.Cleanup(cancel)
