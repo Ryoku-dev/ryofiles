@@ -215,6 +215,60 @@ func TestShortcutIntoHiddenFolderIsRefused(t *testing.T) {
 	}
 }
 
+func TestShortcutOnTheWayIntoHiddenFolderIsRefused(t *testing.T) {
+	needUnpacker(t)
+	dir := t.TempDir()
+	real, plain := filepath.Join(dir, ".config", "below"), filepath.Join(dir, "disk", "below")
+	for _, one := range []string{real, plain, filepath.Join(dir, "plain")} {
+		if err := os.MkdirAll(one, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, to := range map[string]string{"conf": "../.config", "far": "../disk"} {
+		if err := os.Symlink(to, filepath.Join(dir, "plain", name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	source := filepath.Join(dir, "file.txt")
+	writeTestFile(t, source, "hello")
+	moved := filepath.Join(dir, "moved.txt")
+	writeTestFile(t, moved, "hello")
+	packed, apiErr := compressEntries(testCtx, []string{source}, dir, "file.zip")
+	if apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	ways := []struct {
+		name string
+		do   func(string) *APIError
+	}{
+		{"copy", func(to string) *APIError { _, err := copyEntry(testCtx, source, to); return err }},
+		{"link", func(to string) *APIError { _, err := linkEntry(packed, to); return err }},
+		{"unpack", func(to string) *APIError { _, err := extractArchive(testCtx, packed, to, "", ""); return err }},
+		{"pack", func(to string) *APIError {
+			_, err := compressEntries(testCtx, []string{source}, to, "new.zip")
+			return err
+		}},
+		{"new file", func(to string) *APIError {
+			_, err := createEntry(Request{Cmd: "createFile", Path: to, Name: "new.txt"})
+			return err
+		}},
+		{"move", func(to string) *APIError { _, err := moveEntry(testCtx, moved, to); return err }},
+	}
+	for _, way := range ways {
+		if err := way.do(filepath.Join(dir, "plain", "conf", "below")); err == nil || err.Code != errBadTarget {
+			t.Errorf("%s went through the shortcut: %+v", way.name, err)
+		}
+	}
+	if left, _ := os.ReadDir(real); len(left) != 0 {
+		t.Errorf("the hidden folder got %v", left)
+	}
+	for _, way := range ways[1:] { // unpack brings the name a copy would take
+		if err := way.do(filepath.Join(dir, "plain", "far", "below")); err != nil {
+			t.Errorf("%s into a plain folder: %+v", way.name, err)
+		}
+	}
+}
+
 func TestDesktopSymlinkIsNotOpened(t *testing.T) {
 	dir := t.TempDir()
 	desktop := filepath.Join(dir, "run.desktop")

@@ -88,11 +88,10 @@ func openDestinationFolder(target string) (*os.Root, string, *APIError) {
 	return root, realTarget, nil
 }
 
-// leadsIntoHidden says that the folder is a shortcut from a plain place into a
-// hidden one. A planted one could bring a file into autostart that way.
+// leadsIntoHidden says that a shortcut anywhere on the way takes a plain path
+// into a hidden folder
 func leadsIntoHidden(asked, real string) bool {
-	info, err := os.Lstat(asked)
-	return err == nil && info.Mode()&os.ModeSymlink != 0 && strings.Contains(real, "/.") && !strings.Contains(asked, "/.")
+	return strings.Contains(real, "/.") && !strings.Contains(asked, "/.")
 }
 
 // destinationFor checks that the destination folder is a real directory and

@@ -4,6 +4,7 @@
 
 - **A folder that is a shortcut to another disk takes files.** Downloads or Pictures kept on a second disk that way refused every paste, new folder and unpack.
 - **Folders with shortcuts to other places can be copied.** One such shortcut, or a pipe, refused the whole folder: a Python environment, a Wine folder, most settings folders. They are copied as they are.
+- **A paste checks the whole way to its folder.** A new file, a move and an unpack do too.
 - **Write-protected folders in the Trash can be deleted for good.** Emptying the Trash stopped at the first one.
 - **A file goes back even when the folder it came from is gone.** The folder is made again. When its drive is not plugged in, nothing is made.
 - **Ryofiles says what stood in the way.** A file that may not be read, a folder the Trash may not take from and a disk that fills up while unpacking each have their own message now.
