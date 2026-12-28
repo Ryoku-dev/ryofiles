@@ -724,7 +724,7 @@ func trashEntry(ctx context.Context, path string) (string, *APIError) {
 	timed, cancel := gioContext(ctx)
 	defer cancel()
 	if err := gioRunner(timed, "trash", "--", clean); err != nil {
-		return "", gioError(timed, err)
+		return "", gioTrashError(timed, err, real)
 	}
 	// Without one it is in the Trash all the same, only no Undo is offered.
 	if found := itemsOf(before); len(found) > 0 {

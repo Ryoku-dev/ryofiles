@@ -123,6 +123,35 @@ func TestEmptyTrashOfACancelLeavesTheTrashAlone(t *testing.T) {
 	}
 }
 
+// A locked folder keeps what is in it, and cannot leave its place itself.
+func TestTrashEntryNamesAPlaceItMayNotWrite(t *testing.T) {
+	home, _ := trashTestHome(t)
+	shut := filepath.Join(home, "shut")
+	must(t, os.Mkdir(shut, 0o755))
+	writeTestFile(t, filepath.Join(shut, "note.txt"), "x")
+	must(t, os.Chmod(shut, 0o555))
+	t.Cleanup(func() { must(t, os.Chmod(shut, 0o755)) })
+	useFakeGio(t, func(context.Context, ...string) error { return errors.New("gio failed") })
+
+	for _, path := range []string{filepath.Join(shut, "note.txt"), shut} {
+		if _, err := trashEntry(testCtx, path); err == nil || err.Code != errOperation || err.Message != msgWriteDenied {
+			t.Errorf("%s: %+v, want %s", path, err, msgWriteDenied)
+		}
+	}
+}
+
+// A folder that may be written keeps the plain failure: no cause is invented.
+func TestTrashEntryKeepsThePlainFailure(t *testing.T) {
+	home, _ := trashTestHome(t)
+	writeTestFile(t, filepath.Join(home, "note.txt"), "x")
+	useFakeGio(t, func(context.Context, ...string) error { return errors.New("gio failed") })
+
+	_, err := trashEntry(context.Background(), filepath.Join(home, "note.txt"))
+	if err == nil || err.Message != msgOperation {
+		t.Fatalf("error = %+v, want %s", err, msgOperation)
+	}
+}
+
 func TestTrashEntrySucceeds(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	called := false

@@ -8,7 +8,10 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 const gioTimeout = 15 * time.Second
@@ -45,6 +48,23 @@ func gioError(ctx context.Context, err error) *APIError {
 		return apiError(errCancelled, msgCancelled)
 	}
 	return apiError(errOperation, msgOperation)
+}
+
+// gioTrashError names the everyday cause, for which gio has no word: a folder
+// that may not be written, or one that may not leave its place
+func gioTrashError(ctx context.Context, err error, path string) *APIError {
+	apiErr := gioError(ctx, err)
+	if apiErr.Code == errCancelled {
+		return apiErr
+	}
+	locked := errors.Is(unix.Faccessat(unix.AT_FDCWD, filepath.Dir(path), unix.W_OK, unix.AT_EACCESS), unix.EACCES)
+	if info, err := os.Lstat(path); err == nil && info.IsDir() {
+		locked = locked || errors.Is(unix.Faccessat(unix.AT_FDCWD, path, unix.W_OK, unix.AT_EACCESS), unix.EACCES)
+	}
+	if locked {
+		apiErr.Message = msgWriteDenied
+	}
+	return apiErr
 }
 
 // emptyTrash permanently deletes the contents of the desktop Trash. The
