@@ -24,7 +24,8 @@ cleanup() {
     if [ -n "${mount_pid:-}" ]; then
         kill "$mount_pid" 2>/dev/null || true
     fi
-    fusermount3 -u "$scratch/mnt" 2>/dev/null || true
+    # lazy: the backend may still hold a file for a moment after the window quits
+    fusermount3 -uz "$scratch/mnt" 2>/dev/null || true
     wait 2>/dev/null || true
     if [ -n "${TILE_KEEP:-}" ]; then
         mkdir -p "$TILE_KEEP"

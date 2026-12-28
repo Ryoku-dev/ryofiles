@@ -172,6 +172,22 @@ ShellRoot {
                 const broken = main.files.filter(file => model.lookup(file.path) && model.lookup(file.path).error).length;
                 if (model.received < model.entries.length || broken)
                     fault("a list whose facts were dropped has " + model.received + " of " + model.entries.length + " and " + broken + " errors");
+                // headers a press stopped are not read again for a folder that was left
+                Backend._shapeStall.push({ paths: [shot], tell: () => {}, tile: true });
+                Backend.cancelTileReads();
+                if (Backend._shapeStall.length) fault("the headers of a folder that was left wait to be read again");
+                // a folder ordered by size whose facts were stopped still ends in order
+                Config.layout.sortKey = "size";
+                main.navigate(main.currentPath + "/f02");
+                const facing = () => Object.keys(Backend._pending).find(k => Backend._pending[k].kind === "stat" && Backend._pending[k].tile);
+                let asked;
+                for (let i = 0; i < 600 && !(asked = facing()); i++) wait(5);
+                if (asked) Backend._dispatch(JSON.stringify({ id: Number(asked), ok: false, code: "cancelled", error: "cancelled" }));
+                else fault("no facts were asked for the order by size");
+                const order = () => main.shownFiles.map(file => file.name).join(" ");
+                const sized = "p0.png p1.png p2.png p3.png n0.txt n1.txt n2.txt n3.txt";
+                for (let i = 0; i < 100 && order() !== sized; i++) wait(100);
+                if (order() !== sized) fault("a folder ordered by size stayed out of order: " + order());
                 console.log(probe.faults ? "TILE fail" : "TILE ok");
                 Qt.quit();
             }

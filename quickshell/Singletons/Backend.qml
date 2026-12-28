@@ -381,6 +381,7 @@ Singleton {
     // whoever waits for the headers of pictures that are off screen hears the
     // drop now and asks again when its folder is read next
     function dropShapes() {
+        backend._shapeStall = [];
         if (!backend._shapeWaits.length) return false;
         const waiting = backend._shapeWaits;
         backend._shapeWaits = [];
