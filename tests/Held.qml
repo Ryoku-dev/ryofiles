@@ -125,6 +125,23 @@ ShellRoot {
                 wait(500);
                 same(held(list.itemAtIndex(0), () => {}), "b.txt", "a plain press still works");
 
+                // a drag that begins after the row got another file takes nothing along
+                const drag = pane.transfer;
+                for (const [has, carried] of [[["a.txt", "c.txt"], "c.txt"], [abc, ""]]) {
+                    shelve(["a.txt", "c.txt"]);
+                    wait(500);
+                    const from = list.itemAtIndex(1).mapToItem(main, 40, 25);
+                    mousePress(main, from.x, from.y);
+                    wait(20);
+                    shelve(has);
+                    wait(300);
+                    for (let step = 1; step <= 4; step++) mouseMove(main, from.x - 15 * step, from.y, 20);
+                    if (carried) same(String(drag.active), "true", "a plain drag still works");
+                    else if (drag.active) same(drag.paths.map(path => path.slice(home.length + 1)).join(), "c.txt", "dragged");
+                    drag.cancel();
+                    mouseRelease(main, from.x - 60, from.y);
+                    wait(100);
+                }
                 // 4. The steps of a recipe: another one comes above or goes.
                 main.pickFile(main.shownFiles[0].path, Qt.NoModifier);
                 main.openDrawer("recipe");
