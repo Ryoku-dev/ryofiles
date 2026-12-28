@@ -264,6 +264,17 @@ ShellRoot {
                     wait(20);
                     tryCompare(settingsWin, "documentsInside", i % 2 === 1, 500, "press " + i);
                 }
+                // Two presses at once: what is written is the last one, as the switch says.
+                for (let i = 0; i < 60; i++) {
+                    settingsWin.askDocuments(i % 2 ? "off" : "on");
+                    settingsWin.askDocuments(i % 2 ? "on" : "off");
+                    wait(20);
+                    tryCompare(settingsWin, "documentsInside", i % 2 === 1, 500, "two presses " + i);
+                    let written = null;
+                    Backend.operation("documents", { mode: "" }, (ok, code, message, result) => written = result.inside === true);
+                    tryVerify(() => written !== null);
+                    compare(written, i % 2 === 1, "what is written after two presses " + i);
+                }
                 Backend.operation("documents", { mode: "off" }, () => settingsWin.openTab(4));
                 tryCompare(askToggle, "checked", false);
                 tryCompare(settingsWin, "documentsTrouble", "");
