@@ -226,7 +226,7 @@ Use a fresh destination name so it is clear which file this move created.
 - [ ] Undo Copy and Undo Link move the created item to Trash; Redo recreates it from the original source
 - [ ] Undo and Redo Permissions restore and reapply the previous and new mode, and Properties shows it
 - [ ] Permanent delete and Empty Trash are never offered as undoable
-- [ ] Undo or Redo of a cross-device move is refused with a plain message
+- [ ] Undo of a move to another drive brings the files back over the drives, and Redo moves them there again
 - [ ] Undo Create keeps copy sources in the clipboard and prunes only the trashed created path
 - [ ] Closing and reopening the app clears the session history
 

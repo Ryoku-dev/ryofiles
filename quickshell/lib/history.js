@@ -52,6 +52,8 @@ function normalizeItem(kind, item) {
     // a new thing made from others: the request that makes it again
     if (MADE.indexOf(kind) >= 0)
         return { from: item.from, to: item.to, fields: item.fields };
+    // the way back over two disks is a copy, and only asked for where the way there was one
+    if (kind === "move" && item.across === true) return { from: item.from, to: item.to, across: true };
     return { from: item.from, to: item.to };
 }
 
@@ -249,13 +251,15 @@ function stepsFor(entry, direction) {
                 fields: { path: source, name: basename(dest) }
             });
         } else if (kind === "move") {
-            steps.push({
+            var step = {
                 from: item.from,
                 to: item.to,
                 source: source,
                 dest: dest,
-                fields: placing(source, dest, { noCrossDevice: true })
-            });
+                fields: placing(source, dest, item.across ? {} : { noCrossDevice: true })
+            };
+            if (item.across) step.across = true;
+            steps.push(step);
         } else {
             // Trash entries store from = original path and to = trash path;
             // restore entries store the reverse. Restoring always acts on

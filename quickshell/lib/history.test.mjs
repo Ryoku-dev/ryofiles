@@ -85,6 +85,14 @@ const crowded = { from: "/a/x.txt", to: "/b/x (1).txt" };
 const crowdedMove = History.push(History.make(), { kind: "move", items: [crowded] });
 assert.deepEqual(History.stepsFor(History.peekUndo(crowdedMove), "undo").steps[0].fields, { path: "/b/x (1).txt", target: "/a", name: "x.txt", noCrossDevice: true });
 assert.deepEqual(History.stepsFor(History.peekUndo(crowdedMove), "redo").steps[0].fields, { path: "/a/x.txt", target: "/b", name: "x (1).txt", noCrossDevice: true });
+// Over two disks the way back is a copy too, also when it is done again.
+let far = History.push(History.make(), { kind: "move", items: [{ from: "/a/x", to: "/stick/x", across: true }, { from: "/a/y", to: "/b/y" }] });
+for (const way of ["undo", "redo"]) {
+    const plan = History.stepsFor(way === "undo" ? History.peekUndo(far) : History.peekRedo(far), way);
+    assert.deepEqual(plan.steps.map(step => step.fields.noCrossDevice), [undefined, true], way);
+    far = History.applyResult(far, way, plan.steps);
+}
+assert.equal(History.peekUndo(far).items[0].across, true);
 const crowdedCopy = History.push(History.make(), { kind: "copy", items: [crowded] });
 assert.deepEqual(History.stepsFor(History.peekUndo(crowdedCopy), "redo").steps[0].fields, { path: "/a/x.txt", target: "/b", name: "x (1).txt" });
 

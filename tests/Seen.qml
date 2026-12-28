@@ -124,6 +124,15 @@ ShellRoot {
                 wait(500);
                 pick("song");
                 compare(main.notice, "Moved 1 item; tags and notes were not kept, this drive cannot hold them");
+
+
+                step("the way back over two disks is offered, and it is this move that is taken back");
+                const last = main.operationHistory.undo[main.operationHistory.undo.length - 1];
+                verify(last && last.kind === "move" && last.items[0].across, JSON.stringify(last));
+                main.undo();
+                tryCompare(main, "notice", "Undid move of 1 item");
+                tryVerify(() => main.shownFiles.some(file => file.name === "a.txt"), 3000, "it is not back");
+                verify(main.operationHistory.redo[0].items[0].across, "done again it would be refused");
                 main.setNotice("Copied 1 item", false);
                 pick("broken");
                 compare(main.notice, "");

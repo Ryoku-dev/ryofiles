@@ -8,6 +8,7 @@
 - **The kind "Document" finds letters, sheets and books too.** It only found PDFs before.
 - **Search finds words that stand apart.** "report 2024" finds `report_final-2024.txt` now, and `*.pdf` finds every PDF. Both found nothing before.
 - **A .tar.gz with an old file name in it opens again.** Names from an old Windows or Linux disk that are not UTF-8 made Ryofiles call its own archive damaged. Archives you packed before open too.
+- **Undo takes back a move to another drive.** It was not remembered, so Ctrl+Z after it took back whatever you did before that move. The files come back over the drives now, and Redo takes them there again.
 - **Long names and small windows are easier to read.** Rename keeps a long name inside its dialog. The details leave out a column before they cut the names to two letters. Messages at the foot have the room to be read, and work that failed says "Failed" and why. A text file has an edge in light mode, and a file no picture can be made of shows its kind.
 - **The window has an X in its corner.** It is there on every page and in every style, and it asks first when you have words that are not saved. When the desktop draws a title bar with an X of its own, there is only that one. In a very narrow window the three view buttons, which lay over the name of the folder, are in the menu beside it.
 - **A move that could not keep tags and notes says so.** Some drives cannot hold them, and they were lost without a word. The message stands beside what was moved until you do the next thing.

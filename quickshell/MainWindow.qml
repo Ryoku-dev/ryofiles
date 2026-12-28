@@ -1645,6 +1645,8 @@ DesignScope {
             window.pumpConflicts();
     }
 
+    function lossTold(words) { return I18n.tr("%1; %2").arg(words).arg(I18n.tr("tags and notes were not kept, this drive cannot hold them")); }
+
     function runOperations(command, requests, success, onSuccess, recordHistory = true) {
         const fieldsList = requests.slice();
         const tracked = Progress.tracked(command);
@@ -1740,12 +1742,12 @@ DesignScope {
                 const to = (typeof result === "string" && result) ? result : fallback;
                 shelf.follow([{ from: fields.path, to: to }]);
                 recorded.push({ from: fields.path, to: to });
-            } else if (recordHistory && command === "move" && !crossDevice) {
+            } else if (recordHistory && command === "move") {
                 const from = (typeof source === "string" && source) ? source : fields.path;
                 const destDir = fields.target === "/" ? "" : fields.target;
                 const fallback = destDir + "/" + Files.basename(fields.path);
                 const to = (typeof result === "string" && result) ? result : fallback;
-                recorded.push({ from: from, to: to });
+                recorded.push({ from: from, to: to, across: !!crossDevice });
             } else if (recordHistory && (command === "trash" || command === "restoreTrashItem")
                 && typeof result === "string" && result) {
                 recorded.push({ from: fields.path, to: result });
@@ -1801,9 +1803,8 @@ DesignScope {
                 return;
             }
             if (notesLost) {
-                const lost = I18n.tr("tags and notes were not kept, this drive cannot hold them");
-                shown = I18n.tr("%1; %2").arg(shown).arg(lost);
-                failed = I18n.tr("%1; %2").arg(failed || I18n.tr("Operation failed")).arg(lost);
+                shown = window.lossTold(shown);
+                failed = window.lossTold(failed || I18n.tr("Operation failed"));
             }
             window.finishOperation(ok, failed, shown, ok && (stopped || skipped > 0 || notesLost));
             window._keepWords = ok && notesLost;
@@ -1980,7 +1981,7 @@ DesignScope {
                 if (plan.kind === "trash" && direction === "redo") itemTo = result;
                 else if (plan.kind === "restore" && direction === "undo") itemFrom = result;
             }
-            items = [{ from: itemFrom, to: itemTo }];
+            items = [{ from: itemFrom, to: itemTo, across: !!step.across }];
         }
         if (plan.kind === "rename") shelf.follow(step.renamed || [{ from: step.source, to: step.dest }]);
         if (step.renamed) {
@@ -2013,16 +2014,23 @@ DesignScope {
         const succeeded = [];
         const pruned = [];
         let completed = 0;
+        let notesLost = false;
+        // how far each step is that runs now: over two disks one can take minutes
+        const running = new Map();
+        const share = () => { if (tracked) window.tasks = Progress.share(window.tasks, taskId, Array.from(running.values()).reduce((sum, part) => sum + part, 0)); };
 
         Operations.runBatched(plan.steps, 4,
-            (step, callback) => Backend.operation(command, step.fields, (ok, code, message, result) => {
+            (step, callback) => Backend.operation(command, step.fields, (ok, code, message, result, crossDevice, source, lost) => {
                 if (ok) {
                     completed++;
+                    if (lost) notesLost = true;
                     succeeded.push(...window._stepDone(plan, direction, step, result, pruned));
                 }
+                running.delete(step);
+                share();
                 if (tracked) window.advanceTask(taskId, 1);
                 callback(ok, code, message);
-            }),
+            }, part => { running.set(step, part); share(); }),
             text => window.setNotice(text, true),
             (ok, failed) => {
                 window.undoBusy = false;
@@ -2094,7 +2102,8 @@ DesignScope {
                             : I18n.tr("Redid move of %1 items").arg(succeeded.length);
                     }
                 }
-                window.finishOperation(ok, failed, success);
+                window.finishOperation(ok, failed, notesLost ? window.lossTold(success) : success, notesLost);
+                window._keepWords = ok && notesLost;
                 if (ok && !window.searchActive && command === "renameAll")
                     window.arrival = { select: plan.steps[0].renamed.map(item => item.to) };
                 if (ok && !window.searchActive && plan.kind === "trash" && direction === "undo")
