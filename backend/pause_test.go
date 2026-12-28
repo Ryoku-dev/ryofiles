@@ -615,11 +615,18 @@ func TestPauseOverTheWire(t *testing.T) {
 	if err := os.Mkdir(target, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// every file waits until the pause was answered, or a quick disk is through before it comes
+	paused := make(chan struct{})
+	hold := func() { <-paused }
+	testCopyHold.Store(&hold)
+	testCopyCount.Store(true)
+	defer func() { testCopyCount.Store(false); testCopyHold.Store(nil) }()
 	writer, out, done := startServe(t, HandleContext)
 	req, _ := json.Marshal(Request{ID: 1, Cmd: "copy", Path: source, Target: target})
 	fmt.Fprintln(writer, string(req))
 	say(writer, 2, "pause", 1)
 	answers(t, out, 2, `{"paused":true}`)
+	close(paused)
 	time.Sleep(100 * time.Millisecond)
 	was := bytesUnder(target)
 	time.Sleep(300 * time.Millisecond)
