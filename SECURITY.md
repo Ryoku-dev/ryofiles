@@ -301,18 +301,21 @@ Proof: `go test -run 'Device' ./backend` (`TestDeviceIDHoldsFilesystemAndDrive`,
 `tests/device-mount.sh`, where another stick comes while the question is open.
 ### 2026-12-28, a copy writes what the file really holds
 
-`copytree.go` copies a folder through held descriptors on both sides: the source opens
-with `openat2` below its parent, the destination with `Mkdirat` plus
-`Openat2(...RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS)` below the `os.Root` that already stands
-in the chosen folder, so a swapped-in link or a name reaching out of the tree is never
-followed. The size read by `fstat` is a hint only, never the stop: the copy runs until a
-read reports the end, so a file whose size the kernel does not tell (every file under
-`/proc`, some FUSE drives) or that grew during the copy arrives whole instead of short.
-A reflink is tried before the extent walk, so a hollow image stays one clone and one
-hole; where it cannot clone, holes are laid region by region and the tail past the read
-size still lands. A cancelled or failed file never returns success, and a half tree is
-removed only after every writer has stopped. The same copy backs a move, so an
-original is never taken away for a short copy.
+`copytree.go` copies a folder through held descriptors on both sides, several files at
+once: a shared stack of folder nodes, each keeping its own source and destination
+descriptor, the last user closing both. The source opens below its parent with
+`openat2(RESOLVE_NO_SYMLINKS)`; the destination is made with `Mkdirat` and opened
+`RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS` below the `os.Root` that already stands in the
+chosen folder, so a link swapped in while we work, or a name reaching out of the tree,
+is never followed. Workers ask the pause and cancel gate before every entry and piece;
+the first error ends the job's context, and the half tree is removed only after every
+writer has stopped. A disk that turns or cannot be read, and a network share, copy one
+file at a time. The size read by `fstat` is a hint, never the stop: the copy runs until
+a read says the end, so a file with no reported size (under `/proc`, some FUSE drives)
+or one that grew during the copy arrives whole, and a move of it keeps its words. A
+reflink goes first, so a hollow image stays one clone and one hole; where it cannot
+clone, holes are laid region by region and data past the read size still lands. A
+cancelled or failed file never returns success. The same copy backs a move.
 
 ### 2026-12-28, the find walk reads folders at once
 

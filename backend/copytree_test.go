@@ -87,9 +87,10 @@ func sameSnapshot(t *testing.T, src, dst string) {
 	}
 }
 
-// copyTree runs the engine on one entry into name inside dst, and applies the
-// folder modes the way the operation does when the copy ends well.
-func copyTree(t *testing.T, src, dst, name string) (bool, error) {
+// copyTree runs the engine on one entry into name inside dst with a fixed number
+// of workers, and applies the folder modes the way the operation does when the
+// copy ends well.
+func copyTree(t *testing.T, src, dst, name string, workers int) (bool, error) {
 	t.Helper()
 	parent, err := openDirNoSymlinks(filepath.Dir(src))
 	if err != nil {
@@ -102,11 +103,22 @@ func copyTree(t *testing.T, src, dst, name string) (bool, error) {
 	}
 	defer root.Close()
 	log := &copyLog{copied: map[string]copiedStamp{}}
-	created, err := copyPathAt(testCtx, parent, filepath.Base(src), root, name, log)
+	created, err := copyPathAtWorkers(testCtx, parent, filepath.Base(src), root, name, log, workers, false)
 	if err == nil {
 		applyDirModes(root, log.dirs)
 	}
 	return created, err
+}
+
+// onBothWorkerCounts runs a tree case once with a single worker and once with
+// several, since one worker must do exactly what a group does.
+func onBothWorkerCounts(t *testing.T, run func(t *testing.T, workers int)) {
+	t.Helper()
+	for _, workers := range []int{1, 8} {
+		t.Run(strconv.Itoa(workers)+"worker", func(t *testing.T) {
+			run(t, workers)
+		})
+	}
 }
 
 func seedTree(t *testing.T, src string) {
@@ -144,242 +156,264 @@ func seedTree(t *testing.T, src string) {
 }
 
 func TestCopyTreeMatches(t *testing.T) {
-	dir := t.TempDir()
-	src := filepath.Join(dir, "src")
-	if err := os.MkdirAll(src, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	seedTree(t, src)
-	dst := filepath.Join(dir, "dst")
-	if err := os.MkdirAll(dst, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	created, err := copyTree(t, src, dst, "copied")
-	if err != nil || !created {
-		t.Fatalf("copy = %v, %v", created, err)
-	}
-	sameSnapshot(t, src, filepath.Join(dst, "copied"))
+	onBothWorkerCounts(t, func(t *testing.T, workers int) {
+		dir := t.TempDir()
+		src := filepath.Join(dir, "src")
+		if err := os.MkdirAll(src, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		seedTree(t, src)
+		dst := filepath.Join(dir, "dst")
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		created, err := copyTree(t, src, dst, "copied", workers)
+		if err != nil || !created {
+			t.Fatalf("copy = %v, %v", created, err)
+		}
+		sameSnapshot(t, src, filepath.Join(dst, "copied"))
+	})
 }
 
 func TestCopyTreeManyFiles(t *testing.T) {
-	dir := t.TempDir()
-	src := filepath.Join(dir, "src")
-	if err := os.MkdirAll(src, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	manyFiles(t, src, 5000, 8)
-	dst := filepath.Join(dir, "dst")
-	if err := os.MkdirAll(dst, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if created, err := copyTree(t, src, dst, "copied"); err != nil || !created {
-		t.Fatalf("copy = %v, %v", created, err)
-	}
-	sameSnapshot(t, src, filepath.Join(dst, "copied"))
+	onBothWorkerCounts(t, func(t *testing.T, workers int) {
+		dir := t.TempDir()
+		src := filepath.Join(dir, "src")
+		if err := os.MkdirAll(src, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		manyFiles(t, src, 5000, 8)
+		dst := filepath.Join(dir, "dst")
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if created, err := copyTree(t, src, dst, "copied", workers); err != nil || !created {
+			t.Fatalf("copy = %v, %v", created, err)
+		}
+		sameSnapshot(t, src, filepath.Join(dst, "copied"))
+	})
 }
 
 func TestCopyTreeDeep(t *testing.T) {
-	dir := t.TempDir()
-	src := filepath.Join(dir, "src")
-	deep := src
-	for i := range 300 {
-		deep = filepath.Join(deep, "level"+strconv.Itoa(i))
-	}
-	if err := os.MkdirAll(deep, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	writeTestFile(t, filepath.Join(deep, "bottom.txt"), "there")
-	dst := filepath.Join(dir, "dst")
-	if err := os.MkdirAll(dst, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if created, err := copyTree(t, src, dst, "copied"); err != nil || !created {
-		t.Fatalf("copy = %v, %v", created, err)
-	}
-	sameSnapshot(t, src, filepath.Join(dst, "copied"))
+	onBothWorkerCounts(t, func(t *testing.T, workers int) {
+		dir := t.TempDir()
+		src := filepath.Join(dir, "src")
+		deep := src
+		for i := range 300 {
+			deep = filepath.Join(deep, "level"+strconv.Itoa(i))
+		}
+		if err := os.MkdirAll(deep, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeTestFile(t, filepath.Join(deep, "bottom.txt"), "there")
+		dst := filepath.Join(dir, "dst")
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if created, err := copyTree(t, src, dst, "copied", workers); err != nil || !created {
+			t.Fatalf("copy = %v, %v", created, err)
+		}
+		sameSnapshot(t, src, filepath.Join(dst, "copied"))
+	})
 }
 
 func TestCopyTreeKeepsHoles(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "sparse.bin")
-	f, err := os.Create(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const size = 10 << 20
-	if _, err := f.WriteAt([]byte("data"), size/2); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.Truncate(size); err != nil {
-		t.Fatal(err)
-	}
-	f.Close()
-	var st unix.Stat_t
-	if err := unix.Stat(path, &st); err != nil {
-		t.Fatal(err)
-	}
-	if int64(st.Blocks)*512 >= size {
-		t.Skip("this filesystem keeps no holes to preserve")
-	}
-	dst := filepath.Join(dir, "dst")
-	if err := os.MkdirAll(dst, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if created, err := copyTree(t, path, dst, "sparse.bin"); err != nil || !created {
-		t.Fatalf("copy = %v, %v", created, err)
-	}
-	var got unix.Stat_t
-	if err := unix.Stat(filepath.Join(dst, "sparse.bin"), &got); err != nil {
-		t.Fatal(err)
-	}
-	if got.Size != size {
-		t.Fatalf("copied size = %d, want %d", got.Size, size)
-	}
-	if int64(got.Blocks)*512 >= size {
-		t.Fatalf("the copy filled the holes: blocks = %d", got.Blocks)
-	}
-	a, _ := os.ReadFile(path)
-	b, _ := os.ReadFile(filepath.Join(dst, "sparse.bin"))
-	if !bytes.Equal(a, b) {
-		t.Fatal("the copied bytes differ")
-	}
+	onBothWorkerCounts(t, func(t *testing.T, workers int) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "sparse.bin")
+		f, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		const size = 10 << 20
+		if _, err := f.WriteAt([]byte("data"), size/2); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Truncate(size); err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+		var st unix.Stat_t
+		if err := unix.Stat(path, &st); err != nil {
+			t.Fatal(err)
+		}
+		if int64(st.Blocks)*512 >= size {
+			t.Skip("this filesystem keeps no holes to preserve")
+		}
+		dst := filepath.Join(dir, "dst")
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if created, err := copyTree(t, path, dst, "sparse.bin", workers); err != nil || !created {
+			t.Fatalf("copy = %v, %v", created, err)
+		}
+		var got unix.Stat_t
+		if err := unix.Stat(filepath.Join(dst, "sparse.bin"), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Size != size {
+			t.Fatalf("copied size = %d, want %d", got.Size, size)
+		}
+		if int64(got.Blocks)*512 >= size {
+			t.Fatalf("the copy filled the holes: blocks = %d", got.Blocks)
+		}
+		a, _ := os.ReadFile(path)
+		b, _ := os.ReadFile(filepath.Join(dst, "sparse.bin"))
+		if !bytes.Equal(a, b) {
+			t.Fatal("the copied bytes differ")
+		}
+	})
 }
 
 // TestCopyTreeFailureLeavesNothing checks that a copy which stops part way
 // clears its own work (OB-029) and never touches the source. Both a special
 // file it cannot copy and a link that would escape the destination are stopped.
 func TestCopyTreeFailureLeavesNothing(t *testing.T) {
-	for _, name := range []string{"fifo", "escaping link"} {
-		t.Run(name, func(t *testing.T) {
+	for _, workers := range []int{1, 8} {
+		for _, name := range []string{"fifo", "escaping link"} {
+			t.Run(strconv.Itoa(workers)+"worker-"+name, func(t *testing.T) {
+				testCopyWorkers.Store(int32(workers))
+				defer testCopyWorkers.Store(0)
+				dir := t.TempDir()
+				src := filepath.Join(dir, "src")
+				if err := os.MkdirAll(filepath.Join(src, "sub"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				writeTestFile(t, filepath.Join(src, "first.txt"), "one")
+				writeTestFile(t, filepath.Join(src, "sub", "last.txt"), "two")
+				switch name {
+				case "fifo":
+					if err := unix.Mkfifo(filepath.Join(src, "sub", "pipe"), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				default:
+					if err := os.Symlink("../../../../etc/passwd", filepath.Join(src, "sub", "out")); err != nil {
+						t.Fatal(err)
+					}
+				}
+				dst := filepath.Join(dir, "dst")
+				if err := os.MkdirAll(dst, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if _, apiErr := copyEntry(testCtx, src, dst); apiErr == nil {
+					t.Fatal("a bad tree copied without a complaint")
+				}
+				rest, err := os.ReadDir(dst)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(rest) != 0 {
+					t.Fatalf("a failed copy left %d names", len(rest))
+				}
+				if body, err := os.ReadFile(filepath.Join(src, "sub", "last.txt")); err != nil || string(body) != "two" {
+					t.Fatal("the source was damaged by a failed copy")
+				}
+			})
+		}
+	}
+}
+
+func TestCopyTreeCancelLeavesNothing(t *testing.T) {
+	for _, workers := range []int{1, 8} {
+		t.Run(strconv.Itoa(workers)+"worker", func(t *testing.T) {
+			testCopyWorkers.Store(int32(workers))
+			defer testCopyWorkers.Store(0)
 			dir := t.TempDir()
 			src := filepath.Join(dir, "src")
-			if err := os.MkdirAll(filepath.Join(src, "sub"), 0o755); err != nil {
+			if err := os.MkdirAll(src, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			writeTestFile(t, filepath.Join(src, "first.txt"), "one")
-			writeTestFile(t, filepath.Join(src, "sub", "last.txt"), "two")
-			switch name {
-			case "fifo":
-				if err := unix.Mkfifo(filepath.Join(src, "sub", "pipe"), 0o644); err != nil {
+			manyFiles(t, src, 2000, 4096)
+			for i := range 10 {
+				dst := filepath.Join(dir, "dst"+strconv.Itoa(i))
+				if err := os.MkdirAll(dst, 0o755); err != nil {
 					t.Fatal(err)
 				}
-			default:
-				if err := os.Symlink("../../../../etc/passwd", filepath.Join(src, "sub", "out")); err != nil {
+				ctx, cancel := context.WithCancel(context.Background())
+				done := goCopy(ctx, src, dst, false)
+				// Wait until the copy has made its top folder and begun filling it, so the
+				// cancel lands in the middle rather than before the first step.
+				for range 2000000 {
+					if names, err := os.ReadDir(filepath.Join(dst, "src")); err == nil && len(names) > 0 {
+						break
+					}
+					time.Sleep(time.Microsecond)
+				}
+				cancel()
+				if got := <-done; got.err == nil {
+					t.Fatal("a cancelled copy reported success")
+				}
+				rest, err := os.ReadDir(dst)
+				if err != nil {
 					t.Fatal(err)
 				}
-			}
-			dst := filepath.Join(dir, "dst")
-			if err := os.MkdirAll(dst, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if _, apiErr := copyEntry(testCtx, src, dst); apiErr == nil {
-				t.Fatal("a bad tree copied without a complaint")
-			}
-			rest, err := os.ReadDir(dst)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(rest) != 0 {
-				t.Fatalf("a failed copy left %d names", len(rest))
-			}
-			if body, err := os.ReadFile(filepath.Join(src, "sub", "last.txt")); err != nil || string(body) != "two" {
-				t.Fatal("the source was damaged by a failed copy")
+				if len(rest) != 0 {
+					t.Fatalf("a cancelled copy left %d names", len(rest))
+				}
 			}
 		})
 	}
 }
 
-func TestCopyTreeCancelLeavesNothing(t *testing.T) {
-	dir := t.TempDir()
-	src := filepath.Join(dir, "src")
-	if err := os.MkdirAll(src, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	manyFiles(t, src, 2000, 4096)
-	for i := range 10 {
-		dst := filepath.Join(dir, "dst"+strconv.Itoa(i))
+func TestCopyTreeTopNameTaken(t *testing.T) {
+	onBothWorkerCounts(t, func(t *testing.T, workers int) {
+		dir := t.TempDir()
+		src := filepath.Join(dir, "src")
+		if err := os.MkdirAll(filepath.Join(src, "sub"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeTestFile(t, filepath.Join(src, "a"), "mine")
+		dst := filepath.Join(dir, "dst")
 		if err := os.MkdirAll(dst, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		ctx, cancel := context.WithCancel(context.Background())
-		done := goCopy(ctx, src, dst, false)
-		// Wait until the copy has made its top folder and begun filling it, so the
-		// cancel lands in the middle rather than before the first step.
-		for range 2000000 {
-			if names, err := os.ReadDir(filepath.Join(dst, "src")); err == nil && len(names) > 0 {
-				break
-			}
-			time.Sleep(time.Microsecond)
+		// A foreign folder already stands at the chosen name: refuse, never write over.
+		foreign := filepath.Join(dst, "copied")
+		writeTestFile(t, foreign, "foreign")
+		created, err := copyTree(t, src, dst, "copied", workers)
+		if created {
+			t.Fatal("the copy claims it made a name that was taken")
 		}
-		cancel()
-		if got := <-done; got.err == nil {
-			t.Fatal("a cancelled copy reported success")
+		if !errors.Is(err, unix.EEXIST) {
+			t.Fatalf("copy error = %v, want EEXIST", err)
 		}
-		rest, err := os.ReadDir(dst)
-		if err != nil {
-			t.Fatal(err)
+		if body, _ := os.ReadFile(foreign); string(body) != "foreign" {
+			t.Fatal("the copy wrote over a name it did not make")
 		}
-		if len(rest) != 0 {
-			t.Fatalf("a cancelled copy left %d names", len(rest))
-		}
-	}
-}
-
-func TestCopyTreeTopNameTaken(t *testing.T) {
-	dir := t.TempDir()
-	src := filepath.Join(dir, "src")
-	if err := os.MkdirAll(filepath.Join(src, "sub"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	writeTestFile(t, filepath.Join(src, "a"), "mine")
-	dst := filepath.Join(dir, "dst")
-	if err := os.MkdirAll(dst, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	// A foreign folder already stands at the chosen name: refuse, never write over.
-	foreign := filepath.Join(dst, "copied")
-	writeTestFile(t, foreign, "foreign")
-	created, err := copyTree(t, src, dst, "copied")
-	if created {
-		t.Fatal("the copy claims it made a name that was taken")
-	}
-	if !errors.Is(err, unix.EEXIST) {
-		t.Fatalf("copy error = %v, want EEXIST", err)
-	}
-	if body, _ := os.ReadFile(foreign); string(body) != "foreign" {
-		t.Fatal("the copy wrote over a name it did not make")
-	}
+	})
 }
 
 func TestCopyTreeNoLeak(t *testing.T) {
-	dir := t.TempDir()
-	src := filepath.Join(dir, "src")
-	if err := os.MkdirAll(src, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	manyFiles(t, src, 1200, 64)
-	dst := filepath.Join(dir, "dst")
-	if err := os.MkdirAll(dst, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	runtime.GC()
-	beforeFd := openDescriptors(t)
-	beforeGo := runtime.NumGoroutine()
-	if created, err := copyTree(t, src, dst, "copied"); err != nil || !created {
-		t.Fatalf("copy = %v, %v", created, err)
-	}
-	if created, err := copyTree(t, filepath.Join(src, "d0"), dst, "half"); err != nil || !created {
-		_ = created
-		_ = err
-	}
-	time.Sleep(50 * time.Millisecond)
-	runtime.GC()
-	if after := openDescriptors(t); after > beforeFd+4 {
-		t.Fatalf("descriptors went from %d to %d", beforeFd, after)
-	}
-	if after := runtime.NumGoroutine(); after > beforeGo+4 {
-		t.Fatalf("goroutines went from %d to %d", beforeGo, after)
-	}
+	onBothWorkerCounts(t, func(t *testing.T, workers int) {
+		dir := t.TempDir()
+		src := filepath.Join(dir, "src")
+		if err := os.MkdirAll(src, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		manyFiles(t, src, 1200, 64)
+		dst := filepath.Join(dir, "dst")
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		runtime.GC()
+		beforeFd := openDescriptors(t)
+		beforeGo := runtime.NumGoroutine()
+		if created, err := copyTree(t, src, dst, "copied", workers); err != nil || !created {
+			t.Fatalf("copy = %v, %v", created, err)
+		}
+		if created, err := copyTree(t, filepath.Join(src, "d0"), dst, "half", workers); err != nil || !created {
+			_ = created
+			_ = err
+		}
+		time.Sleep(50 * time.Millisecond)
+		runtime.GC()
+		if after := openDescriptors(t); after > beforeFd+4 {
+			t.Fatalf("descriptors went from %d to %d", beforeFd, after)
+		}
+		if after := runtime.NumGoroutine(); after > beforeGo+4 {
+			t.Fatalf("goroutines went from %d to %d", beforeGo, after)
+		}
+	})
 }
 
 func openDescriptors(t *testing.T) int {
@@ -584,7 +618,7 @@ func TestCopyTreeCloneSharesBeforeHoles(t *testing.T) {
 	if _, err := j.copyFile(fd, "clone.bin", fd, "vm.img", &st, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if !j.reflink {
+	if !j.reflink.Load() {
 		t.Fatal("a sparse image was laid out extent by extent instead of one clone")
 	}
 	var got unix.Stat_t
@@ -634,7 +668,7 @@ func TestCopyTreeSparseTailAndProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unix.Close(fd)
-	j.cloneOff = true // force the region-by-region path even where a clone works
+	j.cloneOff.Store(true) // force the region-by-region path even where a clone works
 	if _, err := j.copyFile(fd, "out.bin", fd, "sparse.bin", &st, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -650,4 +684,180 @@ func TestCopyTreeSparseTailAndProgress(t *testing.T) {
 	if j.far.done.Load() != size {
 		t.Fatalf("progress counted %d, want the whole file %d", j.far.done.Load(), size)
 	}
+}
+
+func copyTreeCtx(t *testing.T, ctx context.Context, src, dst, name string, workers int, fat bool) (bool, error) {
+	t.Helper()
+	parent, err := openDirNoSymlinks(filepath.Dir(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(parent)
+	root, err := os.OpenRoot(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	log := &copyLog{copied: map[string]copiedStamp{}}
+	created, err := copyPathAtWorkers(ctx, parent, filepath.Base(src), root, name, log, workers, fat)
+	if err == nil {
+		applyDirModes(root, log.dirs)
+	}
+	return created, err
+}
+
+// A name that a racing writer puts in the destination while we work must never be
+// written over: the copy refuses (O_EXCL), fails the job, and leaves that file whole.
+func TestCopyTreeNameAppearsDuring(t *testing.T) {
+	onBothWorkerCounts(t, func(t *testing.T, workers int) {
+		dir := t.TempDir()
+		src := filepath.Join(dir, "src")
+		if err := os.MkdirAll(src, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeTestFile(t, filepath.Join(src, "one.txt"), "SRC")
+		dst := filepath.Join(dir, "dst")
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		tr := func(dstFd, srcFd int, name string) {
+			fd, err := unix.Openat(dstFd, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL, 0o644)
+			if err != nil {
+				return
+			}
+			unix.Write(fd, []byte("FOREIGN"))
+			unix.Close(fd)
+		}
+		testCopyTrap.Store(&tr)
+		defer testCopyTrap.Store(nil)
+		if created, err := copyTreeCtx(t, testCtx, src, dst, "copied", workers, false); err == nil {
+			t.Fatalf("a copy wrote over a name taken during it, created=%v", created)
+		}
+		got, _ := os.ReadFile(filepath.Join(dst, "copied", "one.txt"))
+		if string(got) != "FOREIGN" {
+			t.Fatalf("the foreign file became %q, want FOREIGN", got)
+		}
+	})
+}
+
+// If a source entry is swapped for a link that points out of the tree after we
+// looked at it, the held descriptor with RESOLVE_NO_SYMLINKS must refuse to follow:
+// the copy fails and the outside file is never read into the destination.
+func TestCopyTreeSwappedToLinkDuring(t *testing.T) {
+	onBothWorkerCounts(t, func(t *testing.T, workers int) {
+		dir := t.TempDir()
+		src := filepath.Join(dir, "src")
+		if err := os.MkdirAll(src, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeTestFile(t, filepath.Join(src, "one.txt"), "SRC")
+		secret := filepath.Join(dir, "secret")
+		writeTestFile(t, secret, "DO-NOT-COPY")
+		dst := filepath.Join(dir, "dst")
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		tr := func(dstFd, srcFd int, name string) {
+			unix.Unlinkat(srcFd, name, 0)
+			_ = unix.Symlinkat(secret, srcFd, name)
+		}
+		testCopyTrap.Store(&tr)
+		defer testCopyTrap.Store(nil)
+		if created, err := copyTreeCtx(t, testCtx, src, dst, "copied", workers, false); err == nil {
+			t.Fatalf("a source swapped for a link was followed, created=%v", created)
+		}
+		body, _ := os.ReadFile(filepath.Join(dst, "copied", "one.txt"))
+		if bytes.Contains(body, []byte("DO-NOT-COPY")) {
+			t.Fatal("the copy read through a swapped link to the secret")
+		}
+	})
+}
+
+// A FAT destination runs every file's slow close and date on its own goroutine. The
+// tree must still come out whole, with the dates set, once the job has waited for all
+// of them.
+func TestCopyTreeFatEndsDelayed(t *testing.T) {
+	onBothWorkerCounts(t, func(t *testing.T, workers int) {
+		dir := t.TempDir()
+		src := filepath.Join(dir, "src")
+		if err := os.MkdirAll(filepath.Join(src, "sub"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for i := range 60 {
+			writeTestFile(t, filepath.Join(src, "sub", "f"+strconv.Itoa(i)+".txt"), "body"+strconv.Itoa(i))
+		}
+		dst := filepath.Join(dir, "dst")
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if created, err := copyTreeCtx(t, testCtx, src, dst, "copied", workers, true); err != nil || !created {
+			t.Fatalf("copy = %v, %v", created, err)
+		}
+		sameSnapshot(t, src, filepath.Join(dst, "copied"))
+	})
+}
+
+// A tree copy stopped by the pause gate must grow nothing while it is held, then
+// finish whole when it is let go, and every worker stops and starts as one job.
+func TestCopyTreePauseHoldsWhole(t *testing.T) {
+	onBothWorkerCounts(t, func(t *testing.T, workers int) {
+		dir := t.TempDir()
+		src := filepath.Join(dir, "src")
+		if err := os.MkdirAll(filepath.Join(src, "sub"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for i := range 40 {
+			if err := os.WriteFile(filepath.Join(src, "sub", "f"+strconv.Itoa(i)), bytes.Repeat([]byte("x"), 256<<10), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dst := filepath.Join(dir, "dst")
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		ctx, _, gate, paused := pausingJob(t, 2<<20)
+		done := make(chan error, 1)
+		go func() {
+			_, err := copyTreeCtxNoAssert(ctx, src, dst, "copied", workers, true)
+			done <- err
+		}()
+		<-paused
+		holdsStill(t, func() int64 { return bytesUnder(dst) })
+		select {
+		case <-done:
+			t.Fatal("a paused tree copy ended on its own")
+		default:
+		}
+		gate.set(false)
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("the resumed copy failed: %v", err)
+			}
+		case <-time.After(15 * time.Second):
+			t.Fatal("the resumed copy did not finish")
+		}
+		sameSnapshot(t, src, filepath.Join(dst, "copied"))
+	})
+}
+
+// copyTreeCtxNoAssert is copyTreeCtx without test calls in the body, so it can run
+// on a helper goroutine while the copy is paused.
+func copyTreeCtxNoAssert(ctx context.Context, src, dst, name string, workers int, fat bool) (bool, error) {
+	parent, err := openDirNoSymlinks(filepath.Dir(src))
+	if err != nil {
+		return false, err
+	}
+	defer unix.Close(parent)
+	root, err := os.OpenRoot(dst)
+	if err != nil {
+		return false, err
+	}
+	defer root.Close()
+	log := &copyLog{copied: map[string]copiedStamp{}}
+	created, err := copyPathAtWorkers(ctx, parent, filepath.Base(src), root, name, log, workers, fat)
+	if err == nil {
+		applyDirModes(root, log.dirs)
+	}
+	return created, err
 }
