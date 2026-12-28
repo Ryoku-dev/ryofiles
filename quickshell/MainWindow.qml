@@ -4577,8 +4577,9 @@ DesignScope {
             x: I18n.rtl ? frame.width - to : from
             width: Math.max(0, to - from)
             height: window.lid
-            // too little room for the way leaves it out, instead of "... > ..."
-            property real roomy: width >= 140 ? 1 : 0
+            // too little room for the way leaves it out, instead of "... > ..."; the folder's name
+            // may be cut before that, it stands whole on the tab beside it
+            property real roomy: width >= 100 ? 1 : 0
             Behavior on roomy { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutCubic } }
             visible: opacity > 0
             enabled: !window.overview && roomy === 1
