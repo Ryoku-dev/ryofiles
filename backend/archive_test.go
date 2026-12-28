@@ -10,6 +10,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/base64"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -122,6 +123,63 @@ func TestArchiveRoundTrip(t *testing.T) {
 		}
 		noStage(t, dir)
 	}
+}
+
+// Names from an old disk need not be UTF-8. They pack and unpack like others,
+// also from a tar that says they are UTF-8, as Ryofiles wrote them before.
+func TestArchiveOldNames(t *testing.T) {
+	needUnpacker(t)
+	dir := t.TempDir()
+	box := filepath.Join(dir, "box")
+	if err := os.Mkdir(box, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var old []tar.Header
+	for i := range 200 {
+		name := fmt.Sprintf("caf\xe9 %03d.txt", i)
+		writeTestFile(t, filepath.Join(box, name), "evil")
+		old = append(old, tar.Header{Name: "box/" + name, Typeflag: tar.TypeReg, Mode: 0o644})
+	}
+	long := strings.Repeat("\xfc", 150)
+	writeTestFile(t, filepath.Join(box, long), "evil")
+	writeTestFile(t, filepath.Join(box, "é.txt"), "evil")
+	if err := os.Symlink("caf\xe9 000.txt", filepath.Join(box, "link")); err != nil {
+		t.Skip("names here must be UTF-8")
+	}
+	old = append(old, tar.Header{Name: "box/" + long, Typeflag: tar.TypeReg, Mode: 0o644},
+		tar.Header{Name: "box/é.txt", Typeflag: tar.TypeReg, Mode: 0o644},
+		tar.Header{Name: "box/link", Linkname: "caf\xe9 000.txt", Typeflag: tar.TypeSymlink, Mode: 0o777})
+
+	made, apiErr := compressEntries(t.Context(), []string{box}, dir, "new.tar.gz")
+	if apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	before := filepath.Join(dir, "old.tar.gz")
+	tarGz(t, before, old...)
+	for _, path := range []string{made, before} {
+		if _, apiErr := listArchive(t.Context(), path); apiErr != nil {
+			t.Fatal(path, apiErr)
+		}
+		got, apiErr := extractArchive(t.Context(), path, dir, "", "")
+		if apiErr != nil {
+			t.Fatal(path, apiErr)
+		}
+		if a, b := tree(t, box), tree(t, got); a != b {
+			t.Fatalf("%s:\n%q\nis not\n%q", path, b, a)
+		}
+	}
+	// a name like that hides no damage
+	whole, err := os.ReadFile(before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(before, whole[:len(whole)/2], 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, apiErr := extractArchive(t.Context(), before, dir, "", ""); apiErr == nil || apiErr.Message != msgArchiveBroken {
+		t.Fatal(got, apiErr)
+	}
+	noStage(t, dir)
 }
 
 func noStage(t *testing.T, dir string) {

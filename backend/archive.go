@@ -62,17 +62,30 @@ var (
 // asks for a password nobody gave, or asks again.
 type unpackLog struct {
 	said           []byte
+	oldNames       bool
 	asked, answers int
 	stop           context.CancelCauseFunc
 }
+
+// oldName is bsdtar on a name that is not UTF-8. It unpacks the file all the
+// same, and only its answer at the end counts it as an error.
+var (
+	oldName    = regexp.MustCompile(`bsdtar: \w+ can't be converted from UTF-8 to current locale\n`)
+	oldNameEnd = "bsdtar: Error exit delayed from previous errors\n"
+)
 
 func (l *unpackLog) Write(p []byte) (int, error) {
 	l.asked += bytes.Count(p, []byte("Enter passphrase:"))
 	if l.asked > l.answers {
 		l.stop(errArchivePassword)
 	}
-	if room := 8192 - len(l.said); room > 0 {
-		l.said = append(l.said, p[:min(room, len(p))]...)
+	if len(l.said) < 8192 {
+		l.said = append(l.said, p...)
+		if oldName.Match(l.said) {
+			l.oldNames = true
+			l.said = oldName.ReplaceAll(l.said, nil)
+		}
+		l.said = l.said[:min(8192, len(l.said))]
 	}
 	return len(p), nil
 }
@@ -160,7 +173,7 @@ func unpack(ctx context.Context, tool string, args []string, source, outDir, pas
 		return apiError(errOperation, msgNoSpace)
 	case cause != nil:
 		return apiError(errCancelled, msgCancelled)
-	case runErr == nil:
+	case runErr == nil, log.oldNames && said == oldNameEnd:
 		return nil
 	case strings.Contains(strings.ToLower(said), "encrypt"):
 		return apiError(errUnsupported, msgArchiveLocked)
@@ -564,6 +577,12 @@ func (p tarPacker) add(info fs.FileInfo, name, link string) (io.Writer, error) {
 	}
 	// an archive goes to other people, and who made it is not their business
 	header.Uid, header.Gid, header.Uname, header.Gname = 0, 0, "", ""
+	// the newer form of a tar only holds names in UTF-8, GNU's takes any
+	if !utf8.ValidString(header.Name) || !utf8.ValidString(link) {
+		header.Format = tar.FormatGNU
+		header.ModTime = header.ModTime.Round(time.Second)
+		header.AccessTime, header.ChangeTime = time.Time{}, time.Time{}
+	}
 	return p.Writer, p.WriteHeader(header)
 }
 
