@@ -102,7 +102,7 @@ func walkSeen(t *testing.T, root string, workers int, skip func(string) bool) ma
 		seen[under(dir, string(name))] = kind
 		mu.Unlock()
 		return true
-	}, skip)
+	}, nil, skip)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestWalkFoldersGivesUpOnARootItCannotOpen(t *testing.T) {
 	if err := walkFolders(context.Background(), missing, 2, func(int, string, int, []byte, fs.FileMode) bool {
 		t.Fatal("nothing is under a folder that is not there")
 		return false
-	}, nil); err == nil {
+	}, nil, nil); err == nil {
 		t.Fatal("an error was wanted for a root that cannot be opened")
 	}
 }
@@ -158,7 +158,7 @@ func TestWalkFoldersKeepsOneSlashAtTheRoot(t *testing.T) {
 	err := walkFolders(context.Background(), "/", 1, func(_ int, dir string, _ int, name []byte, _ fs.FileMode) bool {
 		names = append(names, under(dir, string(name)))
 		return true
-	}, func(string) bool { return true })
+	}, nil, func(string) bool { return true })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +309,7 @@ func TestWalkFoldersEndsOnACancelFromEach(t *testing.T) {
 			cancel()
 		}
 		return true
-	}, nil)
+	}, nil, nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want cancelled", err)
 	}
@@ -377,7 +377,7 @@ func TestWalkFoldersReadsASlowDiskAlone(t *testing.T) {
 			now[disk]--
 			mu.Unlock()
 			return true
-		}, nil)
+		}, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -390,5 +390,230 @@ func TestWalkFoldersReadsASlowDiskAlone(t *testing.T) {
 		if want := map[string]int{root: 100, root + "/turns": 49, root + "/turns/d3": 1}[start]; seen != want {
 			t.Errorf("from %s: %d names, want %d", start, seen, want)
 		}
+	}
+}
+
+// openFDCount counts what the process holds open, so a test can say the walk
+// gave back every descriptor a list stood on.
+func openFDCount(t *testing.T) int {
+	t.Helper()
+	names, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		t.Skip("/proc/self/fd is not here")
+	}
+	return len(names)
+}
+
+// With someone to read them, a folder's regular files no longer come to each:
+// they go onto lists of at most fileBatchMax names that all the workers share,
+// read through the folder's own descriptor, which the last list done closes.
+func TestWalkSharesTheFilesOfAFolder(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want := 0
+	for _, part := range []struct {
+		dir  string
+		n, m int
+	}{{root, 200, 0}, {filepath.Join(root, "sub"), 40, 0}} {
+		for n := part.n; n > 0; n-- {
+			name := filepath.Join(part.dir, "f"+strconv.Itoa(n)+".txt")
+			if err := os.WriteFile(name, []byte("text"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			want++
+		}
+	}
+
+	before := openFDCount(t)
+	var mu sync.Mutex
+	longest, badFD, missed := 0, 0, 0
+	names := map[string]int{}
+	workers := map[int]bool{}
+	err := walkFolders(context.Background(), root, 4, func(_ int, _ string, _ int, _ []byte, kind fs.FileMode) bool {
+		if kind.IsRegular() {
+			mu.Lock()
+			missed++
+			mu.Unlock()
+		}
+		return true
+	}, func(_ context.Context, worker int, dir string, fd int, list []string) {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(list) == 0 {
+			t.Error("an empty list came back")
+		}
+		longest = max(longest, len(list))
+		workers[worker] = true
+		for _, name := range list {
+			names[under(dir, name)]++
+			var st unix.Stat_t
+			if unix.Fstatat(fd, name, &st, unix.AT_SYMLINK_NOFOLLOW) != nil {
+				badFD++
+			}
+		}
+		time.Sleep(time.Millisecond)
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missed > 0 {
+		t.Errorf("%d regular files came to each while lists waited", missed)
+	}
+	if len(names) != want {
+		t.Errorf("%d names on the lists, want %d", len(names), want)
+	}
+	for name, seen := range names {
+		if seen != 1 {
+			t.Errorf("%s was listed %d times", name, seen)
+		}
+	}
+	if longest > fileBatchMax {
+		t.Errorf("a list held %d names, at most %d are allowed", longest, fileBatchMax)
+	}
+	if badFD > 0 {
+		t.Errorf("%d names could not be opened through their folder", badFD)
+	}
+	if len(workers) < 2 {
+		t.Errorf("one worker read every list of %d names", want)
+	}
+	if after := openFDCount(t); after != before {
+		t.Errorf("%d descriptors open after the walk, it had %d before", after, before)
+	}
+}
+
+// A stop is felt at every file and not only at every folder: a worker asked to
+// leave in the middle of a list stops there, and the descriptors of the lists
+// nobody will read are given back.
+func TestWalkFeelsAStopAtEveryFile(t *testing.T) {
+	root := t.TempDir()
+	for n := range 500 {
+		if err := os.WriteFile(filepath.Join(root, "f"+strconv.Itoa(n)), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	before := openFDCount(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var asked atomic.Int64
+	err := walkFolders(ctx, root, 4, func(_ int, _ string, _ int, _ []byte, _ fs.FileMode) bool {
+		return true
+	}, func(ctx context.Context, _ int, _ string, _ int, list []string) {
+		for range list {
+			if asked.Add(1) == 3 {
+				cancel()
+			}
+			if ctx.Err() != nil {
+				return
+			}
+		}
+	}, nil)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want cancelled", err)
+	}
+	if got := asked.Load(); got > 3*fileBatchMax {
+		t.Errorf("%d names were gone through after the stop, want a few lists at most", got)
+	}
+	if after := openFDCount(t); after != before {
+		t.Errorf("%d descriptors open after the stop, it had %d before", after, before)
+	}
+}
+
+// The lists belong to the lane of their folder: a disk that turns lends its one
+// reader to a list of files, but never to a second reader beside a folder.
+func TestWalkListsShareASlowDiskAlone(t *testing.T) {
+	root := t.TempDir()
+	for _, part := range []string{"fast", "turns", "fast/share", "turns/chip"} {
+		if err := os.MkdirAll(filepath.Join(root, part), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for n := range 200 {
+		if err := os.WriteFile(filepath.Join(root, "turns", "t"+strconv.Itoa(n)+".txt"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for n := range 200 {
+		if err := os.WriteFile(filepath.Join(root, "fast", "f"+strconv.Itoa(n)+".txt"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	table := ""
+	for n, row := range []string{
+		"8:48 / " + root + " rw - ext4 /dev/sdd1 rw",
+		"8:16 / " + root + "/turns rw shared:1 - ext4 /dev/sdb1 rw",
+		"8:48 /chip " + root + "/turns/chip rw - ext4 /dev/sdd1 rw",
+		"0:77 / " + root + "/fast/share rw - fuse.sshfs me@host: rw",
+	} {
+		table += "3" + strconv.Itoa(n) + " 1 " + row + "\n"
+	}
+	oldTable, oldBlock, oldDisks := mountinfoPath, blockRoot, disks
+	t.Cleanup(func() { mountinfoPath, blockRoot, disks = oldTable, oldBlock, oldDisks })
+	mountinfoPath = filepath.Join(t.TempDir(), "mountinfo")
+	if err := os.WriteFile(mountinfoPath, []byte(table), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	blockRoot = slowTree(t)
+	disks = &spindles{slow: rotates}
+
+	hold := func(dir string) string {
+		switch {
+		case within(dir, root+"/turns/chip"):
+			return "open"
+		case within(dir, root+"/turns"):
+			return "turns"
+		case within(dir, root+"/fast/share"):
+			return "share"
+		}
+		return "open"
+	}
+	var mu sync.Mutex
+	now, most := map[string]int{}, map[string]int{}
+	var onTurns, onFast int
+	in := func(dir string) {
+		disk := hold(dir)
+		mu.Lock()
+		now[disk]++
+		most[disk] = max(most[disk], now[disk])
+		mu.Unlock()
+	}
+	out := func(dir string) {
+		mu.Lock()
+		now[hold(dir)]--
+		mu.Unlock()
+	}
+	err := walkFolders(context.Background(), root, 8, func(_ int, dir string, _ int, _ []byte, _ fs.FileMode) bool {
+		in(dir)
+		time.Sleep(2 * time.Millisecond)
+		out(dir)
+		return true
+	}, func(_ context.Context, _ int, dir string, _ int, names []string) {
+		in(dir)
+		time.Sleep(2 * time.Millisecond)
+		out(dir)
+		mu.Lock()
+		if hold(dir) == "turns" {
+			onTurns += len(names)
+		} else {
+			onFast += len(names)
+		}
+		mu.Unlock()
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if onTurns != 200 || onFast != 200 {
+		t.Errorf("%d names read on the disk that turns and %d on the fast one, want 200 each", onTurns, onFast)
+	}
+	if most["turns"] != 1 {
+		t.Errorf("%d readers on the disk that turns, want one", most["turns"])
+	}
+	if most["share"] > 1 {
+		t.Errorf("%d readers on the share, want one", most["share"])
+	}
+	if most["open"] < 2 {
+		t.Errorf("the fast disk was read by %d at once", most["open"])
 	}
 }

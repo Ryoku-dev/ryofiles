@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Finding words inside files is much faster.** Every text was read whole and turned into small letters before the words were looked for, and one reader went through a folder alone. Now a file is read only as far as it must be, and many readers share a folder. 30,000 texts that were read before took one second and now take 26 ms.
 - **Choosing everything in a big folder does not stop the window.** With 20,000 files Ctrl+A held it for more than a second, and again when one of the chosen files went. Choosing takes about a twentieth of a second now.
 - **A big folder opens with a shorter stop.** With 3,000 files the window stood still for about 62 ms as tiles and 85 in the details list, now for 35 and 49. With 20,000 files it was 251 and 253, now 141 and 151. The order and the signs of the files are worked out once, and the folder is drawn a frame later.
 - **Closing the find bar does not stop the window.** In a folder of 20,000 files the window stood still for up to a quarter of a second when you emptied the line or closed the bar, because the whole folder was laid out anew. It goes on within a frame or two now. The cards of the answer stay too: a new answer only says what each card stands for.

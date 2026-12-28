@@ -8,7 +8,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -24,9 +23,9 @@ const (
 	searchMaxResults      = 500
 	searchContentMaxBytes = 8 << 20
 	searchBinaryProbe     = 8192
-	// searchContentReaders is how many files may be read for their words at
-	// once: each holds up to the cap above in memory, so more than four would
-	// cost more than the wait ever saves.
+	// searchContentReaders is how many workers may hold a content buffer grown
+	// past a megabyte at once: each holds up to the cap above in memory, so
+	// more than four would cost more than the wait ever saves.
 	searchContentReaders = 4
 )
 
@@ -93,18 +92,8 @@ func searchFiles(ctx context.Context, req Request) (SearchResult, *APIError) {
 	}
 
 	lowerQuery := strings.ToLower(query)
-	needle := []byte(strings.ToLower(content))
 	needsInfo := req.MinSize > 0 || req.MaxSize > 0
 	needsInfo = needsInfo || req.ModifiedAfter > 0 || req.ModifiedBefore > 0 || content != ""
-
-	var contentRoot *os.Root
-	if content != "" {
-		contentRoot, err = os.OpenRoot(actualRoot)
-		if err != nil {
-			return SearchResult{}, apiError(errReadFailed, msgCouldNotOpenFolder)
-		}
-		defer contentRoot.Close()
-	}
 
 	// "What changed lately" means the newest, so a date search walks on past the
 	// limit and drops the oldest at the end. A search by name keeps what comes
@@ -115,8 +104,6 @@ func searchFiles(ctx context.Context, req Request) (SearchResult, *APIError) {
 		asked:     clean,
 		gap:       above(actualRoot),
 		query:     []byte(lowerQuery),
-		seek:      needle,
-		where:     contentRoot,
 		filter:    filterType,
 		hidden:    req.ShowHidden,
 		needsInfo: needsInfo,
@@ -126,10 +113,21 @@ func searchFiles(ctx context.Context, req Request) (SearchResult, *APIError) {
 	f.recent = f.newest && lowerQuery == "" && content == ""
 	workers := walkReaders()
 	f.slots = make([][]byte, workers)
+	if content != "" {
+		f.seek = newTextSearch(content)
+		f.reads = make([]*textReader, workers)
+		for i := range f.reads {
+			f.reads[i] = &textReader{big: f.free}
+		}
+	}
 	f.pace = newFound(ctx, f.list)
 	defer f.pace.stop()
 
-	if err := walkFolders(ctx, actualRoot, workers, f.look, f.skip); err != nil {
+	var files func(context.Context, int, string, int, []string)
+	if f.seek != nil {
+		files = f.contents
+	}
+	if err := walkFolders(ctx, actualRoot, workers, f.look, files, f.skip); err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return SearchResult{}, apiError(errCancelled, msgCancelled)
 		}
@@ -174,8 +172,8 @@ type finder struct {
 	asked     string
 	gap       string
 	query     []byte
-	seek      []byte
-	where     *os.Root
+	seek      *textSearch
+	reads     []*textReader
 	filter    string
 	hidden    bool
 	needsInfo bool
@@ -249,24 +247,11 @@ func (f *finder) look(worker int, dir string, fd int, name []byte, mode fs.FileM
 			return folder
 		}
 	}
-	if len(f.seek) > 0 {
-		if folder || kind == KindLink || st.Mode&unix.S_IFMT != unix.S_IFREG {
-			return folder
-		}
-		if st.Size > searchContentMaxBytes {
-			f.skipped.Add(1)
-			return false
-		}
-		f.free <- struct{}{}
-		defer func() { <-f.free }()
-		matched, passed := fileContainsText(f.where, rel, st.Size, f.seek)
-		if passed {
-			f.skipped.Add(1)
-			return false
-		}
-		if !matched {
-			return false
-		}
+	if f.seek != nil {
+		// the walk hands the regular files of a folder to f.contents in lists of
+		// their names, so what stands here is a folder, a link, or a thing no
+		// text lives in
+		return folder
 	}
 
 	seen, nsec := st.Mtim.Unix()
@@ -277,6 +262,70 @@ func (f *finder) look(worker int, dir string, fd int, name []byte, mode fs.FileM
 		Relative: rel,
 	}})
 	return folder
+}
+
+// contents goes through one list of the regular files of a folder, on the
+// worker's own number and its own buffer. The checks come in the cheap order of
+// look, and a stop is felt before every file, not only at every folder.
+func (f *finder) contents(ctx context.Context, worker int, dir string, fd int, names []string) {
+	read := f.reads[worker]
+	for _, name := range names {
+		if ctx.Err() != nil {
+			return
+		}
+		if name[0] == '.' && !f.hidden {
+			continue
+		}
+		if len(f.query) > 0 && !nameHolds(f.query, []byte(name), &f.slots[worker]) {
+			continue
+		}
+		kind := kindOfModeName(0, name)
+		if !searchTypeMatches(f.filter, kind) {
+			continue
+		}
+		rel := strings.TrimPrefix(under(dir, name), f.gap)
+		if best := f.worst.Load(); best != nil && walkOrder(rel, *best) > 0 {
+			continue
+		}
+		var st unix.Stat_t
+		if unix.Fstatat(fd, name, &st, unix.AT_SYMLINK_NOFOLLOW) != nil {
+			continue
+		}
+		if f.req.MinSize > 0 && st.Size < f.req.MinSize {
+			continue
+		}
+		if f.req.MaxSize > 0 && st.Size > f.req.MaxSize {
+			continue
+		}
+		seen, nsec := st.Mtim.Unix()
+		if f.req.ModifiedAfter > 0 && seen < f.req.ModifiedAfter {
+			continue
+		}
+		if f.req.ModifiedBefore > 0 && seen > f.req.ModifiedBefore {
+			continue
+		}
+		if st.Size > searchContentMaxBytes {
+			f.skipped.Add(1)
+			continue
+		}
+		matched, passed, wrong := read.hold(ctx, fd, name, f.seek)
+		if wrong {
+			continue
+		}
+		if passed {
+			f.skipped.Add(1)
+			continue
+		}
+		if !matched {
+			continue
+		}
+		f.keep(pick{rel: rel, nanos: seen*1e9 + int64(nsec), row: Entry{
+			Name:     name,
+			Path:     filepath.Join(f.asked, rel),
+			Kind:     kind,
+			Relative: rel,
+		}})
+	}
 }
 
 // skip is asked for every folder right before it is opened: once the answer is
@@ -510,39 +559,6 @@ func searchTypeMatches(filter string, kind Kind) bool {
 	}
 }
 
-// fileContainsText reads a regular file through an os.Root with O_NOFOLLOW so
-// a planted link or special file is refused instead of read. Binary files and
-// files over the content cap are not searched; a large file reports skipped.
-func fileContainsText(root *os.Root, rel string, size int64, needle []byte) (matched, skipped bool) {
-	if root == nil {
-		return false, false
-	}
-	if size > searchContentMaxBytes {
-		return false, true
-	}
-	file, err := root.OpenFile(filepath.FromSlash(rel),
-		os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return false, false
-	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return false, false
-	}
-	data, err := io.ReadAll(io.LimitReader(file, searchContentMaxBytes+1))
-	if err != nil {
-		return false, false
-	}
-	if int64(len(data)) > searchContentMaxBytes {
-		return false, true
-	}
-	probe := len(data)
-	if probe > searchBinaryProbe {
-		probe = searchBinaryProbe
-	}
-	if bytes.IndexByte(data[:probe], 0) >= 0 {
-		return false, false
-	}
-	return bytes.Contains(bytes.ToLower(data), needle), false
-}
+// The search no longer reads a file whole and lowers it whole: textSearch and
+// textReader in contents.go do the work, and the tests keep a copy of the old
+// way beside them.

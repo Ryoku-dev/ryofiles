@@ -280,6 +280,16 @@ the format stays familiar and auditable.
 
 ## Change log
 
+### 2026-12-28, a search in contents reads only what it needs
+
+Contents are searched through the folder's pinned descriptor with `O_NOFOLLOW`, and
+nothing that is not a regular file is read, as before. The size cap, the zero-byte
+probe and the `contentSkipped` counts are unchanged; a buffer over a megabyte is
+limited to four at a time, so all workers together stay under sixty megabytes. The
+shared lists of a folder's files hold its descriptor by their count and the last
+one closes it. Proof: `go test -count=1 ./backend`, with `TestSearchAnswersAsBefore`,
+`TestTextReaderCrossesItsBuffers` and the `FuzzTextSearch` seeds, and `-race` on Search and Walk.
+
 ### 2026-12-28, a drive is known by more than its /dev name
 
 `mountDevice`, `unmountDevice` and `ejectDevice` went by the `/dev` name alone. The

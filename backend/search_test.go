@@ -4,9 +4,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"math/rand"
 	"os"
@@ -537,7 +539,7 @@ func oldSearch(ctx context.Context, req Request) (SearchResult, *APIError) {
 				result.ContentSkipped++
 				return nil
 			}
-			matched, skipped := fileContainsText(contentRoot, rel, info.Size(), needle)
+			matched, skipped := oldContains(contentRoot, rel, info.Size(), needle)
 			if skipped {
 				result.ContentSkipped++
 				return nil
@@ -908,4 +910,41 @@ func TestSearchHeapKeepsTheBest(t *testing.T) {
 	if !reflect.DeepEqual(kept, newest[:searchMaxResults]) {
 		t.Errorf("the date answer is not the %d newest of %d", searchMaxResults, len(times))
 	}
+}
+
+// oldContains is the way the search read a file before it had its own buffers:
+// the whole of it at once, lowered whole too. The reference search keeps it so
+// TestSearchAnswersAsBefore compares against the old answer, not the new one.
+func oldContains(root *os.Root, rel string, size int64, needle []byte) (matched, skipped bool) {
+	if root == nil {
+		return false, false
+	}
+	if size > searchContentMaxBytes {
+		return false, true
+	}
+	file, err := root.OpenFile(filepath.FromSlash(rel),
+		os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return false, false
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return false, false
+	}
+	data, err := io.ReadAll(io.LimitReader(file, searchContentMaxBytes+1))
+	if err != nil {
+		return false, false
+	}
+	if int64(len(data)) > searchContentMaxBytes {
+		return false, true
+	}
+	probe := len(data)
+	if probe > searchBinaryProbe {
+		probe = searchBinaryProbe
+	}
+	if bytes.IndexByte(data[:probe], 0) >= 0 {
+		return false, false
+	}
+	return bytes.Contains(bytes.ToLower(data), needle), false
 }
