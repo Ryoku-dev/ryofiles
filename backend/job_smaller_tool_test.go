@@ -101,6 +101,31 @@ func TestSmallerJobTellsItsPercent(t *testing.T) {
 	}
 }
 
+// The person reads the name of a file in a note, short enough that the other notes
+// stay; the model reads the whole place. A cleaned place is never for a person.
+func TestSmallerNotesNameFilesForTheirReader(t *testing.T) {
+	b := smallerBox(t)
+	folder := "d/" + strings.Repeat("A long name of a holiday/", 8) + "in the mountains"
+	long := strings.Repeat("n", 200) + ".zip"
+	b.write(folder + "/" + long)
+	putFile(t, b.path(folder+"/big.jpg"), jpegBytes(t, noise(800, 600, 255), 1))
+	if err := os.Truncate(b.path(folder+"/"+long), 3_000_000); err != nil {
+		t.Fatal(err)
+	}
+	b.write("open/x.txt")
+	answer, err := b.tool("files_smaller", "open", nil, map[string]any{"folder": b.path(folder), "files": []string{"big.jpg", long}, "to_mb": 0.3, "together": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	note := planView(answer.Plan)["note"].(string)
+	if strings.Contains(note, "/") || !strings.Contains(note, "Not everything fits: nnn") || !strings.Contains(note, "nnn.zip is not counted") || !strings.Contains(note, "not in the folder you have open") {
+		t.Errorf("the person reads %q", note)
+	}
+	if want := "Not everything fits: ~/" + folder + "/" + long + " is not counted"; !strings.Contains(answer.Text, want) {
+		t.Errorf("the model reads:\n%s", answer.Text)
+	}
+}
+
 func TestSmallerJobSharesOneLimit(t *testing.T) {
 	b := smallerBox(t)
 	putFile(t, b.path("d/big.jpg"), jpegBytes(t, noise(800, 600, 255), 1))

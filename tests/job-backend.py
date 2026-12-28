@@ -113,7 +113,9 @@ for line in sys.stdin.buffer:
         continue
     with open(os.path.join(here, "asked"), "ab") as log:
         log.write(line)
-    if cmd == "jobAsk":
+    if cmd == "jobAsk" and [os.path.basename(path) for path in request.get("paths", [])] == ["report.pdf"]:
+        reply(request, {"status": "missing", "said": "Ask is not here"})
+    elif cmd == "jobAsk":
         reply(request, {"status": "open", "said": ""})
         say(b'{"id":0,"event":"job","job":"ASKED","state":"planned"}\n')
     elif cmd == "jobCrash":  # the yes came while there was no backend

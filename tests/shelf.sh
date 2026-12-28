@@ -4,7 +4,9 @@
 
 # Collect files from two folders on the shelf, put them down in a third, and
 # take single ones off again.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
@@ -16,6 +18,7 @@ for name in A/a A/one A/stays B/b; do printf '%s\n' "$name" > "$at/$name.txt"; d
 
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Shelf.qml; } > "$scratch/quickshell/shell.qml"
+cp tests/Case.qml "$scratch/quickshell/"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 
 env -i PATH="$PATH" HOME="$at" LANG=C.UTF-8 \

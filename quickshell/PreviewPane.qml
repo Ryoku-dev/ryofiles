@@ -109,7 +109,7 @@ Item {
                     ? pane.folderSize.size : pane.stat.size;
                 out.push({ label: "Size", value: Files.formatSize(size), kind: "mono" });
             }
-            const when = Files.when(pane.stat.modified, new Date());
+            const when = Files.when(pane.stat.modified, new Date(), TimeFormat.format);
             out.push({ label: "Modified", value: I18n.tr(when.day) + (when.time ? ", " + when.time : ""), kind: "mono" });
             if (folder && pane.folderSize && !pane.folderSize.error) {
                 const files = pane.folderSize.files, inner = pane.folderSize.folders;
@@ -466,7 +466,7 @@ Item {
                         id: fresh
                         required property var modelData
                         required property int index
-                        readonly property var when: Files.when(modelData.modified, new Date())
+                        readonly property var when: Files.when(modelData.modified, new Date(), TimeFormat.format)
                         width: latest.width
                         height: 34
                         hoverEnabled: true

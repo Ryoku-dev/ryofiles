@@ -5,7 +5,9 @@
 # Big copies are paused by their button and by the keys: the folder stops
 # growing, other work goes on, it ends whole, and a stop of a paused one leaves
 # nothing behind.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
@@ -28,6 +30,7 @@ mkdir -p "$at"/D{1,2,3,4,5,6,7}
 
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Pause.qml; } > "$scratch/quickshell/shell.qml"
+cp tests/Case.qml "$scratch/quickshell/"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 
 env -i PATH="$PATH" HOME="$at" LANG=C.UTF-8 \

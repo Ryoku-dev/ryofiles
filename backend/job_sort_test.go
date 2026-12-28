@@ -189,3 +189,115 @@ func TestSortGroupsWin(t *testing.T) {
 		t.Fatalf("%v %+v", err, answer.Plan)
 	}
 }
+
+// A group that names files takes those and no other. What keeps the same name and
+// stays is told, so that the model can ask for it.
+func TestSortNamedFilesOnly(t *testing.T) {
+	names := []string{"d/a.jpg", "d/a.xmp", "d/a.jpg.pp3", "d/b.jpg", "d/b.xmp", "d/c.txt"}
+	groups := func(more map[string]any, list ...map[string]any) map[string]any {
+		args := map[string]any{"groups": list}
+		for k, v := range more {
+			args[k] = v
+		}
+		return args
+	}
+	a := map[string]any{"folder": "Best", "files": []string{"a.jpg"}}
+	for _, c := range []struct {
+		name   string
+		args   map[string]any
+		chosen []string
+		want   []string
+		stays  []string
+	}{
+		{"one named", groups(nil, a), nil, []string{"d/a.jpg>d/Best/a.jpg", "new d/Best"}, []string{"a.jpg.pp3", "a.xmp"}},
+		{"two of three named", groups(nil, map[string]any{"folder": "Best", "files": []string{"a.jpg", "a.xmp"}}), nil,
+			[]string{"d/a.jpg>d/Best/a.jpg", "d/a.xmp>d/Best/a.xmp", "new d/Best"}, []string{"a.jpg.pp3"}},
+		{"the side file named", groups(nil, map[string]any{"folder": "Notes", "files": []string{"b.xmp"}}), nil,
+			[]string{"d/b.xmp>d/Notes/b.xmp", "new d/Notes"}, []string{"b.jpg"}},
+		{"the others go to rest", groups(map[string]any{"rest": "Other"}, a), nil,
+			[]string{"d/a.jpg.pp3>d/Other/a.jpg.pp3", "d/a.jpg>d/Best/a.jpg", "d/a.xmp>d/Other/a.xmp", "d/b.jpg>d/Other/b.jpg", "d/b.xmp>d/Other/b.xmp",
+				"d/c.txt>d/Other/c.txt", "new d/Best", "new d/Other"}, nil},
+		{"a pattern beside it", groups(nil, a, map[string]any{"folder": "Notes", "match": []string{"*.xmp"}}), nil,
+			[]string{"d/a.jpg.pp3>d/Notes/a.jpg.pp3", "d/a.jpg>d/Best/a.jpg", "d/a.xmp>d/Notes/a.xmp", "d/b.jpg>d/Notes/b.jpg", "d/b.xmp>d/Notes/b.xmp", "new d/Best", "new d/Notes"}, nil},
+		{"named for the whole sort", map[string]any{"by": "kind", "files": []string{"a.jpg", "c.txt"}}, nil,
+			[]string{"d/a.jpg>d/Pictures/a.jpg", "d/c.txt>d/Documents/c.txt", "new d/Documents", "new d/Pictures"}, []string{"a.jpg.pp3", "a.link", "a.xmp"}},
+		{"chosen in the window", map[string]any{"by": "kind"}, []string{"d/b.jpg"}, []string{"d/b.jpg>d/Pictures/b.jpg", "new d/Pictures"}, []string{"b.xmp"}},
+		{"what does not move leaves nothing behind", groups(nil, map[string]any{"folder": "Best", "files": []string{"c.txt"}}), nil,
+			[]string{"d/c.txt>d/Best/c.txt", "new d/Best"}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := newJobBox(t)
+			b.write(names...)
+			b.write("d/a/in.txt", "d/b/in.txt") // folders of these names are no files that belong to them
+			if err := os.Symlink("c.txt", b.path("d/a.link")); err != nil {
+				t.Fatal(err)
+			}
+			answer, err := b.tool("files_sort", "d", c.chosen, c.args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := b.planned(answer.Plan); !slices.Equal(got, c.want) {
+				t.Fatalf("got %q", got)
+			}
+			var stays []string
+			for name, why := range b.left(answer.Plan) {
+				if why == whyNamesake {
+					stays = append(stays, name)
+				}
+			}
+			slices.Sort(stays)
+			if why := b.left(answer.Plan)["a.link"]; len(c.args) == 1 && c.chosen == nil && why != whyShortcut {
+				t.Errorf("the shortcut stays because it %q", why)
+			}
+			if !slices.Equal(stays, c.stays) {
+				t.Errorf("stays by name %q, want %q", stays, c.stays)
+			}
+			said := planText(answer.Plan, jobHere{Folder: b.path("d")})
+			if strings.Contains(said, whyNamesake) != (len(c.stays) > 0) || len(c.stays) > 0 && !strings.Contains(said, c.stays[0]) {
+				t.Errorf("the model reads:\n%s", said)
+			}
+			b.whole(answer.Plan)
+		})
+	}
+}
+
+// A sort by kind, month or pattern keeps side files with their photo or film, and
+// says which ones come along only for that.
+func TestSortSaysWhatGoesAlong(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		files []string
+		args  map[string]any
+		note  string // "" is none
+	}{
+		{"kind", []string{"d/a.jpg", "d/a.xmp", "d/b.jpg"}, map[string]any{"by": "kind"}, "1 file goes along with another of the same name: a.xmp"},
+		{"kind, both pictures", []string{"d/a.jpg", "d/a.dng"}, map[string]any{"by": "kind"}, ""},
+		{"kind, many", []string{"d/a.jpg", "d/a.xmp", "d/b.mp4", "d/b.srt", "d/c.jpg", "d/c.xmp", "d/e.jpg", "d/e.xmp"}, map[string]any{"by": "kind"},
+			"4 files go along with others of the same name: a.xmp, b.srt, c.xmp, ..."},
+		{"pattern", []string{"d/sea.jpg", "d/sea.xmp", "d/hill.jpg"}, map[string]any{"groups": []map[string]any{{"folder": "Sea", "match": []string{"sea*.jpg"}}}},
+			"1 file goes along with another of the same name: sea.xmp"},
+		{"pattern takes both", []string{"d/sea.jpg", "d/sea.xmp"}, map[string]any{"groups": []map[string]any{{"folder": "Sea", "match": []string{"sea"}}}}, ""},
+		{"same month", []string{"d/a.jpg", "d/a.xmp"}, map[string]any{"by": "month"}, ""},
+		{"another month", []string{"d/IMG_20230505_101010.jpg", "d/IMG_20230505_101010.txt"}, map[string]any{"by": "month"},
+			"1 file goes along with another of the same name: IMG_20230505_101010.txt"},
+		{"named", []string{"d/a.jpg", "d/a.xmp"}, map[string]any{"groups": []map[string]any{{"folder": "Best", "files": []string{"a.jpg", "a.xmp"}}}}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := newJobBox(t)
+			b.write(c.files...)
+			answer, err := b.tool("files_sort", "d", nil, c.args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			note, _ := planView(answer.Plan)["note"].(string)
+			if c.note == "" && strings.Contains(note, "along") || !strings.Contains(note, c.note) {
+				t.Errorf("the person reads %q", note)
+			}
+			said := planText(answer.Plan, jobHere{Folder: b.path("d")})
+			if strings.Contains(said, "\x00") || strings.Contains(said, "along") != (c.note != "") || c.note != "" && !strings.Contains(said, "~/d/") {
+				t.Errorf("the model reads:\n%s", said)
+			}
+			b.whole(answer.Plan)
+		})
+	}
+}

@@ -4,7 +4,9 @@
 
 # What fills a folder: the map and the lists agree with the disk, lead into
 # folders and to files, and keep up when something goes to the Trash and back.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
@@ -22,6 +24,7 @@ touch -d '2026-05-01 12:00' "$at/A/Films/film.mkv"
 
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Space.qml; } > "$scratch/quickshell/shell.qml"
+cp tests/Case.qml "$scratch/quickshell/"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 
 env -i PATH="$PATH" HOME="$at" LANG=C.UTF-8 \

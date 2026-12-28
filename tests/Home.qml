@@ -18,7 +18,7 @@ ShellRoot {
             anchors.fill: parent
         }
 
-        TestCase {
+        Case {
             when: main.usingBackend && main.files.length > 0
 
             function at(path) {
@@ -68,6 +68,15 @@ ShellRoot {
                 compare(home.kept.map(place => place.name), ["Pictures", "Documents"]);
                 wait(Backend.restallWait + 500);
                 compare(home.kept.map(place => place.name), ["Pictures", "Documents"]);
+                // nor whether there is a Downloads to look into (there is none here,
+                // so the answer before is made to say there was one)
+                home.unseen = false;
+                home.refresh();
+                for (const id of Object.keys(Backend._pending).filter(id => Backend._pending[id].kind === "overview"))
+                    Backend._dispatch(JSON.stringify({ id: Number(id), ok: false, code: "cancelled", error: "cancelled" }));
+                compare(home.unseen, false);
+                wait(Backend.restallWait + 500);
+                compare(home.unseen, true);
                 tryCompare(home, "risen", 1);
                 wait(300);
                 verify(covered(main, []).length > 8);

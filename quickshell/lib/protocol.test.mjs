@@ -28,7 +28,7 @@ check("a new command raises the number", () => {
         if (kind !== "operation") assert.ok(code.includes('"' + kind + '"'), kind + " is known to the backend");
     const handled = go("handler.go").match(/case ("\w+"(?:, "\w+")*|commandThumbnail)/g).join();
     // Changed on purpose? Raise apiVersion on both sides, then write the new pair here.
-    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "7 c15f40b1b05c");
+    assert.equal(apiVersion + " " + createHash("sha256").update(handled).digest("hex").slice(0, 12), "8 0a9dfc494d44");
 });
 
 check("validates the ask button's answers and a plan to draw", () => {
@@ -91,6 +91,8 @@ check("validates entries", () => {
     assert.equal(list.entries[1].kind, "link");
     assert.equal(list.entries[1].linkKind, "dir");
     assert.equal(list.entries[0].modified, undefined);
+    assert.equal(list.stamp, "");
+    assert.equal(validateListResult({ path: "/", entries: [], stamp: "17" }).stamp, "17");
     // a listing with dates has one for every file, 0 where none could be read
     const dated = validateListResult({ path: "/", dated: true, entries: [{ name: "a", path: "/a", kind: "text", modified: 1700000000 }, { name: "b", path: "/b", kind: "text" }] });
     assert.deepEqual(dated.entries.map(entry => entry.modified), [1700000000, 0]);
@@ -200,6 +202,12 @@ check("validates the start path", () => {
     assert.deepEqual(validateStartPathResult({ path: "/home/clem/Documents" }), {
         path: "/home/clem/Documents"
     });
+    // with the names this person's folders have, from a backend that knows them
+    const folders = { Desktop: "/h/Escritorio", Documents: "/h/Documentos", Downloads: "/h/Descargas", Music: "/h/M", Pictures: "/mnt/P", Videos: "/h/V" };
+    assert.deepEqual(validateStartPathResult({ path: "/h", folders: { ...folders, Other: "/x" } }), { path: "/h", folders, wallpaper: false });
+    assert.equal(validateStartPathResult({ path: "/h", folders, wallpaper: true }).wallpaper, true);
+    for (const bad of [null, 3, {}, { ...folders, Music: "M" }, { ...folders, Videos: undefined }])
+        assert.deepEqual(validateStartPathResult({ path: "/h", folders: bad }), { path: "/h" });
     assert.equal(validateStartPathResult({ path: "" }), null);
     assert.equal(validateStartPathResult(null), null);
     assert.equal(validateStartPathResult({}), null);
@@ -341,6 +349,8 @@ check("validates shapes and an overview", () => {
         assert.equal(validateShapesResult(bad), null);
     const good = { path: "/a", total: 10, free: 4, newest: [{ path: "/a/1", kind: "dir", modified: 7 }], old: { count: 1, size: 5, largest: Array(9).fill({ path: "/a/1", kind: "image", size: 4 }) } };
     assert.equal(validateOverviewResult(good).old.largest.length, 8);
+    // an older backend does not say whether there was a folder to look into
+    assert.deepEqual([undefined, true, false].map(looked => validateOverviewResult({ ...good, looked }).looked), [true, true, false]);
     for (const bad of [null, {}, { ...good, free: "4" }, { ...good, old: null }, { ...good, newest: undefined }, { ...good, newest: [{ path: "/a/1", kind: "dir" }] }, { ...good, old: { count: 1, size: 5, largest: [{ path: "b", kind: "file", size: 1 }] } }])
         assert.equal(validateOverviewResult(bad), null);
 });

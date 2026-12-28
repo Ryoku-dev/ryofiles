@@ -5,7 +5,9 @@
 # A recipe is built with the keyboard, shown before it runs, run on real
 # pictures, and taken back by one Undo. A step that fails stops it and says
 # which; a kept recipe with a step nobody understands still opens.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
@@ -25,6 +27,7 @@ printf 'others\n' > "$at/Q/notes.txt"
 
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Recipe.qml; } > "$scratch/quickshell/shell.qml"
+cp tests/Case.qml "$scratch/quickshell/"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 
 env -i PATH="$PATH" HOME="$at" LANG=C.UTF-8 \

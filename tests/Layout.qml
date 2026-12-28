@@ -17,7 +17,7 @@ ShellRoot {
             anchors.fill: parent
         }
 
-        TestCase {
+        Case {
             when: main.usingBackend && main.files.length > 0
 
             property var stage
@@ -82,7 +82,7 @@ ShellRoot {
                 for (let i = 0; i < cells.length; i++) {
                     const cell = cells[i], next = cells[i + 1], tile = board.itemAtIndex(i);
                     verify(cell.x >= 0 && cell.x + cell.w <= board.width + 0.5, label + ": tile " + i + " leaves the sheet");
-                    if (tile) verify(Math.abs(tile.x - cell.x) < 1 && Math.abs(tile.width - cell.w) < 1, label + ": tile " + i + " is not in its place");
+                    if (tile) tryVerify(() => Math.abs(tile.x - cell.x) < 1 && Math.abs(tile.width - cell.w) < 1, 5000, label + ": tile " + i + " is not in its place");
                     if (next) verify(next.y >= cell.y + cell.h - 0.5 || next.x >= cell.x + cell.w - 0.5, label + ": tile " + i + " overlaps the next");
                 }
             }

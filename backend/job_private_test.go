@@ -455,7 +455,8 @@ func TestNamesThatBeginWithTheAccount(t *testing.T) {
 			}
 			for _, said := range []string{told, clean(told), clean(path)} {
 				for _, dir := range []string{b.home, folder, folders[0]} {
-					if got, err := (jobHere{}).jobFile(dir, said); got != path {
+					got, err := (jobHere{}).jobFile(dir, said)
+					if got != path {
 						t.Errorf("%q of %q leads to %q, %v", said, path, got, err)
 					}
 				}
@@ -476,6 +477,21 @@ func TestNamesThatBeginWithTheAccount(t *testing.T) {
 			if got, err := (jobHere{}).jobFile("", placeName(path)); got != path && !strings.HasPrefix(path, b.home) || got != path && got != "" {
 				t.Errorf("%q of %q leads to %q, %v", placeName(path), path, got, err)
 			}
+		}
+		// the account's own is gone: what is left only looks like it, and is not taken
+		if err := os.Remove(filepath.Join(folder, more[0])); err != nil {
+			t.Fatal(err)
+		}
+		own, twin := clean(filepath.Join(folder, more[0])), filepath.Join(folder, more[2])
+		for range 2 {
+			got, err := (jobHere{}).jobFile("", own)
+			if got != "" || err == nil || !strings.Contains(err.Error(), "there is no file called") || isThere(twin) != strings.Contains(err.Error(), "/./~ CV.pdf\" is another file") {
+				t.Errorf("%q, which is gone, leads to %q, %v", own, got, err)
+			}
+			if got, err := (jobHere{}).jobFile("", placeName(twin)); isThere(twin) && got != twin {
+				t.Errorf("%q leads to %q, %v", placeName(twin), got, err)
+			}
+			_ = os.Remove(twin)
 		}
 	}
 }
@@ -727,6 +743,36 @@ func TestAWayBeginsInTheOpenFolder(t *testing.T) {
 	}
 }
 
+// "." is the folder itself. As a file it would take everything the person has open,
+// so it is one of no folder, in every tool that changes something.
+func TestADotIsNoFile(t *testing.T) {
+	b := newJobBox(t)
+	b.write("Trip/a.jpg", "Trip/...", "Trip/Sub/b.jpg", "Other/c.jpg")
+	asks := map[string]string{
+		"files_trash":   `"files":[%q]`,
+		"files_smaller": `"to_mb":1,"files":[%q]`,
+		"files_sort":    `"groups":[{"folder":"G","files":[%q]}]`,
+		"files_rename":  `"names":[{"file":%q,"name":"x"}]`,
+	}
+	here := jobHere{Folder: b.path("Trip")}
+	for _, name := range []string{"", ".", "./", "./.", ".//", ".//./", "..", "../", "./..", "Sub/.."} {
+		for tool, args := range asks {
+			for _, folder := range []string{"", `"folder":"~/Trip",`, `"folder":"~/Other",`, `"folder":".",`} {
+				call := "{" + folder + fmt.Sprintf(args, name) + "}"
+				answer, err := runTool(t.Context(), here, tool, json.RawMessage(call))
+				if err == nil || !strings.Contains(err.Error(), "there is no file called") || strings.Contains(err.Error(), "another file") {
+					t.Errorf("%s %s: %v, %v", tool, call, answer, err)
+				}
+			}
+		}
+	}
+	for name, want := range map[string]string{"...": "Trip/...", "./...": "Trip/...", "Sub": "Trip/Sub", "./Sub/": "Trip/Sub"} {
+		if path, err := here.jobFile(here.Folder, name); path != b.path(want) {
+			t.Errorf("%q is %q, %v", name, path, err)
+		}
+	}
+}
+
 // A name that nobody told and that fits two places is refused, and the answer
 // has a name for each that is taken.
 func TestNameForTwoPlacesIsRefused(t *testing.T) {
@@ -906,5 +952,138 @@ func TestDocumentsQuestionIsWhole(t *testing.T) {
 		if !strings.Contains(note, want+".") {
 			t.Errorf("%q is not in %q", want, note)
 		}
+	}
+}
+
+// Where a name is wanted a model may send the whole place, as it was told names.
+// It counts when the way leads to the folder that is meant, and is refused with a
+// word on what to send when it leads elsewhere.
+func TestAWholePlaceWhereANameIsWanted(t *testing.T) {
+	const files = "Trip/a.jpg Trip/a.jpg.bak Trip/b.txt Trip/Sub/c.jpg Other/d.jpg Trip/xa.jpg"
+	b := newJobBox(t)
+	b.write(strings.Fields(files)...)
+	if err := os.Symlink("Trip", b.path("Way")); err != nil {
+		t.Fatal(err)
+	}
+	rename := func(file, name string) map[string]any {
+		return map[string]any{"names": []map[string]any{{"file": file, "name": name}}}
+	}
+	group := func(g map[string]any) map[string]any { return map[string]any{"groups": []map[string]any{g}} }
+	jpg := []string{"*.jpg"}
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+		want string // the plan, or what the refusal says after "!"
+	}{
+		{"files_rename", rename("~/Trip/a.jpg", "~/Trip/sea.jpg"), "Trip/a.jpg>Trip/sea.jpg"},
+		{"files_rename", rename("a.jpg", b.path("Trip/sea.jpg")), "Trip/a.jpg>Trip/sea.jpg"},
+		{"files_rename", rename("a.jpg", "./sea.jpg"), "Trip/a.jpg>Trip/sea.jpg"},
+		{"files_rename", rename("a.jpg", "~/Way/sea.jpg"), "Trip/a.jpg>Trip/sea.jpg"},
+		{"files_rename", rename("a.jpg", "~/Trip/sea"), "Trip/a.jpg>Trip/sea.jpg"},
+		{"files_rename", rename("~/Trip/Sub/c.jpg", "~/Trip/Sub/sea.jpg"), "Trip/Sub/c.jpg>Trip/Sub/sea.jpg"},
+		{"files_rename", rename("~/Trip/Sub/c.jpg", "~/Trip/sea.jpg"), `!send only the new name, "sea.jpg". To move the file, use files_sort`},
+		{"files_rename", rename("a.jpg", "~/Trip/Old/sea.jpg"), `!send only the new name, "sea.jpg". To move the file, use files_sort`},
+		{"files_rename", rename("a.jpg", "~/Trip/Sub/../sea.jpg"), "!send only the new name"},
+		{"files_rename", rename("a.jpg", "/sea.jpg"), "!send only the new name"},
+		{"files_rename", rename("a.jpg", "~/Trip/"), "!cannot be the name"},
+		{"files_rename", rename("a.jpg", "~/Trip/.sea.jpg"), "!would hide it"},
+		{"files_rename", rename("a.jpg", "Sub/sea.jpg"), "!a name cannot hold /"},
+		{"files_rename", rename("a.jpg", "AC/DC.jpg"), "!a name cannot hold /"},
+		{"files_rename", map[string]any{"files": []string{"a.jpg"}, "pattern": "~/Trip/sea {n}"}, "Trip/a.jpg>Trip/sea 1.jpg"},
+		{"files_rename", map[string]any{"files": []string{"~/Trip/Sub/c.jpg"}, "pattern": "~/Trip/Sub/sea"}, "Trip/Sub/c.jpg>Trip/Sub/sea.jpg"},
+		{"files_rename", map[string]any{"files": []string{"a.jpg", "~/Trip/Sub/c.jpg"}, "pattern": "~/Trip/sea {n}"}, `!send only the new name, "sea {n}"`},
+		{"files_rename", map[string]any{"files": []string{"a.jpg"}, "pattern": "~/Other/sea"}, `!send only the new name, "sea"`},
+		{"files_rename", map[string]any{"files": []string{"a.jpg"}, "pattern": "~/Trip/"}, "!send only the new name"},
+		{"files_rename", map[string]any{"files": []string{"a.jpg"}, "pattern": "{year}/{n}"}, "!a name cannot hold /"},
+		{"files_rename", map[string]any{"find": "~/Trip/a", "replace": "b"}, "!send only the part of the name to change"},
+		{"files_rename", map[string]any{"find": "a", "replace": "~/Trip/b"}, "!send only the part of the name to change"},
+		{"files_rename", map[string]any{"find": "~/Trip/a", "replace": "b", "regex": true}, "!send only the part of the name to change"},
+		{"files_rename", map[string]any{"files": []string{"a.jpg"}, "find": "^a|/$", "replace": "b", "regex": true}, "Trip/a.jpg>Trip/b.jpg"},
+
+		{"files_sort", group(map[string]any{"folder": "~/Trip/Photos", "files": []string{"a.jpg"}}), "Trip/a.jpg>Trip/Photos/a.jpg new Trip/Photos"},
+		{"files_sort", group(map[string]any{"folder": "~/Trip/Photos/", "files": []string{"a.jpg"}}), "Trip/a.jpg>Trip/Photos/a.jpg new Trip/Photos"},
+		{"files_sort", group(map[string]any{"folder": "~/Trip/Sub", "files": []string{"a.jpg"}}), "Trip/a.jpg>Trip/Sub/a.jpg"},
+		{"files_sort", group(map[string]any{"folder": "~/Pictures/Photos", "files": []string{"a.jpg"}}), `!"~/Pictures/Photos" is not in "~/Trip", and sorting stays inside it. Send only the name of a folder there`},
+		{"files_sort", group(map[string]any{"folder": "~/Trip", "files": []string{"a.jpg"}}), "!sorting stays inside it"},
+		{"files_sort", group(map[string]any{"folder": "~/Trip/Sub/Deep", "files": []string{"a.jpg"}}), "!sorting stays inside it"},
+		{"files_sort", group(map[string]any{"folder": "Sub/Deep", "files": []string{"a.jpg"}}), "!cannot be the name of a folder"},
+		{"files_sort", group(map[string]any{"folder": "~/Trip/.x", "files": []string{"a.jpg"}}), "!cannot be the name of a folder"},
+		{"files_sort", map[string]any{"by": "kind", "files": []string{"a.jpg.bak"}, "rest": "~/Trip/Rest"}, "Trip/a.jpg.bak>Trip/Rest/a.jpg.bak new Trip/Rest"},
+		{"files_sort", map[string]any{"by": "kind", "files": []string{"a.jpg.bak"}, "rest": "~/Rest"}, "!sorting stays inside it"},
+
+		{"files_sort", group(map[string]any{"folder": "P", "match": []string{"~/Trip/*.jpg"}}), "Trip/a.jpg>Trip/P/a.jpg Trip/xa.jpg>Trip/P/xa.jpg new Trip/P"},
+		// a whole place without a pattern is that one file, not every name that holds it
+		{"files_sort", group(map[string]any{"folder": "P", "match": []string{"~/Trip/a.jpg"}}), "Trip/a.jpg>Trip/P/a.jpg new Trip/P"},
+		{"files_sort", group(map[string]any{"folder": "P", "match": []string{"~/Trip/a.jpg"}, "kinds": []string{"picture"}}), "Trip/a.jpg>Trip/P/a.jpg new Trip/P"},
+		{"files_sort", group(map[string]any{"folder": "P", "match": []string{"~/Trip/gone.jpg"}}), "!there is no file called"},
+		{"files_sort", group(map[string]any{"folder": "P", "match": []string{"~/Other/*.jpg"}}), `!"~/Other/*.jpg" is not in "~/Trip"`},
+		{"files_sort", group(map[string]any{"folder": "P", "match": []string{"Sub/*.jpg"}}), "!send only a name or a pattern like *.jpg"},
+		{"files_sort", group(map[string]any{"folder": "P", "match": jpg}), "Trip/a.jpg>Trip/P/a.jpg Trip/xa.jpg>Trip/P/xa.jpg new Trip/P"},
+	} {
+		said, _ := json.Marshal(c.args)
+		answer, err := b.tool(c.tool, "Trip", nil, c.args)
+		if say, refused := strings.CutPrefix(c.want, "!"); refused {
+			if err == nil || !strings.Contains(err.Error(), say) {
+				t.Errorf("%s: %v, want %q", said, err, say)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", said, err)
+			continue
+		}
+		if got := strings.Join(b.planned(answer.Plan), " "); got != c.want {
+			t.Errorf("%s: %s", said, got)
+		}
+	}
+}
+
+// Office leaves "~$Report.docx" beside an open document. The model names it as the
+// person sees it; only beside a file that has the account's name there it is refused.
+func TestOfficeLockFilesGoByTheirName(t *testing.T) {
+	b := newJobBox(t)
+	own := accountNames()[0]
+	b.write("Trip/~$Report.docx", "Trip/Report.docx", "Trip/~$both.docx", "Trip/"+own+"$both.docx", "Other/~$gone.docx")
+	here := jobHere{Folder: b.path("Trip")}
+	for _, name := range []string{"~$Report.docx", "~/Trip/~$Report.docx", b.path("Trip/~$Report.docx"), "./~$Report.docx"} {
+		if path, err := here.jobFile(b.path("Trip"), name); path != b.path("Trip/~$Report.docx") {
+			t.Errorf("%q: %q, %v", name, path, err)
+		}
+	}
+	for _, name := range []string{"~$both.docx", "~$gone.docx", "~/Trip/~$gone.docx", "~ Report.docx"} {
+		if path, err := here.jobFile(b.path("Trip"), name); path != "" || err == nil {
+			t.Errorf("%q: %q", name, path)
+		}
+	}
+	if path, err := here.jobFile(b.path("Trip"), "./~$both.docx"); path != b.path("Trip/~$both.docx") {
+		t.Errorf("both, by its whole name: %q, %v", path, err)
+	}
+	answer, err := b.tool("files_trash", "Trip", nil, map[string]any{"files": []string{"~$Report.docx"}})
+	if err != nil || len(b.planned(answer.Plan)) != 1 || !strings.Contains(strings.Join(b.planned(answer.Plan), " "), "Trip/~$Report.docx") {
+		t.Error(answer, err)
+	}
+}
+
+// "./~/a.txt" is a folder really called "~". Where there is none the answer has the
+// name of the file that was perhaps meant, and takes nothing.
+func TestARefusalHasTheRightName(t *testing.T) {
+	b := newJobBox(t)
+	b.write("Trip/a.txt", "Trip/~ CV.pdf", "Other/b.txt", "~ old/c.txt")
+	for name, want := range map[string]string{"./~/Trip/a.txt": "~/Trip/a.txt", "././~/Trip/a.txt": "~/Trip/a.txt", "~/Trip/~ CV.pdf": "~/Trip/./~ CV.pdf", "~ CV.pdf": "~/Trip/./~ CV.pdf", "~/~ old/c.txt": "~/./~ old/c.txt"} {
+		path, err := (jobHere{Folder: b.path("Trip")}).jobFile(b.path("Trip"), name)
+		if path != "" || err == nil || !strings.HasSuffix(err.Error(), fmt.Sprintf("%q is another file: name it like that only if the person means that one", want)) {
+			t.Errorf("%q: %q, %v", name, path, err)
+		}
+		if path, err := (jobHere{Folder: b.path("Trip")}).jobFile(b.path("Trip"), want); path == "" {
+			t.Errorf("%q, as the refusal says it: %v", want, err)
+		}
+	}
+	for _, name := range []string{"./~/Trip/gone.txt", "~/Trip/gone.txt", "gone.txt"} {
+		if _, err := (jobHere{Folder: b.path("Trip")}).jobFile(b.path("Trip"), name); err == nil || strings.Contains(err.Error(), "another file") {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+	if _, _, err := (jobHere{Folder: b.path("Trip")}).folder("./~/Other"); err == nil || !strings.Contains(err.Error(), `"~/Other" is another folder: name it like that only if the person means that one`) {
+		t.Errorf("folder: %v", err)
 	}
 }

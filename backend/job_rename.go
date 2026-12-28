@@ -291,6 +291,8 @@ func knownEnding(ending string) bool {
 	return pictureOrFilm(ending) || kindOfName("x"+ending) != KindFile
 }
 
+const notInAName = "a name cannot hold / or \\. To move files, use files_sort"
+
 func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnswer, error) {
 	var a renameArgs
 	if err := json.Unmarshal(raw, &a); err != nil {
@@ -312,8 +314,10 @@ func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnsw
 		return jobAnswer{}, errors.New("order is name or date")
 	case !slices.Contains([]string{"", "taken", "changed"}, a.DateFrom):
 		return jobAnswer{}, errors.New("date_from is taken or changed")
-	case strings.ContainsAny(a.Pattern+a.Replace, "/\\\x00"):
-		return jobAnswer{}, errors.New("a name cannot hold / or \\. To move files, another tool is needed")
+	case strings.ContainsAny(a.Replace, "/\\\x00"), !a.Regex && strings.Contains(a.Find, "/"), a.Regex && isTold(a.Find):
+		return jobAnswer{}, errors.New("a name cannot hold / or \\, so send only the part of the name to change. To move files, use files_sort")
+	case strings.ContainsAny(a.Pattern, "\\\x00"):
+		return jobAnswer{}, errors.New(notInAName)
 	case a.Start != nil && (*a.Start < 0 || *a.Start > 1<<30):
 		return jobAnswer{}, errors.New("start is 0 or more")
 	}
@@ -363,7 +367,14 @@ func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnsw
 			if it == nil {
 				continue
 			}
-			name, kept := givenName(n.Name, it.ending)
+			given, ok := here.onlyName(filepath.Dir(it.path), strings.TrimSpace(n.Name))
+			if !ok {
+				if given != "" && isTold(n.Name) {
+					return jobAnswer{}, fmt.Errorf("%q leads to another folder: send only the new name, %q. To move the file, use files_sort", n.Name, given)
+				}
+				given = n.Name // which cannot be a name, as is said below
+			}
+			name, kept := givenName(given, it.ending)
 			if kept {
 				endingsKept++
 			}
@@ -430,6 +441,19 @@ func planRename(ctx context.Context, here jobHere, raw json.RawMessage) (jobAnsw
 	}
 
 	pattern := a.Pattern
+	for _, u := range units {
+		if !strings.Contains(a.Pattern, "/") {
+			break
+		}
+		for _, it := range u.items {
+			var ok bool
+			if pattern, ok = here.onlyName(filepath.Dir(it.path), a.Pattern); !ok && isTold(a.Pattern) {
+				return jobAnswer{}, fmt.Errorf("%q does not lead to the folder of %q: send only the new name, %q. To move files, use files_sort", a.Pattern, here.place(dir, it.path), pattern)
+			} else if !ok {
+				return jobAnswer{}, errors.New(notInAName)
+			}
+		}
+	}
 	if strings.TrimSpace(pattern) == "" {
 		pattern = "{name}"
 	}

@@ -5,6 +5,7 @@
 import QtQuick
 import QtTest
 import Quickshell
+import Quickshell.Io
 import "Singletons"
 
 ShellRoot {
@@ -16,7 +17,9 @@ ShellRoot {
             anchors.fill: parent
         }
 
-        TestCase {
+        FileView { id: desktop; path: Quickshell.env("XDG_CONFIG_HOME") + "/ryoku/shell.json" }
+
+        Case {
             when: main.usingBackend && main.files.length === 5
 
             property var pane
@@ -193,6 +196,23 @@ ShellRoot {
                 tryVerify(() => pane.visible);
                 keyClick(Qt.Key_Escape);
                 tryCompare(settingsWin, "visible", false);
+
+                // 9. The time is told in 12 or 24 hours, as the desktop has it, and
+                // follows when that changes (Ryoku issue 1302).
+                select(note);
+                const index = main.shownFiles.findIndex(file => file.path === note);
+                const texts = item => [item.text].concat(...Array.from(item.children || []).map(texts));
+                const cut = item => item.truncated === true && /\d:\d\d/.test(item.text) || Array.from(item.children || []).some(cut);
+                for (const layout of [Config.listLayout, Config.detailsLayout]) {
+                    main.chooseLayout(layout);
+                    const told = () => { const tile = (main.activeListing.rows || main.activeListing).itemAtIndex(index); return tile ? texts(tile).join("|") : ""; };
+                    for (const [day, time] of [[false, "5:14 PM"], [true, "17:14"], [false, "5:14 PM"]]) {
+                        desktop.setText(JSON.stringify({ general: { clock_format_24_h: day } }));
+                        tryVerify(() => rowValue("Modified") === "Today, " + time, 5000, rowValue("Modified"));
+                        tryVerify(() => told().includes(layout === Config.listLayout ? "Today, " + time : " " + time), 5000, told());
+                        tryVerify(() => !cut(main.activeListing), 5000, "the time is cut off");
+                    }
+                }
 
                 console.log("Preview passed");
                 Qt.quit();

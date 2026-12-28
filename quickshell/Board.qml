@@ -94,6 +94,18 @@ Flickable {
     // how wide a sign of a name is, near enough to say which names are long
     FontMetrics { id: letters; font.family: Lithic.font.sans; font.pixelSize: Config.viewMetrics.labelSize }
     readonly property real letter: letters.advanceWidth("abcdefghijklmnopqrstuvwxyz 0123456789.-") / 39 * 1.04
+    // how wide the kind, the size and the date of a file in the list stand
+    readonly property var known: {
+        const date = Math.max(150, dates.room);
+        return board.slim ? [0, 0, 0] : board.narrow ? [0, 0, date] : [board.brief ? 0 : 110, 100, date];
+    }
+    DateRoom {
+        id: dates
+        typeRole: "monoSm"
+        font.pixelSize: 11
+        words: [I18n.tr("Today") + ", ", I18n.tr("Yesterday") + ", "]
+    }
+    onKnownChanged: { for (const path in _tiles) _tiles[path].known = board.known; }
     readonly property var look: {
         const m = Config.viewMetrics;
         const z = m.imageSize / 117, l = 0.7 + 0.3 * z;
@@ -102,7 +114,7 @@ Flickable {
             width: board.width - 4, inset: 20, gap: 16, tall: 122 * z, tallest: 158 * z, least: 9.2 * m.labelSize, top: 18,
             name: 6, foot: 8 + m.labelLine + m.captionLine * (board.places ? 1 : board.saying), between: 14, head: 30, after: 2, label: m.labelLine,
             line: Math.round(36 * l), step: Math.round(36 * l) + 1, thumb: [32 * l, 24 * l], across: board.twice ? 2 : 1,
-            facts: board.slim ? 0 : board.narrow ? 160 : board.brief ? 260 : 370
+            facts: board.slim ? 0 : board.known.reduce((sum, width) => sum + width, 10)
         };
         if (board.fit > 0) {
             look.tall = Plan.fitting(board.entries.map(board._ratio), look, board.fit);
@@ -284,7 +296,7 @@ Flickable {
             || was.relative !== entry.relative) tile.modelData = entry;
         tile.row = board.listed;
         tile.letter = board.letter;
-        tile.known = board.slim ? [0, 0, 0] : board.narrow ? [0, 0, 150] : [board.brief ? 0 : 110, 100, 150];
+        tile.known = board.known;
         tile.places = board.places;
         tile.pictureSize = board.pictureSize(entry);
         tile.isSelected = board.marked.has(entry.path);
@@ -298,11 +310,11 @@ Flickable {
         const stat = board.statOf(tile.modelData.path);
         const peek = Backend.covers[tile.modelData.path];
         const folder = tile.preview.isFolder;
-        const when = stat && !stat.error ? Files.when(stat.modified, new Date()) : null;
+        const when = stat && !stat.error ? Files.when(stat.modified, new Date(), TimeFormat.format) : null;
         tile.facts = [I18n.tr(tile.modelData.detail || ""),
             folder ? (peek ? (peek.peek.count === 1 ? I18n.tr("1 item") : I18n.tr("%1 items").arg(peek.peek.count + (peek.peek.more ? "+" : ""))) : "")
                 : stat && !stat.error ? Files.formatSize(stat.size) : "",
-            when ? when.day + (when.time ? ", " + when.time : "") : ""];
+            when ? I18n.tr(when.day) + (when.time ? ", " + when.time : "") : ""];
     }
     function _tell() { for (const path in board._tiles) board._state(board._tiles[path]); }
 
@@ -426,6 +438,13 @@ Flickable {
         target: Backend
         enabled: board.listed
         function onCovered(path) { if (board._tiles[path]) board._state(board._tiles[path]); }
+    }
+    // the desktop went from 12 to 24 hours or back, or to the words of another country
+    Connections {
+        target: TimeFormat
+        enabled: board.listed
+        function onIs24hChanged() { board._tell(); }
+        function onLocaleChanged() { board._tell(); }
     }
 
     // The real shape of a film or a page is known once its picture is there. It

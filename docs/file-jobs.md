@@ -120,6 +120,9 @@ Photos, but not while the open folder has a Photos of its own (`cutShort`). A na
 nobody told and that fits two places, such as `STICK/a.jpg`, is refused with both named
 (`onePlace`).
 
+`.`, `./` and an empty name are the folder itself and no file (`jobFile`): taken as one
+they would put all of it in the Trash. `..` in a name is never followed.
+
 Only `*` makes a pattern (`namePattern`). `Report [1].pdf` and `Who?.mp4` are names of
 files: when one is gone, `Report 1.pdf` is not taken in its place.
 
@@ -214,6 +217,9 @@ jobUndo  {name} -> {ok, code, said, undone}   undone: how many files are back
 jobAgain {name} -> {ok, code, said, id}       a new plan, applied at once
 event    {"id":0,"event":"job","job":<id>,"state":"planned|running|done|back|gone"}
 ```
+
+`missing` with nothing in `said`: Ryoku Settings opened at Oni Helper. Where Ryoni has
+no package (Fedora, Void Linux) and is not there, `said` says so and nothing opens.
 
 `do` is rename, move, trash or make; at most 5000 marks, none outside `folder`.
 `jobAgain` works on a plan that was put back and only for the same files (inode,

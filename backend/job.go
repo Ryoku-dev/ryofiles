@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -805,7 +806,14 @@ func (h jobHere) folder(arg string) (dir string, away bool, err error) {
 		if arg == "" {
 			return "", false, errors.New("what is open is not a folder, so name one with \"folder\"")
 		}
-		return "", false, fmt.Errorf("there is no folder called %q", arg)
+		err = fmt.Errorf("there is no folder called %q", arg)
+		for _, way := range nearWays(arg) {
+			if near, _ := h.onePlace(open, way, h.foldersCalled(way)); near != "" {
+				err = fmt.Errorf("%w. %q is another folder: name it like that only if the person means that one", err, h.place(open, near))
+				break
+			}
+		}
+		return "", false, err
 	}
 	if slices.Contains(driveBases(), dir) {
 		return "", false, errors.New("that is the list of your drives. Name one of them")
@@ -992,6 +1000,46 @@ func cutShort(dir, name string) bool {
 	return len(areThere(placesBelow(dir, first, false))) > 0 && len(areThere(placesBelow(dir, name, false))) == 0
 }
 
+// nearWays are other ways to say a name that leads nowhere, for the refusal: one of
+// "~" where a folder really called so was said ("./~"), and the other way round.
+func nearWays(name string) (ways []string) {
+	if way := strings.ReplaceAll(name, "./~", "~"); way != name {
+		ways = append(ways, strings.TrimPrefix(way, "./"))
+	}
+	parts := strings.Split(name, "/")
+	for i, part := range parts {
+		if tail, ok := cleanPart(part); ok && tail != "" && (i == 0 || parts[i-1] != ".") {
+			parts[i] = "./" + part
+		}
+	}
+	if way := strings.Join(parts, "/"); way != name {
+		ways = append(ways, way)
+	}
+	return ways
+}
+
+// onlyName is the name in what was said where only a name is wanted. A model may
+// send the whole place: ok is false when the way there does not lead to dir.
+func (h jobHere) onlyName(dir, said string) (name string, ok bool) {
+	at := strings.LastIndex(said, "/")
+	if at < 0 {
+		return said, true
+	}
+	way, name := cmp.Or(said[:at], "/"), said[at+1:]
+	if name == "" || slices.Contains(strings.Split(way, "/"), "..") {
+		return name, false
+	}
+	may, told := toldPlaces(way)
+	if !told {
+		may = placesBelow(dir, way, false)
+	}
+	path, err := h.onePlace(dir, way, areThere(may))
+	if err == nil && path != "" {
+		path, err = filepath.EvalSymlinks(path)
+	}
+	return name, err == nil && path == dir
+}
+
 // openHas is the file of the open folder that a name fits, or "". A word for many
 // files is no name.
 func (h jobHere) openHas(name string) string {
@@ -1086,16 +1134,29 @@ func alsoHome(path, name string, dirs ...string) (also []string) {
 }
 
 // jobFile finds one named file. One that is not there is told, never skipped, and
-// never another one that is called the same: the answer may name that, no more.
+// never another one that is called the same: the answer may name that, no more. "."
+// is dir itself, all that is in it, and so no file.
 func (h jobHere) jobFile(dir, name string) (string, error) {
+	if filepath.Clean(name) == "." {
+		return "", nameless(fmt.Errorf("there is no file called %q in %q", name, h.place(dir, dir)))
+	}
 	path, err := h.onePlace(dir, name, h.filesCalled(dir, name))
-	if err == nil && (path == "" || name == "") {
+	if err == nil && path == "" {
 		err = fmt.Errorf("there is no file called %q", name)
+		other := ""
 		if _, whole := toldPlaces(name); !whole {
 			err = fmt.Errorf("%w in %q", err, h.place(dir, dir))
-			if other := h.openHas(name); other != "" && dir != h.open() {
-				err = fmt.Errorf("%w. %q is another file: name it like that only if the person means that one", err, h.place(dir, other))
+			if dir != h.open() {
+				other = h.openHas(name)
 			}
+		}
+		for _, way := range nearWays(name) {
+			if near, _ := h.onePlace(dir, way, h.filesCalled(dir, way)); other == "" {
+				other = near
+			}
+		}
+		if other != "" {
+			err = fmt.Errorf("%w. %q is another file: name it like that only if the person means that one", err, h.place(dir, other))
 		}
 	}
 	if err != nil {

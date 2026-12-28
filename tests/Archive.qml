@@ -16,7 +16,7 @@ ShellRoot {
             anchors.fill: parent
         }
 
-        TestCase {
+        Case {
             when: main.usingBackend && main.files.length === 4
 
             property var pane

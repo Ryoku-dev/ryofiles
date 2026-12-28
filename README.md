@@ -265,6 +265,7 @@ when changing code instead of launching from the app menu.
 | Enter | Open; in the drawer, write in a text or enlarge a picture |
 | Ctrl+S | In the drawer: save the text |
 | Ctrl+I | Show or hide the details panel |
+| F9 | Expand or close the side bar |
 | Ctrl+1 / Ctrl+2 / Ctrl+3 / Ctrl+4 | Tiles, List, By day, Details |
 | Ctrl+Scroll up / Ctrl+Scroll down | Increase / decrease item size |
 | Ctrl+A | Select all visible items |
@@ -338,7 +339,8 @@ the right or scroll over it with the mouse wheel. This keeps your selection.
   files from another app onto a folder, a Place or the open pane and confirm
   **Copy**. Transfers between apps are copy-only. Trash takes no drops.
 
-Right-click a file for Open, Rename, Copy, Cut, Properties and Trash. Properties
+Right-click a file for Open, Rename, Copy, Cut, Properties and Trash. On Ryoku a
+picture also has **Set as Wallpaper**; the desktop keeps a copy of its own. Properties
 also works on a group of selected files and reports the combined size.
 
 Right-click blank space and choose **Create New → Folder** or
@@ -416,8 +418,10 @@ updater helper does, and the Go backend keeps its no-network rule.
 - `./package.sh --tarball` builds the release archive and checksum under `dist/`
 - `tests/release.sh` tests version bumps against a disposable local Git remote
 - `tests/app-icon.sh` checks the four folder icons and launcher handling with `jq` in a disposable directory
+- `tests/Case.qml` is the `TestCase` of all window tests: a failure prints the line, the values and how long the window stood still
 - `tests/file-gestures.sh` runs the app offscreen with QtTest and a disposable home
 - `tests/home.sh` covers Home, the way into a folder and back, and the double click
+- `tests/places.sh` checks that the side bar, Home and the search bar find the folders of a home in another language
 - `tests/tabs.sh`, `tests/search.sh` and `tests/live-refresh.sh` cover folder tabs, recursive search and live refresh
 - `tests/session.sh` covers cold boot on the home folder and tabs restoring across launches
 - `tests/file-creation.sh` checks creation, collisions and cancellation in a disposable home

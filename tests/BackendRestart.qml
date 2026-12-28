@@ -31,7 +31,7 @@ ShellRoot {
             target: Backend
             function onJobChanged(id, state) { heard.told.push(state); }
         }
-        TestCase {
+        Case {
             when: main.usingBackend && main.shownFiles.length === 6 && Backend.windowToken !== ""
 
             function first() { return main.shownFiles.length ? main.shownFiles[0].name[0] : ""; }

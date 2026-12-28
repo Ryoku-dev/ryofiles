@@ -237,11 +237,7 @@ func resolveTrashOriginal(decoded, baseDir string) (string, bool) {
 // inTrashStorage reports whether clean sits inside any Trash directory
 // itself, so a restore can never write metadata or files back into Trash.
 func inTrashStorage(clean string) bool {
-	return inTrashStorageAmong(trashRoots(), clean)
-}
-
-func inTrashStorageAmong(roots []string, clean string) bool {
-	for _, root := range roots {
+	for _, root := range trashRootsOf(clean) {
 		top := filepath.Dir(root)
 		if clean == top || strings.HasPrefix(clean, top+string(os.PathSeparator)) {
 			return true

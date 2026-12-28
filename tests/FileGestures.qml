@@ -17,7 +17,7 @@ ShellRoot {
             anchors.fill: parent
         }
 
-        TestCase {
+        Case {
             when: main.files.length === 4
 
             function item(index) {

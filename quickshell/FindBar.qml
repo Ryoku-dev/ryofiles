@@ -319,6 +319,7 @@ Item {
             // what just happened takes the field's place until the field is wanted
             Label {
                 id: tale
+                objectName: "noticeWords"
                 anchors.left: field.left
                 anchors.right: undo.visible ? undo.left : field.right
                 anchors.rightMargin: undo.visible ? 8 : 0
@@ -327,6 +328,11 @@ Item {
                 text: root.notice
                 typeRole: "detail"
                 inkRole: root.noticeIsError ? "jasper" : "fg"
+                // two lines, as high as the bar together
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                lineHeightMode: Text.FixedHeight
+                lineHeight: root.line / 2
                 elide: Text.ElideRight
                 MouseArea { anchors.fill: parent; cursorShape: Qt.IBeamCursor; onClicked: root.focusField(false) }
             }

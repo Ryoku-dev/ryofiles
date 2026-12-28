@@ -16,7 +16,7 @@ ShellRoot {
             anchors.fill: parent
         }
 
-        TestCase {
+        Case {
             when: main.files.length === 9
 
             property var conflict
@@ -62,6 +62,10 @@ ShellRoot {
                 main.transferFiles("copy", [here + "/copy.txt"], target);
                 tryVerify(() => conflict.visible);
                 compare(conflict.command, "copy");
+                // the words that tell the two apart are all there, also behind "5:14 PM"
+                const cut = item => item.truncated === true || Array.from(item.children || []).some(cut);
+                tryVerify(() => conflict.sides[1] && findChild(conflict.contentItem, "conflictComing").marks.includes("newer"));
+                for (const name of ["conflictThere", "conflictComing"]) tryVerify(() => !cut(findChild(conflict.contentItem, name)), 5000, name + " is cut off");
                 conflict.choose("skip");
                 tryVerify(() => !conflict.visible);
                 waitIdle();

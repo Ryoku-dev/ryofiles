@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Look into archives in the drawer, take things out, pack things up, and undo it.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 if [[ ! -x /usr/bin/bsdtar && -z "${RYOFILES_LDFLAGS:-}" ]]; then echo "no bsdtar here, skipped"; exit 0; fi
 scratch=$(mktemp -d)
@@ -23,6 +25,7 @@ printf 'words\n' > "$box/words.txt"
 
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Archive.qml; } > "$scratch/quickshell/shell.qml"
+cp tests/Case.qml "$scratch/quickshell/"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 
 env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \

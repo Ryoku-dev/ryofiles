@@ -13,6 +13,8 @@ QtObject {
     readonly property int windowPadding: 10
     readonly property int gap: 8
     readonly property int railWidth: 38
+    // the side bar with its names
+    readonly property int sideWidth: 240
     readonly property int spineWidth: 36
     // the panel takes a little of what a large window has to spare
     function panelWidth(window) { return Math.round(Math.max(244, Math.min(340, window * 0.17))); }

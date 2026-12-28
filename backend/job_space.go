@@ -56,19 +56,28 @@ func taking(path string) int64 {
 }
 
 // userFolder is where Downloads or the Desktop are under this person's names.
-func userFolder(key, usual string) string {
-	home := realHome()
+func userFolder(key, usual string) string { return userFolderIn(realHome(), key, usual) }
+
+func userFolderIn(home, key, usual string) string {
 	config := os.Getenv("XDG_CONFIG_HOME")
 	if !filepath.IsAbs(config) {
 		config = filepath.Join(home, ".config")
 	}
-	data, _ := os.ReadFile(filepath.Join(config, "user-dirs.dirs"))
+	// every start waits for this: a pipe or /dev/zero in its place would never end
+	var data []byte
+	file := filepath.Join(config, "user-dirs.dirs")
+	if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() && info.Size() < 1<<20 {
+		data, _ = os.ReadFile(file)
+	}
 	for _, line := range strings.Split(string(data), "\n") {
 		value, ok := strings.CutPrefix(strings.TrimSpace(line), "XDG_"+key+"_DIR=")
 		if !ok {
 			continue
 		}
-		value = strings.Trim(value, `"`)
+		// a remark may follow the closing mark
+		if inside, quoted := strings.CutPrefix(value, `"`); quoted {
+			value, _, _ = strings.Cut(inside, `"`)
+		}
 		if rest, found := strings.CutPrefix(value, "$HOME/"); found {
 			value = filepath.Join(home, rest)
 		}
@@ -335,6 +344,12 @@ func accountPart(part string) (tail string, ok bool) {
 	return "", false
 }
 
+// accountOwn tells of the account's name and tail, not "NAME@pc" or "~" with it.
+func accountOwn(path, tail string) bool {
+	at, ok := accountPart(filepath.Base(path))
+	return ok && at == tail
+}
+
 // cleanPart is accountPart for one with "~" in place of the name: "~ CV.pdf".
 func cleanPart(part string) (tail string, ok bool) {
 	tail, ok = strings.CutPrefix(part, "~")
@@ -378,6 +393,11 @@ func toldPlaces(name string) (places []string, told bool) {
 	return placesBelow("/", name, true), true
 }
 
+func isTold(name string) bool {
+	_, told := toldPlaces(strings.TrimSpace(name))
+	return told
+}
+
 // placesBelow are the places a way from root can mean. A part "~" is a folder
 // called so or any that stands for the account, looked up where it stands. With
 // turned a part with the account's name is too: Ryoni up to 0.6.22 puts it in for
@@ -403,12 +423,15 @@ func placesBelow(root, way string, turned bool) []string {
 			case !account:
 				next = append(next, filepath.Join(place, part))
 			case !exact:
-				next = append(next, accountFolders(place, tail)...)
+				found := accountFolders(place, tail)
+				// "~ CV.pdf" is "NAME CV.pdf". When that is gone, "NAME@pc CV.pdf" or one
+				// really called "~ CV.pdf" is not it. Office alone calls files "~$Report.docx"
+				if tail != "" && !strings.HasPrefix(tail, "$") && !slices.ContainsFunc(found, func(path string) bool { return accountOwn(path, tail) }) {
+					found = nil
+				}
+				next = append(next, found...)
 			default: // "~/." is the account's own: not one called so, and not "NAME@pc"
-				next = append(next, slices.DeleteFunc(accountFolders(place, tail), func(path string) bool {
-					at, ok := accountPart(filepath.Base(path))
-					return !ok || at != tail
-				})...)
+				next = append(next, slices.DeleteFunc(accountFolders(place, tail), func(path string) bool { return !accountOwn(path, tail) })...)
 			}
 		}
 		slices.Sort(next)

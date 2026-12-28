@@ -25,6 +25,11 @@ for (const [width, height] of [[300, 500], [560, 700], [700, 540], [830, 1080], 
             // nothing old: two lines of words, and the disk has the rest
             const tidy = Home.tiles(width, height, { folders, parts, bay: 46, tidy: true });
             assert.equal(tidy.disk[3] + tidy.old[3], plan.disk[3] + plan.old[3]);
+            // no such folder: no word about it, and the disk has all of it
+            const none = Home.tiles(width, height, { folders, parts, bay: 46, tidy: true, none: true });
+            assert.equal(none.old[2], 0);
+            assert.equal(none.disk[3], none.left[3], label);
+            if (none.lines) assert.ok(88 + none.lines * none.line <= none.disk[3], label);
             if (tidy.lines) assert.ok(tidy.old[3] === 78 && 88 + tidy.lines * tidy.line <= tidy.disk[3], label);
         }
         // a small window has the folders right under what was open last

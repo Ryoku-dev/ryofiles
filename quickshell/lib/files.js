@@ -170,16 +170,24 @@ function formatDate(unixSeconds) {
     return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate());
 }
 
+// The widest a time of the day gets, whatever its half of the day is called there.
+// The hour and the minutes are looked at one after the other: 84 looks, not 1440.
+function widestTime(wide, clock) {
+    const at = (hour, minute) => wide(clock(new Date(2026, 0, 1, hour, minute)));
+    const most = (count, look) => Math.max(...Array.from({ length: count }, (_, i) => look(i)));
+    return most(24, hour => at(hour, 0)) + most(60, minute => at(10, minute)) - at(10, 0);
+}
+
 // The same moment the way people say it: { day, time }, where day is "Today",
-// "Yesterday" or the date. now is a Date, so a test can hold it still.
-function when(unixSeconds, now) {
+// "Yesterday" or the date. now is a Date, so a test can hold it still. clock turns
+// a Date into words: TimeFormat.format, for the 12 or 24 hours of the desktop.
+function when(unixSeconds, now, clock) {
     if (typeof unixSeconds !== "number" || unixSeconds <= 0) return { day: "", time: "" };
     var date = new Date(unixSeconds * 1000);
-    var clock = String(date.getHours()).padStart(2, "0") + ":" + String(date.getMinutes()).padStart(2, "0");
     var before = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
     var same = function (a, b) { return a.toDateString() === b.toDateString(); };
-    if (same(date, now)) return { day: "Today", time: clock };
-    if (same(date, before)) return { day: "Yesterday", time: clock };
+    if (same(date, now)) return { day: "Today", time: clock(date) };
+    if (same(date, before)) return { day: "Yesterday", time: clock(date) };
     return { day: formatDate(unixSeconds), time: "" };
 }
 
@@ -207,6 +215,7 @@ if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         same,
         apart: apart,
+        widestTime: widestTime,
         iconFor: iconFor,
         glyphFor: glyphFor,
         ending: ending,

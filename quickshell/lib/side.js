@@ -1,0 +1,52 @@
+// SPDX-FileCopyrightText: 2026 Ryofiles contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Where the places at the left stand: as bare icons, and as the rows of the open
+// side bar. Every place keeps its one item and travels between the two.
+var groups = ["places", "remote", "recent", "devices"];
+
+// The groups that are folded, as view.json keeps them.
+function shut(text) {
+    try {
+        const list = JSON.parse(text);
+        return Array.isArray(list) ? list.filter((id, i) => groups.indexOf(id) >= 0 && list.indexOf(id) === i) : [];
+    } catch (error) {
+        return [];
+    }
+}
+function toggled(text, id, fold) {
+    const rest = shut(text).filter(other => other !== id);
+    return JSON.stringify(fold ? rest.concat(id) : rest);
+}
+
+function icons(lists, size, gap, apart) {
+    const y = {};
+    let at = 0;
+    lists.filter(list => list.length).forEach((list, i) => {
+        if (i) at += apart;
+        for (const id of list) {
+            y[id] = at;
+            at += size + gap;
+        }
+    });
+    return { y: y, height: Math.max(0, at - gap) };
+}
+
+// A folded row waits under its heading. The one that is open stays in sight.
+function rows(parts, folded, open, sizes) {
+    const y = {}, heads = {}, shown = {};
+    let at = 0;
+    parts.forEach((part, i) => {
+        if (i) at += sizes.apart;
+        heads[part.id] = at;
+        at += sizes.head + sizes.gap;
+        for (const id of part.rows) {
+            shown[id] = folded.indexOf(part.id) < 0 || open(id);
+            y[id] = shown[id] ? at : heads[part.id];
+            if (shown[id]) at += sizes.row + sizes.gap;
+        }
+    });
+    return { y: y, heads: heads, shown: shown, height: Math.max(0, at - sizes.gap) };
+}
+
+if (typeof module !== "undefined" && module.exports) module.exports = { groups, shut, toggled, icons, rows };

@@ -5,7 +5,9 @@
 # The window at a small and at a large size and back, as a compositor's
 # "maximize" key does it, at two scales and with the settings of a real desktop:
 # nothing breaks, nothing overlaps, and no click moves what stays on screen.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 trap 'rm -rf -- "${scratch:?}"' EXIT
@@ -33,6 +35,7 @@ printf 'x\n' > "$home/one/two/three/four/five/six/seven/last.txt"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Layout.qml; } > "$scratch/quickshell/shell.qml"
+cp tests/Case.qml "$scratch/quickshell/"
 for scale in 1 1.6; do
     at="$scratch/at-$scale"
     mkdir -p "$at"/{config/ryofiles,cache,runtime}

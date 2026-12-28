@@ -67,6 +67,16 @@ DesignScope {
     // Below this the details panel gives its room to the files.
     readonly property bool isCompact: width < FrameMetrics.compactMax
 
+    // The side bar. In a narrow window it lies over the files for one pick, and
+    // that is never taken for the reader's choice.
+    property bool sideOver: false
+    onIsCompactChanged: window.sideOver = false
+    readonly property bool sideOpen: window.isCompact ? window.sideOver : Config.sideOpen
+    function toggleSide() {
+        if (window.isCompact) window.sideOver = !window.sideOver;
+        else Config.setSideOpen(!Config.sideOpen);
+    }
+
     // A design fixture, no longer rendered. A failed read leaves the pane
     // empty with a notice, so sample rows can never be mistaken for files.
     // The block stays because a backend test guards these sentinel paths.
@@ -146,7 +156,7 @@ DesignScope {
     property var _listingOwners: ({})
     property var _tabListingPending: ({})
     // the listing asked again because a search went: the folder was there all along
-    property int _reread: 0
+    property int _quiet: 0
     property bool _switchingTab: false
     // Recursive search state belongs to the active tab too. The folder
     // listing stays in `files`; search results replace what is shown.
@@ -160,7 +170,9 @@ DesignScope {
     property var askedNames: []
     readonly property var askedPlaces: {
         const list = window.files.filter(file => file.kind === "dir").map(file => ({ name: file.name, path: file.path }));
-        for (const name of ["Downloads", "Pictures", "Documents", "Videos", "Music", "Desktop"]) list.push({ name: name, path: window.homePath + "/" + name });
+        // by their English names too, whatever they are called here
+        for (const name of ["Downloads", "Pictures", "Documents", "Videos", "Music", "Desktop"])
+            for (const said of new Set([Files.basename(Backend.folders[name]), name])) list.push({ name: said, path: Backend.folders[name] });
         for (const path of Config.pinnedPlaces.concat(Object.keys(window.folderCounts))) list.push({ name: Files.basename(path), path: path });
         return list.filter(place => place.name && place.path.charAt(0) === "/");
     }
@@ -193,6 +205,7 @@ DesignScope {
     // Live refresh: one inotify watch on the active folder. A change triggers
     // a debounced listing refresh and drops cached previews for touched files.
     property string watchedPath: ""
+    property string _stamp: "" // of the listing that is shown
     property bool watchUnsupported: false
     property bool liveRefreshPending: false
     property bool liveSelectedChanged: false
@@ -520,7 +533,7 @@ DesignScope {
                 window.searchContentSkipped = 0;
                 window.searchPending = false;
                 window._syncActiveTab();
-                window._reread = window.refreshListing();
+                window._quiet = window.refreshListing();
             }
             return;
         }
@@ -1085,7 +1098,7 @@ DesignScope {
         if (findBar.searchField.activeFocus) fileListPane.forceActiveFocus();
         if (!asked) window.clearSelection();
         window._syncActiveTab();
-        window._reread = window.refreshListing();
+        window._quiet = window.refreshListing();
     }
 
     function _resetSearchState() {
@@ -1136,7 +1149,7 @@ DesignScope {
         }
         if (window.watchUnsupported || window.watchedPath === path) return;
         window.watchedPath = path;
-        Backend.watchDir(path, result => {
+        Backend.watchDir(path, window._stamp, result => {
             if (window.watchedPath !== path) return;
             if (!result || !result.watching) window.watchedPath = "";
         }, (message, code) => {
@@ -1169,10 +1182,17 @@ DesignScope {
                 late: owner !== window.activeTabId || window._tabListingPending[owner] !== id
             }, window.daysView || Config.sortKey === "modified");
         window._listingOwners[id] = owner;
+        // The open folder is read again while the next one is on its way. That is
+        // no wish to stay, so the next one still opens.
+        if (owner === window.activeTabId && target === window.currentPath && window.history[window.historyIndex] !== target) {
+            window._reread = id;
+            return id;
+        }
         window._tabListingPending[owner] = id;
         if (owner === window.activeTabId) window._opens(target === window.currentPath ? "" : target);
         return id;
     }
+    property int _reread: -1
     // The place that is long in opening, a full Trash on a slow stick. What was
     // open stays open till then, and every other folder still opens.
     property string opening: ""
@@ -2112,7 +2132,7 @@ DesignScope {
     function ask() {
         Backend.operation("jobAsk", Object.assign({ text: "" }, window.askContext()), (ok, code, message, result) => {
             if (!ok) window.setNotice(message, true);
-            else if (result && result.said) window.setNotice(result.said, result.status === "failed");
+            else if (result && result.said) window.setNotice(result.said, true);
         });
     }
     function _viewJob(id, then) {
@@ -2971,6 +2991,11 @@ DesignScope {
             window.openSpace(path || window.workPath);
             return;
         }
+        if (kind === "wallpaper") {
+            Backend.operation("setWallpaper", { path: path }, (ok, code, message) =>
+                window.setNotice(ok ? I18n.tr("%1 is the wallpaper now").arg(Files.basename(path)) : I18n.tr(message), !ok));
+            return;
+        }
         if (kind === "openInNewTab") {
             if (path) window.newTab(path);
             return;
@@ -3200,6 +3225,7 @@ DesignScope {
         // Only a real directory can be pinned; Trash item paths are virtual.
         fileMenu.isFolder = !!entry && entry.kind === "dir" && path.charAt(0) === "/";
         fileMenu.isArchive = !!entry && entry.kind === "archive";
+        fileMenu.isWallpaper = !!entry && Backend.setsWallpaper && entry.kind === "image";
         fileMenu.differs = !!entry && !there && !window.showsResults && Git.markOf(repository.marks, entry.name) !== "";
         fileMenu.alreadyPlaced = fileMenu.isFolder && rail.hasPlace(path);
         fileMenu.canPinCurrent = window.workPath.charAt(0) === "/"
@@ -3359,7 +3385,18 @@ DesignScope {
     }
 
     Timer { id: patience; property var over: null; interval: 150; onTriggered: over() }
-    function _showListing(ownerId, id, path, entries) {
+    function _showListing(ownerId, id, path, entries, stamp) {
+        if (id === window._reread && ownerId === window.activeTabId && path === window.currentPath) {
+            const decorated = Files.decorate(entries);
+            if (!(id === window._quiet && Files.same(window.files, decorated))) window.files = decorated;
+            window.lastListingId = id;
+            window._stamp = stamp;
+            if (window.creationRefresh && window.creationRefresh.id === id) {
+                window.showCreated(window.creationRefresh);
+                window.creationRefresh = null;
+            }
+            return;
+        }
         if (window._tabListingPending[ownerId] !== id) return;
         let ownerTab = null;
         for (let i = 0; i < window.tabs.length; i++) {
@@ -3395,11 +3432,12 @@ DesignScope {
         if (!samePlace) stage.turn(window.usingBackend && !window.showsResults ? window.currentPath : "", path);
         window.unread = false;
         // a folder that says what it said before is not laid out anew
-        if (!(id === window._reread && samePlace && Files.same(window.files, decorated))) window.files = decorated;
+        if (!(id === window._quiet && samePlace && Files.same(window.files, decorated))) window.files = decorated;
         window.currentPath = path;
         window.folderCounts = Object.assign({}, window.folderCounts, { [path]: decorated.filter(file => window.showHidden || !file.hidden).length });
         window.history[window.historyIndex] = path;
         window.usingBackend = true;
+        window._stamp = stamp;
         window.syncWatch();
         // A good listing retires any stale error so a notice from an
         // earlier failure cannot stick at the bottom of the pane. A
@@ -3465,7 +3503,7 @@ DesignScope {
 
     Connections {
         target: Backend
-        function onListing(id, path, entries) {
+        function onListing(id, path, entries, stamp) {
             const owner = window._listingOwners[id];
             delete window._listingOwners[id];
             const ownerId = owner !== undefined ? owner : window.activeTabId;
@@ -3483,7 +3521,7 @@ DesignScope {
                 if (shown) return;
                 shown = true;
                 if (here) fileDetails.ahead = facts;
-                window._showListing(ownerId, id, path, entries);
+                window._showListing(ownerId, id, path, entries, stamp);
             };
             const come = () => { if (--left === 0) show(); };
             for (const paths of Details.batches(unknown, Backend.shapesBatch, Infinity)) {
@@ -3775,8 +3813,8 @@ DesignScope {
     }
 
     Component.onCompleted: {
-        if (!window.restoreSession(sessionFile.text()))
-            Backend.startPath(path => window.openStartPath(path));
+        const restored = window.restoreSession(sessionFile.text());
+        Backend.startPath(path => { if (!restored) window.openStartPath(path); });
         window.refreshDevices();
     }
     Component.onDestruction: {
@@ -4016,15 +4054,20 @@ DesignScope {
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            width: window.railWidth
+            width: window.railWidth + (FrameMetrics.sideWidth - window.railWidth) * fold
+            z: over ? 5 : 0
+            open: window.sideOpen
+            fold: sideAt.value / 1000
+            over: window.isCompact
             stage: window
             transfer: fileDrag
             currentPath: window.currentPath
             recent: window.recentDate
             devices: window.devices
-            onNavigate: path => window.navigate(path)
-            onNewTabRequested: path => window.newTab(path)
-            onRecentRequested: date => window.showRecent(date)
+            onToggled: window.toggleSide()
+            onNavigate: path => { window.sideOver = false; window.navigate(path); }
+            onNewTabRequested: path => { window.sideOver = false; window.newTab(path); }
+            onRecentRequested: date => { window.sideOver = false; window.showRecent(date); }
             onContextMenuOpened: window.closeOtherMenus()
             onMountRequested: device => window.mountDevice(device)
             onMountPromptRequested: device => window.requestMountDevice(device)
@@ -4032,10 +4075,24 @@ DesignScope {
             onEjectRequested: device => window.requestEjectDevice(device)
         }
 
+        Glide { id: sideAt; frame: window.width; target: window.sideOpen ? 1000 : 0 }
+        // a press beside a side bar that lies over the files puts it away
+        MouseArea {
+            anchors.fill: parent
+            anchors.margins: -window.windowPadding
+            z: 4.9
+            enabled: window.sideOver
+            visible: enabled
+            acceptedButtons: Qt.AllButtons
+            hoverEnabled: true
+            onPressed: window.sideOver = false
+            onWheel: event => event.accepted = true
+        }
+
         Spine {
             id: spine
-            anchors.left: placesSidebar.right
-            anchors.leftMargin: window.gap
+            anchors.left: parent.left
+            anchors.leftMargin: frame.sideRoom + window.gap
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             width: window.spineWidth
@@ -4054,7 +4111,11 @@ DesignScope {
 
         // Where the open folder lies when nothing moves. Everything that opens
         // or closes beside it changes this, and the sheet travels there.
-        readonly property real start: window.railWidth + window.gap + window.spineWidth + window.gap
+        readonly property real start: beside(window.sideOpen && !window.isCompact ? FrameMetrics.sideWidth : window.railWidth)
+        // and where it is by now, for what goes along with the side bar
+        readonly property real sideRoom: window.isCompact ? window.railWidth : placesSidebar.width
+        readonly property real begins: beside(sideRoom)
+        function beside(side) { return side + window.gap + window.spineWidth + window.gap; }
         readonly property real panelRoom: window.panelShown && !window.drawerOver ? window.drawerWidth + window.gap : 0
         readonly property rect place: Qt.rect(I18n.rtl ? panelRoom : start, 0, Math.max(60, width - start - panelRoom), height)
 
@@ -4113,8 +4174,8 @@ DesignScope {
                 id: home
                 // It keeps its place while a sheet grows out of it. Nothing stands
                 // beside it, so it has one width and is not built anew on the way back.
-                Binding { target: home; when: window.overview && !stage.fromHome; restoreMode: Binding.RestoreNone; property: "x"; value: I18n.rtl ? 0 : frame.start }
-                Binding { target: home; when: window.overview && !stage.fromHome; restoreMode: Binding.RestoreNone; property: "width"; value: Math.max(60, frame.width - frame.start) }
+                Binding { target: home; when: window.overview && !stage.fromHome; restoreMode: Binding.RestoreNone; property: "x"; value: I18n.rtl ? 0 : frame.begins }
+                Binding { target: home; when: window.overview && !stage.fromHome; restoreMode: Binding.RestoreNone; property: "width"; value: Math.max(60, frame.width - frame.begins) }
                 height: frame.place.height
                 root: window.homePath
                 entries: window.overview ? window.files : []
@@ -4323,7 +4384,7 @@ DesignScope {
         // ── the way to it, beside the sheet's tab ──
         PathStrip {
             id: pathStrip
-            readonly property real from: frame.start + FrameMetrics.tabWidth(window.width) + window.lid + 2
+            readonly property real from: frame.begins + FrameMetrics.tabWidth(window.width) + window.lid + 2
             readonly property real to: keepResults.edge - (keepResults.visible ? keepResults.width + 8 : 0)
             x: I18n.rtl ? frame.width - to : from
             width: Math.max(0, to - from)
@@ -4450,6 +4511,8 @@ DesignScope {
                     onSortOrder: ascending => Config.setSortAscending(ascending)
                     onToggleHidden: window.toggleHiddenFiles()
                     onTogglePreview: window.togglePreviewPane()
+                    sideOpen: window.sideOpen
+                    onToggleSide: window.toggleSide()
                     onRefresh: window.refreshFolder()
                     onUndo: window.undo()
                     onRedo: window.redo()
@@ -5064,6 +5127,12 @@ DesignScope {
         onActivated: window.toggleHiddenFiles()
     }
     Shortcut {
+        sequence: "F9"
+        context: Qt.WindowShortcut
+        enabled: !window.dialogVisible && !fileDrag.active && !selectionBox.tracking
+        onActivated: window.toggleSide()
+    }
+    Shortcut {
         sequence: "Ctrl+I"
         context: Qt.WindowShortcut
         enabled: window.fileShortcutsEnabled
@@ -5266,6 +5335,10 @@ DesignScope {
             }
             if (fileDrag.active) {
                 fileDrag.cancel();
+                return;
+            }
+            if (window.sideOver) {
+                window.sideOver = false;
                 return;
             }
             if (findBar.searchField.activeFocus) {

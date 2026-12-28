@@ -16,3 +16,14 @@ func startPath() (string, *APIError) {
 	}
 	return home, nil
 }
+
+// startFolders are the folders the window has a place for, under the names this
+// person's system gives them and by the home the window knows.
+func startFolders(home string) map[string]string {
+	folders := map[string]string{}
+	for key, usual := range map[string]string{"DESKTOP": "Desktop", "DOCUMENTS": "Documents", "DOWNLOAD": "Downloads",
+		"MUSIC": "Music", "PICTURES": "Pictures", "VIDEOS": "Videos"} {
+		folders[usual] = userFolderIn(home, key, usual)
+	}
+	return folders
+}

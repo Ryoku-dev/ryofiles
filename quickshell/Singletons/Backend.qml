@@ -14,7 +14,7 @@ import "../lib/protocol.js" as Protocol
 Singleton {
     id: backend
 
-    signal listing(id: int, path: string, entries: var)
+    signal listing(id: int, path: string, entries: var, stamp: string)
     signal dirChanged(string path, var names, bool listing, bool content)
     signal failed(code: string, message: string, kind: string)
     signal started()
@@ -222,14 +222,15 @@ Singleton {
 
     // Watch the folder on screen for changes. The backend keeps one watch and
     // replaces it on the next call; unsolicited dirChanged lines follow.
-    function watchDir(path, callback, onFailure) {
-        backend._send(Protocol.kinds.watchDir, { path: path },
+    // stamp is the one its listing came with, so what changed since is told.
+    function watchDir(path, stamp, callback, onFailure) {
+        backend._send(Protocol.kinds.watchDir, { path: path, stamp: stamp },
             { callback: callback, onFailure: onFailure });
     }
 
     // The second folder beside it. "" ends that.
-    function watchBeside(path) {
-        backend._send(Protocol.kinds.watchBeside, { path: path }, {});
+    function watchBeside(path, stamp) {
+        backend._send(Protocol.kinds.watchBeside, { path: path, stamp: stamp }, {});
     }
 
     function unwatchDir(callback, onFailure) {
@@ -247,6 +248,11 @@ Singleton {
 
     // The folder to open with. The backend picks it from the desktop's own
     // settings, so the frontend never guesses a path that may not exist.
+    // It also tells where Downloads and the like are; till then, and from an
+    // older backend, they are taken to have their English names.
+    property var folders: Protocol.foldersBy(name => (Quickshell.env("HOME") || "") + "/" + name)
+    // whether this desktop takes a picture as its wallpaper
+    property bool setsWallpaper: false
     function startPath(callback) {
         backend._send(Protocol.kinds.startPath, {}, { callback: callback });
     }
@@ -392,7 +398,7 @@ Singleton {
     // What Home says about a folder: its disk, and what lies there unused.
     function overview(path, callback, tile) {
         backend._send(Protocol.kinds.overview, tile ? { path: path, tile: true } : { path: path },
-            { callback: callback, onFailure: () => callback(null) });
+            { callback: callback, onFailure: (why, code) => callback(null, backend._stilled(code)) });
     }
 
     // One answer for every tile that asks, kept as long as the previews are.
@@ -869,12 +875,14 @@ Singleton {
             return;
         }
         if (pendingKind === Protocol.kinds.startPath) {
+            if (result.folders && JSON.stringify(result.folders) !== JSON.stringify(backend.folders)) backend.folders = result.folders;
+            backend.setsWallpaper = result.wallpaper === true;
             if (pending.callback) pending.callback(result.path);
             return;
         }
         if (pendingKind === Protocol.kinds.listDir || pendingKind === Protocol.kinds.listTrash) {
-            if (pending.callback) pending.callback(result.path || pending.path, result.entries);
-            else backend.listing(reply.id, result.path || pending.path, result.entries);
+            if (pending.callback) pending.callback(result.path || pending.path, result.entries, result.stamp);
+            else backend.listing(reply.id, result.path || pending.path, result.entries, result.stamp);
             return;
         }
         if (pending.callback) pending.callback(result);

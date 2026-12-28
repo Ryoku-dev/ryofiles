@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -312,12 +313,13 @@ func (w *jobWork) trash(ctx context.Context, group []int) *APIError {
 		args = append(args, c.Path)
 		want[c.Path] = true
 	}
-	before := trashEntryPaths(trashRoots())
+	before := trashEntryPaths(trashRootsOf(slices.Collect(maps.Keys(want))...))
 	// A cancel waits for the group: a gio killed halfway tells nothing.
 	timed, stop := gioContext(context.WithValue(context.WithoutCancel(ctx), gioLock{}, w.log))
 	defer stop()
 	gioErr := gioRunner(timed, args...)
 	found := lookInTrash(want, before)
+	var all map[string][]string
 	var failure *APIError
 	for _, i := range group {
 		c := &w.plan.Changes[i]
@@ -326,6 +328,12 @@ func (w *jobWork) trash(ctx context.Context, group []int) *APIError {
 			continue
 		}
 		c.Now = sameAmong(found[c.Path], c.Was, c.Kind)
+		if c.Now == "" {
+			if all == nil {
+				all = lookInTrash(want, nil)
+			}
+			c.Now = onlyAmong(all[c.Path], c.Was, c.Kind)
+		}
 		if err := w.finished(i); err != nil {
 			failure = err
 		}
@@ -342,7 +350,7 @@ func (w *jobWork) trash(ctx context.Context, group []int) *APIError {
 // lookInTrash finds the Trash items that came from one of these paths.
 func lookInTrash(want, skip map[string]bool) map[string][]string {
 	found := map[string][]string{}
-	for _, root := range trashRoots() {
+	for _, root := range trashRootsOf(slices.Collect(maps.Keys(want))...) {
 		info, err := openTrashInfoDir(root)
 		if err != nil {
 			continue
@@ -396,6 +404,16 @@ func sameAmong(paths []string, was jobStamp, kind Kind) string {
 		}
 	}
 	return ""
+}
+
+// onlyAmong is for a file that lies under a name the Trash held before: an Undo set
+// that name free while the file was on its way. Of two that look the same it takes none.
+func onlyAmong(paths []string, was jobStamp, kind Kind) string {
+	at := sameAmong(paths, was, kind)
+	if at != "" && sameAmong(paths[slices.Index(paths, at)+1:], was, kind) != "" {
+		return ""
+	}
+	return at
 }
 
 func makeFolder(c *JobChange) *APIError {

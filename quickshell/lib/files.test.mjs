@@ -75,10 +75,15 @@ assert.equal(contentOpacity(false), 1);
 {
     const now = new Date(2026, 0, 1, 9, 30);
     const at = (...parts) => new Date(...parts).getTime() / 1000;
-    assert.deepEqual(Files.when(at(2026, 0, 1, 5, 7), now), { day: "Today", time: "05:07" });
-    assert.deepEqual(Files.when(at(2025, 11, 31, 23, 59), now), { day: "Yesterday", time: "23:59" });
-    assert.deepEqual(Files.when(at(2025, 11, 30, 12, 0), now), { day: "2025-12-30", time: "" });
-    assert.equal(Files.when(0, now).day, "");
+    // the time is told the way the desktop does it
+    const clock = date => date.getHours() % 12 + ":" + date.getMinutes() + (date.getHours() < 12 ? " AM" : " PM");
+    assert.deepEqual(Files.when(at(2026, 0, 1, 5, 37), now, clock), { day: "Today", time: "5:37 AM" });
+    assert.deepEqual(Files.when(at(2025, 11, 31, 23, 59), now, clock), { day: "Yesterday", time: "11:59 PM" });
+    // the widest hour and the widest minute need not be in the same time
+    const wide = text => text.replace(/4/g, "44").length;
+    assert.equal(Files.widestTime(wide, date => date.getHours() + ":" + date.getMinutes() + (date.getHours() === 14 ? " after noon" : "")), "144:4444 after noon".length);
+    assert.deepEqual(Files.when(at(2025, 11, 30, 12, 0), now, clock), { day: "2025-12-30", time: "" });
+    assert.equal(Files.when(0, now, clock).day, "");
     assert.equal(Files.ending("a.tar.gz"), "GZ");
     for (const name of ["README", ".bashrc", "a.verylongend"]) assert.equal(Files.ending(name), "");
     assert.equal(Files.glyphFor("audio"), "music_note");

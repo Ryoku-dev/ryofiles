@@ -232,6 +232,10 @@ func thumbnailFor(path string, size int) (ThumbnailResult, *APIError) {
 	return thumbnailForContext(context.Background(), path, size)
 }
 
+// readerAsked marks a preview a press waits for: it takes no place behind tiles,
+// and the stopped render of a tile is no answer for it.
+type readerAsked struct{}
+
 func thumbnailForContext(ctx context.Context, path string, size int) (ThumbnailResult, *APIError) {
 	clean, pathErr := expandPath(path)
 	if pathErr != nil {
@@ -283,6 +287,9 @@ func thumbnailForContext(ctx context.Context, path string, size int) (ThumbnailR
 		thumbnailFlights.Unlock()
 		select {
 		case <-flight.done:
+			if ctx.Value(readerAsked{}) != nil && flight.err != nil && flight.err.Code == errCancelled {
+				return thumbnailForContext(ctx, path, size)
+			}
 			return flight.result, flight.err
 		case <-ctx.Done():
 			return ThumbnailResult{}, apiError(errCancelled, msgCancelled)
@@ -312,7 +319,7 @@ func thumbnailForContext(ctx context.Context, path string, size int) (ThumbnailR
 	// From here the file itself is read, which a disk with one head cannot share
 	// with the folder the reader asked for. The cache answer above read our own
 	// folder, so a preview that is already made never waits for that head.
-	if head := spindleFor(clean); head != nil {
+	if head := spindleFor(clean); head != nil && ctx.Value(readerAsked{}) == nil {
 		gate, stop := context.WithCancel(ctx)
 		got, give := head.decor(gate.Done(), stop)
 		if !got {

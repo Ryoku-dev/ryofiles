@@ -4,7 +4,9 @@
 
 # The backend dies and is started again: Undo still goes from the newest job to
 # the oldest, and a yes given meanwhile leaves no plan drawn. The jobs are real.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 trap 'rm -rf -- "${scratch:?}"' EXIT
@@ -16,6 +18,7 @@ for i in 1 2 3 4 5 6; do printf '%s' "$i" > "$at/file $i.txt"; done
 
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/BackendRestart.qml; } > "$scratch/quickshell/shell.qml"
+cp tests/Case.qml "$scratch/quickshell/"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 
 env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \

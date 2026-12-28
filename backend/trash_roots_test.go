@@ -7,8 +7,12 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 // makeMountTrash builds a spec-conforming top-level trash for a fake mount.
@@ -157,5 +161,218 @@ func TestDeleteTrashItemInMountRoot(t *testing.T) {
 	}
 	if _, err := os.Stat(outside); err != nil {
 		t.Fatal("outside path was touched")
+	}
+}
+
+// looksInto tells whether anything opened one of these folders since.
+func looksInto(t *testing.T, dirs ...string) func() bool {
+	t.Helper()
+	fd, err := unix.InotifyInit1(unix.IN_NONBLOCK | unix.IN_CLOEXEC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { unix.Close(fd) })
+	for _, dir := range dirs {
+		if _, err := unix.InotifyAddWatch(fd, dir, unix.IN_OPEN|unix.IN_ACCESS); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return func() bool {
+		n, _ := unix.Read(fd, make([]byte, 4096))
+		return n > 0
+	}
+}
+
+// What is deleted in Home, brought back or deleted for good waits for no other
+// drive: a stick that is busy or asleep held every delete up for seconds.
+func TestADeleteAtHomeLeavesOtherDrivesAlone(t *testing.T) {
+	b := newJobBox(t)
+	stick := b.path("Stick")
+	files := makeMountTrash(t, stick)
+	info := filepath.Join(filepath.Dir(files), "info")
+	if err := os.Mkdir(info, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeMountinfo(t, b.home, stick)
+	b.write("a.txt", "b.txt", "c.txt", "d.txt", "Stick/on it.txt")
+	looked := looksInto(t, stick, filepath.Dir(files), files, info)
+	asked := 0 // also without looking into it
+	t.Cleanup(func() { askDrive = mountTrashFilesRoots })
+	askDrive = func(mount string, uid int) []string { asked++; return mountTrashFilesRoots(mount, uid) }
+	quiet := func(what string) {
+		t.Helper()
+		if looked() || asked > 0 {
+			t.Errorf("%s looked into the other drive, or asked it %d times", what, asked)
+		}
+		asked = 0
+	}
+	ask := func(cmd, path string) any {
+		t.Helper()
+		got, apiErr := Handle(Request{Cmd: cmd, Path: path, Paths: []string{path}})
+		if apiErr != nil {
+			t.Fatal(cmd, apiErr)
+		}
+		return got
+	}
+
+	trashed := ask("trash", b.path("a.txt")).(string)
+	quiet("trash")
+	if trashed == "" {
+		t.Fatal("the trashed file was not found again")
+	}
+	if from := ask("stat", trashed).(StatResult).Stats[0].OriginalPath; from != b.path("a.txt") {
+		t.Errorf("it came from %q", from)
+	}
+	quiet("stat")
+	ask("restoreTrashItem", trashed)
+	quiet("restore")
+	if b.read("a.txt") == "" {
+		t.Fatal("it is not back")
+	}
+	ask("deleteTrashItem", ask("trash", b.path("b.txt")).(string))
+	quiet("delete for good")
+
+	id := b.plan(trash("c.txt"), trash("d.txt"))
+	looked() // a plan may ask what is on a drive
+	asked = 0
+	b.apply(id)
+	quiet("a job")
+	if _, err := backJob(context.Background(), id); err != nil || b.read("c.txt") == "" || b.read("d.txt") == "" {
+		t.Fatal(err, b.tree())
+	}
+	quiet("the undo of a job")
+
+	// the Trash itself shows what is on every drive
+	if _, err := listTrash(); err != nil || !looked() {
+		t.Error("nobody looked into the other drive", err)
+	}
+}
+
+// A record may name any place. One in the Trash of another drive is refused still.
+func TestNothingIsPutBackIntoTheTrashOfAnotherDrive(t *testing.T) {
+	home, homeRoot := trashTestHome(t)
+	stick := t.TempDir()
+	files := makeMountTrash(t, stick)
+	writeMountinfo(t, home, stick)
+	item := makeTrashedItem(t, homeRoot, "a.txt", filepath.Join(files, "a.txt"))
+	if got, _ := statPaths(context.Background(), []string{item}); got.Stats[0].OriginalPath != "" {
+		t.Errorf("said to come from %q", got.Stats[0].OriginalPath)
+	}
+	if _, apiErr := restoreTrashItem(context.Background(), item); apiErr == nil {
+		t.Error("it was put into the other Trash")
+	}
+}
+
+// A file is looked for where the system puts it, under every name of its folder.
+func TestTrashRootsOfAFile(t *testing.T) {
+	home, homeRoot := trashTestHome(t)
+	mount, other := t.TempDir(), t.TempDir()
+	files, otherFiles := makeMountTrash(t, mount), makeMountTrash(t, other)
+	path := filepath.Join(home, "mountinfo")
+	line := func(at string) string { return "36 35 0:30 / " + at + " rw - btrfs /dev/sdx rw\n" }
+	if err := os.WriteFile(path, []byte(line(mount)+line(other)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	defer func(old string) { mountinfoPath = old }(mountinfoPath)
+	mountinfoPath = path
+	if err := os.Symlink(mount, filepath.Join(home, "stick")); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string][]string{
+		home + "/a":               {homeRoot},
+		mount + "/a":              {homeRoot, files},
+		mount + "/gone/deeper/a":  {homeRoot, files},
+		mount + "x/a":             {homeRoot},
+		home + "/stick/a":         {homeRoot, files},
+		home + "/stick/gone/a":    {homeRoot, files},
+		filepath.Join(files, "a"): {homeRoot, files},
+	} {
+		if got := trashRootsOf(file); !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", file, got, want)
+		}
+	}
+	if got := trashRootsOf(mount+"/a", other+"/a"); !slices.Equal(got, []string{homeRoot, files, otherFiles}) {
+		t.Errorf("two drives: %q", got)
+	}
+}
+
+// The Trash writes down where a file really was, also when it was thrown away through a link.
+func TestADeleteThroughALinkCanBeUndone(t *testing.T) {
+	b := newJobBox(t)
+	stick := b.path("Stick")
+	writeMountinfo(t, b.home, stick)
+	b.write("Stick/a.txt")
+	if err := os.Symlink(stick, b.path("link")); err != nil {
+		t.Fatal(err)
+	}
+	gio := gioRunner // as gio does with a file on a drive
+	gioRunner = func(ctx context.Context, args ...string) error {
+		for i, path := range args[2:] {
+			args[2+i] = strings.Replace(path, b.path("link"), stick, 1)
+		}
+		return gio(ctx, args...)
+	}
+	item, apiErr := trashEntry(context.Background(), b.path("link/a.txt"))
+	if apiErr != nil || item == "" {
+		t.Fatal("no Undo for it", apiErr)
+	}
+	if _, apiErr := restoreTrashItem(context.Background(), item); apiErr != nil || b.read("Stick/a.txt") == "" {
+		t.Fatal("it is not back", apiErr)
+	}
+}
+
+// An Undo frees a name in the Trash, and the file thrown away at that moment takes it.
+func TestADeleteTakesTheNameAnUndoSetFree(t *testing.T) {
+	for _, plain := range []bool{false, true} {
+		b := newJobBox(t)
+		defer func(old func(string) bool) { plainDrive = old }(plainDrive)
+		plainDrive = func(string) bool { return plain }
+		b.write("one/a.txt", "two/a.txt", "three/a.txt")
+		gio := gioRunner
+		first, _ := trashEntry(context.Background(), b.path("one/a.txt"))
+		undo := func(item string) {
+			gioRunner = func(ctx context.Context, args ...string) error {
+				gioRunner = gio
+				if _, apiErr := restoreTrashItem(ctx, item); apiErr != nil {
+					t.Fatal(apiErr)
+				}
+				return gio(ctx, args...)
+			}
+		}
+		undo(first)
+		second, apiErr := trashEntry(context.Background(), b.path("two/a.txt"))
+		if apiErr != nil || second != first {
+			t.Fatalf("plain %t: %q, want the freed %q, %v", plain, second, first, apiErr)
+		}
+		undo(second)
+		id := b.plan(trash("three/a.txt"))
+		b.apply(id)
+		if _, err := backJob(context.Background(), id); err != nil || b.read("three/a.txt") != "content of three/a.txt" {
+			t.Fatal(err, b.tree())
+		}
+	}
+}
+
+// Two in the Trash that nobody can tell apart: then no Undo, rather than a wrong one.
+func TestAFreedNameIsNotGuessed(t *testing.T) {
+	b := newJobBox(t)
+	defer func(old func(string) bool) { plainDrive = old }(plainDrive)
+	plainDrive = func(string) bool { return true }
+	b.write("a.txt", "other/a.txt.2")
+	ctx := context.Background()
+	taken, _ := trashEntry(ctx, b.path("other/a.txt.2"))
+	if old, _ := trashEntry(ctx, b.path("a.txt")); old == "" {
+		t.Fatal("no old one")
+	}
+	b.write("a.txt") // the same size and date as the old one
+	gio := gioRunner
+	gioRunner = func(ctx context.Context, args ...string) error {
+		if _, apiErr := restoreTrashItem(ctx, taken); apiErr != nil {
+			t.Fatal(apiErr)
+		}
+		return gio(ctx, args...)
+	}
+	if item, apiErr := trashEntry(ctx, b.path("a.txt")); apiErr != nil || item != "" {
+		t.Fatalf("it guessed %q, %v", item, apiErr)
 	}
 }

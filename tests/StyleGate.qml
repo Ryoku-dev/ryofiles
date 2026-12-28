@@ -19,7 +19,7 @@ ShellRoot {
             anchors.fill: parent
         }
 
-        TestCase {
+        Case {
             when: main.files.length > 0
 
             // every item under the window that is on screen

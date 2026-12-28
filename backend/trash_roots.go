@@ -116,6 +116,10 @@ func safeTrashTop(top string, uid int) bool {
 	return mode == 0o700 || mode&0o022 == 0 && plainDrive(top)
 }
 
+// askDrive looks for the Trash of one drive, which takes seconds on one that is busy or
+// asleep. A var, so that a test can count.
+var askDrive = mountTrashFilesRoots
+
 // mountTrashFilesRoots are the files directories of one mount's Trash. This
 // extends the refusal a redirected home Trash root already gets (8bf56d5) to
 // every root the app lists or deletes from.
@@ -168,7 +172,34 @@ func trashInSight(dir string) bool {
 // deterministic. The home root is trusted as before; only mount roots pass
 // the spec gates, because any writable mount point could carry a planted
 // trash directory.
-func trashRoots() []string {
+func trashRoots() []string { return trashRootsIf(func(string) bool { return true }) }
+
+// trashRootsOf are those of trashRoots that these files can go to, came from or
+// lie in: the home Trash and the ones of the drives they are on. It asks no other
+// drive anything, for one that is busy or asleep takes seconds to answer.
+func trashRootsOf(paths ...string) []string {
+	near := map[string]bool{}
+	for _, path := range paths {
+		// a folder on the way can be a link to a drive, or be gone by now
+		for dir := filepath.Dir(path); !near[dir]; dir = filepath.Dir(dir) {
+			near[dir] = true
+			if real, err := filepath.EvalSymlinks(dir); err == nil {
+				near[real] = true
+				break
+			}
+		}
+	}
+	return trashRootsIf(func(mount string) bool {
+		for dir := range near {
+			if within(dir, mount) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func trashRootsIf(asks func(mount string) bool) []string {
 	roots := make([]string, 0, 4)
 	seen := make(map[string]bool)
 	add := func(root string) {
@@ -196,7 +227,10 @@ func trashRoots() []string {
 		return roots
 	}
 	for _, mount := range parseMountPoints(data) {
-		for _, root := range mountTrashFilesRoots(mount, uid) {
+		if !asks(mount) {
+			continue
+		}
+		for _, root := range askDrive(mount, uid) {
 			add(root)
 		}
 	}
@@ -240,7 +274,7 @@ func trashedFrom(roots []string, item string) string {
 	}
 	defer dir.Close()
 	info, ok := readTrashInfoAt(dir, filepath.Base(item), root)
-	if !ok || inTrashStorageAmong(roots, info.OriginalPath) {
+	if !ok || inTrashStorage(info.OriginalPath) {
 		return ""
 	}
 	return info.OriginalPath
@@ -250,7 +284,7 @@ func trashedFrom(roots []string, item string) string {
 // or "" when none does. Containment is by path first; the delete itself is
 // then confined to the matched root through os.Root, as before.
 func matchingTrashRoot(clean string) string {
-	return matchingTrashRootIn(trashRoots(), clean)
+	return matchingTrashRootIn(trashRootsOf(clean), clean)
 }
 
 func matchingTrashRootIn(roots []string, clean string) string {
@@ -280,38 +314,4 @@ func trashEntryPaths(roots []string) map[string]bool {
 		}
 	}
 	return seen
-}
-
-// findNewTrashEntry returns the newly created Trash item whose .trashinfo
-// names clean as its original path, or "" when no matching item is found.
-// The caller uses the path to make the trash action undoable; an empty
-// result leaves the action successful but not undoable.
-func findNewTrashEntry(clean string, before map[string]bool) string {
-	roots := trashRoots()
-	for _, root := range roots {
-		entries, err := os.ReadDir(root)
-		if err != nil {
-			continue
-		}
-		infoDir, infoErr := openTrashInfoDir(root)
-		found := ""
-		if infoErr == nil {
-			for _, entry := range entries {
-				path := filepath.Join(root, entry.Name())
-				if before[path] {
-					continue
-				}
-				info, ok := readTrashInfoAt(infoDir, entry.Name(), root)
-				if ok && info.OriginalPath == clean {
-					found = path
-					break
-				}
-			}
-			infoDir.Close()
-		}
-		if found != "" {
-			return found
-		}
-	}
-	return ""
 }

@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Exercise a relocated package without installing it or opening a browser.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
@@ -23,6 +25,7 @@ cmp third_party/go/LICENSE "$licenses/LICENSE-Go"
 cmp LICENSE "$app/LICENSE"
 
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/About.qml; } > "$app/quickshell/shell.qml"
+cp tests/Case.qml "$app/quickshell/"
 for state in present missing; do
     if [[ "$state" == missing ]]; then
         mv "$app/LICENSE" "$scratch/saved-license"

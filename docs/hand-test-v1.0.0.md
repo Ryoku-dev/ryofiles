@@ -43,6 +43,8 @@ line failed: a documented limit is not a bug.
 - [ ] Opening another folder or place clears search and closes the bar
 - [ ] Ctrl+H shows hidden files dimmed, and hides them again
 - [ ] Places opens home, Documents, Pictures and Downloads
+- [ ] F9 and the icon above "+" expand and close the side bar; a restart keeps it and its folded groups as they were
+- [ ] In a window under 980 wide the side bar lies over the files, and a pick, Escape or a press beside it puts it away
 - [ ] Devices shows mounted disks and opens one
 - [ ] Right-click blank space pins the open folder; right-click a folder pins that folder
 - [ ] A folder already in Places shows the pin action disabled; right-clicking a pinned row removes it
@@ -76,6 +78,7 @@ line failed: a documented limit is not a bug.
 - [ ] Right-clicking a folder in the file pane offers Open in New Tab and opens it in a new tab
 - [ ] Right-clicking a sidebar place, pinned folder or mounted device offers Open in New Tab, opens the menu at the pointer and opens the folder in a new tab
 - [ ] Right-clicking another sidebar item outside an open menu switches the menu in one click, and only one menu is open at a time
+- [ ] On Ryoku, right-clicking one picture offers Set as Wallpaper: the wallpaper changes and stays after the stick the picture was on is gone; a damaged picture is refused, and an SVG or two pictures offer nothing
 - [ ] Navigating in the second tab leaves the first tab's folder and listing alone
 - [ ] Switching tabs restores each tab's folder, search bar state and selection
 - [ ] Back and Forward follow the active tab's own history

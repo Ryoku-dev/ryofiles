@@ -32,6 +32,22 @@ for (let width = 428; width <= 930; ++width) {
     checkFit(all, Details.layout(all, oversized, width, 92), width);
 }
 assert.ok(Details.layout(defaults, widths, 428, 39).name < 230);
+// "p. m." behind the time has room, and the table still fits
+for (let width = 480; width <= 1800; width += 60) {
+    const late = Details.layout(defaults, {}, width, 39, 190);
+    checkFit(defaults, late, width);
+    assert.ok(late.modified >= 190, width + " " + late.modified);
+    assert.ok(late.name >= 139);
+    // a short one takes no more than it always did
+    if (width >= 600) assert.deepEqual(Details.layout(defaults, {}, width, 39, 130), Details.layout(defaults, {}, width, 39));
+    checkFit(all, Details.layout(all, oversized, width, 92, 190), width);
+}
+// who drew the column narrower keeps it so
+{
+    const drawn = Details.resize(defaults, Details.layout(defaults, {}, 780, 39, 190), 2, 60, 780, 39);
+    assert.deepEqual(Details.layout(defaults, drawn, 780, 39, 190), drawn);
+    assert.ok(drawn.modified < 190);
+}
 assert.equal(Details.layout(defaults, widths, 700, 39).name, 230);
 assert.deepEqual(Details.layout(["name"], oversized, 428, 39), { name: 428 });
 

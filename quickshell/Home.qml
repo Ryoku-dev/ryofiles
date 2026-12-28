@@ -65,12 +65,15 @@ Item {
     property var disk: null          // { total, free }
     property var parts: []           // [{ name, path, size, files }]
     property var old: null           // { count, size, largest: [{ path, kind, size }] }
+    property bool unseen: false      // there is no Downloads to look into
     property var lately: []          // [{ entry, when }]
     property bool today: true
     property var kept: []            // [{ path, name }]
     property int _asked: 0
     property real _sized: 0
-    readonly property string downloads: home.root + "/Downloads"
+    readonly property string downloads: Backend.folders.Downloads
+    readonly property var _folders: Backend.folders
+    on_FoldersChanged: refresh()
 
     // what is the same is left alone, or every tile would load anew
     function _keep(name, value) {
@@ -81,12 +84,7 @@ Item {
         const ask = ++home._asked;
         const now = () => ask === home._asked && home.live;
         home._askLast(now);
-        Backend.overview(home.downloads, got => {
-            if (!now() || !got) return;
-            // the last few megabytes come and go all the time
-            home._keep("disk", { total: got.total, free: Math.round(got.free / 5e7) * 5e7 });
-            home._keep("old", got.old);
-        }, true);
+        home._disk(now);
         const fields = FileSearch.request("", { type: "file", date: "7d" }, false, Date.now());
         Backend.search(home.root, fields, got => {
             if (!now()) return;
@@ -106,6 +104,25 @@ Item {
         home._shelve(now);
         sizing.restart();
     }
+    // the disk, and what lies unused in Downloads
+    function _disk(now) {
+        // the last few megabytes come and go all the time
+        const disk = got => { if (got) home._keep("disk", { total: got.total, free: Math.round(got.free / 5e7) * 5e7 }); };
+        // Downloads outside of Home may be on another disk than Home is
+        const inHome = home.downloads.startsWith(home.root + "/");
+        Backend.overview(home.downloads, (got, stopped) => {
+            if (!now()) return;
+            if (stopped) return again.restart();
+            home.unseen = !got || !got.looked;
+            home._keep("old", home.unseen ? null : got.old);
+            if (inHome) disk(got);
+        }, true);
+        if (!inHome) Backend.overview(home.root, (got, stopped) => {
+            if (!now()) return;
+            if (stopped) return again.restart();
+            disk(got);
+        }, true);
+    }
     // a look a press stopped says nothing: the shelf waits for the next round
     Timer {
         id: again
@@ -114,13 +131,14 @@ Item {
             if (!home.live) return;
             home._short = false;
             const ask = home._asked, now = () => ask === home._asked && home.live;
+            home._disk(now);
             home._shelve(now);
             home._askLast(now);
         }
     }
     property bool _short: false
     function _shelve(now) {
-        const places = Config.pinnedPlaces.concat(["Projects", "Pictures", "Downloads", "Documents", "Music", "Videos", "Desktop"].map(name => home.root + "/" + name));
+        const places = Config.pinnedPlaces.concat(["Projects", "Pictures", "Downloads", "Documents", "Music", "Videos", "Desktop"].map(name => Backend.folders[name] || home.root + "/" + name));
         for (const entry of home.entries)
             if (places.length < 30 && entry.kind === "dir" && !entry.hidden && places.indexOf(entry.path) < 0) places.push(entry.path);
         const seen = [];
@@ -135,7 +153,7 @@ Item {
     }
     function _askLast(now, there) {
         const left = Config.leftOff;
-        const path = left.path || home.root + "/Pictures";
+        const path = left.path || Backend.folders.Pictures;
         // the file is there still, or it is not spoken of
         if (left.file && there === undefined)
             return Backend.stat([left.file], stats => home._askLast(now, !!stats[0] && !stats[0].error), () => home._askLast(now, false));
@@ -190,7 +208,9 @@ Item {
                     next(list.slice(1));
                 });
             };
-            next(["Videos", "Pictures", "Downloads", "Documents", "Music", "Projects"].map(name => [home.root + "/" + name, name])
+            // one that lies outside of Home may be on another disk than the bar tells of
+            const paths = ["Videos", "Pictures", "Downloads", "Documents", "Music", "Projects"].map(name => Backend.folders[name] || home.root + "/" + name);
+            next(Array.from(new Set(paths)).filter(path => path.startsWith(home.root + "/")).map(path => [path, Places.label(path)])
                 .concat([[home.root + "/.local/share/Steam/steamapps/common", I18n.tr("Games")]]));
         }
     }
@@ -246,7 +266,7 @@ Item {
 
     // ── where they lie ──
     readonly property bool wide: plan.wide
-    readonly property var plan: Plan.tiles(home.width, home.height, { folders: home.kept.length + Math.min(2, home.searches.length), parts: home.bars.length, bay: home.depth, tidy: home.old !== null && !home.old.count, bare: !(home.last.count > 0) })
+    readonly property var plan: Plan.tiles(home.width, home.height, { folders: home.kept.length + Math.min(2, home.searches.length), parts: home.bars.length, bay: home.depth, tidy: home.unseen || home.old !== null && !home.old.count, none: home.unseen, bare: !(home.last.count > 0) })
 
     // the tile the bar and the view switch lie on
     readonly property rect foot: Qt.rect(keptTile.x, keptTile.y - scroll.contentY, keptTile.width, keptTile.height)
@@ -321,7 +341,7 @@ Item {
                     typeRole: "monoSm"
                     font.pixelSize: 11
                     inkRole: "fg3"
-                    readonly property var when: home.last.at ? Files.when(home.last.at, new Date()) : null
+                    readonly property var when: home.last.at ? Files.when(home.last.at, new Date(), TimeFormat.format) : null
                     text: !when ? "" : I18n.tr("left off %1").arg(when.day === "Today" && when.time ? when.time : I18n.tr(when.day))
                 }
             }
@@ -757,7 +777,7 @@ Item {
                                 anchors.right: parent.right
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
-                                readonly property var when: Files.when(row.modelData.when, new Date())
+                                readonly property var when: Files.when(row.modelData.when, new Date(), TimeFormat.format)
                                 text: home.today ? when.time : I18n.tr(when.day)
                                 typeRole: "monoSm"
                                 font.pixelSize: 11
@@ -823,7 +843,7 @@ Item {
                             readonly property var cover: { void home.news; return Backend.covers[place.modelData.path] || null; }
                             peek: cover ? cover.peek : null
                             prints: cover ? cover.prints : []
-                            glyph: prints.length ? "" : Places.mark(place.modelData.path, home.root)
+                            glyph: prints.length ? "" : Places.mark(place.modelData.path, home.root, Backend.folders)
                         }
                         Label {
                             x: 2

@@ -855,14 +855,39 @@ func trashEntry(ctx context.Context, path string) (string, *APIError) {
 	if pathErr != nil {
 		return "", pathErr
 	}
-	before := trashEntryPaths(trashRoots())
+	// the record may name the place a link on the way leads to
+	real := clean
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(clean)); err == nil {
+		real = filepath.Join(dir, filepath.Base(clean))
+	}
+	want := map[string]bool{clean: true, real: true}
+	itemsOf := func(skip map[string]bool) []string {
+		found := lookInTrash(want, skip)
+		if real == clean {
+			return found[clean]
+		}
+		return append(found[clean], found[real]...)
+	}
+	was, mode, statErr := stampAt(clean)
+	before := trashEntryPaths(trashRootsOf(clean))
 	// OB-010: a stuck gio call must release its worker on cancel or timeout.
 	timed, cancel := gioContext(ctx)
 	defer cancel()
 	if err := gioRunner(timed, "trash", "--", clean); err != nil {
 		return "", gioError(timed, err)
 	}
-	return findNewTrashEntry(clean, before), nil
+	// Without one it is in the Trash all the same, only no Undo is offered.
+	if found := itemsOf(before); len(found) > 0 {
+		return found[0], nil
+	}
+	if statErr != nil {
+		return "", nil
+	}
+	kind := KindFile
+	if mode == unix.S_IFDIR {
+		kind = KindDir
+	}
+	return onlyAmong(itemsOf(nil), was, kind), nil
 }
 
 // unsafeToOpen returns the path GIO should actually open, or the reason the

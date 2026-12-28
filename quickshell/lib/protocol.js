@@ -101,7 +101,8 @@ function validateListResult(result) {
         // only a listing that was asked for the dates has them, and then for all
         if (result.dated === true) entries[i].modified = Number(entry.modified) || 0;
     }
-    return { path: typeof result.path === "string" ? result.path : "", entries: entries };
+    return { path: typeof result.path === "string" ? result.path : "", entries: entries,
+        stamp: typeof result.stamp === "string" ? result.stamp : "" };
 }
 
 // A recursive search result into entries with their relative paths, or null
@@ -341,7 +342,7 @@ function validateOverviewResult(result) {
         || !result.old.largest.every(file => file && typeof file.path === "string" && file.path.charAt(0) === "/" && typeof file.kind === "string" && size(file.size))
         || !Array.isArray(result.newest)
         || !result.newest.every(file => file && typeof file.path === "string" && file.path.charAt(0) === "/" && typeof file.kind === "string" && Number.isInteger(file.modified))) return null;
-    return { path: result.path, total: result.total, free: result.free,
+    return { path: result.path, total: result.total, free: result.free, looked: result.looked !== false,
         newest: result.newest.slice(0, 6).map(file => ({ path: file.path, kind: file.kind, modified: file.modified })),
         old: { count: result.old.count, size: result.old.size, largest: result.old.largest.slice(0, 8).map(file => ({ path: file.path, kind: file.kind, size: file.size })) } };
 }
@@ -449,8 +450,13 @@ var trashLocation = "trash:";
 // path: the backend owns the pick, the frontend only navigates there.
 function validateStartPathResult(result) {
     if (!result || typeof result.path !== "string" || result.path === "") return null;
-    return { path: result.path };
+    const known = result.folders || {};
+    if (!folderNames.every(name => typeof known[name] === "string" && known[name].charAt(0) === "/")) return { path: result.path };
+    return { path: result.path, folders: foldersBy(name => known[name]), wallpaper: result.wallpaper === true };
 }
+// the folders the window has a place for, by what they are called in English
+var folderNames = ["Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"];
+function foldersBy(where) { return folderNames.reduce((all, name) => { all[name] = where(name); return all; }, {}); }
 
 // A watchDir or unwatchDir reply reports whether a folder is being watched.
 function validateWatchResult(result) {
@@ -522,7 +528,7 @@ function validateClipboardResult(result) {
 // 4 MiB byte limit without needing a Web API like TextEncoder in QML.
 var maxRequestCodeUnits = 1000000;
 // The same number as apiVersion in backend/model.go: raise both together.
-var apiVersion = 7;
+var apiVersion = 8;
 // Metadata is asked for in small batches, so visible rows never wait for all.
 var statBatchCodeUnits = 16000;
 var codes = { requestTooLarge: "request_too_large", unknownCommand: "unknown_command", changed: "changed", password: "password", noFolder: "no_folder", cancelled: "cancelled" };

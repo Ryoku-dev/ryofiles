@@ -4,7 +4,9 @@
 
 # A file job drawn on the files: every kind in tiles, list and days, right to
 # left too, cleared, done, taken back and done again, and 1500 files at once.
-set -euo pipefail
+set -Eeuo pipefail
+# a failing line says which one it was; 124 means the time ran out
+trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 trap 'rm -rf -- "${scratch:?}"' EXIT
@@ -65,6 +67,7 @@ PY
 
     cp -R quickshell "$run/"
     { grep '^//@ pragma' quickshell/shell.qml; cat tests/Job.qml; } > "$run/quickshell/shell.qml"
+    cp tests/Case.qml "$run/quickshell/"
 
     env -i PATH="$run/bin:$PATH" HOME="$at" LANG="$lang" \
         XDG_RUNTIME_DIR="$run/runtime" XDG_CONFIG_HOME="$run/config" XDG_CACHE_HOME="$run/cache" \

@@ -24,6 +24,7 @@ func listDir(path string, dates bool) (ListResult, *APIError) {
 		return ListResult{}, pathErr
 	}
 
+	stamp := folderStamp(clean)
 	entries, err := os.ReadDir(clean)
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 		return ListResult{}, apiError(errNoFolder, msgNoSuchFolder)
@@ -32,7 +33,7 @@ func listDir(path string, dates bool) (ListResult, *APIError) {
 		return ListResult{}, apiError(errReadFailed, msgCouldNotOpenFolder)
 	}
 
-	result := ListResult{Path: clean, Dated: dates, Entries: make([]Entry, 0, len(entries))}
+	result := ListResult{Path: clean, Dated: dates, Stamp: stamp, Entries: make([]Entry, 0, len(entries))}
 	for _, entry := range entries {
 		row := Entry{
 			Name: entry.Name(),
