@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A folder that is a shortcut to another disk takes files.** Downloads or Pictures kept on a second disk that way refused every paste, new folder and unpack.
+- **Folders with shortcuts to other places can be copied.** One such shortcut, or a pipe, refused the whole folder: a Python environment, a Wine folder, most settings folders. They are copied as they are.
+- **Write-protected folders in the Trash can be deleted for good.** Emptying the Trash stopped at the first one.
+- **A file goes back even when the folder it came from is gone.** The folder is made again. When its drive is not plugged in, nothing is made.
+- **Ryofiles says what stood in the way.** A file that may not be read, a folder the Trash may not take from and a disk that fills up while unpacking each have their own message now.
+- **Network drives that are slow to answer are asked again.** One late answer could end a search, a count or a copy.
+- **Searching for words inside files no longer stops when a file cannot be read.** Ryofiles had to start its helper again.
 - **A small list in a .gz, .xz or .bz2 unpacks.** A file with one word in each line was called damaged, and a file of zeros empty.
 - **Ryofiles says when no app could open a file.** It said "Operation failed" before.
 - **Search finds accents in names from a Mac.** A Mac writes é as two signs, so "café" did not find the file. It works both ways now, for names and for words inside files, also in Korean and Japanese.
