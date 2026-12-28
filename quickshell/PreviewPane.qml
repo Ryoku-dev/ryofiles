@@ -63,6 +63,8 @@ Item {
     readonly property bool folder: pane.single && pane.entry.kind === "dir"
 
     property string previewFile: ""
+    // no picture can be made of it
+    property bool refused: false
     // the tile's own picture, until the right one is there
     property string standIn: ""
     property var media: null
@@ -175,6 +177,7 @@ Item {
         }
         if (pane.wide) pane.standIn = Backend.largest(pane.path);
         pane.previewFile = "";
+        pane.refused = false;
         pane.requestPage();
         // Read path and entry directly: derived bindings such as single and
         // hasPreview can still be stale while a change handler is running.
@@ -186,6 +189,7 @@ Item {
         Backend.thumbnail(pane.path, pane.previewSize, 0, function (file) {
             if (ticket.dead) return;
             pane.previewFile = file || "";
+            pane.refused = !file;
         });
     }
 
@@ -353,6 +357,7 @@ Item {
                         Behavior on lifted { NumberAnimation { duration: Tone.move; easing.type: Easing.OutBack } }
                         // the pane asks for the picture itself
                         nearViewport: isFolder
+                        refused: pane.refused
                         modelData: pane.place ? { path: pane.place.path, name: pane.place.title, kind: "dir", count: pane.place.count } : pane.entry
                         HoverHandler { id: signHover }
                     }

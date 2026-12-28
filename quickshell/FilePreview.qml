@@ -47,6 +47,8 @@ Item {
     property string previewFile: ""
     // the backend could not make a picture of it
     property bool failed: false
+    // its owner asked for the picture itself, and there is none
+    property bool refused: false
     // Use the image already on the tile while a drag snapshot is rendering.
     readonly property url dragImage: generated.ready ? generated.source : Icons.path(preview.iconName, "folder")
     readonly property bool eligible: needsGenerated && nearViewport
@@ -251,7 +253,7 @@ Item {
         id: paper
         // it stays under a picture until that has faded in
         active: !preview.isFolder && generated.opacity < 1
-        readonly property bool awaited: preview.needsGenerated && !preview.failed
+        readonly property bool awaited: preview.needsGenerated && !preview.failed && !preview.refused
         anchors.centerIn: parent
         width: preview.rich ? preview.width : awaited ? generated.width : Math.round(height * 0.8)
         height: preview.rich ? preview.height : awaited ? generated.height : preview.imageSize
@@ -310,7 +312,8 @@ Item {
                 }
             }
             Glyph {
-                visible: leaf.page === null && !paper.awaited && preview.artKind !== "audio"
+                objectName: "kindSign"
+                visible: leaf.page === null && !paper.awaited && !(preview.rich && preview.artKind === "audio")
                 anchors.centerIn: parent
                 anchors.verticalCenterOffset: end.visible ? -end.height * 0.6 : 0
                 name: Files.glyphFor(preview.baseKind)

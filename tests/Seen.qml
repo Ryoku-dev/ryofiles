@@ -35,6 +35,19 @@ ShellRoot {
                 asks.close();
                 tryCompare(asks, "visible", false);
 
+                step("a file no picture can be made of shows its kind");
+                pick("broken");
+                const pane = part("previewPane");
+                tryVerify(() => pane.refused, 5000, "the backend has no picture of it");
+                tryVerify(() => findChild(pane, "kindSign") && findChild(pane, "kindSign").visible, 2000, "an empty plate");
+                main.chooseView(Config.detailsLayout);
+                tryVerify(() => {
+                    const row = main.activeListing.rows.itemAtIndex(main.shownFiles.findIndex(file => file.name === "song.mp3"));
+                    const sign = row && findChild(row, "kindSign");
+                    return sign && sign.visible;
+                }, 3000, "a sound has no sign in the details");
+                main.chooseView(Config.tilesLayout);
+
                 console.log("Seen passed");
                 Qt.quit();
             }
