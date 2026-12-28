@@ -52,6 +52,12 @@ func TestOldNamesComeBackWhole(t *testing.T) {
 			t.Fatalf("%q through JSON: %+v %v", name, req, apiErr)
 		}
 	}
+	// the letter was taken away in a rename, and the mark nobody sees stayed
+	for _, typed := range []string{strings.Replace(forWindow("caf\xe9.txt"), "é", "", 1), strings.Replace(forWindow("caf\xe9.txt"), "é", "e", 1)} {
+		if name := fromWindow(typed); name != "caf.txt" && name != "cafe.txt" {
+			t.Fatalf("%q names %q", typed, name)
+		}
+	}
 	if shown := strings.ReplaceAll(forWindow("caf\xe9 \x80"), string(oldMark), ""); shown != "café €" {
 		t.Fatal(shown)
 	}

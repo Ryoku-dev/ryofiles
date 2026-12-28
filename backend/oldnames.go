@@ -69,8 +69,8 @@ func fromWindow(name string) string {
 			}
 			if b >= 0 {
 				out, before = append(out[:at], byte(b)), 0
-				continue
 			}
+			continue // a mark that lost its letter in a rename is nothing
 		}
 		before, at = r, len(out)
 		out = utf8.AppendRune(out, r)
