@@ -15,6 +15,8 @@ Item {
     required property FileDrag transfer
     required property Item scrollTrack
     required property var entries
+    // the entries come in their order by name
+    property bool named: false
     property var ahead: ({})
     required property var highlighted
     required property var cutPaths
@@ -97,6 +99,7 @@ Item {
     DetailsModel {
         id: metadata
         entries: details.entries
+        named: details.named
         ahead: details.ahead
         sortKey: details.order
         firstRow: details.factsWanted ? details.factsFrom : details.firstRow

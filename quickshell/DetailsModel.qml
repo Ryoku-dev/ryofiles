@@ -22,6 +22,9 @@ QtObject {
     // facts by path that were read before the folder opened, so it opens in its
     // order and no file moves once it is there
     property var ahead: ({})
+    // The entries already stand in their order by name. A word and not the order
+    // itself: that would come before or after the entries, and all be sorted again.
+    property bool named: false
     property var stats: ({})
     property int revision: 0
     property int cursor: 0
@@ -30,7 +33,8 @@ QtObject {
     // a listing may bring the dates of its files along, and then nothing is waited for
     readonly property bool dated: entries.length > 0 && entries.every(entry => entry.modified !== undefined)
     readonly property bool sorting: Details.needsStat(sortKey) && !(sortKey === "modified" && dated) && received < entries.length
-    readonly property var ordered: Details.sort(entries, sorting ? "name" : sortKey, ascending, stats)
+    readonly property var ordered: named && !sorting && sortKey === "name" ? entries
+        : Details.sort(entries, sorting ? "name" : sortKey, ascending, stats)
 
     function lookup(path) {
         void revision;

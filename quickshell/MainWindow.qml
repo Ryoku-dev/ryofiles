@@ -3537,7 +3537,7 @@ DesignScope {
             let prepared = null;
             if (here && !again && entries.length > 500) {
                 prepared = Files.decorate(entries);
-                if (!window.detailsView && !window.daysView && Config.sortKey === "name") Details.nameOrder(FileSearch.matches(prepared, "", window.showHidden), prepared,
+                if (!window.daysView && Config.sortKey === "name") Details.nameOrder(FileSearch.matches(prepared, "", window.showHidden), prepared,
                     window.showHidden, window.sortAscending);
             }
             const most = Backend.shapesBatch * (window.daysView || Config.sortKey !== "name" || !window.sortAscending ? 8 : 1);
@@ -3985,6 +3985,10 @@ DesignScope {
         : window.folderFiles
     // it outlives a search, so the way back finds the order it had (nameOrder)
     readonly property var folderFiles: FileSearch.matches(window.files, "", window.showHidden)
+    // The details list by name shows this very array, which was worked out in the
+    // tick of the reply, so the frame that lands the folder sorts nothing.
+    readonly property var detailsOrder: window.daysView || window.showsResults || Config.sortKey !== "name"
+        ? null : Details.nameOrder(window.folderFiles, window.files, window.showHidden, window.sortAscending)
     onFilteredFilesChanged: {
         // hardly ever a chosen file or a live drag: the lists have nothing to prune
         if (window.selectedPaths.length === 0
@@ -4368,7 +4372,9 @@ DesignScope {
                     height: parent.height
                     visible: window.detailsView
                     opacity: stage.head
-                    entries: window.detailsView || window.daysView || Config.currentLayout === Config.listLayout || Config.sortKey !== "name" ? window.filteredFiles : []
+                    entries: window.detailsView && window.detailsOrder !== null ? window.detailsOrder
+                        : window.detailsView || window.daysView || Config.currentLayout === Config.listLayout || Config.sortKey !== "name" ? window.filteredFiles : []
+                    named: window.detailsView && window.detailsOrder !== null
                     // a list shows the facts of its files
                     factsWanted: !window.overview && Config.currentLayout === Config.listLayout
                     factsFrom: stage.board.firstIndex

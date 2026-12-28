@@ -27,6 +27,10 @@ printf '{"version":1,"activeTabId":1,"tabs":[{"id":1,"path":"%s","history":["%s"
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/BigFolder.qml; } > "$scratch/quickshell/shell.qml"
 cp tests/Case.qml "$scratch/quickshell/"
+# the copy tells the test of each sort of a big list
+printf '.pragma library\nvar sorted = [];\nfunction seen(count) { if (count > 500) sorted.push(count); }\n' > "$scratch/quickshell/lib/tally.js"
+sed -i -e '1i .import "tally.js" as Tally' -e '/^function sort(rows, key, ascending, stats) {$/a\    Tally.seen(rows.length);' "$scratch/quickshell/lib/details.js"
+grep -q 'Tally.seen' "$scratch/quickshell/lib/details.js"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
 
 env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \

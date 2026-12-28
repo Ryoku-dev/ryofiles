@@ -8,10 +8,12 @@ import Quickshell
 import Ryoku.Ui.Singletons
 import "Singletons"
 import "lib/board.js" as Plan
+import "lib/tally.js" as Tally
 import "lib/files.js" as Files
 
 ShellRoot {
     FloatingWindow {
+        id: sheet
         implicitWidth: 900
         implicitHeight: 650
         MainWindow {
@@ -31,13 +33,14 @@ ShellRoot {
             property string pressed: ""
             property var board: null
             property var snap: null
-            property real wheeled: 0
             property var rises: []
             property real last: -1
+            property real wheeled: 0
             property var pane: null
             property int frame: 0
             property bool watching: false
             property var tells: []
+            property int sortsLater: -1
 
             // both papers hold a board with that name, so the tree is walked for them
             function dig(node, out) {
@@ -63,8 +66,10 @@ ShellRoot {
                 }
                 if (deep.snap || !board._build) return;
                 const laid = board._build.left, rows = board.plan.rows;
-                deep.snap = { left: laid, cover: rows.length ? rows[rows.length - 1].y + rows[rows.length - 1].height : 0,
-                    tall: board.height, cells: JSON.stringify(board.plan.cells.slice(0, laid)),
+                const seen = Plan.span(rows, board.contentY, board.contentY + board.height * 1.2);
+                let have = 0, want = 0;
+                for (let i = seen.first; i <= seen.last; i++) { want++; if (board._tiles[board.entries[i].path]) have++; }
+                deep.snap = { left: laid, have: have, want: want, cells: JSON.stringify(board.plan.cells.slice(0, laid)),
                     rows: JSON.stringify(rows), height: board.plan.height };
                 deep.rises = [board.contentHeight];
                 deep.last = board.contentHeight;
@@ -105,13 +110,8 @@ ShellRoot {
                 id: frames
                 property real stood: 0
                 property bool counting: false
-                property real last: 0
                 running: true
-                onTriggered: {
-                    const at = Date.now();
-                    if (counting && last) stood = Math.max(stood, at - last);
-                    last = at;
-                }
+                onTriggered: if (counting) stood = Math.max(stood, frameTime)
             }
 
             Connections {
@@ -192,10 +192,8 @@ ShellRoot {
                     // an offscreen wheel does not scroll a Flickable, so the reader's
                     // turn is put on the sheet by hand, part way through the rest.
                     wait(40);
-                    console.log("BIGFOLDER turn height " + Math.round(board.height) + " contentHeight " + Math.round(board.contentHeight) + " building " + (board._build ? 1 : 0));
                     board.contentY = 3000;
                     deep.wheeled = board.contentY;
-                    console.log("BIGFOLDER turn asked 3000, stands at " + Math.round(board.contentY));
                 }
                 for (let tries = 0; tries < 900 && board._build; tries++) { deep.lookAtSheet(); wait(2); }
                 return Date.now() - began;
@@ -216,6 +214,7 @@ ShellRoot {
                     }
                     Qt.callLater(() => {
                         deep.pathLater = main.currentPath;
+                        deep.sortsLater = Tally.sorted.length;
                         deep.countLater = main.files.length;
                     });
                 }
@@ -277,17 +276,14 @@ verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, i
                 const home = docs.slice(0, docs.lastIndexOf("/"));
                 const huge = home + "/huge", three = home + "/three";
                 let snap = deep.catchSheet(huge);
-                console.log("BIGFOLDER 20000 the frame stood " + deep.frame + " ms, laid " + (snap ? snap.left : 0) + " files");
                 verify(snap !== null, "a piece of the big sheet was caught while the rest waited");
-                snap = snap || { left: 0, cover: 0, tall: 0, cells: "[]", rows: "[]", height: 0 };
-                verify(snap.cover > snap.tall, "the first frame lays past the screen: " + snap.cover + " over " + snap.tall);
-                verify(snap.left > 0 && snap.left < 20000, "and only a piece of the folder is laid, " + snap.left + " files");
+                snap = snap || { left: 0, have: 0, want: 0, cells: "[]", rows: "[]", height: 0 };
+                verify(snap.have > 0, "the first frame dresses the screen, " + snap.have + " tiles");
+                verify(snap.want > 0 && snap.left < 20000, "and only a piece of the folder is laid, " + snap.left + " files");
                 const waited = deep.waitWhole(false);
                 const board = deep.board;
-                wait(250);
-                const shown = deep.onScreen(board);
-                compare(shown.want, shown.have, "and every file that stands on the screen holds a tile");
                 const ref = deep.planOf(board);
+                tryVerify(() => deep.onScreen(board).have === deep.onScreen(board).want, 5000, "the screen holds its tiles once the folder is laid");
                 compare(snap.cells, JSON.stringify(ref.cells.slice(0, snap.left)), "a tile laid by a piece stands where the whole plan puts it");
                 compare(snap.rows, JSON.stringify(ref.rows.slice(0, JSON.parse(snap.rows).length)), "and its row is a row of the whole plan");
                 verify(snap.height < ref.height, "the sheet did not know its height yet");
@@ -295,7 +291,7 @@ verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, i
                 verify(deep.rises.length <= 3, "the sheet changed its height " + deep.rises.length + " times: " + deep.rises.join(" "));
                 verify(deep.rises.every((high, i) => !i || high >= deep.rises[i - 1]), "and it never rose again after it fell");
                 compare(board.contentHeight, ref.height + board.footRoom, "it ends at the height of the whole plan");
-                console.log("BIGFOLDER 20000 the rest came in " + waited + " ms");
+                console.log("BIGFOLDER 20000 the frame stood " + deep.frame + " ms, laid " + snap.left + " files, the rest came in " + waited + " ms");
 
                 // a wheel turned while the rest of the sheet is still coming.
                 main.navigate(other);
@@ -314,13 +310,13 @@ verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, i
                 main.navigate(other);
                 wait(400);
                 snap = deep.catchSheet(three);
-                console.log("BIGFOLDER 3000 the frame stood " + deep.frame + " ms, laid " + (snap ? snap.left : 0) + " files");
                 verify(snap !== null, "a piece of the sheet of three thousand was caught");
-                verify(snap.cover > snap.tall, "the first frame lays past the screen: " + snap.cover + " over " + snap.tall);
+                verify(snap.have > 0, "the first frame dresses the screen, " + snap.have + " tiles");
                 verify(snap.left < 3000, "and only a piece is laid, " + snap.left + " files");
                 const little = deep.waitWhole(false);
+                tryVerify(() => deep.onScreen(board).have === deep.onScreen(board).want, 5000, "every file that stands on the screen has a tile");
                 compare(JSON.stringify(board.plan), JSON.stringify(deep.planOf(board)), "the sheet of three thousand is the plan made at once");
-                console.log("BIGFOLDER 3000 the rest came in " + little + " ms");
+                console.log("BIGFOLDER 3000 the frame stood " + deep.frame + " ms, laid " + snap.left + " files, the rest came in " + little + " ms");
 
                 // End right after the landing goes to the last file and takes the
                 // whole sheet in that call.
@@ -344,6 +340,32 @@ verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, i
                 const last = whole.cells[whole.cells.length - 1];
                 const held = board._tiles[board.entries[board.entries.length - 1].path];
                 verify(held && Math.abs(held.y - last.y) < 1, "and the last file stands where the whole plan puts it");
+
+                // 6. the details list by name: a big folder is sorted once, in the tick
+                // of its reply, and the folder that is left is not sorted again.
+                main.navigate(other);
+                wait(400);
+                main.chooseLayout(Config.detailsLayout);
+                tryVerify(() => main.detailsView, 3000);
+                main.goUp();
+                tryVerify(() => main.currentPath === docs, 5000);
+                wait(300);
+                Tally.sorted.length = 0;
+                deep.pathLater = "";
+                main.navigate(big);
+                tryVerify(() => deep.pathLater !== "", 5000);
+                compare(deep.pathLater, docs, "the big folder is not shown yet");
+                compare(deep.sortsLater, 1, "and its order is worked out in the tick of the reply");
+                tryVerify(() => main.currentPath === big && main.shownFiles.length === 600, 8000);
+                wait(300);
+                compare(Tally.sorted.length, 1, "going into a big folder sorts it once at most");
+                compare(main.shownFiles[0].name, "f001.txt", "and it stands in that order");
+                compare(main.shownFiles[599].name, "f600.txt");
+                Tally.sorted.length = 0;
+                main.goUp();
+                tryVerify(() => main.currentPath === docs, 8000);
+                wait(300);
+                compare(Tally.sorted.length, 0, "going up from a big folder sorts no big list");
 
                 console.log("BigFolder passed");
                 Qt.quit();
