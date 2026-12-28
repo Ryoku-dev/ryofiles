@@ -79,8 +79,8 @@ than fixed ad hoc.
   refuses when the original folder is gone or the Trash record is missing or
   corrupt. Permanent delete and Empty Trash cannot be undone.
 - Archives: a zip can be opened with its password, a locked 7z or rar cannot.
-  Names in an old archive that are not UTF-8 are left out of the look inside,
-  and Compress makes no locked archives. The look inside lists 5000 entries.
+  Compress makes no locked archives. A Japanese name in an old zip is shown with
+  the letters old Windows had, and the file keeps its name. The look inside lists 5000 entries.
   A file in there opens to read up to 256 MB; an archive inside an archive has to
   be extracted first.
 - The shelf holds 500 items, one shelf for all windows. A folder on it takes
