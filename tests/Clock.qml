@@ -69,8 +69,8 @@ ShellRoot {
                     }
                 }
                 compare(bad.join("; "), "");
-                // "12:05 da manhã" asks for more than all columns can give there
-                compare(alone.join("; "), "pt 640");
+                // "12:05 da manhã" too: a column leaves before the words of one are cut
+                compare(alone.join("; "), "");
                 main.Window.window.width = 980;
                 tryCompare(main, "width", 980);
 
