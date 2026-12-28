@@ -68,8 +68,8 @@ func TestOpenReportsFailure(t *testing.T) {
 	openableFile(t)
 	useFakeGio(t, func(context.Context, ...string) error { return errors.New("gio failed") })
 	apiErr := openEntry(context.Background(), "~/notes.txt")
-	if apiErr == nil || apiErr.Code != errOperation {
-		t.Fatalf("error = %+v, want %s", apiErr, errOperation)
+	if apiErr == nil || apiErr.Code != errOperation || apiErr.Message != msgNoApp {
+		t.Fatalf("error = %+v, want %s", apiErr, msgNoApp)
 	}
 }
 

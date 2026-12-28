@@ -119,6 +119,7 @@ func TestErrorMessageContract(t *testing.T) {
 		msgResolvePath:          "cannot resolve path",
 		msgNoPaths:              "no paths",
 		msgTooManyPaths:         "too many paths",
+		msgNoApp:                "No app could open this file",
 		msgUnsafeDesktop:        "Open desktop entries as text",
 		msgCancelled:            "request cancelled",
 		msgBusy:                 "too many requests",

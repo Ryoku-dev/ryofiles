@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Ryofiles says when no app could open a file.** It said "Operation failed" before.
 - **Search finds accents in names from a Mac.** A Mac writes é as two signs, so "café" did not find the file. It works both ways now, for names and for words inside files, also in Korean and Japanese.
 - **The kind "Document" finds letters, sheets and books too.** It only found PDFs before.
 - **Search finds words that stand apart.** "report 2024" finds `report_final-2024.txt` now, and `*.pdf` finds every PDF. Both found nothing before.

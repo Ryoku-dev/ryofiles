@@ -847,7 +847,12 @@ func openEntry(ctx context.Context, path string) *APIError {
 		return apiErr
 	}
 	if err := gioRunner(timed, "open", "--", openPath); err != nil {
-		return gioError(timed, err)
+		apiErr := gioError(timed, err)
+		if apiErr.Code == errOperation {
+			// the file was read a moment ago, so what is missing is the app
+			apiErr.Message = msgNoApp
+		}
+		return apiErr
 	}
 	return nil
 }

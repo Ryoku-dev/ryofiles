@@ -120,6 +120,7 @@ const (
 	msgLinkType           = "Only files and folders can be linked"
 	msgLinkUnsupported    = "This destination does not support symbolic links"
 	msgUnsafeLink         = "That shortcut cannot be copied safely"
+	msgNoApp              = "No app could open this file"
 	msgCannotCheck        = "Cannot check that destination"
 	msgCacheFailed        = "Cannot use the thumbnail cache"
 	msgCrossDeviceMove    = "That move crosses filesystems"
