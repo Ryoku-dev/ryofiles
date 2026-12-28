@@ -103,13 +103,13 @@ Dialog {
         spacing: LithicTokens.space.s3
 
         Label {
+            objectName: "operationLabel"
             width: parent.width
             text: dialog.fieldLabel
-            typeRole: "body"
+            typeRole: dialog.needsText ? "detail" : "body"
             inkRole: "fg2"
-            // RF-003: confirmations have no field, so show the label when it has text.
-            // The field shows it itself.
-            visible: dialog.fieldLabel.length > 0 && !dialog.needsText
+            // It holds a file's name. The field's own label has one line and would run out of the dialog.
+            visible: dialog.fieldLabel.length > 0
             wrapMode: Text.Wrap
             elide: Text.ElideNone
         }
@@ -117,7 +117,7 @@ Dialog {
         TextField {
             id: field
             width: parent.width
-            label: dialog.fieldLabel
+            Accessible.name: dialog.fieldLabel
             helpText: dialog.help
             secret: dialog.secret
             text: dialog.initialText
