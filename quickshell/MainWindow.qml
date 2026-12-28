@@ -161,7 +161,11 @@ DesignScope {
     property bool _behind: false
     // The folder is read again after the find bar has closed only when its listing
     // may be old, and late: the walk through a big one holds up frames.
-    function _readIfBehind() { if (window._behind || window.watchedPath !== window.currentPath) reread.restart(); }
+    function _readIfBehind() {
+        if (window._behind || window.watchedPath !== window.currentPath) reread.restart();
+        // what went wrong in the search goes with it, as a read would have it
+        else if (window.noticeIsError && !window._holdError) window.setNotice("", false);
+    }
     Timer { id: reread; interval: 500; onTriggered: window._quiet = window.refreshListing() }
     property bool _switchingTab: false
     // Recursive search state belongs to the active tab too. The folder

@@ -71,9 +71,11 @@ ShellRoot {
                 reads();
 
                 search();
+                main.setNotice("Search failed", true);
                 main.clearSearch();
                 wait(1500);
                 compare(reads(), "", "nothing changed in a watched folder: nothing is read");
+                compare(main.notice, "", "the error of a search goes with it");
 
                 search();
                 main.runOperation("createFile", { path: root, name: "made.txt" });
