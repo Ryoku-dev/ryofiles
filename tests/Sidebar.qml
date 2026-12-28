@@ -212,7 +212,67 @@ ShellRoot {
                 // and no two rows share a line
                 const driven = all.filter(item => item.listed).sort((a, b) => a.y - b.y);
                 for (let i = 1; i < driven.length; i++) verify(driven[i].y >= driven[i - 1].y + driven[i - 1].height - 0.5, "drive rows stand clear");
+
+                // past the edge of its room, the list says so with the bar the
+                // other lists have, in the margin outside the buttons. The poll
+                // is held off so that these drives stay the drives it sees.
+                main.devicesBusy = true;
+                const far = [];
+                for (let i = 0; i < 8; i++) far.push({ name: "DISK " + i, label: "DISK " + i, device: "/dev/sd" + i + "1", drive: "/dev/sd" + i, path: "/run/media/me/DISK" + i, mounted: true, removable: i === 7, unmountable: true, free: "4 GB", size: "8 GB", kind: "partition" });
+                main.devices = disk.concat(stick, spare, quiet, far);
+                const rail = part("sideRail"), sideBar = part("sideBar");
+                verify(rail !== null && sideBar !== null, "the long list grows a bar of its own");
+                const barList = sideBar.view, atRail = there(rail);
+                verify(barList.contentHeight > barList.height, "the rows run past the edge");
+                verify(rail.visible, "the bar shows that there is more below");
+                compare(atRail.x + rail.width, FrameMetrics.sideWidth, "it stands in the margin of the rows");
+                const grip = sideBar.contentItem.children[0];
+                verify(grip.height > 0 && grip.height + 1 < rail.height, "the handle is shorter than its track");
+                // it lies on nothing that can be pressed, and moves no row
+                const shown = [];
+                (function walk(item) { if (item.objectName === "deviceRow") shown.push(item); for (const child of item.children) walk(child); })(bar);
+                compare(shown.length, disk.length + 11, "no drive loses its row to the bar");
+                compare(row("~").width, FrameMetrics.sideWidth, "the bar takes no room from a row");
+                const stickRow = shown.find(item => item.device.device === "/dev/sdz1");
+                for (const tool of ["deviceUnmount", "deviceEject"]) {
+                    const b = findChild(stickRow, tool);
+                    verify(there(b).x + b.width <= atRail.x + 0.5, tool + " stays clear of the bar");
+                }
+                const fold = part("group-devices").contentItem.children.find(item => item.name === "expand_more");
+                verify(there(fold).x + fold.width <= atRail.x + 0.5, "the arrow stays clear of the bar");
+                verify(there(part("sideWash")).x + part("sideWash").width <= atRail.x + 0.5, "the plate stops before the bar");
+                // the bar stands where the buttons end, so its click is the row's
+                mouseClick(findChild(stickRow, "deviceEject"));
+                const ask = findChild(main, "ejectConfirm");
+                tryVerify(() => ask.opened);
+                keyClick(Qt.Key_Escape);
+                tryVerify(() => findChild(main, "fileListPane").activeFocus);
+                // the narrow rail has no margin beside its icons: there the
+                // bar is left out even when the icons run past the edge
+                const crowd = far.slice();
+                for (let i = 8; i < 40; i++) crowd.push({ name: "DISK " + i, label: "DISK " + i, device: "/dev/sd" + i + "1", drive: "/dev/sd" + i, path: "/run/media/me/DISK" + i, mounted: true, removable: false, unmountable: true, free: "4 GB", size: "8 GB", kind: "partition" });
+                main.devices = disk.concat(stick, spare, quiet, crowd);
+                mouseClick(part("sideToggle"));
+                settled(false);
+                verify(barList.contentHeight > barList.height, "the bare icons run past the edge too");
+                verify(!rail.visible, "no bar lies over the bare icons");
+                mouseClick(part("sideToggle"));
+                settled(true);
+                verify(rail.visible, "open again it says it scrolls");
+                // right to left it stands on the other side
+                I18n.configLang = "ar";
+                tryVerify(() => I18n.rtl);
+                verify(barList.contentHeight > barList.height, "right to left the rows run past too");
+                verify(rail.visible, "right to left it still says so");
+                compare(there(rail).x, 0, "the bar stands on the other side");
+                const atPlate = there(part("sideWash"));
+                verify(atPlate.x >= rail.width - 0.5 && atPlate.x + part("sideWash").width <= FrameMetrics.sideWidth + 0.5, "the plate makes room for it there");
+                I18n.configLang = "en";
+                tryVerify(() => !I18n.rtl);
                 main.devices = disk;
+                main.devicesBusy = false;
+                verify(barList.contentHeight <= barList.height, "what is left has room");
+                verify(!rail.visible, "with room to spare there is no bar");
 
                 // right to left, the arrows that fold and unfold change places
                 I18n.configLang = "ar";

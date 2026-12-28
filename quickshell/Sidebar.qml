@@ -510,6 +510,20 @@ Item {
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: event => event.accepted = true }
     }
 
+    // The rows leave ten pixels outside the buttons of a drive. The bar takes
+    // them, so it says that the list runs past the edge and lies on nothing.
+    Item {
+        id: sideRail
+        objectName: "sideRail"
+        z: 1
+        anchors.right: list.right
+        anchors.top: list.top
+        anchors.bottom: list.bottom
+        width: 10
+        // the narrow rail has no such room: the icons would be under it
+        visible: sidebar.near > 0.99 && list.contentHeight > list.height
+    }
+
     Flickable {
         id: list
         anchors.top: parent.top
@@ -524,6 +538,13 @@ Item {
 
         Ui.WheelScroll { acceptedDevices: PointerDevice.Mouse }
         PadScroll {}
+        T.ScrollBar.vertical: FileScrollBar {
+            parent: sideRail
+            objectName: "sideBar"
+            view: list
+            // ten pixels hold the thumb of any style, never a whole column
+            padding: Math.max(0, (sideRail.width - Tone.scrollThumb) / 2)
+        }
 
         Item {
             id: icons
@@ -533,11 +554,15 @@ Item {
             // the open place, on the one wash that travels
             CutRect {
                 id: wash
+                objectName: "sideWash"
                 readonly property bool on: sidebar.openId !== "" && sidebar.listed.y[sidebar.openId] !== undefined
                 property bool placed: false
                 onOnChanged: Qt.callLater(() => wash.placed = wash.on)
                 Component.onCompleted: placed = on
-                width: parent.width
+                // it stops where the bar stands, so the bar never lies on it
+                readonly property real keep: sideRail.visible ? sideRail.width : 0
+                x: I18n.rtl ? keep : 0
+                width: parent.width - keep
                 // it takes the height of the row it stands under, and back
                 property real deep: sidebar.deepRow(sidebar.openId) ? sidebar.deepRoom : 0
                 Behavior on deep { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
