@@ -38,7 +38,7 @@ assert.deepEqual(Details.fitting(all, {}, 900, 39), all);
 assert.deepEqual(Details.fitting(all, {}, 500, 39), defaults);
 assert.deepEqual(Details.fitting(defaults, {}, 440, 39, 190), ["name", "size", "modified"]);
 assert.deepEqual(Details.fitting(defaults, {}, 330, 39, 190), ["name", "modified"]);
-assert.deepEqual(Details.fitting(defaults, { type: 90 }, 330, 39, 190), ["name", "type", "modified"]);
+assert.deepEqual(Details.fitting(defaults, { type: 90, size: 80, modified: 180 }, 330, 39, 190), ["name", "modified"]);
 assert.deepEqual(Details.fitting(defaults, { name: 90 }, 440, 39, 190), defaults);
 // "p. m." behind the time has room, and the table still fits
 for (let width = 480; width <= 1800; width += 60) {

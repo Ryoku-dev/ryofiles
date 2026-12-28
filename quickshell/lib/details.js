@@ -85,14 +85,14 @@ function layout(keys, saved, available, icon, date) {
 }
 
 // The columns there is room for. In a narrow table the names come first and the others leave
-// one by one; what the reader has set stays as it is and is back with the room. A column
-// whose width was drawn by hand stays, and so does a name that was made narrow.
+// one by one; what the reader has set, their widths too, stays saved and is back with the
+// room. A name that was made narrow by hand keeps them.
 function fitting(keys, saved, available, icon, date) {
     const enough = Math.min(icon + 120, saved.name || Infinity);
     let shown = keys;
     for (const key of ["permissions", "owner", "type", "size"]) {
         if (layout(shown, saved, available, icon, date).name >= enough) break;
-        if (!saved[key]) shown = shown.filter(k => k !== key);
+        shown = shown.filter(k => k !== key);
     }
     return shown;
 }

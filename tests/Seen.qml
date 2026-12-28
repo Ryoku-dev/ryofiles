@@ -96,6 +96,38 @@ ShellRoot {
                 compare(main.activeListing.columnKeys.join(), "name,size,modified");
                 main.Window.window.width = 1280;
                 tryVerify(() => main.activeListing.columnKeys.join() === "name,type,size,modified");
+
+
+                step("the width of a column can be drawn in a small window too, and drawn widths do not cost the names");
+                const table = main.activeListing;
+                const draw = (name, by) => {
+                    const it = findChild(table, name), at = it.mapToItem(main, it.width / 2, it.height / 2);
+                    mousePress(main, at.x, at.y);
+                    for (let way = 4; way <= Math.abs(by); way += 4) mouseMove(main, at.x + Math.sign(by) * way, at.y);
+                    mouseRelease(main, at.x + by, at.y);
+                };
+                for (const width of [640, 520]) for (const [grip, by] of [["columnGrip0", -160], ["columnGrip0", 160], ["columnGrip1", 160]]) {
+                    Config.layout.detailWidths = "{}";
+                    main.Window.window.width = width;
+                    tryVerify(() => main.width === width);
+                    wait(100);
+                    if (!findChild(table, grip)) continue;
+                    draw(grip, by);
+                    verify(Config.layout.detailWidths !== "{}" && !table.draftWidths && !table.heldKeys, width + " " + grip + " " + by + ": it was let go under the hand");
+                }
+                Config.layout.detailWidths = "{}";
+                main.Window.window.width = 1280;
+                tryVerify(() => table.columnKeys.length === 4);
+                draw("columnGrip2", 12);
+                verify(Config.layout.detailWidths.includes("type"));
+                main.Window.window.width = 640;
+                tryVerify(() => table.columnKeys.join() === "name,size,modified" && table.sizes.name >= 150, 3000, table.columnKeys + " " + table.sizes.name);
+                draw("columnHead-size", 160);
+                compare(Config.layout.detailColumns, "name,type,modified,size");
+                Config.layout.detailColumns = "name,type,size,modified";
+                Config.layout.detailWidths = "{}";
+                main.Window.window.width = 1280;
+                tryVerify(() => table.columnKeys.length === 4);
                 main.chooseView(Config.tilesLayout);
 
 

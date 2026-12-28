@@ -94,7 +94,9 @@ Item {
         modified: I18n.tr("Modified"), owner: I18n.tr("Owner"), permissions: I18n.tr("Permissions")
     })
     readonly property var chosenKeys: Details.columns(Config.layout.detailColumns)
-    readonly property var columnKeys: Details.fitting(chosenKeys, draftWidths || Details.readWidths(Config.layout.detailWidths), availableWidth, iconSize, dateWidth)
+    // held while a divider is moved: a column that comes or goes takes the grip out of the hand
+    property var heldKeys: null
+    readonly property var columnKeys: heldKeys || Details.fitting(chosenKeys, Details.readWidths(Config.layout.detailWidths), availableWidth, iconSize, dateWidth)
     readonly property int availableWidth: Math.max(0, Math.floor(width - chooseButton.width))
     property var draftWidths: null
     readonly property var sizes: Details.layout(columnKeys,

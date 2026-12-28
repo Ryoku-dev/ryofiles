@@ -36,6 +36,7 @@ Item {
         model: headings.table.columnKeys
         Item {
             id: heading
+            objectName: "columnHead-" + modelData
             required property string modelData
             required property int index
             readonly property bool active: headings.table.sortKey === modelData
@@ -101,8 +102,9 @@ Item {
                     if (mouse.button === Qt.RightButton) {
                         headings.table.chooseColumns();
                     } else if (to >= 0) {
-                        const shown = headings.table.columnKeys, keys = Details.move(shown, heading.index, to);
-                        Config.layout.detailColumns = keys.concat(headings.table.chosenKeys.filter(key => !shown.includes(key))).join(",");
+                        // it takes the other one's place; those there is no room for keep theirs
+                        const all = headings.table.chosenKeys;
+                        Config.layout.detailColumns = Details.move(all, all.indexOf(heading.modelData), all.indexOf(headings.table.columnKeys[to])).join(",");
                     } else if (containsMouse) {
                         headings.table.sortBy(heading.modelData);
                     }
@@ -116,6 +118,7 @@ Item {
         model: headings.table.columnKeys.length - 1
         MouseArea {
             id: grip
+            objectName: "columnGrip" + index
             required property int index
             property real startX
             property var original
@@ -128,6 +131,7 @@ Item {
             onPressed: mouse => {
                 startX = mapToItem(headings, mouse.x, mouse.y).x;
                 original = headings.table.sizes;
+                headings.table.heldKeys = headings.table.columnKeys;
             }
             onPositionChanged: mouse => {
                 if (!pressed) return;
@@ -143,8 +147,12 @@ Item {
                     Config.layout.detailWidths = JSON.stringify(Object.assign(saved, table.sizes));
                 }
                 table.draftWidths = null;
+                table.heldKeys = null;
             }
-            onCanceled: headings.table.draftWidths = null
+            onCanceled: {
+                headings.table.draftWidths = null;
+                headings.table.heldKeys = null;
+            }
             Rectangle {
                 anchors.centerIn: parent
                 width: LithicTokens.size.hairline
