@@ -170,7 +170,7 @@ ShellRoot {
                 compare(main.notice, "");
 
 
-                step("there is no X in the corner, and the views lie beside the tab");
+                step("the window has its own X in its corner, on Home and in a folder, and what stands there makes room");
                 const x = part("closeWindow"), box = item => item.mapToItem(main, 0, 0, item.width, item.height);
                 const apart = (name, from) => {
                     const it = findChild(main, name);
@@ -185,10 +185,16 @@ ShellRoot {
                     const at = width + (home ? " Home" : " folder");
                     tryVerify(() => main.width === width && main.overview === home, 3000, at);
                     wait(900);
-                    verify(!x.visible && main.cornerWidth === 0, at);
+                    verify(x.visible && box(x).x + box(x).width > width - 20 && box(x).y < 20, at + " " + box(x));
+                    for (const name of ["viewTools", "homeSpace", "leaveFolder", "folderName"]) verify(apart(name), at + ": " + name);
+                    if (home && width === 1280) fuzzyCompare(box(part("homeSpace")).y + part("homeSpace").height / 2, box(x).y + x.height / 2, 0.6);
                     if (!home) verify(apart("leaveFolder", part("viewTools")), at + ": the views lie over the tab");
                 }
                 main.Window.window.width = 1280;
+                desktop.setText('{"desktop":{"appearance":{"titleBars":true}}}');
+                tryVerify(() => !x.visible && main.cornerWidth === 0, 3000, "two of them under a title bar");
+                desktop.setText('{"desktop":{"appearance":{"titleBars":false}}}');
+                tryVerify(() => x.visible && main.cornerWidth > 0);
 
 
                 step("how many were found is told whole in a small window");

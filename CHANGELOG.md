@@ -24,7 +24,7 @@
 - **A file comes back from the Trash also when its name is taken.** It was refused, and Undo of a delete with it. It gets a free name beside the other one, as a copy does, and the message says which.
 - **Long names and small windows are easier to read.** Rename keeps a long name inside its dialog. The details leave out a column before they cut the names to two letters. Messages at the foot have the room to be read, and work that failed says "Failed" and why. A text file has an edge in light mode, and a file no picture can be made of shows its kind.
 - **The right-click menu keeps its width in a narrow window.** Its words were cut to "Creat…". A side menu that has no room beside it lies over it now.
-- **The name of a folder is free in a very narrow window.** The three view buttons, which lay over it, are in the menu beside it.
+- **The window has an X in its corner.** It is there on every page and in every style, and it asks first when you have words that are not saved. When the desktop draws a title bar with an X of its own, there is only that one. In a very narrow window the three view buttons, which lay over the name of the folder, are in the menu beside it.
 - **A move that could not keep tags and notes says so.** Some drives cannot hold them, and they were lost without a word. The message stands beside what was moved until you do the next thing.
 - **When nothing has the name you typed, the find bar offers to ask.** Press Ask or Enter, and the question opens with your words in it. It is sent only when you send it. In a wide window the button beside the views says Ask.
 - **A file can be opened with another app.** Right-click it and choose Open With. The usual app comes first and stays the usual one.
