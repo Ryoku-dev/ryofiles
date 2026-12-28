@@ -29,6 +29,41 @@ Item {
     property int factsCount: 0
     readonly property int newFacts: metadata.revision
     function lookup(path) { return metadata.stats[path]; }
+    // Another folder: what fits in 7 ms is drawn with it, the other rows a few in each
+    // frame after. All of them are there at once for the pointer and the keys.
+    property int room: 7
+    property bool filling: false
+    property var _waiting: []
+    property real _began: 0
+    function land() {
+        details._waiting = [];
+        details._began = 0;
+        details.filling = true;
+        filler.restart();
+    }
+    function enter(row) {
+        const now = Date.now();
+        if (!details._began) details._began = now;
+        if (details.filling && now - details._began >= details.room) details._waiting.push(row);
+        else row.drawn = true;
+    }
+    function leave(row) { if (details._waiting.length) details._waiting = details._waiting.filter(one => one !== row); }
+    Timer {
+        id: filler
+        objectName: "rowFiller"
+        interval: 6
+        repeat: true
+        onTriggered: {
+            const began = Date.now();
+            while (details._waiting.length) {
+                if (Date.now() - began > 4) return;
+                details._waiting.shift().drawn = true;
+            }
+            details.filling = false;
+            filler.stop();
+        }
+    }
+
     function dateOf(entry) { return metadata.dateOf(entry); }
     property real footRoom: 0
     signal reverseOrder()

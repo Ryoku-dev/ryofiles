@@ -3407,6 +3407,7 @@ DesignScope {
         onTriggered: { later.running = false; later.go(); }
     }
     function _showListing(ownerId, id, path, entries, stamp, prepared) {
+        if (window.detailsView && ownerId === window.activeTabId && path !== window.currentPath && window._tabListingPending[ownerId] === id) fileDetails.land();
         if (id === window._reread && ownerId === window.activeTabId && path === window.currentPath) {
             const decorated = Files.decorate(entries);
             if (!(id === window._quiet && Files.same(window.files, decorated))) window.files = decorated;

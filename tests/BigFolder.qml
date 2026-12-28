@@ -142,6 +142,37 @@ ShellRoot {
                 return out;
             }
 
+            // every row of a list that is there, from the top
+            function rowsOf(view) {
+                const out = [];
+                for (let i = 0; i < view.rows.count; i++) {
+                    const at = view.rows.itemAtIndex(i);
+                    if (at) out.push(at);
+                }
+                return out;
+            }
+
+            function wordsOf(row) { return JSON.stringify(deep.fields(row, []).map(cell => cell.text)); }
+
+            function wash(row) {
+                return deep.walk(row, []).find(kid => kid.pressSource !== undefined && kid.selected !== undefined);
+            }
+
+            // while set, the timer that draws the waiting rows stands, so a row can be
+            // looked at before its turn. Stopped in the tick of the landing.
+            property var filler: null
+            property var stale: null
+            property string leaving: ""
+            property var fills: []
+            Connections {
+                target: main
+                function onCurrentPathChanged() {
+                    if (!deep.filler) return;
+                    deep.filler.stop();
+                    if (deep.leaving) deep.stale = main.activeListing._waiting.filter(row => row.modelData.path.startsWith(deep.leaving));
+                }
+            }
+
             function fields(node, out) {
                 for (const kid of node.children || []) {
                     if (typeof kid.text === "string" && kid.text !== "") out.push(kid);
@@ -366,6 +397,128 @@ verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, i
                 tryVerify(() => main.currentPath === docs, 8000);
                 wait(300);
                 compare(Tally.sorted.length, 0, "going up from a big folder sorts no big list");
+
+                // 7. the rows of another folder come in turns; all of them are there at
+                // once for the pointer, the keys and the scroll bar.
+                const hundred = home + "/hundred", forty = home + "/forty";
+                const view = main.activeListing;
+                const rows = view.rows;
+                const turns = findChild(view, "rowFiller");
+                verify(turns !== null);
+                const room = view.room;
+                const bar = () => deep.walk(main, []).find(kid => kid.view === rows && kid.placeOf !== undefined);
+                const away = () => { deep.filler = null; main.navigate(other); tryVerify(() => main.currentPath === other, 5000); wait(100); };
+                const landHeld = () => {
+                    away();
+                    view.room = 0;
+                    deep.filler = turns;
+                    main.navigate(hundred);
+                    tryVerify(() => main.currentPath === hundred && rows.count === 101, 5000);
+                    wait(150);
+                };
+                const drawAll = () => {
+                    turns.start();
+                    tryVerify(() => !view.filling, 5000);
+                    wait(50);
+                };
+
+                // the same folder with room for every row, to compare with
+                view.room = 100000;
+                main.navigate(hundred);
+                tryVerify(() => main.currentPath === hundred && rows.count === 101, 5000);
+                wait(150);
+                verify(!view.filling);
+                const said = {};
+                for (const row of deep.rowsOf(view)) said[row.modelData.path] = deep.wordsOf(row);
+                const sizes = JSON.stringify(view.sizes), tall = rows.contentHeight;
+                const barSize = bar().size, barShown = bar().visible;
+
+                console.log("BIGFOLDER rows a");
+                landHeld();
+                let there = deep.rowsOf(view);
+                verify(there.length > 5 && view.filling);
+                for (const row of there) {
+                    verify(!row.drawn, "no row is drawn right after landing: " + row.modelData.name);
+                    compare(deep.fields(row, []).length, 0, "and none says a word");
+                }
+                compare(rows.count, 101, "the number of rows is the final one");
+                compare(rows.contentHeight, tall, "and so is the height");
+                compare(rows.contentHeight, 101 * view.rowHeight + view.footRoom);
+                compare(bar().visible, barShown, "and the scroll bar");
+                compare(bar().size, barSize);
+                compare(JSON.stringify(view.sizes), sizes, "and the widths of the columns");
+
+                console.log("BIGFOLDER rows b");
+                const second = rows.itemAtIndex(2), third = rows.itemAtIndex(3);
+                mouseClick(second, 40, view.rowHeight / 2);
+                compare(main.chosenPath, second.modelData.path, "a click on a row that is not drawn chooses its file");
+                keyClick(Qt.Key_Down);
+                compare(main.chosenPath, third.modelData.path, "Down chooses the next file");
+                verify(!third.drawn);
+                keyClick(Qt.Key_End);
+                compare(main.chosenPath, hundred + "/f100.txt", "End chooses the last file");
+                wait(100);
+                const foot = rows.itemAtIndex(100);
+                verify(foot && !foot.drawn && !second.drawn, "all before anything is drawn");
+                drawAll();
+                verify(foot.drawn && foot.isSelected && deep.wash(foot).selected, "once drawn it shows as chosen");
+
+                landHeld();
+                const dir = rows.itemAtIndex(0);
+                compare(dir.modelData.path, hundred + "/a-sub");
+                verify(!dir.drawn);
+                mouseDoubleClickSequence(dir, 40, view.rowHeight / 2);
+                tryVerify(() => main.currentPath === hundred + "/a-sub", 5000, "a double click on a row that is not drawn opens it");
+
+                console.log("BIGFOLDER rows c");
+                landHeld();
+                there = deep.rowsOf(view);
+                const order = [];
+                there.forEach((row, at) => row.drawnChanged.connect(() => order.push(at)));
+                drawAll();
+                compare(order.join(" "), there.map((row, at) => at).join(" "), "the rows are drawn from the top");
+                for (const row of deep.rowsOf(view)) {
+                    verify(row.drawn, "when the turns are through every row in sight is drawn: " + row.modelData.name);
+                    compare(deep.wordsOf(row), said[row.modelData.path], "and says what it says when all are drawn at once");
+                }
+
+                console.log("BIGFOLDER rows d");
+                landHeld();
+                verify(view._waiting.length > 5, "rows of the first folder wait");
+                deep.leaving = hundred + "/";
+                main.navigate(forty);
+                tryVerify(() => main.currentPath === forty && rows.count === 40, 5000);
+                deep.leaving = "";
+                compare(deep.stale.length, 0, "none of the first folder's rows wait any more");
+                wait(150);
+                verify(view._waiting.length > 5 && view._waiting.every(row => row.modelData.path.startsWith(forty + "/")), "only the second folder's rows wait");
+                drawAll();
+                for (const row of deep.rowsOf(view)) verify(row.drawn, "and all of them get drawn");
+
+                console.log("BIGFOLDER rows e");
+                away();
+                view.room = 0;
+                main.navigate(hundred);
+                tryVerify(() => main.currentPath === hundred && rows.count === 101, 5000);
+                tryVerify(() => !view.filling, 5000);
+                wait(100);
+                const fill = () => deep.fills.push(view.filling);
+                view.fillingChanged.connect(fill);
+                rows.contentY = rows.originY + 60 * view.rowHeight;
+                wait(100);
+                const low = rows.itemAtIndex(62);
+                verify(low && low.drawn, "a row that comes with scrolling is drawn at once");
+                for (const row of deep.rowsOf(view)) verify(row.drawn, "drawn at once: " + row.modelData.name);
+                rows.contentY = rows.originY;
+                wait(100);
+                Backend.operation("createFile", { path: hundred, name: "0.txt" }, () => {});
+                tryVerify(() => rows.count === 102, 8000);
+                wait(150);
+                compare(rows.itemAtIndex(0).modelData.name, "0.txt");
+                for (const row of deep.rowsOf(view)) verify(row.drawn, "a file that comes into the open folder is drawn at once: " + row.modelData.name);
+                compare(deep.fills.length, 0, "and no turns are started for it");
+                view.fillingChanged.disconnect(fill);
+                view.room = room;
 
                 console.log("BigFolder passed");
                 Qt.quit();

@@ -25,10 +25,10 @@ Item {
     // Alt asks what to do, for a link or when in doubt
     property bool ask: false
     property var snapshot: null
-    readonly property int edge: owner ? owner.artwork.imageSize : 0
+    readonly property int edge: owner && owner.artwork ? owner.artwork.imageSize : 0
     // Offset the artwork so it stays distinct from the folder underneath.
     readonly property point grip: Qt.point(Math.round(edge / 5), Math.round(edge * 4 / 5))
-    readonly property url image: snapshot ? snapshot.url : owner ? owner.artwork.dragImage : ""
+    readonly property url image: snapshot ? snapshot.url : owner && owner.artwork ? owner.artwork.dragImage : ""
     readonly property bool active: paths.length > 0
     onOwnerChanged: if (!owner && Drag.active) cancel()
 
@@ -47,7 +47,7 @@ Item {
         // Grab just the rendered icon, thumbnail and any shortcut emblem.
         // A fast exit can use the safe image URL before the grab completes.
         const selection = paths;
-        pointer.artwork.grabToImage(result => {
+        if (pointer.artwork) pointer.artwork.grabToImage(result => {
             if (owner === pointer && paths === selection) snapshot = result;
         });
     }
