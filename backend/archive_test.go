@@ -125,6 +125,24 @@ func TestArchiveRoundTrip(t *testing.T) {
 	}
 }
 
+// bsdtar 3.7 ends its lines with a full stop, 3.8 does not.
+func TestArchiveOldNamesAsBsdtarSaysThem(t *testing.T) {
+	for _, stop := range []string{"", "."} {
+		log := &unpackLog{}
+		for range 200 {
+			fmt.Fprintf(log, "bsdtar: Pathname can't be converted from UTF-8 to current locale%s\n", stop)
+		}
+		fmt.Fprintf(log, "bsdtar: Error exit delayed from previous errors%s\n", stop)
+		if !log.oldNames || !oldNameEnd.Match(log.said) {
+			t.Errorf("%q: %v %q", stop, log.oldNames, log.said)
+		}
+		fmt.Fprintln(log, "bsdtar: Truncated input file")
+		if oldNameEnd.Match(log.said) {
+			t.Errorf("%q hides damage", stop)
+		}
+	}
+}
+
 // Names from an old disk need not be UTF-8. They pack and unpack like others,
 // also from a tar that says they are UTF-8, as Ryofiles wrote them before.
 func TestArchiveOldNames(t *testing.T) {

@@ -69,10 +69,11 @@ type unpackLog struct {
 }
 
 // oldName is bsdtar on a name that is not UTF-8. It unpacks the file all the
-// same, and only its answer at the end counts it as an error.
+// same, and only its answer at the end counts it as an error. Up to 3.7 both end
+// with a full stop.
 var (
-	oldName    = regexp.MustCompile(`bsdtar: \w+ can't be converted from UTF-8 to current locale\n`)
-	oldNameEnd = "bsdtar: Error exit delayed from previous errors\n"
+	oldName    = regexp.MustCompile(`bsdtar: \w+ can't be converted from UTF-8 to current locale\.?\n`)
+	oldNameEnd = regexp.MustCompile(`^bsdtar: Error exit delayed from previous errors\.?\n$`)
 )
 
 func (l *unpackLog) Write(p []byte) (int, error) {
@@ -176,7 +177,7 @@ func unpack(ctx context.Context, tool string, args []string, source, outDir, pas
 		return apiError(errOperation, msgNoSpace)
 	case cause != nil:
 		return apiError(errCancelled, msgCancelled)
-	case runErr == nil, log.oldNames && said == oldNameEnd:
+	case runErr == nil, log.oldNames && oldNameEnd.MatchString(said):
 		return nil
 	case strings.Contains(strings.ToLower(said), "encrypt"):
 		return apiError(errUnsupported, msgArchiveLocked)
