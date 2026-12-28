@@ -474,20 +474,6 @@ func copyEntryWithConflict(ctx context.Context, path, target, conflict, chosenNa
 	}
 }
 
-// safeLinkTarget refuses absolute links and relative links that climb above
-// the destination root. Root.Symlink writes the target verbatim, so a link
-// that escapes here would point outside the folder the user chose.
-func safeLinkTarget(relative, target string) bool {
-	if target == "" || filepath.IsAbs(target) || strings.Contains(target, "\x00") {
-		return false
-	}
-	joined := filepath.Clean(filepath.Join(filepath.Dir(relative), target))
-	if joined == ".." || strings.HasPrefix(joined, ".."+string(os.PathSeparator)) {
-		return false
-	}
-	return true
-}
-
 // copyWithContext checks cancellation and a pause between reads so a long file
 // copy can stop at a bounded granularity without wrapping the reader.
 func copyWithContext(ctx context.Context, dst io.Writer, src io.Reader) error {

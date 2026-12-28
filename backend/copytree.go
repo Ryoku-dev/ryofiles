@@ -161,17 +161,9 @@ func copyPathAtWorkers(ctx context.Context, dirFd int, name string, root *os.Roo
 
 	switch st.Mode & unix.S_IFMT {
 	case unix.S_IFLNK:
-		target, err := readLink(dirFd, name)
-		if err != nil {
+		if err := layLink(dirFd, name, rfd, relative, st.Mtim); err != nil {
 			return false, err
 		}
-		if !safeLinkTarget(relative, target) {
-			return false, apiError(errBadTarget, msgUnsafeLink)
-		}
-		if err := unix.Symlinkat(target, rfd, relative); err != nil {
-			return false, err
-		}
-		setLinkTime(rfd, relative, st.Mtim)
 		return true, nil
 	case unix.S_IFREG:
 		return j.copyFile(rfd, relative, dirFd, name, &st)
@@ -206,8 +198,51 @@ func copyPathAtWorkers(ctx context.Context, dirFd int, name string, root *os.Roo
 		top.refs.Store(1)
 		return true, j.runTree(top, w, isFat)
 	default:
-		return false, errors.New("not a regular file")
+		if err := laySpecial(rfd, relative, st.Mode, st.Mtim); err != nil {
+			return false, err
+		}
+		return true, nil
 	}
+}
+
+// vars so a test can play a drive that has no links or pipes, such as FAT
+var (
+	symlinkAt  = unix.Symlinkat
+	makeNodeAt = unix.Mknodat
+)
+
+// layLink lays a shortcut as it reads and never follows it
+func layLink(dirFd int, name string, rfd int, relative string, to unix.Timespec) error {
+	target, err := readLink(dirFd, name)
+	if err != nil {
+		return err
+	}
+	if err := symlinkAt(target, rfd, relative); err != nil {
+		return unsupportedHere(err)
+	}
+	setLinkTime(rfd, relative, to)
+	return nil
+}
+
+// laySpecial makes a pipe or socket anew. A device stays refused.
+func laySpecial(rfd int, relative string, mode uint32, to unix.Timespec) error {
+	kind := mode & unix.S_IFMT
+	if kind != unix.S_IFIFO && kind != unix.S_IFSOCK {
+		return errors.New("not a regular file")
+	}
+	if err := makeNodeAt(rfd, relative, kind|mode&0o777&^umaskIn(rfd), 0); err != nil {
+		return unsupportedHere(err)
+	}
+	setLinkTime(rfd, relative, to)
+	return nil
+}
+
+// FAT says EPERM, which would read as a folder one may not write
+func unsupportedHere(err error) error {
+	if errors.Is(err, unix.EPERM) || errors.Is(err, unix.ENOTSUP) {
+		return apiError(errUnsupported, msgLinkUnsupported)
+	}
+	return err
 }
 
 // runTree lays a folder tree with a group of workers over one stack. It returns
@@ -387,17 +422,9 @@ func (t *treeJob) process(n *node, buf *[]byte) error {
 		switch cst.Mode & unix.S_IFMT {
 		case unix.S_IFLNK:
 			t.note(rel, &cst)
-			target, err := readLink(n.src, child)
-			if err != nil {
+			if err := layLink(n.src, child, n.dst, child, cst.Mtim); err != nil {
 				return err
 			}
-			if !safeLinkTarget(rel, target) {
-				return apiError(errBadTarget, msgUnsafeLink)
-			}
-			if err := unix.Symlinkat(target, n.dst, child); err != nil {
-				return err
-			}
-			setLinkTime(n.dst, child, cst.Mtim)
 		case unix.S_IFDIR:
 			t.note(rel, &cst)
 			if err := unix.Mkdirat(n.dst, child, 0o700); err != nil {
@@ -408,7 +435,10 @@ func (t *treeJob) process(n *node, buf *[]byte) error {
 			n.refs.Add(1)
 			t.push(kid)
 		default:
-			return errors.New("not a regular file")
+			t.note(rel, &cst)
+			if err := laySpecial(n.dst, child, cst.Mode, cst.Mtim); err != nil {
+				return err
+			}
 		}
 	}
 	if len(files) == 0 {

@@ -9,7 +9,8 @@ import (
 	"testing"
 )
 
-func TestCopyRefusesLinksThatEscapeDestination(t *testing.T) {
+func TestCopyLaysLinksThatEscapeVerbatim(t *testing.T) {
+	// as cp -a does, a venv or a Wine folder is full of them
 	cases := []struct {
 		name   string
 		target string
@@ -24,10 +25,10 @@ func TestCopyRefusesLinksThatEscapeDestination(t *testing.T) {
 			home := t.TempDir()
 			t.Setenv("HOME", home)
 			source := filepath.Join(home, "source")
-			if err := os.Mkdir(source, 0o700); err != nil {
+			if err := os.MkdirAll(filepath.Join(source, "sub"), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Symlink(tc.target, filepath.Join(source, "link")); err != nil {
+			if err := os.Symlink(tc.target, filepath.Join(source, "sub", "link")); err != nil {
 				t.Fatal(err)
 			}
 			destination := filepath.Join(home, "destination")
@@ -35,13 +36,33 @@ func TestCopyRefusesLinksThatEscapeDestination(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			_, apiErr := copyEntry(testCtx, source, destination)
-			if apiErr == nil || apiErr.Code != errBadTarget {
-				t.Fatalf("expected bad_target, got %+v", apiErr)
+			if _, apiErr := copyEntry(testCtx, source, destination); apiErr != nil {
+				t.Fatalf("a link that climbs out was refused: %+v", apiErr)
 			}
-			if _, err := os.Lstat(filepath.Join(destination, "source", "link")); !os.IsNotExist(err) {
-				t.Fatalf("unsafe link was copied: %v", err)
+			copied, err := os.Readlink(filepath.Join(destination, "source", "sub", "link"))
+			if err != nil || copied != tc.target {
+				t.Fatalf("copied link = %q, want %q (%v)", copied, tc.target, err)
 			}
 		})
+	}
+}
+
+func TestCopyASingleLinkEscapingIsLaidAsLink(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	link := filepath.Join(home, "shortcut")
+	if err := os.Symlink("/etc/passwd", link); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(home, "destination")
+	if err := os.Mkdir(destination, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, apiErr := copyEntry(testCtx, link, destination); apiErr != nil {
+		t.Fatalf("a single escaping link was refused: %+v", apiErr)
+	}
+	copied, err := os.Readlink(filepath.Join(destination, "shortcut"))
+	if err != nil || copied != "/etc/passwd" {
+		t.Fatalf("copied link = %q, want /etc/passwd (%v)", copied, err)
 	}
 }

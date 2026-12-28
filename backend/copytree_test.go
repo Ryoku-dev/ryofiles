@@ -64,9 +64,8 @@ func snapshot(t *testing.T, base string) map[string]string {
 			out[rel] = fmt.Sprintf("f %04o %d %d %x", info.Mode().Perm(),
 				info.ModTime().UnixNano(), len(body), sha256.Sum256(body))
 		default:
-			// a pipe or device is never copied; note it so a source check does not
-			// hang trying to read it.
-			out[rel] = "special"
+			// not read, a pipe would hang
+			out[rel] = "special " + info.Mode().String()
 		}
 		return nil
 	})
@@ -148,6 +147,15 @@ func seedTree(t *testing.T, src string) {
 	}
 	if err := os.Symlink("keep empty", filepath.Join(src, "link-dir")); err != nil {
 		t.Fatal(err)
+	}
+	if err := os.Symlink("/etc/passwd", filepath.Join(src, "link-out")); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Mkfifo(filepath.Join(src, "pipe"), 0o644); err != nil {
+		t.Fatalf("cannot make a pipe here: %v", err)
+	}
+	if err := unix.Mknod(filepath.Join(src, "sock"), unix.S_IFSOCK|0o644, 0); err != nil {
+		t.Fatalf("cannot make a socket here: %v", err)
 	}
 	for _, rel := range []string{"", "keep empty", "deep", "read only", "a.txt", "deep/b.bin", "link-in", "link-dir", "\xff\xfe.bin"} {
 		if err := os.Chtimes(filepath.Join(src, rel), stamp, stamp); err != nil {
@@ -268,12 +276,14 @@ func TestCopyTreeKeepsHoles(t *testing.T) {
 }
 
 // TestCopyTreeFailureLeavesNothing checks that a copy which stops part way
-// clears its own work (OB-029) and never touches the source. Both a special
-// file it cannot copy and a link that would escape the destination are stopped.
+// clears its own work (OB-029) and never touches the source.
 func TestCopyTreeFailureLeavesNothing(t *testing.T) {
 	for _, workers := range []int{1, 8} {
-		for _, name := range []string{"fifo", "escaping link"} {
+		for _, name := range []string{"unreadable file", "unreadable folder"} {
 			t.Run(strconv.Itoa(workers)+"worker-"+name, func(t *testing.T) {
+				if os.Getuid() == 0 {
+					t.Skip("root reads what a person cannot")
+				}
 				testCopyWorkers.Store(int32(workers))
 				defer testCopyWorkers.Store(0)
 				dir := t.TempDir()
@@ -284,14 +294,19 @@ func TestCopyTreeFailureLeavesNothing(t *testing.T) {
 				writeTestFile(t, filepath.Join(src, "first.txt"), "one")
 				writeTestFile(t, filepath.Join(src, "sub", "last.txt"), "two")
 				switch name {
-				case "fifo":
-					if err := unix.Mkfifo(filepath.Join(src, "sub", "pipe"), 0o644); err != nil {
+				case "unreadable file":
+					blocked := filepath.Join(src, "sub", "secret")
+					writeTestFile(t, blocked, "x")
+					if err := os.Chmod(blocked, 0); err != nil {
 						t.Fatal(err)
 					}
+					t.Cleanup(func() { os.Chmod(blocked, 0o600) })
 				default:
-					if err := os.Symlink("../../../../etc/passwd", filepath.Join(src, "sub", "out")); err != nil {
+					shut := filepath.Join(src, "sub", "locked")
+					if err := os.Mkdir(shut, 0); err != nil {
 						t.Fatal(err)
 					}
+					t.Cleanup(func() { os.Chmod(shut, 0o755) })
 				}
 				dst := filepath.Join(dir, "dst")
 				if err := os.MkdirAll(dst, 0o755); err != nil {

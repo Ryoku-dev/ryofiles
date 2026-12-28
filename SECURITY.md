@@ -280,6 +280,16 @@ the format stays familiar and auditable.
 
 ## Change log
 
+### 2026-12-28, a copied shortcut keeps what it says
+
+OB-005 refused to copy a shortcut that leads out of the copied folder. A Python venv, a Wine
+folder and most of `~/.config` hold such ones, so none of them could be copied or moved to
+another disk. Now it is laid as it reads, as `cp -a` does, and never followed: the copy writes
+only through descriptors opened with `RESOLVE_NO_SYMLINKS`. A shortcut from a plain place into a
+hidden folder still takes no files (`leadsIntoHidden`), so a planted one brings nothing into
+autostart. Pipes and sockets are made anew, devices are refused. Proof: `ob005_test.go`,
+`hardening_test.go`.
+
 ### 2026-12-28, a copy keeps the user attributes
 
 `backend/notes.go` carries the `user.` attributes of files and folders through the open

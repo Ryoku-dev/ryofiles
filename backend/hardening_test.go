@@ -10,6 +10,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestProtocolRejectsOversizedRequest(t *testing.T) {
@@ -85,19 +87,98 @@ func TestSafeRelativeSymlinksAreCopiedAsLinks(t *testing.T) {
 	}
 }
 
-func TestSpecialFilesAreNotCopied(t *testing.T) {
-	dir := t.TempDir()
-	source := filepath.Join(dir, "fifo")
-	if err := syscall.Mkfifo(source, 0o644); err != nil {
-		t.Skipf("cannot make a fifo here: %v", err)
+func TestSpecialFilesAreCopiedAsThemselves(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root is not the everyday case")
 	}
-	target := filepath.Join(dir, "target")
-	if err := os.Mkdir(target, 0o755); err != nil {
-		t.Fatal(err)
+	for _, kind := range []string{"fifo", "socket"} {
+		t.Run(kind, func(t *testing.T) {
+			dir := t.TempDir()
+			source := filepath.Join(dir, kind)
+			var err error
+			if kind == "fifo" {
+				err = syscall.Mkfifo(source, 0o644)
+			} else {
+				err = syscall.Mknod(source, syscall.S_IFSOCK|0o644, 0)
+			}
+			if err != nil {
+				t.Skipf("cannot make a %s here: %v", kind, err)
+			}
+			target := filepath.Join(dir, "target")
+			if err := os.Mkdir(target, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if _, apiErr := copyEntry(testCtx, source, target); apiErr != nil {
+				t.Fatalf("a %s was refused: %+v", kind, apiErr)
+			}
+			copied, err := os.Lstat(filepath.Join(target, kind))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := os.ModeNamedPipe
+			if kind == "socket" {
+				want = os.ModeSocket
+			}
+			if copied.Mode()&os.ModeType != want {
+				t.Fatalf("copied %s is %v, want a %s", kind, copied.Mode(), kind)
+			}
+			if got := copied.Mode().Perm(); got != 0o644&^os.FileMode(processUmask) {
+				t.Fatalf("copied %s perms = %o, want the source bits under the mask", kind, got)
+			}
+		})
 	}
-	if _, apiErr := copyEntry(testCtx, source, target); apiErr == nil {
-		t.Fatal("a fifo was accepted for copying")
+}
+
+func TestCopyOnDriveRefusingSpecialSaysUnsupported(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root is not the everyday case")
 	}
+	restore := func() { symlinkAt, makeNodeAt = unix.Symlinkat, unix.Mknodat }
+
+	t.Run("link", func(t *testing.T) {
+		symlinkAt = func(string, int, string) error { return syscall.EPERM }
+		defer restore()
+		dir := t.TempDir()
+		source := filepath.Join(dir, "src")
+		if err := os.Mkdir(source, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("peer.txt", filepath.Join(source, "link")); err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(dir, "target")
+		if err := os.Mkdir(target, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		_, apiErr := copyEntry(testCtx, source, target)
+		if apiErr == nil || apiErr.Message != msgLinkUnsupported {
+			t.Fatalf("link on a refusing drive = %+v, want the unsupported message", apiErr)
+		}
+		if rest, err := os.ReadDir(target); err != nil || len(rest) != 0 {
+			t.Fatalf("the half copy stayed: %v %v", rest, err)
+		}
+	})
+
+	t.Run("pipe", func(t *testing.T) {
+		makeNodeAt = func(int, string, uint32, int) error { return syscall.EPERM }
+		defer restore()
+		dir := t.TempDir()
+		source := filepath.Join(dir, "pipe")
+		if err := syscall.Mkfifo(source, 0o644); err != nil {
+			t.Skipf("cannot make a fifo here: %v", err)
+		}
+		target := filepath.Join(dir, "target")
+		if err := os.Mkdir(target, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		_, apiErr := copyEntry(testCtx, source, target)
+		if apiErr == nil || apiErr.Message != msgLinkUnsupported {
+			t.Fatalf("pipe on a refusing drive = %+v, want the unsupported message", apiErr)
+		}
+		if rest, err := os.ReadDir(target); err != nil || len(rest) != 0 {
+			t.Fatalf("the half copy stayed: %v %v", rest, err)
+		}
+	})
 }
 
 func TestImageFormatsHaveSandboxFallback(t *testing.T) {

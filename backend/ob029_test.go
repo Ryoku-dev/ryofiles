@@ -7,8 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"golang.org/x/sys/unix"
 )
 
 func TestCopyFillsReadOnlyFolder(t *testing.T) {
@@ -60,9 +58,8 @@ func TestFailedCopyRemovesPartialTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTestFile(t, filepath.Join(nested, "ok.txt"), "ok")
-	if err := unix.Mkfifo(filepath.Join(nested, "pipe"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeTestFile(t, filepath.Join(nested, "locked"), "x")
+	must(t, os.Chmod(filepath.Join(nested, "locked"), 0))
 
 	target := filepath.Join(dir, "target")
 	if err := os.Mkdir(target, 0o700); err != nil {
@@ -70,7 +67,7 @@ func TestFailedCopyRemovesPartialTree(t *testing.T) {
 	}
 
 	if _, apiErr := copyEntry(testCtx, source, target); apiErr == nil {
-		t.Fatal("copy with a fifo succeeded")
+		t.Fatal("copy with a locked file succeeded")
 	}
 	if _, err := os.Lstat(filepath.Join(target, "src")); !os.IsNotExist(err) {
 		t.Fatalf("partial tree left behind: %v", err)

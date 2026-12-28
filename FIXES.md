@@ -625,6 +625,8 @@ Commit: `8f21d5fc4`.
 
 ## OB-005 - Copied symlinks could point anywhere
 
+Taken back on 2026-12-28, see SECURITY.md: folders with such links could not be copied at all.
+
 Source: `OPEN-BUGS.md` OB-005, FINAL-REPORT #5.
 
 Symptom: copying a folder could plant a link in the destination pointing
