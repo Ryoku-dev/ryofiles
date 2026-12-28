@@ -280,6 +280,30 @@ the format stays familiar and auditable.
 
 ## Change log
 
+### 2026-12-28, a copy never opens wider than its original
+
+With an access list on a file, the group bits of its mode are the list's mask and not
+what the group may do: after `setfacl -m u:root:rw,g::---` the file shows `rw` there.
+A copy took those bits and lost the list, so its group could read what the original
+denies it.
+
+`backend/rights.go` reads the mode and both lists through the open source and gives them
+to the open copy once its bytes lie there. Files are made with 0600 and folders with 0700,
+so while a copy is written only its owner can open it, also below a folder with a default
+list, whose names then have the mask 0. A copy gets its list shut first and open second,
+because btrfs changes the bits a moment before the list. Where a drive refuses the list, group and others
+get at most what every named person and group had. A list that is there but cannot be read
+leaves the copy to its owner. This holds for copy, keep both, replace, duplicate, a move to
+another drive, the Trash across drives, reflinks, files with holes and FAT drives. A
+picture, film, sound or PDF made smaller is a copy in this sense too.
+
+As with `cp -a`: a list that a copy inherits from the folder it is put into stays, and the
+people it names get at most the group bits of the original; setuid, setgid and sticky are
+dropped; the copy belongs to whoever copies, and to that person's group.
+
+Proof: `rights_copy_test.go` goes each of these ways and is red on the code before;
+`rights_test.go` compares 1,000 random lists and people before and after the narrowing.
+
 ### 2026-12-28, a search in contents reads only what it needs
 
 The searched folder is held open and every folder in it is opened below that with

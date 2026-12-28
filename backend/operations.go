@@ -514,14 +514,13 @@ func copyWithContext(ctx context.Context, dst io.Writer, src io.Reader) error {
 	}
 }
 
-// pendingDirMode remembers a copied directory's final permissions until the
-// whole tree has landed. Creating it writable lets the copy fill a read-only
-// source folder, and holding the mode until the end keeps a failed copy
-// removable.
+// pendingDirMode remembers a copied directory's final rights until the whole
+// tree has landed. Until then only its owner may open it: that lets the copy fill
+// a read-only source folder, keeps others out, and keeps a failed copy removable.
 type pendingDirMode struct {
-	path  string
-	perm  os.FileMode
-	mtime time.Time
+	path   string
+	rights rights
+	mtime  time.Time
 }
 
 // copyLog is what one copy did: the folders whose mode waits for the end, and
@@ -556,8 +555,13 @@ func stampOf(stat *unix.Stat_t) copiedStamp {
 // the copy, because a complete copy is better than a failed one.
 func applyDirModes(root *os.Root, dirs []pendingDirMode) {
 	for i := len(dirs) - 1; i >= 0; i-- {
-		_ = root.Chmod(dirs[i].path, dirs[i].perm)
-		_ = root.Chtimes(dirs[i].path, dirs[i].mtime, dirs[i].mtime)
+		fd, err := root.Open(dirs[i].path)
+		if err != nil {
+			continue
+		}
+		dirs[i].rights.give(int(fd.Fd()))
+		setTime(int(fd.Fd()), unix.NsecToTimespec(dirs[i].mtime.UnixNano()))
+		fd.Close()
 	}
 }
 

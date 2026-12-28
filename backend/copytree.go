@@ -67,8 +67,9 @@ type node struct {
 	// finish is what a folder still gets once all below it is done: its rights and its
 	// date, set through its own descriptor just before that closes.
 	finish bool
-	perm   os.FileMode
+	rights rights
 	mtim   unix.Timespec
+	umask  uint32 // what the files copied into this folder lose of their bits
 }
 
 // batchFiles is how many files ride the stack as one job. A flat folder of many
@@ -87,7 +88,7 @@ func (n *node) release() {
 		}
 		if n.dst >= 0 {
 			if n.finish {
-				_ = unix.Fchmod(n.dst, uint32(n.perm))
+				n.rights.give(n.dst)
 				setTime(n.dst, n.mtim)
 			}
 			unix.Close(n.dst)
@@ -137,7 +138,6 @@ func copyPathAtWorkers(ctx context.Context, dirFd int, name string, root *os.Roo
 	defer cancel()
 	j := &copier{ctx: jctx, log: log, far: progressOf(ctx), cancel: cancel}
 	j.note(relative, &st)
-	perm := os.FileMode(st.Mode & 0o777)
 
 	rf, err := root.Open(".")
 	if err != nil {
@@ -170,13 +170,12 @@ func copyPathAtWorkers(ctx context.Context, dirFd int, name string, root *os.Roo
 	case unix.S_IFREG:
 		return j.copyFile(rfd, relative, dirFd, name, &st)
 	case unix.S_IFDIR:
-		// The real mode waits for the end (applyDirModes) so a read-only source
+		// The real rights wait for the end (applyDirModes) so a read-only source
 		// folder can still be filled, and so a failed copy stays removable
 		// (OB-029). A name already taken is reported, never written over.
-		if err := unix.Mkdirat(rfd, relative, uint32(perm|0o700)); err != nil {
+		if err := unix.Mkdirat(rfd, relative, 0o700); err != nil {
 			return false, err
 		}
-		j.addDir(relative, perm, st.Mtim)
 		src, err := openFolder(dirFd, name)
 		if err != nil {
 			return true, err
@@ -186,12 +185,18 @@ func copyPathAtWorkers(ctx context.Context, dirFd int, name string, root *os.Roo
 			unix.Close(src)
 			return true, err
 		}
+		if err := unix.Fstat(src, &st); err != nil {
+			unix.Close(src)
+			unix.Close(dst)
+			return true, err
+		}
+		j.addDir(relative, rightsOf(src, &st, 0), st.Mtim)
 		w := workers
 		isFat := fat
 		if w <= 0 {
 			w, isFat = copyWorkers(fdPath(src), fdPath(dst), dst)
 		}
-		top := &node{src: src, dst: dst, rel: relative}
+		top := &node{src: src, dst: dst, rel: relative, umask: umaskIn(dst)}
 		top.refs.Store(1)
 		return true, j.runTree(top, w, isFat)
 	default:
@@ -276,6 +281,11 @@ func (t *treeJob) job(n *node, buf *[]byte) error {
 		if err := n.open(); err != nil {
 			return err
 		}
+		if !n.finish {
+			// closed to its owner only at the very end: a copy that fails must
+			// still be able to clear it away
+			t.addDir(n.rel, n.rights, n.mtim)
+		}
 	}
 	return t.process(n, buf)
 }
@@ -294,6 +304,13 @@ func (n *node) open() error {
 		return err
 	}
 	n.src, n.dst = src, dst
+	var st unix.Stat_t
+	if err := unix.Fstat(src, &st); err != nil {
+		return err
+	}
+	n.rights, n.mtim = rightsOf(src, &st, 0), st.Mtim
+	n.finish = st.Mode&0o700 == 0o700
+	n.umask = umaskIn(dst)
 	return nil
 }
 
@@ -361,7 +378,6 @@ func (t *treeJob) process(n *node, buf *[]byte) error {
 			return err
 		}
 		rel := n.rel + "/" + child
-		cperm := os.FileMode(cst.Mode & 0o777)
 		switch cst.Mode & unix.S_IFMT {
 		case unix.S_IFLNK:
 			t.note(rel, &cst)
@@ -377,17 +393,10 @@ func (t *treeJob) process(n *node, buf *[]byte) error {
 			}
 		case unix.S_IFDIR:
 			t.note(rel, &cst)
-			if err := unix.Mkdirat(n.dst, child, uint32(cperm|0o700)); err != nil {
+			if err := unix.Mkdirat(n.dst, child, 0o700); err != nil {
 				return err
 			}
 			kid := &node{parent: n, src: -1, dst: -1, rel: rel, name: child}
-			if cperm&0o700 == 0o700 {
-				kid.finish, kid.perm, kid.mtim = true, cperm, cst.Mtim
-			} else {
-				// closed to its owner only at the very end: a copy that fails must
-				// still be able to clear it away
-				t.addDir(rel, cperm, cst.Mtim)
-			}
 			kid.refs.Store(1)
 			n.refs.Add(1)
 			t.push(kid)
@@ -431,7 +440,7 @@ func (t *treeJob) copyFiles(n *node, buf *[]byte) error {
 		}
 		var cst unix.Stat_t
 		rel := n.rel + "/" + child
-		created, written, end, err := t.copyFileCore(parent.dst, child, parent.src, child, &cst, buf, share)
+		created, written, end, err := t.copyFileCore(parent.dst, child, parent.src, child, &cst, parent.umask, buf, share)
 		if err != nil {
 			return err
 		}
@@ -612,7 +621,7 @@ func openBeneath(parent int, name string) (int, error) {
 // the file was made here, false when the name was taken.
 func (j *copier) copyFile(dstFd int, dstName string, srcFd int, srcName string, st *unix.Stat_t) (bool, error) {
 	var buf []byte
-	created, written, end, err := j.copyFileCore(dstFd, dstName, srcFd, srcName, st, &buf, nil)
+	created, written, end, err := j.copyFileCore(dstFd, dstName, srcFd, srcName, st, umaskIn(dstFd), &buf, nil)
 	if created && err == nil {
 		j.note(dstName, st) // the file we opened, not the one that had the name before
 		j.setLength(dstName, written)
@@ -636,7 +645,7 @@ func setTime(fd int, to unix.Timespec) {
 // off its worker. It also hands back the length the copy came to. The caller runs
 // end, or the tree files it away. end is nil when no file was made or the copy
 // failed. st becomes what the opened file is, and opened hears its size.
-func (j *copier) copyFileCore(dstFd int, dstName string, srcFd int, srcName string, st *unix.Stat_t, buf *[]byte, opened func(size int64)) (bool, int64, func() error, error) {
+func (j *copier) copyFileCore(dstFd int, dstName string, srcFd int, srcName string, st *unix.Stat_t, umask uint32, buf *[]byte, opened func(size int64)) (bool, int64, func() error, error) {
 	fireCopyTrap(dstFd, srcFd, dstName)
 	src, err := unix.Openat(srcFd, srcName, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
@@ -649,12 +658,13 @@ func (j *copier) copyFileCore(dstFd int, dstName string, srcFd int, srcName stri
 	if st.Mode&unix.S_IFMT != unix.S_IFREG {
 		return false, 0, nil, errors.New("not a regular file")
 	}
+	r := rightsOf(src, st, umask)
 
 	if opened != nil {
 		opened(st.Size)
 	}
 	dst, err := unix.Openat(dstFd, dstName,
-		unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, st.Mode&0o777)
+		unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 	if err != nil {
 		return false, 0, nil, err
 	}
@@ -673,6 +683,7 @@ func (j *copier) copyFileCore(dstFd int, dstName string, srcFd int, srcName stri
 	end := func() error {
 		// A copy keeps its date to the nanosecond, or sorting by date stops meaning
 		// anything. A filesystem that cannot store it keeps the copy anyway.
+		r.give(dst)
 		setTime(dst, st.Mtim)
 		return unix.Close(dst)
 	}
@@ -1006,9 +1017,9 @@ func (j *copier) setLength(rel string, n int64) {
 	j.log.mu.Unlock()
 }
 
-// addDir keeps a folder's final mode until the whole tree has landed.
-func (j *copier) addDir(rel string, perm os.FileMode, ts unix.Timespec) {
+// addDir keeps a folder's final rights until the whole tree has landed.
+func (j *copier) addDir(rel string, r rights, ts unix.Timespec) {
 	j.log.mu.Lock()
-	j.log.dirs = append(j.log.dirs, pendingDirMode{path: rel, perm: perm, mtime: time.Unix(ts.Unix())})
+	j.log.dirs = append(j.log.dirs, pendingDirMode{path: rel, rights: r, mtime: time.Unix(ts.Unix())})
 	j.log.mu.Unlock()
 }
