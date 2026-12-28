@@ -318,7 +318,7 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 	var output sync.Mutex
 	writeLine := func(raw []byte) {
 		output.Lock()
-		fmt.Fprintln(out, string(raw))
+		out.Write(append(raw, '\n'))
 		output.Unlock()
 	}
 	watcher := newDirWatcher(func(ev dirEvent) {
