@@ -64,6 +64,7 @@ function parseLine(line) {
         error: typeof value.error === "string" ? value.error : "",
         source: typeof value.source === "string" ? value.source : "",
         crossDevice: value.crossDevice === true,
+        notesLost: value.notesLost === true,
         result: value.result === undefined ? null : value.result
     };
 }

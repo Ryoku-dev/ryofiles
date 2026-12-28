@@ -109,6 +109,20 @@ ShellRoot {
                 facts.close();
                 tryCompare(facts, "visible", false);
 
+
+                step("a move that lost the tags and notes says so, and picking a file does not wipe it");
+                const known = Object.keys(Backend._pending);
+                main.runOperations("move", main.pathFields([main.currentPath + "/a.txt"], { target: main.currentPath + "/folder" }), "Moved 1 item");
+                const move = Object.keys(Backend._pending).find(id => !known.includes(id));
+                Backend._dispatch(JSON.stringify({ id: Number(move), ok: true, crossDevice: true, notesLost: true, result: main.currentPath + "/folder/a.txt" }));
+                compare(main.notice, "Moved 1 item; tags and notes were not kept, this drive cannot hold them");
+                wait(500);
+                pick("song");
+                compare(main.notice, "Moved 1 item; tags and notes were not kept, this drive cannot hold them");
+                main.setNotice("Copied 1 item", false);
+                pick("broken");
+                compare(main.notice, "");
+
                 console.log("Seen passed");
                 Qt.quit();
             }

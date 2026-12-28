@@ -8,6 +8,7 @@
 - **The kind "Document" finds letters, sheets and books too.** It only found PDFs before.
 - **Search finds words that stand apart.** "report 2024" finds `report_final-2024.txt` now, and `*.pdf` finds every PDF. Both found nothing before.
 - **A .tar.gz with an old file name in it opens again.** Names from an old Windows or Linux disk that are not UTF-8 made Ryofiles call its own archive damaged. Archives you packed before open too.
+- **A move that could not keep tags and notes says so.** Some drives cannot hold them, and they were lost without a word. The message stands beside what was moved until you do the next thing.
 - **A folder with many files is listed sooner.** The list is the same as before.
 - **A copy keeps the tags and notes other programs put on your files.** A copied link keeps its date too. A drive that cannot hold them still gets the copy.
 - **Finding words inside files is much faster.** Every text was read whole and turned into small letters before the words were looked for, and one reader went through a folder alone. Now a file is read only as far as it must be, and many readers share a folder. 30,000 texts that were read before took one second and now take 26 ms.

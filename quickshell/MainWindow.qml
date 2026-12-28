@@ -1497,12 +1497,15 @@ DesignScope {
         window._takeBack = takeBack || null;
         window.noticeIsError = !!isError;
         window._holdError = false;
+        window._keepWords = false;
         // Undo stands beside the words that tell of the work it takes back
         window.noticeUndo = window._recorded && !isError;
         window._recorded = false;
     }
     property bool noticeUndo: false
     property bool _recorded: false
+    // words of a loss stay when other files are picked, until the next work or their X
+    property bool _keepWords: false
     // a word about what could not be opened stays when the folder in view is listed again
     property bool _holdError: false
     function _cannotOpen(text) {
@@ -1633,6 +1636,8 @@ DesignScope {
         const conflicts = [];
         let completed = 0;
         let skipped = 0;
+        // a drive that keeps no attributes loses the tags and notes of what moves to it
+        let notesLost = false;
         let failedText = "";
         let finished = false;
         let stopped = false;
@@ -1707,8 +1712,9 @@ DesignScope {
         };
         if (Progress.pausableCommand(command)) window._taskPauses[taskId] = hold;
 
-        function noteSuccess(fields, result, crossDevice, source) {
+        function noteSuccess(fields, result, crossDevice, source, lost) {
             completed++;
+            if (lost) notesLost = true;
             if (command === "move") moved.push(fields.path);
             if (recordHistory && command === "rename") {
                 const dir = Files.dirname(fields.path);
@@ -1776,7 +1782,13 @@ DesignScope {
                 window.setNotice(shown, false);
                 return;
             }
-            window.finishOperation(ok, failed, shown, ok && (stopped || skipped > 0));
+            if (notesLost) {
+                const lost = I18n.tr("tags and notes were not kept, this drive cannot hold them");
+                shown = I18n.tr("%1; %2").arg(shown).arg(lost);
+                failed = I18n.tr("%1; %2").arg(failed || I18n.tr("Operation failed")).arg(lost);
+            }
+            window.finishOperation(ok, failed, shown, ok && (stopped || skipped > 0 || notesLost));
+            window._keepWords = ok && notesLost;
             // What just landed in this folder is what you want to act on next.
             if (ok && !window.searchActive && ["copy", "move", "link", "extract", "compress"].includes(command))
                 window.arrival = { select: recorded.map(item => item.to) };
@@ -1821,10 +1833,10 @@ DesignScope {
                     const retry = Object.assign({}, fields, { conflict: choice });
                     if (choice === "keep-both" && name) retry.name = name;
                     send(retry,
-                        (ok, code, message, result, crossDevice, source) => {
+                        (ok, code, message, result, crossDevice, source, lost) => {
                             if (ok) {
                                 advance();
-                                noteSuccess(fields, result, crossDevice, source);
+                                noteSuccess(fields, result, crossDevice, source, lost);
                                 done();
                                 next();
                                 return;
@@ -1873,7 +1885,7 @@ DesignScope {
 
         // RF-004: one request per file overflowed the 256-slot backend queue.
         Operations.runBatched(fieldsList, 4,
-            (fields, callback) => send(fields, (ok, code, message, result, crossDevice, source) => {
+            (fields, callback) => send(fields, (ok, code, message, result, crossDevice, source, lost) => {
                 if (stopped && code === "cancelled") {
                     callback(true, "", "");
                     return;
@@ -1891,7 +1903,7 @@ DesignScope {
                     return;
                 }
                 if (ok) {
-                    noteSuccess(fields, result, crossDevice, source);
+                    noteSuccess(fields, result, crossDevice, source, lost);
                 } else if (!failedText) {
                     failedText = message || I18n.tr("Operation failed");
                 }
@@ -2622,7 +2634,7 @@ DesignScope {
 
     // Picking other files ends the last success message, so the count shows.
     function dropNotice() {
-        if (!window.noticeIsError) window.setNotice("", false);
+        if (!window.noticeIsError && !window._keepWords) window.setNotice("", false);
     }
 
     // Only a press that landed on a file may count as half of a double click.

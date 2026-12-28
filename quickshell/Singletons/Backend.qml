@@ -838,7 +838,7 @@ Singleton {
 
         if (pendingKind === Protocol.kinds.operation) {
             if (pending.callback)
-                pending.callback(true, "", "", reply.result, reply.crossDevice, reply.source);
+                pending.callback(true, "", "", reply.result, reply.crossDevice, reply.source, reply.notesLost);
             return;
         }
 
