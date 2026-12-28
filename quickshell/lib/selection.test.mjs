@@ -40,14 +40,16 @@ const areas = new Map([
 const start = { x: 1, y: 70 };
 const end = { x: 60, y: 25 };
 const original = ["b", "c"];
-assert.deepEqual([...inBox(areas, start, end, original)], ["a", "b"]);
-assert.deepEqual([...inBox(areas, end, start, original)], ["a", "b"]);
-assert.deepEqual([...inBox(areas, start, { x: 65, y: 50 }, original)], ["b"]);
-assert.deepEqual([...inBox(areas, start, { x: 42, y: 45 }, original)], []);
-assert.deepEqual([...inBox(areas, start, end, original, true)], ["c", "a"]);
-assert.deepEqual([...inBox(areas, start, end, original, false, true)], ["b", "c", "a"]);
-assert.deepEqual([...inBox(areas, start, { x: 3, y: 20 }, original, true)], original);
+assert.deepEqual([...inBox(areas, start, end, original).values()], ["a", "b"]);
+assert.deepEqual([...inBox(areas, end, start, original).values()], ["a", "b"]);
+assert.deepEqual([...inBox(areas, start, { x: 65, y: 50 }, original).values()], ["b"]);
+assert.deepEqual([...inBox(areas, start, { x: 42, y: 45 }, original).values()], []);
+assert.deepEqual([...inBox(areas, start, end, original, true).values()], ["c", "a"]);
+assert.deepEqual([...inBox(areas, start, end, original, false, true).values()], ["b", "c", "a"]);
+assert.deepEqual([...inBox(areas, start, { x: 3, y: 20 }, original, true).values()], original);
 assert.deepEqual(original, ["b", "c"]);
+const boxed = inBox(areas, start, end, original, true);
+assert.deepEqual([boxed.size, boxed.has("a"), boxed.has("b"), boxed.has("c"), boxed.has("constructor")], [2, true, false, true, false]);
 
 // eight items in rows of three: 0 1 2 / 3 4 5 / 6 7
 const at = (index, move) => step(8, index, 3, move, 2);

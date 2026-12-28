@@ -77,14 +77,18 @@ function inBox(areas, start, end, original, ctrl, shift) {
     const top = Math.min(start.y, end.y);
     const right = Math.max(start.x, end.x);
     const bottom = Math.max(start.y, end.y);
-    const result = new Set(ctrl || shift ? original : []);
+    const base = ctrl || shift ? original : [];
+    const table = Object.create(null), added = [];
+    for (const path of base) table[path] = true;
     areas.forEach((area, path) => {
         if (area.x > right || area.x + area.width <= left
             || area.y > bottom || area.y + area.height <= top) return;
-        if (ctrl && result.has(path)) result.delete(path);
-        else result.add(path);
+        if (!table[path]) { table[path] = true; added.push(path); }
+        else if (ctrl) table[path] = false;
     });
-    return result;
+    // the same answers as among(), and no Qt Set for the same reason
+    const kept = base.filter(path => table[path]).concat(added);
+    return { size: kept.length, has: path => table[path] === true, values: () => kept.values() };
 }
 
 // Answers has(path) for many paths. Qt's Set looks through all it holds for each

@@ -9,6 +9,7 @@ import Ryoku.Ui.Singletons
 import "Singletons"
 import "lib/board.js" as Plan
 import "lib/files.js" as Files
+import "lib/selection.js" as Selection
 import "lib/tally.js" as Tally
 
 ShellRoot {
@@ -306,6 +307,14 @@ ShellRoot {
                 verify(main.highlighted.has(many[15999]) && main.highlighted.size === 16000);
 verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, in 16 parts " + parts);
                 main.clearSelection();
+
+                // a box drawn with Ctrl over a few tiles, everything chosen: asked at every movement
+                const over = new Map([[many[0], Qt.rect(0, 0, 5, 5)], ["/elsewhere", Qt.rect(0, 0, 5, 5)]]);
+                const drawn = chosen => Selection.inBox(over, Qt.point(0, 0), Qt.point(9, 9), chosen, true, false);
+                const boxes = least(() => { for (let i = 0; i < 16; i++) drawn(many.slice(i * 1000, i * 1000 + 1000)); });
+                const oneBox = least(() => drawn(many));
+                verify(drawn(many).size === 16000 && !drawn(many).has(many[0]) && drawn(many).has("/elsewhere"));
+                verify(oneBox < 2 * boxes + 20, "a box over 16,000 chosen took " + oneBox + " ms, in 16 parts " + boxes);
 
                 // 5. twenty thousand files: this frame places the tiles that stand
                 // on the screen, the frames after it the rest of the sheet.
