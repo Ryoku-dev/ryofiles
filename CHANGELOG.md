@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The kind "Document" finds letters, sheets and books too.** It only found PDFs before.
 - **Search finds words that stand apart.** "report 2024" finds `report_final-2024.txt` now, and `*.pdf` finds every PDF. Both found nothing before.
 - **A .tar.gz with an old file name in it opens again.** Names from an old Windows or Linux disk that are not UTF-8 made Ryofiles call its own archive damaged. Archives you packed before open too.
 - **A folder with many files is listed sooner.** The list is the same as before.

@@ -106,6 +106,27 @@ func TestSearchWordsAndPatterns(t *testing.T) {
 	}
 }
 
+// A letter or a sheet is a document too, and plain text stays Text.
+func TestSearchFindsEveryDocument(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a.pdf", "b.docx", "c.ODT", "d.xlsx", "e.epub", "f.txt", "g.md", "h.png", "i.zip", "j", "k.svg"} {
+		writeSearchFile(t, filepath.Join(dir, name), []byte("words"))
+	}
+	for _, content := range []string{"", "words"} {
+		got, apiErr := searchFiles(context.Background(), Request{Path: dir, FilterType: "document", Content: content})
+		if apiErr != nil {
+			t.Fatal(apiErr)
+		}
+		names := ""
+		for _, entry := range got.Entries {
+			names += entry.Name + " "
+		}
+		if names != "a.pdf b.docx c.ODT d.xlsx e.epub " {
+			t.Errorf("content %q: %s", content, names)
+		}
+	}
+}
+
 func TestSearchTypeFilter(t *testing.T) {
 	dir := t.TempDir()
 	writeSearchFile(t, filepath.Join(dir, "photo.png"), []byte("png"))
@@ -564,7 +585,7 @@ func oldSearch(ctx context.Context, req Request) (SearchResult, *APIError) {
 		}
 
 		kind := kindOf(entry)
-		if !searchTypeMatches(filterType, kind) {
+		if !searchTypeMatches(filterType, kind, entry.Name()) {
 			return nil
 		}
 		if lowerQuery != "" && !strings.Contains(strings.ToLower(name), lowerQuery) {

@@ -217,7 +217,7 @@ func (f *finder) look(worker int, dir string, fd int, name []byte, mode fs.FileM
 		return folder
 	}
 	kind := kindOfModeName(mode, string(name))
-	if !searchTypeMatches(f.filter, kind) {
+	if !searchTypeMatches(f.filter, kind, string(name)) {
 		return folder
 	}
 	if path == "" {
@@ -280,7 +280,7 @@ func (f *finder) contents(ctx context.Context, worker int, dir string, fd int, n
 			continue
 		}
 		kind := kindOfModeName(0, name)
-		if !searchTypeMatches(f.filter, kind) {
+		if !searchTypeMatches(f.filter, kind, name) {
 			continue
 		}
 		rel := strings.TrimPrefix(under(dir, name), f.gap)
@@ -578,12 +578,19 @@ func validSearchType(filter string) bool {
 	}
 }
 
-func searchTypeMatches(filter string, kind Kind) bool {
+// papers are the endings a sort by kind puts with the documents.
+var papers = strings.Fields(sortKinds[kindNamed("document")].endings)
+
+func searchTypeMatches(filter string, kind Kind, name string) bool {
 	switch filter {
 	case "any":
 		return true
 	case "file":
 		return kind != KindDir && kind != KindLink
+	case string(KindDocument):
+		// only a PDF is drawn as a document, but a letter or a sheet is one too
+		return kind == KindDocument || kind == KindFile &&
+			slices.Contains(papers, strings.ToLower(strings.TrimPrefix(filepath.Ext(name), ".")))
 	default:
 		return string(kind) == filter
 	}
