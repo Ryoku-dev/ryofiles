@@ -434,10 +434,13 @@ verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, i
                 compare(main.shownFiles[0].name, "f001.txt", "and it stands in that order");
                 compare(main.shownFiles[599].name, "f600.txt");
                 Tally.sorted.length = 0;
+                Tally.gone.length = 0;
+                const leaving = main.files;
                 main.goUp();
                 tryVerify(() => main.currentPath === docs, 8000);
                 wait(300);
                 compare(Tally.sorted.length, 0, "going up from a big folder sorts no big list");
+                verify(Tally.gone.some(list => list === leaving), "and the list that was left is let go");
 
                 // 7. the rows of another folder come in turns; all of them are there at
                 // once for the pointer, the keys and the scroll bar.

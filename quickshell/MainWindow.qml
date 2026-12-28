@@ -3488,10 +3488,16 @@ DesignScope {
             () => window._listed(ownerId, id, path, entries, stamp, prepared));
     }
 
+    // nobody asks for the order of a list that went
+    function _replaceFiles(files) {
+        Details.forget(window.files);
+        window.files = files;
+    }
+
     function _listed(ownerId, id, path, entries, stamp, prepared) {
         if (id === window._reread && ownerId === window.activeTabId && path === window.currentPath) {
             const decorated = Files.decorate(entries);
-            if (!(id === window._quiet && Files.same(window.files, decorated))) window.files = decorated;
+            if (!(id === window._quiet && Files.same(window.files, decorated))) window._replaceFiles(decorated);
             window.lastListingId = id;
             window._stamp = stamp;
             if (window.creationRefresh && window.creationRefresh.id === id) {
@@ -3536,7 +3542,7 @@ DesignScope {
         window.unread = false;
         // a folder that says what it said before is not laid out anew
         const kept = id === window._quiet && samePlace && Files.same(window.files, decorated);
-        if (!kept) window.files = decorated;
+        if (!kept) window._replaceFiles(decorated);
         window.currentPath = path;
         window.folderCounts = Object.assign({}, window.folderCounts, { [path]: decorated.filter(file => window.showHidden || !file.hidden).length });
         window.history[window.historyIndex] = path;
