@@ -3964,7 +3964,12 @@ DesignScope {
     // confirmation dialogs always describe only what is visible.
     readonly property var filteredFiles: window.showsResults
         ? window.searchResults
-        : FileSearch.matches(window.files, "", window.showHidden)
+        : window.folderFiles
+    // the folder's own list and order outlive a search, so the way back is the
+    // very array that stood here before, not one sorted anew
+    readonly property var folderFiles: FileSearch.matches(window.files, "", window.showHidden)
+    readonly property var folderOrdered: Details.nameOrder(window.folderFiles, window.files,
+        window.showHidden, window.sortAscending)
     onFilteredFilesChanged: {
         // hardly ever a chosen file or a live drag: the lists have nothing to prune
         if (window.selectedPaths.length === 0
@@ -3986,7 +3991,8 @@ DesignScope {
     readonly property var _orderedFiles: window.daysView ? fileDetails.ordered : !window.detailsView && Config.sortKey === "name"
             && window.recentDate && window.recentDate !== "any" ? window.filteredFiles
         : window.detailsView || Config.sortKey !== "name" ? fileDetails.ordered
-        : Details.sort(window.filteredFiles, "name", window.sortAscending, null)
+        : window.showsResults ? Details.sort(window.filteredFiles, "name", window.sortAscending, null)
+        : window.folderOrdered
 
     implicitWidth: 820
     implicitHeight: 560

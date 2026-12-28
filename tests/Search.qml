@@ -270,6 +270,15 @@ ShellRoot {
                 waitRestored();
                 compare(main.searchText, "");
 
+                // 5b. The folder keeps its own order while a search shows.
+                const orderBefore = main.shownFiles;
+                commitQuery("report");
+                waitSearch(2);
+                commitQuery("");
+                waitRestored();
+                verify(main.shownFiles === orderBefore,
+                    "closing the search brings back the very array");
+
                 // 6. Filter popup: type, content, size validation and hidden files.
                 openFilter();
                 typePicker.currentIndex = 5;

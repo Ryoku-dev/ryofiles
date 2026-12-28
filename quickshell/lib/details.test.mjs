@@ -126,3 +126,15 @@ assert.equal(Details.needsStat("size"), true);
     Details.inOrder(Array.from({ length: 1000 }, (_, i) => [i]), compare);
     assert.equal(asked, 999);
 }
+
+// the folder's own order by name is kept while its list and direction are the same
+{
+    const files = [{ name: "b.txt", path: "/b.txt" }, { name: "a.txt", path: "/a.txt" }];
+    const shown = [files[1], files[0]];
+    const first = Details.nameOrder(shown, files, false, true);
+    assert.deepEqual(first.map(row => row.name), ["a.txt", "b.txt"], "the list comes out by name");
+    assert.equal(Details.nameOrder(shown, files, false, true), first, "the same folder keeps its order");
+    assert.notEqual(Details.nameOrder(shown, files, false, false), first, "another direction sorts anew");
+    assert.notEqual(Details.nameOrder(shown, files.slice(), false, true), first, "another folder sorts anew");
+    assert.notEqual(Details.nameOrder(shown, files, true, true), first, "hidden files coming back sorts anew");
+}

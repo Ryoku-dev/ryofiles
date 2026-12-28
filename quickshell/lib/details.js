@@ -167,6 +167,17 @@ function sort(rows, key, ascending, stats) {
     return inOrder(rows.map(row => ({ row: row, key: row.name.replace(digits, run => run.padStart(12, "0")) })), order).map(item => item.row);
 }
 
+// The order by name of a folder's own list, kept whole across a search: while
+// the folder, the hidden choice and the direction are the same arrays and
+// values as last time, the very same order comes back and nothing is sorted.
+let lastOrder = null;
+function nameOrder(list, files, showHidden, up) {
+    if (lastOrder && lastOrder.files === files && lastOrder.shown === showHidden
+        && lastOrder.up === up) return lastOrder.order;
+    lastOrder = { files: files, shown: showHidden, up: up, order: sort(list, "name", up, null) };
+    return lastOrder.order;
+}
+
 if (typeof module !== "undefined" && module.exports) {
-    module.exports = { defaults, columns, readWidths, layout, resize, move, needsStat, batches, inOrder, sort };
+    module.exports = { defaults, columns, readWidths, layout, resize, move, needsStat, batches, inOrder, sort, nameOrder };
 }
