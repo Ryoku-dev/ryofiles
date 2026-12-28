@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"runtime"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -287,6 +288,11 @@ func walkFolders(ctx context.Context, root string, workers int,
 	if workers < 1 {
 		workers = 1
 	}
+	top, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(top)
 	walkCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -319,7 +325,7 @@ func walkFolders(ctx context.Context, root string, workers int,
 				if files != nil {
 					sink = &fileSink{dir: dir}
 				}
-				err := readFolder(walkCtx, root, dir, worker, &buf, &subs, sink, each, skip)
+				err := readFolder(walkCtx, top, root, dir, worker, &buf, &subs, sink, each, skip)
 				if len(subs) > 1 {
 					sort.Strings(subs)
 				}
@@ -350,8 +356,9 @@ func walkFolders(ctx context.Context, root string, workers int,
 // that are gone into. The records are cut out of the buffer as the kernel laid
 // them out, so an entry costs no allocation and only a folder that is gone into
 // costs a string. A folder that cannot be read is left out, and only the root
-// says so with an error.
-func readFolder(ctx context.Context, root, dir string, worker int, buf *[]byte, subs *[]string,
+// says so with an error. It is opened below rootFd and through no link, so a
+// folder on the way that is swapped for a link meanwhile never leads out.
+func readFolder(ctx context.Context, rootFd int, root, dir string, worker int, buf *[]byte, subs *[]string,
 	sink *fileSink,
 	each func(worker int, dir string, fd int, name []byte, kind fs.FileMode) bool,
 	skip func(dir string) bool) error {
@@ -359,7 +366,14 @@ func readFolder(ctx context.Context, root, dir string, worker int, buf *[]byte, 
 	if skip != nil && !top && skip(dir) {
 		return nil
 	}
-	fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	rel := "."
+	if !top {
+		rel = strings.TrimPrefix(dir, above(root))
+	}
+	fd, err := unix.Openat2(rootFd, rel, &unix.OpenHow{
+		Flags:   unix.O_RDONLY | unix.O_DIRECTORY | unix.O_CLOEXEC,
+		Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS,
+	})
 	if err != nil {
 		if top {
 			return err

@@ -224,6 +224,44 @@ func TestSearchDoesNotFollowSymlinks(t *testing.T) {
 	}
 }
 
+// A folder on the way is swapped for a link right before the one inside it is
+// opened. Neither words nor names may then come from where the link leads.
+func TestSearchStaysInsideWhenAFolderBecomesALink(t *testing.T) {
+	for _, ask := range []Request{{Content: "secret"}, {Query: "secret"}} {
+		dir := t.TempDir()
+		root, out := filepath.Join(dir, "w"), filepath.Join(dir, "out")
+		for _, at := range []string{filepath.Join(root, "a", "b"), filepath.Join(out, "b")} {
+			if err := os.MkdirAll(at, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(out, "b", "secret.txt"), []byte("secret"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		swapped := false
+		old := walkPause
+		walkPause = func(folder string) {
+			if filepath.Base(folder) != "b" {
+				return
+			}
+			swapped = os.Rename(filepath.Join(root, "a"), filepath.Join(dir, "gone")) == nil &&
+				os.Symlink(out, filepath.Join(root, "a")) == nil
+		}
+		ask.Path = root
+		res, apiErr := searchFiles(context.Background(), ask)
+		walkPause = old
+		if apiErr != nil {
+			t.Fatal(apiErr)
+		}
+		if !swapped {
+			t.Fatal("the folder was never swapped")
+		}
+		if len(res.Entries) != 0 {
+			t.Fatalf("the search left its folder: %+v", res.Entries)
+		}
+	}
+}
+
 func TestSearchRootSymlink(t *testing.T) {
 	realDir := t.TempDir()
 	writeSearchFile(t, filepath.Join(realDir, "sub", "report.txt"), []byte("x"))

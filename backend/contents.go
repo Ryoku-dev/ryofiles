@@ -101,10 +101,14 @@ func (t *textSearch) holds(data []byte) bool {
 		(t.needI && bytes.Index(data, dottedCapitalI) >= 0) {
 		return t.whole(data)
 	}
+	read := 0
 	for _, p := range t.probe {
-		found, busy := t.scan(data, p)
-		if found || !busy {
+		found, end := t.scan(data, p)
+		if found || end == len(data) {
 			return found
+		}
+		if read += end; read > 2*len(data) {
+			break
 		}
 	}
 	// every byte of the needle stands too often for this to pay: lower the
@@ -135,27 +139,34 @@ func (t *textSearch) whole(data []byte) bool {
 }
 
 // scan looks for the needle around every place its byte p stands, in either
-// case. Each case keeps its own next place, so a case the text never uses is
-// looked for once and not again after every find. Finds thick for the ground
-// covered mean p is the wrong byte to hang on; the next one takes over.
-func (t *textSearch) scan(data []byte, p probeByte) (found, busy bool) {
+// case, and says how far it came. Each case keeps its own next place, so a case
+// the text never uses is looked for once and not again after every find. Every
+// find and every byte compared counts as spent. More of that than ground covered
+// means p is the wrong byte to hang on, and the scan ends before the text does.
+func (t *textSearch) scan(data []byte, p probeByte) (found bool, end int) {
 	low := nextByte(data, p.lo, 0)
 	high := len(data)
 	if p.hi != p.lo {
 		high = nextByte(data, p.hi, 0)
 	}
-	for hits := 1; ; hits++ {
+	for spent := 0; ; {
 		i := min(low, high)
 		if i == len(data) {
-			return false, false
+			return false, i
 		}
-		if hits > 8 && hits*32 > i {
-			return false, true
-		}
+		spent += 32 // what going on from one find to the next costs
 		for _, off := range p.at {
-			if start := i - off; start >= 0 && foldHolds(data[start:], t.needle) {
-				return true, false
+			if spent > i+256 {
+				return false, i
 			}
+			if i < off {
+				break // the places rise, so the rest lie before the text too
+			}
+			same := foldSame(data[i-off:], t.needle)
+			if same == len(t.needle) {
+				return true, i
+			}
+			spent += same + 1
 		}
 		if i == low {
 			low = nextByte(data, p.lo, i+1)
@@ -173,18 +184,19 @@ func nextByte(data []byte, c byte, from int) int {
 	return len(data)
 }
 
-// foldHolds says whether the text ahead starts on the needle, ASCII case aside.
-func foldHolds(data, needle []byte) bool {
+// foldSame is how many bytes the text ahead shares with the needle's start,
+// ASCII case aside. A text too short for the needle shares none.
+func foldSame(data, needle []byte) int {
 	if len(data) < len(needle) {
-		return false
+		return 0
 	}
 	for j, n := range needle {
 		c := data[j]
 		if c != n && !(n >= 'a' && n <= 'z' && c == n-('a'-'A')) {
-			return false
+			return j
 		}
 	}
-	return true
+	return len(needle)
 }
 
 const (

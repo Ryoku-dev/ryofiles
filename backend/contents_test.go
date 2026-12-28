@@ -218,3 +218,21 @@ func TestTextReaderGivesItsBigBufferBack(t *testing.T) {
 		}
 	}
 }
+
+// A needle of one letter over a text full of nearly it tried every place at
+// every find, which held a worker for half a minute.
+func TestTextSearchIsNotHeldByANearlyFullNeedle(t *testing.T) {
+	line := strings.Repeat("-", 40_000) + strings.Repeat("z", 999)
+	data := bytes.Repeat([]byte(line), searchContentMaxBytes/len(line))
+	seek := newTextSearch(strings.Repeat("z", 1000))
+	start := time.Now()
+	if seek.holds(data) {
+		t.Fatal("999 letters were taken for 1000")
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("the look took %v", took)
+	}
+	if !seek.holds(append(data, 'z')) {
+		t.Fatal("the needle at the very end was missed")
+	}
+}
