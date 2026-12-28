@@ -36,6 +36,7 @@ type copier struct {
 	log      *copyLog
 	far      *progress
 	cloneOff bool // a reflink was refused: do not ask again this job
+	reflink  bool // the last file shared all its data with one reflink
 }
 
 // copyPathAt copies one entry, which may be a whole tree, into root under the
@@ -210,50 +211,72 @@ func (j *copier) copyFile(dstFd int, dstName string, srcFd int, srcName string, 
 	return true, nil
 }
 
-// transfer moves the bytes. A file with holes is laid out extent by extent so the
-// holes stay holes; the rest is reflinked where the filesystem can share the data
-// in one call, and read across with copy_file_range or a buffer where it cannot.
+// transfer moves the bytes. Order matters: one reflink shares a whole file, holes
+// included, so a sparse image on btrfs stays one clone instead of being laid out
+// extent by extent. Where a reflink is refused, a file with holes is copied a
+// region at a time, and the rest is read to the end of the file.
 func (j *copier) transfer(src, dst int, st *unix.Stat_t) error {
 	size := st.Size
-	if size > 0 && int64(st.Blocks)*512 < size {
-		holes, err := j.copySparse(src, dst, size)
-		if holes {
-			return err
-		}
-	}
 	if size > smallCopyMax && !j.cloneOff {
 		if cerr := unix.IoctlFileClone(dst, src); cerr == nil {
+			j.reflink = true
 			j.far.add(size)
 			return nil
 		} else if errors.Is(cerr, unix.EOPNOTSUPP) || errors.Is(cerr, unix.ENOTTY) || errors.Is(cerr, unix.EXDEV) {
 			j.cloneOff = true
 		}
 	}
-	return j.copyRun(src, dst, 0, size, true)
+	if size > 0 && int64(st.Blocks)*512 < size {
+		holes, err := j.copySparse(src, dst, size)
+		if err != nil {
+			return err
+		}
+		if holes {
+			// The size was a hint. What grew past it still belongs to the file.
+			return j.copyRun(src, dst, size, 0, true, true)
+		}
+	}
+	return j.copyRun(src, dst, 0, size, true, true)
 }
 
-// copyRun moves n bytes from src to dst. copy_file_range does the work where it
-// is allowed; a call refused before the first byte means this pair cannot use it,
-// and the bytes go through a buffer instead. A short count of zero is the end of
-// the file, as an EOF was before.
-func (j *copier) copyRun(src, dst int, off, n int64, count bool) error {
+// copyRun moves bytes from src to dst. copy_file_range does the work where it is
+// allowed; a call refused before the first byte means this pair cannot use it, and
+// the bytes go through a buffer instead. When untilEOF the size was only a hint and
+// the copy runs to a real end of the read, so a file that reports no size (every
+// file under /proc) or that grew while it was read arrives whole. A zero from
+// copy_file_range is not the end: some files answer that way and still have words,
+// so one read at the spot decides. Every pass asks the pause gate first, so a
+// cancel is returned and never taken for the end of the file.
+func (j *copier) copyRun(src, dst int, off, to int64, count, untilEOF bool) error {
 	var buf []byte
 	useRW := false
-	to := off + n
-	for cur := off; cur < to; {
+	cur := off
+	for untilEOF || cur < to {
 		if err := waitWhilePaused(j.ctx); err != nil {
 			return err
 		}
-		want := cfrChunk
-		if to-cur < int64(want) {
-			want = int(to - cur)
-		}
 		if !useRW {
+			want := cfrChunk
+			if !untilEOF && to-cur < int64(want) {
+				want = int(to - cur)
+			}
 			so, do := cur, cur
 			got, err := unix.CopyFileRange(src, &so, dst, &do, want, 0)
 			if err == nil {
 				if got == 0 {
-					return nil
+					// Some files answer zero and still hold words. Ask with one read.
+					if buf == nil {
+						buf = make([]byte, rwChunk)
+					}
+					m, rerr := unix.Pread(src, buf[:1], cur)
+					if rerr != nil {
+						return rerr
+					}
+					if m == 0 {
+						return nil // a real end of the read is the end
+					}
+					useRW = true
+					continue
 				}
 				if count {
 					j.far.add(int64(got))
@@ -275,24 +298,10 @@ func (j *copier) copyRun(src, dst int, off, n int64, count bool) error {
 			buf = make([]byte, rwChunk)
 		}
 		read := rwChunk
-		if to-cur < int64(read) {
+		if !untilEOF && to-cur < int64(read) {
 			read = int(to - cur)
 		}
 		m, err := unix.Pread(src, buf[:read], cur)
-		if m > 0 {
-			w := 0
-			for w < m {
-				k, werr := unix.Pwrite(dst, buf[w:m], cur+int64(w))
-				if werr != nil {
-					return werr
-				}
-				w += k
-			}
-			if count {
-				j.far.add(int64(m))
-			}
-			cur += int64(m)
-		}
 		if err != nil {
 			if errors.Is(err, unix.EINTR) {
 				continue
@@ -300,20 +309,34 @@ func (j *copier) copyRun(src, dst int, off, n int64, count bool) error {
 			return err
 		}
 		if m == 0 {
-			return nil // end of file
+			return nil
 		}
+		w := 0
+		for w < m {
+			k, werr := unix.Pwrite(dst, buf[w:m], cur+int64(w))
+			if werr != nil {
+				return werr
+			}
+			w += k
+		}
+		if count {
+			j.far.add(int64(m))
+		}
+		cur += int64(m)
 	}
 	return nil
 }
 
 // copySparse copies only the data of a file that has holes, then sets its length
 // so the holes stay. A filesystem that will not report holes says EINVAL on the
-// first seek, and the whole file is read instead.
+// first seek, and the whole file is read instead. Progress moves as each region
+// and each hollow is passed, so a large image fills the bar while it runs.
 func (j *copier) copySparse(src, dst int, size int64) (bool, error) {
 	for off := int64(0); off < size; {
 		data, err := seekHole(src, off, unix.SEEK_DATA)
 		if errors.Is(err, unix.ENXIO) {
-			break // no more data before the end
+			j.far.add(size - off) // the rest is hollow, count it as passed
+			break
 		}
 		if errors.Is(err, unix.EINVAL) {
 			return false, nil
@@ -329,17 +352,18 @@ func (j *copier) copySparse(src, dst int, size int64) (bool, error) {
 			hole = size
 		}
 		if hole <= data {
+			j.far.add(size - off) // all hollow up to the size that was read
 			break
 		}
-		if err := j.copyRun(src, dst, data, hole-data, false); err != nil {
+		if err := j.copyRun(src, dst, data, hole-data, false, false); err != nil {
 			return true, err
 		}
+		j.far.add(hole - off) // the data copied and the hollow skipped
 		off = hole
 	}
 	if err := unix.Ftruncate(dst, size); err != nil {
 		return true, err
 	}
-	j.far.add(size) // progress counts the whole file, holes and all
 	return true, nil
 }
 

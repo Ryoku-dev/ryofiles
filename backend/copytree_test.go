@@ -442,3 +442,212 @@ func TestCopyTreeRecordsOnlyForMove(t *testing.T) {
 		t.Fatal("a move missed a nested stamp")
 	}
 }
+
+// A size read from a file is only a hint. copy_file_range and fstat can report no
+// size at all (every file under /proc) or a size a file has since grown past, and
+// a copy that stops at the number would arrive short. These run copyFile on one
+// file with a doctored stat to force each case, since a move uses the same copy.
+
+func testCopier(ctx context.Context, dir string) (int, *copier, error) {
+	fd, err := openDirNoSymlinks(dir)
+	if err != nil {
+		return 0, nil, err
+	}
+	return fd, &copier{ctx: ctx, log: &copyLog{copied: map[string]copiedStamp{}}, far: &progress{}}, nil
+}
+
+func TestCopyTreeGrownFileArrivesWhole(t *testing.T) {
+	dir := t.TempDir()
+	body := bytes.Repeat([]byte("abcdefgh"), 900) // 7200 bytes
+	if err := os.WriteFile(filepath.Join(dir, "grew.txt"), body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var st unix.Stat_t
+	if err := unix.Stat(filepath.Join(dir, "grew.txt"), &st); err != nil {
+		t.Fatal(err)
+	}
+	st.Size = 100 // as if the file grew after its size was read
+	fd, j, err := testCopier(testCtx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(fd)
+	if created, err := j.copyFile(fd, "out.bin", fd, "grew.txt", &st, 0o644); err != nil || !created {
+		t.Fatalf("copy = %v, %v", created, err)
+	}
+	got, _ := os.ReadFile(filepath.Join(dir, "out.bin"))
+	if !bytes.Equal(got, body) {
+		t.Fatalf("a file grown past its size arrived with %d bytes, want %d", len(got), len(body))
+	}
+}
+
+func TestCopyTreeCancelledSizelessErrors(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "empty.bin"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var st unix.Stat_t
+	if err := unix.Stat(filepath.Join(dir, "empty.bin"), &st); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(testCtx)
+	cancel()
+	fd, j, err := testCopier(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(fd)
+	if _, err := j.copyFile(fd, "out.bin", fd, "empty.bin", &st, 0o644); err == nil {
+		t.Fatal("a cancelled copy of a sizeless file reported success")
+	}
+}
+
+func TestCopyTreeProcFileHasWords(t *testing.T) {
+	want, err := os.ReadFile("/proc/version")
+	if err != nil || len(want) == 0 {
+		t.Skip("no /proc/version to read here")
+	}
+	var st unix.Stat_t
+	if unix.Stat("/proc/version", &st) != nil || st.Size != 0 {
+		t.Skip("this /proc/version is not sizeless here")
+	}
+	dst := t.TempDir()
+	full, apiErr := copyEntry(testCtx, "/proc/version", dst)
+	if apiErr != nil || full == "" {
+		t.Fatalf("copy = %q, %v", full, apiErr)
+	}
+	got, err := os.ReadFile(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("a sizeless file arrived with %q, want its words", got)
+	}
+}
+
+// clonesWork reports whether a reflink succeeds here, so the order test can skip on
+// a filesystem that cannot share a file's data in one call.
+func clonesWork(t *testing.T) bool {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a"), []byte("source"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "b"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a, err := os.Open(filepath.Join(dir, "a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	b, err := os.OpenFile(filepath.Join(dir, "b"), os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	return unix.IoctlFileClone(int(b.Fd()), int(a.Fd())) == nil
+}
+
+func TestCopyTreeCloneSharesBeforeHoles(t *testing.T) {
+	if !clonesWork(t) {
+		t.Skip("this filesystem cannot reflink")
+	}
+	dir := t.TempDir()
+	const size = 4 << 20
+	f, err := os.Create(filepath.Join(dir, "vm.img"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteAt([]byte("head"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteAt([]byte("mid"), size/2); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(size); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	var st unix.Stat_t
+	if err := unix.Stat(filepath.Join(dir, "vm.img"), &st); err != nil {
+		t.Fatal(err)
+	}
+	if int64(st.Blocks)*512 >= size {
+		t.Skip("this filesystem keeps no holes to preserve")
+	}
+	fd, j, err := testCopier(testCtx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(fd)
+	if _, err := j.copyFile(fd, "clone.bin", fd, "vm.img", &st, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !j.reflink {
+		t.Fatal("a sparse image was laid out extent by extent instead of one clone")
+	}
+	var got unix.Stat_t
+	if err := unix.Stat(filepath.Join(dir, "clone.bin"), &got); err != nil {
+		t.Fatal(err)
+	}
+	if int64(got.Blocks)*512 >= size {
+		t.Fatalf("the copy filled the holes: blocks = %d", got.Blocks)
+	}
+	a, _ := os.ReadFile(filepath.Join(dir, "vm.img"))
+	b, _ := os.ReadFile(filepath.Join(dir, "clone.bin"))
+	if !bytes.Equal(a, b) {
+		t.Fatal("the copied bytes differ")
+	}
+}
+
+// A file with holes copied without a reflink is laid out a region at a time, and the
+// data that grew past the size first read still has to arrive. Progress counts each
+// region and each hollow as it is passed, so the total is the whole file.
+func TestCopyTreeSparseTailAndProgress(t *testing.T) {
+	dir := t.TempDir()
+	const size = 4 << 20
+	f, err := os.Create(filepath.Join(dir, "sparse.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteAt([]byte("d1"), 1<<10); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteAt([]byte("d2"), 3<<20); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(size); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	var st unix.Stat_t
+	if err := unix.Stat(filepath.Join(dir, "sparse.bin"), &st); err != nil {
+		t.Fatal(err)
+	}
+	if int64(st.Blocks)*512 >= size {
+		t.Skip("this filesystem keeps no holes to preserve")
+	}
+	st.Size = 3 << 20 // as if the last megabyte appeared after the size was read
+	fd, j, err := testCopier(testCtx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(fd)
+	j.cloneOff = true // force the region-by-region path even where a clone works
+	if _, err := j.copyFile(fd, "out.bin", fd, "sparse.bin", &st, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var got unix.Stat_t
+	if err := unix.Stat(filepath.Join(dir, "out.bin"), &got); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := os.ReadFile(filepath.Join(dir, "sparse.bin"))
+	b, _ := os.ReadFile(filepath.Join(dir, "out.bin"))
+	if !bytes.Equal(a, b) {
+		t.Fatalf("a holey file grown past its size arrived with %d bytes, want %d", got.Size, size)
+	}
+	if j.far.done.Load() != size {
+		t.Fatalf("progress counted %d, want the whole file %d", j.far.done.Load(), size)
+	}
+}

@@ -299,6 +299,20 @@ unmount or switch off another.
 Proof: `go test -run 'Device' ./backend` (`TestDeviceIDHoldsFilesystemAndDrive`,
 `TestDeviceActionsRefuseAnotherDrive`, `TestEjectDeviceStopsWhenTheDriveIsSwapped`) and
 `tests/device-mount.sh`, where another stick comes while the question is open.
+### 2026-12-28, a copy writes what the file really holds
+
+`copytree.go` copies a folder through held descriptors on both sides: the source opens
+with `openat2` below its parent, the destination with `Mkdirat` plus
+`Openat2(...RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS)` below the `os.Root` that already stands
+in the chosen folder, so a swapped-in link or a name reaching out of the tree is never
+followed. The size read by `fstat` is a hint only, never the stop: the copy runs until a
+read reports the end, so a file whose size the kernel does not tell (every file under
+`/proc`, some FUSE drives) or that grew during the copy arrives whole instead of short.
+A reflink is tried before the extent walk, so a hollow image stays one clone and one
+hole; where it cannot clone, holes are laid region by region and the tail past the read
+size still lands. A cancelled or failed file never returns success, and a half tree is
+removed only after every writer has stopped. The same copy backs a move, so an
+original is never taken away for a short copy.
 
 ### 2026-12-28, the find walk reads folders at once
 
