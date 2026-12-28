@@ -339,7 +339,7 @@ func TestAStickLeadsNowhereButToItself(t *testing.T) {
 				os.WriteFile(own+"/info/"+name+".trashinfo", []byte("[Trash Info]\nPath="+escapeTrashPath(to)+"\n"), 0o600)); err != nil {
 				t.Fatal(err)
 			}
-			stats, apiErr := statPaths([]string{own + "/files/" + name})
+			stats, apiErr := statPaths(context.Background(), []string{own + "/files/" + name})
 			if apiErr != nil {
 				t.Fatal(apiErr)
 			}

@@ -198,9 +198,11 @@ Singleton {
             { callback: callback, onFailure: onFailure });
     }
 
-    function stat(paths, callback, onFailure) {
-        backend._send(Protocol.kinds.stat, { paths: paths },
-            { callback: callback, onFailure: onFailure });
+    // tile: the sizes and dates are for the order or the columns of a folder, not
+    // for something the reader pressed, so they wait and are dropped with its tiles.
+    function stat(paths, callback, onFailure, tile) {
+        backend._send(Protocol.kinds.stat, tile ? { paths: paths, tile: true } : { paths: paths },
+            { callback: callback, onFailure: onFailure, tile: !!tile });
     }
 
     // The merged Trash view. The backend enumerates every trash location,
@@ -647,12 +649,21 @@ Singleton {
             delete backend._glances[key];
             any = true;
         }
+        const facts = [];
+        for (const key of Object.keys(backend._pending)) {
+            const pending = backend._pending[key];
+            if (pending.kind !== Protocol.kinds.stat || !pending.tile) continue;
+            if (pending.onFailure) facts.push(pending.onFailure);
+            delete backend._pending[key];
+            any = true;
+        }
         const batches = backend.dropShapes();
         backend._thumbIds = ({});
         if (!any && !batches) return;
         backend._send(Protocol.kinds.cancel, { cancelKind: "thumbnail" });
         backend._send(Protocol.kinds.cancel, { cancelKind: "decor" });
         backend._dropped(waiting);
+        Qt.callLater(() => { for (const tell of facts) tell("", Protocol.codes.cancelled); });
     }
 
     // Issue #9: a source edited outside the app must not keep its old preview

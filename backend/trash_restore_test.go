@@ -123,7 +123,7 @@ func TestStatReportsWhereTrashCameFrom(t *testing.T) {
 	}
 	byName := map[string]FileStat{}
 	for _, entry := range result.Entries {
-		stats, err := statPaths([]string{entry.Path})
+		stats, err := statPaths(context.Background(), []string{entry.Path})
 		if err != nil {
 			t.Fatal(err)
 		}

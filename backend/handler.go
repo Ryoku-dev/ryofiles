@@ -24,7 +24,7 @@ func HandleContext(ctx context.Context, req Request) (any, *APIError) {
 	case "search":
 		return searchFiles(ctx, req)
 	case "stat":
-		return statPaths(req.Paths)
+		return statPaths(ctx, req.Paths)
 	case "folderSize":
 		return folderSizes(ctx, req.Paths)
 	case "devices":

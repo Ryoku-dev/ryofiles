@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -119,7 +120,7 @@ func TestListDirBringsDatesWhenAsked(t *testing.T) {
 	if apiErr != nil || !dated.Dated || dated.Entries[0].Modified != when.Unix() || dated.Entries[1].Modified <= when.Unix() {
 		t.Fatalf("dated = %+v, %v", dated, apiErr)
 	}
-	stats, _ := statPaths([]string{dated.Entries[1].Path})
+	stats, _ := statPaths(context.Background(), []string{dated.Entries[1].Path})
 	if stats.Stats[0].Modified != dated.Entries[1].Modified {
 		t.Fatal("a listing and a stat disagree on a link")
 	}

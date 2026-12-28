@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -26,7 +27,7 @@ func TestFailedReadsReturnSafeMessages(t *testing.T) {
 		t.Fatal("listDir message leaked the path")
 	}
 
-	result, statErr := statPaths([]string{missing})
+	result, statErr := statPaths(context.Background(), []string{missing})
 	if statErr != nil {
 		t.Fatal(statErr)
 	}

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -51,7 +52,7 @@ func resolveBatchPath(path string) (string, os.FileInfo, string) {
 
 // statPaths reads metadata for a batch of paths in one request. One bad path
 // is reported on that entry alone; it never fails the whole batch.
-func statPaths(paths []string) (StatResult, *APIError) {
+func statPaths(ctx context.Context, paths []string) (StatResult, *APIError) {
 	if err := checkBatch(paths); err != nil {
 		return StatResult{}, err
 	}
@@ -64,6 +65,10 @@ func statPaths(paths []string) (StatResult, *APIError) {
 	}
 	result := StatResult{Stats: make([]FileStat, 0, len(paths))}
 	for _, path := range paths {
+		// a batch for the tiles of a folder that was left, or one a press stopped
+		if ctx.Err() != nil {
+			return StatResult{}, apiError(errCancelled, msgCancelled)
+		}
 		clean, info, rowErr := resolveBatchPath(path)
 		if rowErr != "" {
 			result.Stats = append(result.Stats, FileStat{Path: clean, Mode: -1, Error: rowErr})

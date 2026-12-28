@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +22,7 @@ func TestProtocolRejectsOversizedRequest(t *testing.T) {
 
 func TestStatBatchIsBounded(t *testing.T) {
 	paths := make([]string, maxStatPaths+1)
-	if _, err := statPaths(paths); err == nil || err.Code != "bad_request" {
+	if _, err := statPaths(context.Background(), paths); err == nil || err.Code != "bad_request" {
 		t.Fatalf("unbounded batch accepted: %+v", err)
 	}
 }
@@ -30,7 +31,7 @@ func TestNulPathsAreRejected(t *testing.T) {
 	if _, err := expandPath("/tmp/a\x00b"); err == nil {
 		t.Fatal("NUL path accepted")
 	}
-	result, err := statPaths([]string{"/tmp/a\x00b"})
+	result, err := statPaths(context.Background(), []string{"/tmp/a\x00b"})
 	if err != nil || len(result.Stats) != 1 || result.Stats[0].Error == "" {
 		t.Fatalf("NUL stat path accepted: %+v %+v", result, err)
 	}

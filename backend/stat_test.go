@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,7 +17,7 @@ func TestStatPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, apiErr := statPaths([]string{file, filepath.Join(dir, "missing")})
+	result, apiErr := statPaths(context.Background(), []string{file, filepath.Join(dir, "missing")})
 	if apiErr != nil {
 		t.Fatal(apiErr)
 	}
@@ -48,7 +49,7 @@ func TestStatPathsIncludesProperties(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, apiErr := statPaths([]string{file, dir})
+	result, apiErr := statPaths(context.Background(), []string{file, dir})
 	if apiErr != nil {
 		t.Fatal(apiErr)
 	}
@@ -93,7 +94,7 @@ func TestStatPathsKeepsLinkIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, apiErr := statPaths([]string{fileLink, dirLink, broken})
+	result, apiErr := statPaths(context.Background(), []string{fileLink, dirLink, broken})
 	if apiErr != nil {
 		t.Fatal(apiErr)
 	}
@@ -133,7 +134,7 @@ func TestStatPathsKeepsLinkIdentity(t *testing.T) {
 }
 
 func TestStatPathsRequiresAtLeastOnePath(t *testing.T) {
-	if _, err := statPaths(nil); err == nil {
+	if _, err := statPaths(context.Background(), nil); err == nil {
 		t.Fatal("expected bad_request")
 	}
 }

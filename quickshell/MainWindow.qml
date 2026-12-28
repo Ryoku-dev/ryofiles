@@ -3489,7 +3489,7 @@ DesignScope {
             if (here && !told && Details.needsStat(fileDetails.order))
                 for (const paths of Details.batches(entries.map(entry => entry.path), 1024, 16 * Protocol.statBatchCodeUnits - 128)) {
                     left++;
-                    Backend.stat(paths, rows => { for (const row of rows) if (row) facts[row.path] = row; come(); }, come);
+                    Backend.stat(paths, rows => { for (const row of rows) if (row) facts[row.path] = row; come(); }, come, true);
                 }
             come();
             if (shown) return;

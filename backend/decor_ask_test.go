@@ -296,3 +296,18 @@ func TestPreviewReadsNothingWithoutTheHead(t *testing.T) {
 		t.Fatal("the preview never took the free head")
 	}
 }
+
+// The sizes and dates a folder's order needs are tile reading when the window says
+// so: they stop with the tiles, and the same command asked for something the
+// reader pressed does not.
+func TestStatForTilesStopsWithThem(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, apiErr := statPaths(ctx, []string{dir}); apiErr == nil || apiErr.Code != errCancelled {
+		t.Errorf("a stopped batch answered %+v", apiErr)
+	}
+	if _, apiErr := statPaths(context.Background(), []string{dir}); apiErr != nil {
+		t.Errorf("a batch nobody stopped answered %+v", apiErr)
+	}
+}

@@ -128,6 +128,16 @@ QtObject {
             }
             schedule();
         }
-        Backend.stat(paths, result => finish(result, ""), error => finish([], error));
+        Backend.stat(paths, result => finish(result, ""), (error, code) => {
+            if (code !== Protocol.codes.cancelled) return finish([], error);
+            // dropped or stopped for a press: no news about these files, ask later
+            busy = false;
+            again.restart();
+        }, true);
+    }
+
+    readonly property Timer again: Timer {
+        interval: Backend.restallWait
+        onTriggered: root.schedule()
     }
 }

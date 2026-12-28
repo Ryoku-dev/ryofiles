@@ -117,11 +117,11 @@ func TestRequestSizeBoundary(t *testing.T) {
 }
 
 func TestStatPathBoundaries(t *testing.T) {
-	_, err := statPaths(make([]string, maxStatPaths+1))
+	_, err := statPaths(context.Background(), make([]string, maxStatPaths+1))
 	if err == nil || err.Code != errBadRequest || err.Message != msgTooManyPaths {
 		t.Fatalf("too many paths = %+v", err)
 	}
-	result, err := statPaths([]string{"a\x00b"})
+	result, err := statPaths(context.Background(), []string{"a\x00b"})
 	if err != nil {
 		t.Fatal(err)
 	}

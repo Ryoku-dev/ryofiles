@@ -21,6 +21,15 @@ ShellRoot {
             id: main
             anchors.fill: parent
         }
+        Component {
+            id: facts
+            DetailsModel {
+                firstRow: 0
+                visibleRows: 200
+                ascending: true
+                showMetadata: true
+            }
+        }
         TestCase {
             id: probe
             name: "tiledrop"
@@ -145,6 +154,24 @@ ShellRoot {
                 Backend._dispatch(JSON.stringify({ id: id, ok: false, code: "cancelled", error: "cancelled" }));
                 for (let i = 0; i < 100 && made === null; i++) wait(100);
                 if (!made) fault("a preview the disk stopped was told as no preview: " + JSON.stringify(made));
+                // sizes and dates for an order are tile reading: leaving drops them,
+                // a read the reader waits for stays, and a list that is still
+                // shown asks again instead of showing an error
+                const all = main.files.map(file => file.path);
+                let tileWhy = null, kept = null;
+                Backend.stat(all, () => { tileWhy = "answered"; }, (cause, code) => { tileWhy = code; }, true);
+                Backend.stat([all[0]], rows => { kept = rows; }, () => {});
+                Backend.cancelTileReads();
+                for (let i = 0; i < 100 && (tileWhy === null || kept === null); i++) wait(100);
+                if (tileWhy !== "cancelled") fault("the facts of a folder that was left were not dropped: " + tileWhy);
+                if (kept === null) fault("a read the reader waits for was dropped with the tiles");
+                const model = facts.createObject(window, { entries: main.files });
+                wait(40);
+                Backend.cancelTileReads();
+                for (let i = 0; i < 100 && model.received < model.entries.length; i++) wait(100);
+                const broken = main.files.filter(file => model.lookup(file.path) && model.lookup(file.path).error).length;
+                if (model.received < model.entries.length || broken)
+                    fault("a list whose facts were dropped has " + model.received + " of " + model.entries.length + " and " + broken + " errors");
                 console.log(probe.faults ? "TILE fail" : "TILE ok");
                 Qt.quit();
             }

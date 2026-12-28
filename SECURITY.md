@@ -320,6 +320,11 @@ could stay empty. A request now says so itself.
 - `peekFolder` is cancelable now, so a cancel of it says it was stopped instead of
   "not stopped".
 
+- `stat` takes the same `tile` field, for the sizes and dates a folder's order or
+  columns need. Such a batch waits in the decoration lane, is dropped when the
+  folder is left and stops between two files. A `stat` for something the reader
+  pressed has no field and is as before.
+
 Verified: `go test -race ./...` in `backend/` (`decor_ask_test.go`: a read that says
 it decorates is the only kind the lane and the bulk cancel take, a stopped tile read
 is asked again, `peekFolder` answers a cancel, and a device number is forgotten when
