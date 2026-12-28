@@ -27,6 +27,10 @@ func trashTestHome(t *testing.T) (string, string) {
 }
 
 func TestDeleteTrashItemRemovesOneItem(t *testing.T) {
+	forWorkers(t, testDeleteTrashItemRemovesOneItem)
+}
+
+func testDeleteTrashItemRemovesOneItem(t *testing.T) {
 	_, root := trashTestHome(t)
 	file := filepath.Join(root, "notes.txt")
 	folder := filepath.Join(root, "old folder")
@@ -74,6 +78,10 @@ func TestDeleteTrashItemRefusesOutsidePath(t *testing.T) {
 }
 
 func TestDeleteTrashItemRefusesSymlinkToOutside(t *testing.T) {
+	forWorkers(t, testDeleteTrashItemRefusesSymlinkToOutside)
+}
+
+func testDeleteTrashItemRefusesSymlinkToOutside(t *testing.T) {
 	home, root := trashTestHome(t)
 	outside := filepath.Join(home, "outside")
 	if err := os.Mkdir(outside, 0o700); err != nil {

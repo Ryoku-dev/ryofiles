@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -25,7 +26,22 @@ func forceExdev(t *testing.T) {
 	t.Cleanup(func() { renameNoReplaceAt = original })
 }
 
+func forWorkers(t *testing.T, fn func(*testing.T)) {
+	t.Helper()
+	for _, w := range []int{1, manyRemovers} {
+		t.Run(fmt.Sprintf("workers%d", w), func(t *testing.T) {
+			testRemoveWorkers.Store(int32(w))
+			t.Cleanup(func() { testRemoveWorkers.Store(0) })
+			fn(t)
+		})
+	}
+}
+
 func TestMoveAcrossDevicesCopiesThenRemoves(t *testing.T) {
+	forWorkers(t, testMoveAcrossDevicesCopiesThenRemoves)
+}
+
+func testMoveAcrossDevicesCopiesThenRemoves(t *testing.T) {
 	dir := t.TempDir()
 	forceExdev(t)
 
@@ -71,6 +87,10 @@ func TestMoveAcrossDevicesCopiesThenRemoves(t *testing.T) {
 }
 
 func TestMoveAcrossDevicesCancelKeepsSource(t *testing.T) {
+	forWorkers(t, testMoveAcrossDevicesCancelKeepsSource)
+}
+
+func testMoveAcrossDevicesCancelKeepsSource(t *testing.T) {
 	dir := t.TempDir()
 	forceExdev(t)
 
@@ -101,7 +121,9 @@ func TestMoveAcrossDevicesCancelKeepsSource(t *testing.T) {
 
 // TestMoveAcrossRealDevices uses a real second filesystem when the machine
 // offers one, so the genuine EXDEV path is covered, not only the forced one.
-func TestMoveAcrossRealDevices(t *testing.T) {
+func TestMoveAcrossRealDevices(t *testing.T) { forWorkers(t, testMoveAcrossRealDevices) }
+
+func testMoveAcrossRealDevices(t *testing.T) {
 	const other = "/dev/shm"
 	dir := t.TempDir()
 	var homeDev, otherDev unix.Stat_t
@@ -136,15 +158,26 @@ func TestMoveAcrossRealDevices(t *testing.T) {
 }
 
 func TestRemoveTreeAtRefusesLockedParent(t *testing.T) {
+	forWorkers(t, testRemoveTreeAtRefusesLockedParent)
+}
+
+func testRemoveTreeAtRefusesLockedParent(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("root ignores directory permissions")
 	}
 	dir := t.TempDir()
-	sub := filepath.Join(dir, "sub")
-	if err := os.MkdirAll(filepath.Join(sub, "inner"), 0o755); err != nil {
+	sub, target := filepath.Join(dir, "sub"), filepath.Join(dir, "copy")
+	for _, at := range []string{sub, filepath.Join(target, "sub")} {
+		if err := os.MkdirAll(filepath.Join(at, "inner"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeTestFile(t, filepath.Join(at, "inner", "f.txt"), "x")
+	}
+	root, err := os.OpenRoot(target)
+	if err != nil {
 		t.Fatal(err)
 	}
-	writeTestFile(t, filepath.Join(sub, "inner", "f.txt"), "x")
+	defer root.Close()
 
 	parentFd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
@@ -160,8 +193,13 @@ func TestRemoveTreeAtRefusesLockedParent(t *testing.T) {
 			t.Fatal(err)
 		}
 		copied[rel] = stampOf(&stat)
+		if copied[rel].mode == unix.S_IFREG {
+			cs := copied[rel]
+			cs.length = stat.Size
+			copied[rel] = cs
+		}
 	}
-	if err := removeCopiedAt(parentFd, "sub", "sub", copied); err == nil {
+	if err := removeCopiedAt(parentFd, "sub", "sub", copied, root); err == nil {
 		t.Fatal("removal inside a write-protected folder succeeded")
 	}
 }

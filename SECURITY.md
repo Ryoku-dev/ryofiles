@@ -280,6 +280,19 @@ the format stays familiar and auditable.
 
 ## Change log
 
+### 2026-12-28, one remover for moved originals and the Trash
+
+`backend/remove.go` takes away the originals of a move and deletes a Trash item, with several
+workers where the disk allows. Folders are opened below their parent's descriptor without
+following links, and each one is closed once, after the last thing below it, so no worker can
+hold a number that names another folder by then. A move still checks every copy first, then
+each original's stamp and its copy once more right before it goes. A delete from the Trash now
+also refuses a link on the way that stays inside the Trash. Emptying the Trash is still
+`gio trash --empty`.
+
+Proof: `remove_test.go`, which holds a worker inside a folder, changes things under the walk
+and kills a move 60 times.
+
 ### 2026-12-28, a copy never opens wider than its original
 
 With an access list on a file, the group bits of its mode are the list's mask and not

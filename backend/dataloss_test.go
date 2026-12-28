@@ -15,6 +15,10 @@ import (
 // A move to another disk copies first. What lands in the source meanwhile was
 // never copied, so the removal must leave it.
 func TestMoveAcrossDevicesKeepsWhatArrivedMeanwhile(t *testing.T) {
+	forWorkers(t, testMoveAcrossDevicesKeepsWhatArrivedMeanwhile)
+}
+
+func testMoveAcrossDevicesKeepsWhatArrivedMeanwhile(t *testing.T) {
 	dir := t.TempDir()
 	forceExdev(t)
 	source, target := filepath.Join(dir, "folder"), filepath.Join(dir, "target")
@@ -137,6 +141,10 @@ func TestLongJobsLeaveBrowsingFree(t *testing.T) {
 // Stopping a replace, or a failed one, must not leave the folder without the
 // item it was going to replace.
 func TestStoppedReplacePutsTheOldItemBack(t *testing.T) {
+	forWorkers(t, testStoppedReplacePutsTheOldItemBack)
+}
+
+func testStoppedReplacePutsTheOldItemBack(t *testing.T) {
 	for _, move := range []bool{false, true} {
 		home, trash := trashTestHome(t)
 		forceExdev(t)

@@ -24,7 +24,7 @@ func trashFilesRoot() (string, *APIError) {
 
 // deleteTrashItem removes one item from the desktop Trash permanently. The
 // path must sit inside one of the enumerated trash roots, and the delete is
-// confined to that root with os.Root, so a path outside any Trash cannot
+// confined to that root by its descriptor, so a path outside any Trash cannot
 // delete anything else. The root itself must be a real directory:
 // os.OpenRoot follows a symlinked root name, which would delete through the
 // link. There is no shell and no network here.
@@ -63,8 +63,13 @@ func deleteTrashItem(ctx context.Context, path string) *APIError {
 		return apiError(errOperation, msgOperation)
 	}
 	defer root.Close()
-	// OB-025: os.Root keeps the delete inside the opened root.
-	if err := root.RemoveAll(relative); err != nil {
+	// OB-025: the delete starts at the opened root and follows no link.
+	dir, err := root.Open(".")
+	if err != nil {
+		return apiError(errOperation, msgOperation)
+	}
+	defer dir.Close()
+	if err := removeAllAt(int(dir.Fd()), relative); err != nil {
 		return apiError(errOperation, msgOperation)
 	}
 	// A top-level item's info record goes with it; a nested path inside a

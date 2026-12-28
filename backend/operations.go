@@ -694,7 +694,7 @@ func moveAcrossDevices(ctx context.Context, clean string, sourceFd int, root *os
 	if err := copiesAreWhole(root, log.copied); err != nil {
 		return "", apiError(errOperation, msgMoveCopyLeftOriginal)
 	}
-	if err := removeCopiedAt(sourceFd, filepath.Base(clean), name, log.copied); err != nil {
+	if err := removeCopiedAt(sourceFd, filepath.Base(clean), name, log.copied, root); err != nil {
 		return "", apiError(errOperation, msgMoveCopyLeftOriginal)
 	}
 	return full, nil
@@ -710,79 +710,6 @@ var syncDestination = func(root *os.Root) error {
 	defer dir.Close()
 	return unix.Syncfs(int(dir.Fd()))
 }
-
-// copiesAreWhole makes sure a move copied every regular file as long as it read,
-// before any original is taken away. A copy that came out short, cut after it was
-// written, keeps every original and the move says so with the change it uses today.
-func copiesAreWhole(root *os.Root, copied map[string]copiedStamp) error {
-	for rel, cs := range copied {
-		if cs.mode != unix.S_IFREG {
-			continue
-		}
-		fi, err := root.Lstat(rel)
-		if err != nil {
-			return err
-		}
-		if fi.Size() != cs.length {
-			return errChangedSinceCopy
-		}
-	}
-	return nil
-}
-
-// removeCopiedAt deletes one copied entry under a pinned directory, bottom-up
-// through open descriptors and never through a path string. Symlinks are
-// unlinked as links, so removing a moved tree can never reach a target outside
-// it. An entry the copy did not read, or that changed since, stays, and its
-// folders then fail to go with ENOTEMPTY.
-func removeCopiedAt(parentFd int, name, relative string, copied map[string]copiedStamp) error {
-	var stat unix.Stat_t
-	if err := unix.Fstatat(parentFd, name, &stat, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-		return err
-	}
-	was, ok := copied[relative]
-	now := stampOf(&stat)
-	was.length = 0 // the source stamp never carries it; a move checks it on the copy
-	if now.mode == unix.S_IFDIR {
-		// a folder's own size and date follow its contents
-		was.size, was.mtime = now.size, now.mtime
-	}
-	if !ok || was != now {
-		return errChangedSinceCopy
-	}
-	if stat.Mode&unix.S_IFMT != unix.S_IFDIR {
-		return unix.Unlinkat(parentFd, name, 0)
-	}
-	childFd, err := unix.Openat2(parentFd, name, &unix.OpenHow{
-		Flags:   uint64(unix.O_RDONLY | unix.O_DIRECTORY | unix.O_CLOEXEC),
-		Resolve: unix.RESOLVE_NO_SYMLINKS,
-	})
-	if err != nil {
-		return err
-	}
-	dir := os.NewFile(uintptr(childFd), name)
-	entries, err := dir.ReadDir(-1)
-	if err != nil {
-		dir.Close()
-		return err
-	}
-	// One entry that stays must not keep the others, so the first error waits.
-	var kept error
-	for _, entry := range entries {
-		if err := removeCopiedAt(childFd, entry.Name(), filepath.Join(relative, entry.Name()), copied); err != nil && kept == nil {
-			kept = err
-		}
-	}
-	if err := dir.Close(); err != nil {
-		return err
-	}
-	if kept != nil {
-		return kept
-	}
-	return unix.Unlinkat(parentFd, name, unix.AT_REMOVEDIR)
-}
-
-var errChangedSinceCopy = errors.New("changed since it was copied")
 
 func trashEntry(ctx context.Context, path string) (string, *APIError) {
 	clean, pathErr := expandTargetPath(path)
