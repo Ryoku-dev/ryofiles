@@ -50,9 +50,11 @@ func (s *seat) take(ctx context.Context) bool {
 		return true
 	}
 	// The lock is held across the send, so one goroutine claims the place while
-	// the others wait for its outcome or for their context. Letting go first
-	// allowed two loops of one job waking from a pause to each take a place and
-	// then hand back only one, so a place of the pool was lost for good.
+	// the rest wait on the lock for its outcome. Every loop of a job shares one
+	// context, so when the claim fails the next waiter takes the lock and fails
+	// the same way, and none of them steals a second place. Letting go before the
+	// send let two loops waking from a pause each take a place and hand back only
+	// one, so a place of the pool was lost for good.
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.held {

@@ -6,12 +6,12 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -528,8 +528,12 @@ type pendingDirMode struct {
 // every entry it read, as it was when it was read. A move removes only those,
 // so a file that arrives or changes while the copy runs is never deleted.
 type copyLog struct {
+	mu     sync.Mutex // guards the two fields below while several workers run
 	dirs   []pendingDirMode
 	copied map[string]copiedStamp
+	// record is true only for a move. A copy never reads copied, so a copy
+	// leaves it empty instead of paying for stamps nobody asks for.
+	record bool
 }
 
 type copiedStamp struct {
@@ -551,108 +555,6 @@ func applyDirModes(root *os.Root, dirs []pendingDirMode) {
 	for i := len(dirs) - 1; i >= 0; i-- {
 		_ = root.Chmod(dirs[i].path, dirs[i].perm)
 		_ = root.Chtimes(dirs[i].path, dirs[i].mtime, dirs[i].mtime)
-	}
-}
-
-// copyPathAt copies one entry into root. The boolean reports whether it
-// created the entry, so copyEntry can remove a failed top-level copy.
-func copyPathAt(ctx context.Context, dirFd int, name string, root *os.Root, relative string, log *copyLog) (bool, error) {
-	if err := waitWhilePaused(ctx); err != nil {
-		return false, err
-	}
-	var stat unix.Stat_t
-	if err := unix.Fstatat(dirFd, name, &stat, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-		return false, err
-	}
-	mode := stat.Mode & unix.S_IFMT
-	perm := os.FileMode(stat.Mode & 0777)
-	mtime := time.Unix(stat.Mtim.Unix())
-	log.copied[relative] = stampOf(&stat)
-
-	switch mode {
-	case unix.S_IFLNK:
-		buf := make([]byte, readlinkBufBytes)
-		n, err := unix.Readlinkat(dirFd, name, buf)
-		if err != nil {
-			return false, err
-		}
-		target := string(buf[:n])
-		// OB-005: a copied shortcut must stay inside the chosen destination.
-		if !safeLinkTarget(relative, target) {
-			return false, apiError(errBadTarget, msgUnsafeLink)
-		}
-		if err := root.Symlink(target, relative); err != nil {
-			return false, err
-		}
-		return true, nil
-	case unix.S_IFDIR:
-		// OB-029: create the directory writable so its children can land even
-		// when the source is read-only. applyDirModes sets the real mode once
-		// the whole tree is complete.
-		if err := root.Mkdir(relative, perm|0o700); err != nil {
-			return false, err
-		}
-		log.dirs = append(log.dirs, pendingDirMode{path: relative, perm: perm, mtime: mtime})
-		childFd, err := unix.Openat2(dirFd, name, &unix.OpenHow{
-			Flags:   uint64(unix.O_RDONLY | unix.O_DIRECTORY | unix.O_CLOEXEC),
-			Resolve: unix.RESOLVE_NO_SYMLINKS,
-		})
-		if err != nil {
-			return true, err
-		}
-		dir := os.NewFile(uintptr(childFd), name)
-		entries, err := dir.ReadDir(-1)
-		if err != nil {
-			dir.Close()
-			return true, err
-		}
-		for _, entry := range entries {
-			if err := waitWhilePaused(ctx); err != nil {
-				dir.Close()
-				return true, err
-			}
-			if _, err := copyPathAt(ctx, childFd, entry.Name(), root,
-				filepath.Join(relative, entry.Name()), log); err != nil {
-				dir.Close()
-				return true, err
-			}
-		}
-		return true, dir.Close()
-	case unix.S_IFREG:
-		fd, err := unix.Openat2(dirFd, name, &unix.OpenHow{
-			Flags:   uint64(unix.O_RDONLY | unix.O_CLOEXEC),
-			Resolve: unix.RESOLVE_NO_SYMLINKS,
-		})
-		if err != nil {
-			return false, err
-		}
-		in := os.NewFile(uintptr(fd), name)
-		defer in.Close()
-		out, err := root.OpenFile(relative,
-			os.O_WRONLY|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW, perm)
-		if err != nil {
-			return false, err
-		}
-		// btrfs and xfs can share the data until one side changes: a copy of
-		// any size in milliseconds. Elsewhere this fails and the bytes are read.
-		if unix.IoctlFileClone(int(out.Fd()), fd) != nil {
-			err = copyWithContext(ctx, out, in)
-		} else {
-			progressOf(ctx).add(stat.Size)
-		}
-		if err != nil {
-			out.Close()
-			return true, err
-		}
-		if err := out.Close(); err != nil {
-			return true, err
-		}
-		// A copy keeps its date, or sorting by date stops meaning anything. A
-		// filesystem that cannot store it keeps the copy anyway.
-		_ = root.Chtimes(relative, mtime, mtime)
-		return true, nil
-	default:
-		return false, fmt.Errorf("not a regular file")
 	}
 }
 
@@ -760,7 +662,7 @@ func moveEntryChecked(ctx context.Context, path, target string, noCrossDevice bo
 // duplicate. A removal that fails says so instead of claiming a clean move.
 func moveAcrossDevices(ctx context.Context, clean string, sourceFd int, root *os.Root, name, full string) (string, *APIError) {
 	defer measure(ctx, clean)()
-	log := &copyLog{copied: map[string]copiedStamp{}}
+	log := &copyLog{copied: map[string]copiedStamp{}, record: true}
 	created, err := copyPathAt(ctx, sourceFd, filepath.Base(clean), root, name, log)
 	if err != nil {
 		if created {
