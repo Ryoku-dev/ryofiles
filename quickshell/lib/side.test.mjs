@@ -38,6 +38,32 @@ test("the open folder keeps its row in a folded group", () => {
     assert.equal(at.y.docs, 32);
 });
 
+const mixed = [{ id: "places", rows: ["home", "docs"] }, { id: "devices", rows: ["drive:a", "drive:b"] }];
+const varied = { row: id => (id.startsWith("drive:") ? 42 : 34), head: 30, gap: 2, apart: 8 };
+
+test("rows of different heights leave their room to each other", () => {
+    const at = Side.rows(mixed, [], () => false, varied);
+    assert.deepEqual(at.heads, { places: 0, devices: 112 });
+    assert.deepEqual(at.y, { home: 32, docs: 68, "drive:a": 144, "drive:b": 188 });
+    assert.equal(at.height, 230, "the tall rows add their 8 each");
+    assert.equal(Side.rows(mixed, [], () => false, { ...varied, row: 34 }).height, 214, "one height for all");
+    const order = ["home", "docs", "drive:a", "drive:b"];
+    for (let i = 1; i < order.length; i++) {
+        const before = order[i - 1], high = before.startsWith("drive:") ? 42 : 34;
+        assert.ok(at.y[order[i]] >= at.y[before] + high, order[i] + " stands clear of " + before);
+    }
+});
+
+test("a folded group of tall rows closes up", () => {
+    const at = Side.rows(mixed, ["devices"], () => false, varied);
+    assert.equal(at.shown["drive:a"], false);
+    assert.equal(at.y["drive:a"], at.heads.devices);
+    assert.equal(at.height, 142, "no room is kept for rows that are away");
+    const open = Side.rows(mixed, ["devices"], id => id === "drive:b", varied);
+    assert.equal(open.y["drive:b"], 144, "the one that stays stands under its heading");
+    assert.equal(open.height, 186, "and keeps its own height");
+});
+
 test("a kept state this Ryofiles does not know folds nothing", () => {
     assert.deepEqual(Side.shut('["recent","places"]'), ["recent", "places"]);
     for (const bad of ["", "{", "7", '{"places":true}', '["attic",4,null]']) assert.deepEqual(Side.shut(bad), []);

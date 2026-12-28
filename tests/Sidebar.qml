@@ -155,13 +155,15 @@ ShellRoot {
 
                 // drives: a stick with its buttons, and one that goes
                 const disk = main.devices.slice();
-                const stick = { name: "HOLIDAY", label: "HOLIDAY", device: "/dev/sdz1", drive: "/dev/sdz", path: "/run/media/me/HOLIDAY", mounted: true, removable: true, unmountable: true, free: "12.4 GB", size: "31 GB", kind: "partition" };
+                const stick = { name: "SANDISK ULTRA", label: "SANDISK ULTRA", device: "/dev/sdz1", drive: "/dev/sdz", path: "/run/media/me/SANDISK", mounted: true, removable: true, unmountable: true, free: "12.4 GB", size: "31 GB", kind: "partition" };
+                const spare = { name: "BACKUP", label: "BACKUP", device: "/dev/sdv1", drive: "/dev/sdv", path: "", mounted: false, removable: false, unmountable: false, free: "", size: "1.8 TB", kind: "partition" };
+                const quiet = { name: "SILENT", label: "SILENT", device: "/dev/sdu1", drive: "/dev/sdu", path: "/run/media/me/SILENT", mounted: true, removable: false, unmountable: true, free: "", size: "", kind: "partition" };
                 const same = row("~");
-                main.devices = disk.concat(stick);
+                main.devices = disk.concat(stick, spare, quiet);
                 compare(row("~"), same, "a new drive builds no place anew");
                 const all = [];
                 (function walk(item) { if (item.objectName === "deviceRow") all.push(item); for (const child of item.children) walk(child); })(bar);
-                compare(all.length, disk.length + 1);
+                compare(all.length, disk.length + 3);
                 const last = all.find(item => item.device.device === "/dev/sdz1");
                 tryCompare(last, "opacity", 1);
                 let gone = "";
@@ -178,7 +180,38 @@ ShellRoot {
                 tryVerify(() => findChild(main, "fileListPane").activeFocus);
                 main.devicesBusy = false;
                 const shows = (item, words) => item.visible && item.text === words || Array.from(item.children).some(child => shows(child, words));
-                verify(shows(last, "12.4 GB free"), "the free space is beside the drive");
+                verify(shows(last, "12.4 GB free"), "the free space is under the drive's name");
+                // the name keeps the whole width up to the buttons, and is not cut
+                compare(last.height, Tone.navRow + 8, "a drive's row stands higher");
+                compare(row("~").height, Tone.navRow, "a place keeps its height");
+                compare(last.shortened, false, "the whole name has room");
+                const named = findChild(last, "rowName"), under = findChild(last, "rowNote");
+                compare(named.text, "SANDISK ULTRA");
+                compare(under.text, "12.4 GB free");
+                verify(!shows(named, "12.4 GB free"), "it stands on its own line");
+                const deep = last.mapToItem(bar, 0, 0), atName = named.mapToItem(bar, 0, 0), atUnder = under.mapToItem(bar, 0, 0);
+                verify(atUnder.y >= atName.y + named.height - 1, "the free space lies under the name");
+                compare(atUnder.x, atName.x, "it starts under the name");
+                verify(atUnder.y + under.height <= deep.y + last.height + 0.5, "the second line stays inside the row");
+                for (const tool of ["deviceUnmount", "deviceEject"]) {
+                    const b = findChild(last, tool), at = b.mapToItem(bar, 0, 0);
+                    verify(at.x >= atName.x + named.width - 0.5, tool + " comes after the words");
+                    verify(at.x + b.width <= deep.x + last.width + 0.5, tool + " stays inside the row");
+                    verify(Math.abs(at.y + b.height / 2 - (deep.y + last.height / 2)) <= 2, tool + " stands in the middle of the row");
+                }
+                // an unmounted drive says its size and that nothing is mounted there
+                const spareRow = all.find(item => item.device.device === "/dev/sdv1");
+                compare(findChild(spareRow, "rowNote").text, "1.8 TB  ·  not mounted");
+                // one with no size and no free space keeps a single line, centred, as high
+                const quietRow = all.find(item => item.device.device === "/dev/sdu1");
+                const quietName = findChild(quietRow, "rowName");
+                verify(!findChild(quietRow, "rowNote").visible, "nothing stands under its name");
+                compare(quietRow.height, Tone.navRow + 8);
+                const atQuiet = quietName.mapToItem(bar, 0, 0), quietRow0 = quietRow.mapToItem(bar, 0, 0);
+                verify(Math.abs(atQuiet.y + quietName.height / 2 - (quietRow0.y + quietRow.height / 2)) <= 2, "its name stands in the middle");
+                // and no two rows share a line
+                const driven = all.filter(item => item.listed).sort((a, b) => a.y - b.y);
+                for (let i = 1; i < driven.length; i++) verify(driven[i].y >= driven[i - 1].y + driven[i - 1].height - 0.5, "drive rows stand clear");
                 main.devices = disk;
 
                 // right to left, the arrows that fold and unfold change places

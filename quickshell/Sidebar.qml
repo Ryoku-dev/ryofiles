@@ -105,8 +105,11 @@ Item {
             if (sidebar.isOpen(place)) return sidebar.idOf(place);
         return "";
     }
+    // a drive's row carries its free space under the name, so it stands higher
+    readonly property int deepRoom: 8
+    function deepRow(id) { return id.startsWith("drive:"); }
     readonly property var listed: Side.rows(sidebar.parts, Config.sideShut, id => id === sidebar.openId,
-        { row: Tone.navRow, head: 30, gap: 2, apart: 8 })
+        { row: id => Tone.navRow + (sidebar.deepRow(id) ? sidebar.deepRoom : 0), head: 30, gap: 2, apart: 8 })
 
     function isSystem(device) { return device.path === "/" || device.mount === "/"; }
 
@@ -173,6 +176,10 @@ Item {
         property string name: place.label || ""
         property bool open: sidebar.isOpen(place)
         property string note: ""
+        // what stands under the name, in the caption role
+        property string second: ""
+        // the row of a drive: higher than the rest, also when it has nothing to say
+        property bool deep: false
         // the group it folds with
         property string group: ""
         property bool wash: false
@@ -180,10 +187,10 @@ Item {
         signal contextRequested(real x, real y)
 
         width: sidebar.width
-        height: sidebar.mix(38, Tone.navRow)
+        height: sidebar.mix(38, Tone.navRow + (button.deep ? sidebar.deepRoom : 0))
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
-        Accessible.name: name
+        Accessible.name: button.second === "" ? name : name + ", " + button.second
         opacity: place.device && place.device.mounted === false ? 0.55 + 0.45 * sidebar.near : 1
         Keys.onUpPressed: sidebar.step(button, -1)
         Keys.onDownPressed: sidebar.step(button, 1)
@@ -243,18 +250,35 @@ Item {
             }
           }
           // laid out at the width it is going to have, so no word is cut on the way
-          Label {
-            id: words
+          Column {
+            id: pair
             anchors.left: mark.right
             anchors.leftMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             width: Math.max(0, sidebar.full - 38 - 6 - tail.width - 10)
             visible: opacity > 0
             opacity: sidebar.named
-            text: button.place.row || button.name
-            horizontalAlignment: Text.AlignLeft
-            typeRole: "label"
-            ink: button.open ? Tone.selectInk : button.lit ? Lithic.fg : Tone.engraved ? Lithic.fg2 : Tone.navInk
+            Label {
+                id: words
+                objectName: "rowName"
+                width: pair.width
+                text: button.place.row || button.name
+                horizontalAlignment: Text.AlignLeft
+                typeRole: "label"
+                ink: button.open ? Tone.selectInk : button.lit ? Lithic.fg : Tone.engraved ? Lithic.fg2 : Tone.navInk
+            }
+            // its own line, so the name keeps the whole width up to the buttons
+            Label {
+                id: under
+                objectName: "rowNote"
+                visible: button.second !== ""
+                Accessible.ignored: true
+                width: pair.width
+                text: button.second
+                horizontalAlignment: Text.AlignLeft
+                typeRole: "caption"
+                ink: button.open ? Tone.selectInk : Lithic.fg3
+            }
           }
           Row {
             id: tail
@@ -267,7 +291,7 @@ Item {
           }
         }
         readonly property color chosenInk: sidebar.near > 0.5 ? Tone.selectInk : Tone.accent
-        readonly property bool shortened: words.truncated
+        readonly property bool shortened: words.truncated || under.truncated
         // the place that opens gives a short nod
         property real nod: 1
         readonly property string _nod: Clock.name()
@@ -331,6 +355,10 @@ Item {
         objectName: device ? "deviceRow" : modelData.recent === "today" ? "place-today" : "place-" + modelData.path
         note: !device ? "" : device.mounted === false ? I18n.tr("not mounted")
             : device.free ? I18n.tr("%1 free").arg(device.free) : device.size || ""
+        // under the name: what is left on it, or its size and that nothing is mounted
+        second: !device ? "" : device.mounted === false && device.size
+            ? device.size + "  ·  " + item.note : item.note
+        deep: sidebar.deepRow(item.key)
 
         // both places are known at all times; it stands between them
         // A new one is in its place at once, or it would cross the others under a press.
@@ -371,14 +399,6 @@ Item {
             glyph: out ? "logout" : "login"
             text: out ? I18n.tr("Unmount") : I18n.tr("Mount")
             onClicked: out ? sidebar.unmountRequested(item.device) : sidebar.mountRequested(item.device)
-        }
-        Label {
-            visible: text !== ""
-            height: parent.height
-            verticalAlignment: Text.AlignVCenter
-            text: !item.device ? "" : item.device.free && item.device.mounted !== false ? I18n.tr("%1 free").arg(item.device.free) : item.device.size || ""
-            typeRole: "caption"
-            ink: item.open ? Tone.selectInk : Lithic.fg3
         }
         onClicked: {
             if (device && device.mounted === false && device.device) sidebar.mountPromptRequested(device);
@@ -518,7 +538,10 @@ Item {
                 onOnChanged: Qt.callLater(() => wash.placed = wash.on)
                 Component.onCompleted: placed = on
                 width: parent.width
-                height: Tone.navRow
+                // it takes the height of the row it stands under, and back
+                property real deep: sidebar.deepRow(sidebar.openId) ? sidebar.deepRoom : 0
+                Behavior on deep { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }
+                height: Tone.navRow + wash.deep
                 property real rowY: 0
                 Binding { target: wash; property: "rowY"; when: wash.on; restoreMode: Binding.RestoreNone; value: sidebar.listed.y[sidebar.openId] || 0 }
                 Behavior on rowY { enabled: wash.placed && sidebar.fold === 1; NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }

@@ -33,8 +33,11 @@ function icons(lists, size, gap, apart) {
 }
 
 // A folded row waits under its heading. The one that is open stays in sight.
+// sizes.row is one height for all rows, or the height of a row by its id: a
+// drive carries its free space on a second line and stands higher.
 function rows(parts, folded, open, sizes) {
     const y = {}, heads = {}, shown = {};
+    const high = id => typeof sizes.row === "function" ? sizes.row(id) : sizes.row;
     let at = 0;
     parts.forEach((part, i) => {
         if (i) at += sizes.apart;
@@ -43,7 +46,7 @@ function rows(parts, folded, open, sizes) {
         for (const id of part.rows) {
             shown[id] = folded.indexOf(part.id) < 0 || open(id);
             y[id] = shown[id] ? at : heads[part.id];
-            if (shown[id]) at += sizes.row + sizes.gap;
+            if (shown[id]) at += high(id) + sizes.gap;
         }
     });
     return { y: y, heads: heads, shown: shown, height: Math.max(0, at - sizes.gap) };
