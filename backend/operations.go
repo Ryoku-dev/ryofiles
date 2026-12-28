@@ -541,6 +541,9 @@ type copiedStamp struct {
 	size     int64
 	mtime    unix.Timespec
 	mode     uint32
+	// length is how long the copy of a regular file came to, for a move only. It is
+	// not part of the source stamp, so it is cleared before the two are compared.
+	length int64
 }
 
 func stampOf(stat *unix.Stat_t) copiedStamp {
@@ -682,6 +685,11 @@ func moveAcrossDevices(ctx context.Context, clean string, sourceFd int, root *os
 	if err := syncDestination(root); err != nil {
 		return "", apiError(errOperation, msgMoveCopyLeftOriginal)
 	}
+	// And only if the copy came out as long as what was read. A copy cut after it
+	// landed keeps every original; the move says so the way it does for a changed one.
+	if err := copiesAreWhole(root, log.copied); err != nil {
+		return "", apiError(errOperation, msgMoveCopyLeftOriginal)
+	}
 	if err := removeCopiedAt(sourceFd, filepath.Base(clean), name, log.copied); err != nil {
 		return "", apiError(errOperation, msgMoveCopyLeftOriginal)
 	}
@@ -699,6 +707,25 @@ var syncDestination = func(root *os.Root) error {
 	return unix.Syncfs(int(dir.Fd()))
 }
 
+// copiesAreWhole makes sure a move copied every regular file as long as it read,
+// before any original is taken away. A copy that came out short, cut after it was
+// written, keeps every original and the move says so with the change it uses today.
+func copiesAreWhole(root *os.Root, copied map[string]copiedStamp) error {
+	for rel, cs := range copied {
+		if cs.mode != unix.S_IFREG {
+			continue
+		}
+		fi, err := root.Lstat(rel)
+		if err != nil {
+			return err
+		}
+		if fi.Size() != cs.length {
+			return errChangedSinceCopy
+		}
+	}
+	return nil
+}
+
 // removeCopiedAt deletes one copied entry under a pinned directory, bottom-up
 // through open descriptors and never through a path string. Symlinks are
 // unlinked as links, so removing a moved tree can never reach a target outside
@@ -711,6 +738,7 @@ func removeCopiedAt(parentFd int, name, relative string, copied map[string]copie
 	}
 	was, ok := copied[relative]
 	now := stampOf(&stat)
+	was.length = 0 // the source stamp never carries it; a move checks it on the copy
 	if now.mode == unix.S_IFDIR {
 		// a folder's own size and date follow its contents
 		was.size, was.mtime = now.size, now.mtime

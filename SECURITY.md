@@ -303,19 +303,23 @@ Proof: `go test -run 'Device' ./backend` (`TestDeviceIDHoldsFilesystemAndDrive`,
 
 `copytree.go` copies a folder through held descriptors on both sides, several files at
 once: a shared stack of folder nodes, each keeping its own source and destination
-descriptor, the last user closing both. The source opens below its parent with
-`openat2(RESOLVE_NO_SYMLINKS)`; the destination is made with `Mkdirat` and opened
-`RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS` below the `os.Root` that already stands in the
-chosen folder, so a link swapped in while we work, or a name reaching out of the tree,
-is never followed. Workers ask the pause and cancel gate before every entry and piece;
-the first error ends the job's context, and the half tree is removed only after every
-writer has stopped. A disk that turns or cannot be read, and a network share, copy one
-file at a time. The size read by `fstat` is a hint, never the stop: the copy runs until
-a read says the end, so a file with no reported size (under `/proc`, some FUSE drives)
-or one that grew during the copy arrives whole, and a move of it keeps its words. A
-reflink goes first, so a hollow image stays one clone and one hole; where it cannot
-clone, holes are laid region by region and data past the read size still lands. A
-cancelled or failed file never returns success. The same copy backs a move.
+descriptor, opened below its parent with `openat2(RESOLVE_NO_SYMLINKS)` on the source
+and `Mkdirat` then `RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS` on the destination below the
+`os.Root` in the chosen folder, so a swapped link or a name reaching out is never
+followed. A node is opened only while a worker holds it and closed by its last user, and
+a slow-close drive finishes files on a bounded few helpers, so a folder of thousands
+cannot exhaust descriptors. The size read by `fstat` is a hint, never the stop: the copy
+runs until a read says the end, so a file with no size or one that grew arrives whole.
+A reflink goes first, so a hollow image stays one clone; where it cannot clone, every
+data region is laid one at a time, not only the first, so no file is written hollow
+where it holds words. A move compares each copy's length to the copy on the disk and
+keeps every original when one is short, as it keeps one that changed. Workers ask the
+pause and cancel gate before every entry and piece; the first error ends the job, and
+the half tree is removed only after every writer has stopped.
+
+Proof: `go test -run 'Copy|Move|Tree|Hole|Seat' ./backend` (new `TestHolesKeepEveryRegion`,
+`TestCopyTreeFoldersUnderLowFdCap`, `TestCopyTreeFatFilesUnderLowFdCap`,
+`TestMoveKeepsAnOriginalWhoseCopyIsShort`), each red before its fix.
 
 ### 2026-12-28, the find walk reads folders at once
 

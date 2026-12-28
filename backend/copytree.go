@@ -97,7 +97,6 @@ type treeJob struct {
 }
 
 // copyPathAt copies one entry, which may be a whole tree, into root under the
-// copyPathAt copies one entry, which may be a whole tree, into root under the
 // name relative, and picks how many workers the disk on each side allows.
 func copyPathAt(ctx context.Context, dirFd int, name string, root *os.Root, relative string, log *copyLog) (bool, error) {
 	return copyPathAtWorkers(ctx, dirFd, name, root, relative, log, 0, false)
@@ -208,6 +207,7 @@ func (t *treeJob) run(top *node, workers int) error {
 
 func (t *treeJob) work(wg *sync.WaitGroup) {
 	defer wg.Done()
+	var scratch []byte // one buffer per worker, kept for the whole job
 	for {
 		t.mu.Lock()
 		for t.live > 0 && len(t.stack) == 0 {
@@ -220,7 +220,7 @@ func (t *treeJob) work(wg *sync.WaitGroup) {
 		n := t.stack[len(t.stack)-1]
 		t.stack = t.stack[:len(t.stack)-1]
 		t.mu.Unlock()
-		if err := t.job(n); err != nil {
+		if err := t.job(n, &scratch); err != nil {
 			t.noteFirst(err)
 		}
 		n.release()
@@ -235,12 +235,12 @@ func (t *treeJob) work(wg *sync.WaitGroup) {
 
 // job does one node's work: open a folder below its parent and lay out its
 // children, or copy a list of files below the folder they live in.
-func (t *treeJob) job(n *node) error {
+func (t *treeJob) job(n *node, buf *[]byte) error {
 	if t.dead() {
 		return t.ctx.Err()
 	}
 	if n.files != nil {
-		return t.copyFiles(n)
+		return t.copyFiles(n, buf)
 	}
 	if n.src < 0 {
 		if err := n.open(); err != nil {
@@ -374,7 +374,7 @@ func (t *treeJob) process(n *node) error {
 // copyFiles lays one list of regular files, each opened and written below the
 // folder they live in. The stamp is taken here, on the name before the bytes,
 // so a swapped entry is caught by the held source descriptor and not followed.
-func (t *treeJob) copyFiles(n *node) error {
+func (t *treeJob) copyFiles(n *node, buf *[]byte) error {
 	parent := n.parent
 	for _, child := range n.files {
 		if err := waitWhilePaused(t.ctx); err != nil {
@@ -392,9 +392,14 @@ func (t *treeJob) copyFiles(n *node) error {
 		if cst.Mode&unix.S_IFMT != unix.S_IFREG {
 			return errors.New("not a regular file")
 		}
-		created, end, err := t.copyFileCore(parent.dst, child, parent.src, child, &cst, os.FileMode(cst.Mode&0o777))
+		created, written, end, err := t.copyFileCore(parent.dst, child, parent.src, child, &cst, os.FileMode(cst.Mode&0o777), buf)
 		if err != nil {
 			return err
+		}
+		if created {
+			// A move keeps its own check: never let the original go for a copy
+			// that came out shorter than what this read.
+			t.setLength(rel, written)
 		}
 		if created && end != nil {
 			if t.fat {
@@ -457,6 +462,26 @@ var testCopyWorkers atomic.Int32
 // can watch the region walk that only runs where a clone is refused.
 var testCopyNoClone atomic.Bool
 
+// testCopyCount, when a test sets it, makes every file copy record how many are
+// running at once, so a test can prove a flat folder still fans out to workers.
+var testCopyCount atomic.Bool
+var testCopyBusy, testCopyPeak atomic.Int32
+
+// testCopyHold, when a test sets it, runs inside the counted window of each file,
+// so a test can hold several files mid-copy at once and see the fan-out.
+var testCopyHold atomic.Pointer[func()]
+
+// watchEnter notes one more file is being copied and keeps the high water mark.
+func watchEnter() {
+	n := testCopyBusy.Add(1)
+	for {
+		p := testCopyPeak.Load()
+		if n <= p || testCopyPeak.CompareAndSwap(p, n) {
+			return
+		}
+	}
+}
+
 // testCopyTrap, when a test sets it, runs once just before a file is opened on
 // either side, so the test can plant a destination name or swap a source entry
 // mid-copy. It clears itself after the first call. Nil in normal use.
@@ -467,14 +492,6 @@ func fireCopyTrap(dstFd, srcFd int, name string) {
 	if p != nil {
 		(*p)(dstFd, srcFd, name)
 	}
-}
-
-// copyDisk reports whether a destination is a FAT (vfat) drive, where the kernel
-// sleeps about 100 ms in every close of a written file, so the file's end moves
-// off its worker. exFAT has no such sleep and is not treated as FAT here.
-func copyDisk(dstFd int) bool {
-	var st unix.Statfs_t
-	return unix.Fstatfs(dstFd, &st) == nil && st.Type == unix.MSDOS_SUPER_MAGIC
 }
 
 // copyWorkers picks how many workers a tree copy runs with, and whether its
@@ -535,7 +552,11 @@ func openBeneath(parent int, name string) (int, error) {
 // describe a different file if the name was swapped, so it is not used here. The
 // boolean says whether the file was made here, false when the name was taken.
 func (j *copier) copyFile(dstFd int, dstName string, srcFd int, srcName string, st *unix.Stat_t, perm os.FileMode) (bool, error) {
-	created, end, err := j.copyFileCore(dstFd, dstName, srcFd, srcName, st, perm)
+	var buf []byte
+	created, written, end, err := j.copyFileCore(dstFd, dstName, srcFd, srcName, st, perm, &buf)
+	if created && err == nil {
+		j.setLength(dstName, written)
+	}
 	if end != nil {
 		if e := end(); e != nil {
 			return true, e
@@ -546,27 +567,36 @@ func (j *copier) copyFile(dstFd int, dstName string, srcFd int, srcName string, 
 
 // copyFileCore lays the bytes and hands back the file's end (close, then its
 // date) instead of running it, so a tree on a FAT drive can move that slow work
-// off its worker. The caller runs end, or the tree files it away. end is nil when
-// no file was made or the copy failed.
-func (j *copier) copyFileCore(dstFd int, dstName string, srcFd int, srcName string, st *unix.Stat_t, perm os.FileMode) (bool, func() error, error) {
+// off its worker. It also hands back the length the copy came to. The caller runs
+// end, or the tree files it away. end is nil when no file was made or the copy
+// failed.
+func (j *copier) copyFileCore(dstFd int, dstName string, srcFd int, srcName string, st *unix.Stat_t, perm os.FileMode, buf *[]byte) (bool, int64, func() error, error) {
 	fireCopyTrap(dstFd, srcFd, dstName)
 	src, err := unix.Openat2(srcFd, srcName, &unix.OpenHow{
 		Flags:   uint64(unix.O_RDONLY | unix.O_CLOEXEC),
 		Resolve: unix.RESOLVE_NO_SYMLINKS,
 	})
 	if err != nil {
-		return false, nil, err
+		return false, 0, nil, err
 	}
 	defer unix.Close(src)
 
 	dst, err := unix.Openat(dstFd, dstName,
 		unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, uint32(perm))
 	if err != nil {
-		return false, nil, err
+		return false, 0, nil, err
 	}
-	if err := j.transfer(src, dst, st); err != nil {
+	if testCopyCount.Load() {
+		watchEnter()
+		defer testCopyBusy.Add(-1)
+		if h := testCopyHold.Load(); h != nil {
+			(*h)()
+		}
+	}
+	written, err := j.transfer(src, dst, st, buf)
+	if err != nil {
 		unix.Close(dst)
-		return true, nil, err
+		return true, 0, nil, err
 	}
 	end := func() error {
 		cerr := unix.Close(dst)
@@ -575,72 +605,130 @@ func (j *copier) copyFileCore(dstFd int, dstName string, srcFd int, srcName stri
 		_ = unix.UtimesNanoAt(dstFd, dstName, []unix.Timespec{st.Mtim, st.Mtim}, unix.AT_SYMLINK_NOFOLLOW)
 		return cerr
 	}
-	return true, end, nil
+	return true, written, end, nil
 }
 
 // transfer moves the bytes. Order matters: one reflink shares a whole file, holes
 // included, so a sparse image on btrfs stays one clone instead of being laid out
 // extent by extent. Where a reflink is refused, a file with holes is copied a
 // region at a time, and the rest is read to the end of the file.
-func (j *copier) transfer(src, dst int, st *unix.Stat_t) error {
+func (j *copier) transfer(src, dst int, st *unix.Stat_t, buf *[]byte) (int64, error) {
 	size := st.Size
+	// One reflink shares a whole file, holes included, so a sparse image stays one
+	// clone instead of being laid out extent by extent. A file too small to be worth
+	// a reflink is read instead, and never asks for one. The length of the copy is
+	// what the disk says it is, not what the source claimed.
 	if size > smallCopyMax && !j.cloneOff.Load() && !testCopyNoClone.Load() {
 		if cerr := unix.IoctlFileClone(dst, src); cerr == nil {
 			j.far.add(size)
-			return nil
+			var cs unix.Stat_t
+			if serr := unix.Fstat(dst, &cs); serr != nil {
+				return 0, serr
+			}
+			return cs.Size, nil
 		} else if errors.Is(cerr, unix.EOPNOTSUPP) || errors.Is(cerr, unix.ENOTTY) || errors.Is(cerr, unix.EXDEV) {
 			j.cloneOff.Store(true)
 		}
 	}
+	// A file with holes is copied a region at a time so the hollow stays hollow,
+	// whether or not it is small.
 	if size > 0 && int64(st.Blocks)*512 < size {
-		holes, err := j.copySparse(src, dst, size)
+		holes, err := j.copySparse(src, dst, size, buf)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if holes {
 			// The size was a hint. What grew past it still belongs to the file.
-			return j.copyRun(src, dst, size, 0, true, true)
+			return j.copyStream(src, dst, size, buf, true)
 		}
+		if err := j.copyRun(src, dst, 0, size, true, buf); err != nil {
+			return 0, err
+		}
+		return size, nil
 	}
-	return j.copyRun(src, dst, 0, size, true, true)
+	// A small file is read straight into the worker's buffer and written back: no
+	// copy_file_range, and one more read at the spot says where the file ends.
+	if size <= smallCopyMax {
+		return j.copyStream(src, dst, 0, buf, true)
+	}
+	// A known length: copy_file_range fills it, then one read at that place decides
+	// whether anything lies past it. There is no second copy_file_range that only
+	// answers zero at the end of the file.
+	if err := j.copyRun(src, dst, 0, size, true, buf); err != nil {
+		return 0, err
+	}
+	return j.copyStream(src, dst, size, buf, true)
 }
 
-// copyRun moves bytes from src to dst. copy_file_range does the work where it is
-// allowed; a call refused before the first byte means this pair cannot use it, and
-// the bytes go through a buffer instead. When untilEOF the size was only a hint and
-// the copy runs to a real end of the read, so a file that reports no size (every
-// file under /proc) or that grew while it was read arrives whole. A zero from
-// copy_file_range is not the end: some files answer that way and still have words,
-// so one read at the spot decides. Every pass asks the pause gate first, so a
-// cancel is returned and never taken for the end of the file.
-func (j *copier) copyRun(src, dst int, off, to int64, count, untilEOF bool) error {
-	var buf []byte
+// copyStream carries bytes by hand from off to a real end of the read, through the
+// worker's buffer, which is made once and kept. One read that brings nothing is the
+// end, so a file that reports no size (every file under /proc) or that grew while it
+// was read arrives whole. count adds the bytes to the progress.
+func (j *copier) copyStream(src, dst int, off int64, buf *[]byte, count bool) (int64, error) {
+	for {
+		if err := waitWhilePaused(j.ctx); err != nil {
+			return off, err
+		}
+		if *buf == nil {
+			*buf = make([]byte, rwChunk)
+		}
+		m, err := unix.Pread(src, *buf, off)
+		if err != nil {
+			if errors.Is(err, unix.EINTR) {
+				continue
+			}
+			return off, err
+		}
+		if m == 0 {
+			return off, nil
+		}
+		if err := writeAll(dst, (*buf)[:m], off); err != nil {
+			return off, err
+		}
+		if count {
+			j.far.add(int64(m))
+		}
+		off += int64(m)
+	}
+}
+
+// writeAll puts a whole buffer at a place, again and again until it is all there.
+func writeAll(fd int, b []byte, off int64) error {
+	w := 0
+	for w < len(b) {
+		k, err := unix.Pwrite(fd, b[w:], off+int64(w))
+		if err != nil {
+			if errors.Is(err, unix.EINTR) {
+				continue
+			}
+			return err
+		}
+		w += k
+	}
+	return nil
+}
+
+// copyRun moves the bytes of [off, to) with copy_file_range in pieces of at most
+// cfrChunk. A call refused before the first byte means this pair cannot use it, and
+// the rest goes by hand through the worker's buffer. Every pass asks the pause gate
+// first, so a cancel is returned and never taken for the end of the region.
+func (j *copier) copyRun(src, dst int, off, to int64, count bool, buf *[]byte) error {
 	useRW := false
 	cur := off
-	for untilEOF || cur < to {
+	for cur < to {
 		if err := waitWhilePaused(j.ctx); err != nil {
 			return err
 		}
 		if !useRW {
 			want := cfrChunk
-			if !untilEOF && to-cur < int64(want) {
+			if to-cur < int64(want) {
 				want = int(to - cur)
 			}
 			so, do := cur, cur
 			got, err := unix.CopyFileRange(src, &so, dst, &do, want, 0)
 			if err == nil {
 				if got == 0 {
-					// Some files answer zero and still hold words. Ask with one read.
-					if buf == nil {
-						buf = make([]byte, rwChunk)
-					}
-					m, rerr := unix.Pread(src, buf[:1], cur)
-					if rerr != nil {
-						return rerr
-					}
-					if m == 0 {
-						return nil // a real end of the read is the end
-					}
+					// A zero before the known end: the read decides if words remain.
 					useRW = true
 					continue
 				}
@@ -660,14 +748,14 @@ func (j *copier) copyRun(src, dst int, off, to int64, count, untilEOF bool) erro
 			}
 			useRW = true
 		}
-		if buf == nil {
-			buf = make([]byte, rwChunk)
+		if *buf == nil {
+			*buf = make([]byte, rwChunk)
 		}
-		read := rwChunk
-		if !untilEOF && to-cur < int64(read) {
-			read = int(to - cur)
+		read := int64(len(*buf))
+		if to-cur < read {
+			read = to - cur
 		}
-		m, err := unix.Pread(src, buf[:read], cur)
+		m, err := unix.Pread(src, (*buf)[:read], cur)
 		if err != nil {
 			if errors.Is(err, unix.EINTR) {
 				continue
@@ -677,13 +765,8 @@ func (j *copier) copyRun(src, dst int, off, to int64, count, untilEOF bool) erro
 		if m == 0 {
 			return nil
 		}
-		w := 0
-		for w < m {
-			k, werr := unix.Pwrite(dst, buf[w:m], cur+int64(w))
-			if werr != nil {
-				return werr
-			}
-			w += k
+		if err := writeAll(dst, (*buf)[:m], cur); err != nil {
+			return err
 		}
 		if count {
 			j.far.add(int64(m))
@@ -697,7 +780,7 @@ func (j *copier) copyRun(src, dst int, off, to int64, count, untilEOF bool) erro
 // so the holes stay. A filesystem that will not report holes says EINVAL on the
 // first seek, and the whole file is read instead. Progress moves as each region
 // and each hollow is passed, so a large image fills the bar while it runs.
-func (j *copier) copySparse(src, dst int, size int64) (bool, error) {
+func (j *copier) copySparse(src, dst int, size int64, buf *[]byte) (bool, error) {
 	for off := int64(0); off < size; {
 		data, err := seekHole(src, off, unix.SEEK_DATA)
 		if errors.Is(err, unix.ENXIO) {
@@ -718,13 +801,16 @@ func (j *copier) copySparse(src, dst int, size int64) (bool, error) {
 			hole = size
 		}
 		if hole <= data {
-			// The known data ran up to the size the disk told; what lies past it is
-			// read to the real end, so a file grown after the size was taken still
-			// arrives whole, and a region is never cut short.
+			// The kernel gave a hole that does not lie past its data. That is not read
+			// as "the rest is hollow": the whole rest is copied by reading, so no region
+			// is ever skipped. What grew past the size is picked up after, as usual.
+			if err := j.copyRun(src, dst, off, size, false, buf); err != nil {
+				return true, err
+			}
 			j.far.add(size - off)
 			break
 		}
-		if err := j.copyRun(src, dst, data, hole, false, false); err != nil {
+		if err := j.copyRun(src, dst, data, hole, false, buf); err != nil {
 			return true, err
 		}
 		j.far.add(hole - off) // the data copied and the hollow skipped
@@ -796,6 +882,21 @@ func (j *copier) note(rel string, st *unix.Stat_t) {
 	}
 	j.log.mu.Lock()
 	j.log.copied[rel] = stampOf(st)
+	j.log.mu.Unlock()
+}
+
+// setLength records how long the copy of a regular file came to, so a move can
+// leave the original when the copy on the disk is shorter than what it read. Only
+// a move keeps the log, so a copy pays nothing here.
+func (j *copier) setLength(rel string, n int64) {
+	if !j.log.record {
+		return
+	}
+	j.log.mu.Lock()
+	if cs, ok := j.log.copied[rel]; ok {
+		cs.length = n
+		j.log.copied[rel] = cs
+	}
 	j.log.mu.Unlock()
 }
 

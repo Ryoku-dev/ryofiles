@@ -258,3 +258,35 @@ func TestMountChangeForgetsTheDeviceAnswer(t *testing.T) {
 		t.Error("the head of a drive that was pulled is still believed")
 	}
 }
+
+// A btrfs volume is mounted with a number of its own that no disk answers to. The
+// mount table is turned back into the disk below it, and a disk that turns is held
+// to one head.
+func TestSpindleKnowsABtrfsVolume(t *testing.T) {
+	point := filepath.Join(t.TempDir(), "mnt")
+	if err := os.MkdirAll(point, 0o755); err != nil {
+		t.Fatalf("making the mount: %v", err)
+	}
+	file := filepath.Join(t.TempDir(), "mountinfo")
+	line := "36 1 0:45 / " + point + " rw,relatime shared:12 - btrfs /dev/null rw"
+	if err := os.WriteFile(file, []byte(line+"\n"), 0o644); err != nil {
+		t.Fatalf("writing the mount table: %v", err)
+	}
+	// the disk under the volume is 1:3, and it turns
+	block := t.TempDir()
+	dir := filepath.Join(block, "1:3", "queue")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("making the block folder: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "rotational"), []byte("1\n"), 0o644); err != nil {
+		t.Fatalf("writing the queue: %v", err)
+	}
+	oldMI, oldBlock, oldDisks := mountinfoPath, blockRoot, disks
+	t.Cleanup(func() { mountinfoPath, blockRoot, disks = oldMI, oldBlock, oldDisks })
+	mountinfoPath, blockRoot = file, block
+	disks = &spindles{slow: rotates}
+
+	if spindleFor(filepath.Join(point, "photos", "one.png")) == nil {
+		t.Fatal("a btrfs volume on a disk that turns was not held to one head")
+	}
+}

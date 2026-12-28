@@ -959,3 +959,136 @@ func TestHolesKeepEveryRegion(t *testing.T) {
 		}
 	}
 }
+
+// limitFDs lowers the number of open files this test may hold to n, and puts the
+// old limit back when it is done, so a copy that opens a folder only when it needs
+// it can be proved against a tight cap.
+func limitFDs(t *testing.T, n uint64) {
+	t.Helper()
+	var lim unix.Rlimit
+	if err := unix.Getrlimit(unix.RLIMIT_NOFILE, &lim); err != nil {
+		t.Skip(err)
+	}
+	old := lim
+	lim.Cur = n
+	if err := unix.Setrlimit(unix.RLIMIT_NOFILE, &lim); err != nil {
+		t.Skip(err)
+	}
+	t.Cleanup(func() { unix.Setrlimit(unix.RLIMIT_NOFILE, &old) })
+}
+
+func TestCopyTreeFoldersUnderLowFdCap(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 5000 {
+		if err := os.Mkdir(filepath.Join(src, "d"+strconv.Itoa(i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dst := filepath.Join(dir, "dst")
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	limitFDs(t, 256)
+	before := openDescriptors(t)
+	onBothWorkerCounts(t, func(t *testing.T, workers int) {
+		if created, err := copyTree(t, src, dst, "c"+strconv.Itoa(workers), workers); err != nil || !created {
+			t.Fatalf("%d workers: 5000 folders under a low cap = %v, %v", workers, created, err)
+		}
+	})
+	time.Sleep(50 * time.Millisecond)
+	runtime.GC()
+	if after := openDescriptors(t); after > before+4 {
+		t.Fatalf("descriptors went from %d to %d", before, after)
+	}
+}
+
+func TestCopyTreeFatFilesUnderLowFdCap(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 5000 {
+		if err := os.WriteFile(filepath.Join(src, "f"+strconv.Itoa(i)), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dst := filepath.Join(dir, "dst")
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	limitFDs(t, 256)
+	before := openDescriptors(t)
+	if created, err := copyTreeCtx(t, testCtx, src, dst, "copied", 8, true); err != nil || !created {
+		t.Fatalf("fat copy of 5000 files under a low cap = %v, %v", created, err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	runtime.GC()
+	if after := openDescriptors(t); after > before+4 {
+		t.Fatalf("descriptors went from %d to %d", before, after)
+	}
+}
+
+func TestCopyTreeCopiesTwoAtOnce(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 200 {
+		if err := os.WriteFile(filepath.Join(src, "f"+strconv.Itoa(i)), bytes.Repeat([]byte{byte(i)}, 4096), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dst := filepath.Join(dir, "dst")
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hold := func() { time.Sleep(3 * time.Millisecond) }
+	testCopyHold.Store(&hold)
+	testCopyBusy.Store(0)
+	testCopyPeak.Store(0)
+	testCopyCount.Store(true)
+	t.Cleanup(func() { testCopyCount.Store(false); testCopyHold.Store(nil) })
+	if created, err := copyTree(t, src, dst, "copied", 8); err != nil || !created {
+		t.Fatalf("copy = %v, %v", created, err)
+	}
+	if peak := int(testCopyPeak.Load()); peak < 2 {
+		t.Fatalf("a flat folder with 8 workers copied only %d file(s) at once", peak)
+	}
+}
+
+// A move never takes an original away whose copy came out shorter than what it
+// read. A copy cut after it landed keeps every original of the tree.
+func TestMoveKeepsAnOriginalWhoseCopyIsShort(t *testing.T) {
+	dir := t.TempDir()
+	forceExdev(t)
+	src := filepath.Join(dir, "src")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(src, "a.txt"), "0123456789abcdef0123456789abcdef")
+	writeTestFile(t, filepath.Join(src, "b.txt"), "bee")
+	dst := filepath.Join(dir, "dst")
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	origSync := syncDestination
+	syncDestination = func(root *os.Root) error {
+		_ = os.Truncate(filepath.Join(dst, "src", "a.txt"), 3)
+		return origSync(root)
+	}
+	t.Cleanup(func() { syncDestination = origSync })
+	if _, apiErr := moveEntry(testCtx, src, dst); apiErr == nil {
+		t.Fatal("a move took the originals though a copy came out short")
+	}
+	for _, name := range []string{"a.txt", "b.txt"} {
+		if _, err := os.Lstat(filepath.Join(src, name)); err != nil {
+			t.Fatalf("%s: the original went for a short copy", name)
+		}
+	}
+}
