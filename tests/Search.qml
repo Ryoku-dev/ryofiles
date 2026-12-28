@@ -604,6 +604,15 @@ ShellRoot {
                 mouseClick(askOffer);
                 wait(400);
                 main.clearSearch();
+                // filters alone are no question, also with Enter
+                const films = main.emptySearchFilters();
+                films.type = "video";
+                main.runSearch("", films, false);
+                waitSearch(0);
+                verify(!askOffer.visible);
+                searchBar.firstWanted();
+                wait(400);
+                main.clearSearch();
                 tryVerify(() => !main.searchActive);
 
                 // 12. Search is unavailable in Trash and says so.
