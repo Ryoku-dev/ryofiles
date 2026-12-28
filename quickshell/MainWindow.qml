@@ -5293,7 +5293,7 @@ DesignScope {
                 id: fileMenu
                 objectName: "fileMenu"
                 property point invocation
-                readonly property bool offersCreation: items.some(item => item.submenu)
+                readonly property bool offersCreation: items.some(item => item.action === "createNew")
                 width: offersCreation ? createMenu.outerWidth : implicitWidth
                 height: parent ? Math.min(implicitHeight, parent.height) : implicitHeight
                 x: offersCreation ? createMenu.positionHost(invocation.x)

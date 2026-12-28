@@ -13,6 +13,11 @@ FileContextMenu {
     required property bool opensLeft
     property real hostTop: host.y
     property real paneHeight: host.parent.height
+    property real hostLeft: host.x
+    property real paneWidth: host.parent.width
+    // Without room beside the host it lies over it, under the row it belongs to.
+    readonly property real beside: opensLeft ? -width : host.width
+    readonly property bool laps: Math.abs(x - beside) > 1
     property int hostIndex: -1
     property real rowTop: 0
     property bool keyboardOpened: false
@@ -20,8 +25,8 @@ FileContextMenu {
     parent: host
     visible: false
     z: 1
-    x: opensLeft ? -width : host.width
-    y: Math.max(-hostTop, Math.min(rowTop, paneHeight - height - hostTop))
+    x: Math.max(-hostLeft, Math.min(beside, paneWidth - width - hostLeft))
+    y: Math.max(-hostTop, Math.min(rowTop + (laps ? Tone.menuItem : 0), paneHeight - height - hostTop))
 
     function openFor(row, keyboard) {
         leaveDelay.stop();

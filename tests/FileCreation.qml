@@ -99,7 +99,13 @@ ShellRoot {
                 const origin = panel.mapToItem(menu.parent, 0, 0);
                 verify(origin.x >= 0 && origin.x + panel.width <= menu.parent.width);
                 verify(origin.y >= 0 && origin.y + panel.height <= menu.parent.height);
-                compare(panel.x, panel.opensLeft ? -panel.width : host.width);
+                // beside its host, or as far as the room goes, and then under the row it belongs to
+                const left = host.mapToItem(menu.parent, 0, 0).x;
+                const beside = panel.opensLeft ? -panel.width : host.width;
+                compare(panel.x, Math.max(-left, Math.min(beside, menu.parent.width - panel.width - left)));
+                if (panel.x !== beside && origin.y + panel.height < menu.parent.height)
+                    verify(panel.y >= panel.rowTop + Tone.menuItem, "it hides its row");
+                compare(menu.width, menu.implicitWidth, "the menu is squeezed");
             }
 
             function checkSideMenu() {
@@ -118,6 +124,7 @@ ShellRoot {
                     keyClick(Qt.Key_Down);
                     keyClick(forward);
                     checkPanel(types, create);
+                    grabImage(main).save("/tmp/cascade-" + (x === 3 ? "left" : "right") + ".png");
                     compare(types.opensLeft, create.opensLeft);
                     const commonHeight = types.height;
                     keyClick(Qt.Key_End);
