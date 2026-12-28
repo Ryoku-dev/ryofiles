@@ -492,7 +492,7 @@ type nameQuery struct {
 }
 
 func newNameQuery(query string) nameQuery {
-	query = strings.ToLower(query)
+	query = string(joinLetters([]byte(strings.ToLower(query))))
 	asked := nameQuery{all: query}
 	for _, word := range strings.Fields(query) {
 		asked.words = append(asked.words, []byte(word))
@@ -518,6 +518,9 @@ func nameHolds(query nameQuery, name []byte, scratch *[]byte) bool {
 	var flat []byte
 	if slices.ContainsFunc(name, func(c byte) bool { return c > 127 }) {
 		flat = bytes.ToLower(name)
+		if whole := joinLetters(flat); len(whole) != len(flat) && query.fits(whole) {
+			return true
+		}
 	} else {
 		flat = append((*scratch)[:0], name...)
 		*scratch = flat
@@ -527,9 +530,13 @@ func nameHolds(query nameQuery, name []byte, scratch *[]byte) bool {
 			}
 		}
 	}
-	for _, word := range query.words {
-		if !bytes.Contains(flat, word) && !nameFits(string(word), flat) {
-			return nameFits(query.all, flat)
+	return query.fits(flat)
+}
+
+func (q nameQuery) fits(name []byte) bool {
+	for _, word := range q.words {
+		if !bytes.Contains(name, word) && !nameFits(string(word), name) {
+			return nameFits(q.all, name)
 		}
 	}
 	return true

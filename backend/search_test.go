@@ -127,6 +127,30 @@ func TestSearchFindsEveryDocument(t *testing.T) {
 	}
 }
 
+// A Mac writes an accent as a sign of its own. Both ways of writing find both.
+func TestSearchFindsNamesFromAMac(t *testing.T) {
+	for whole, parts := range map[string]string{
+		"Café": "Cafe\u0301", "MÜLLER": "MU\u0308LLER", "Việt": "Vie\u0323\u0302t", "йога": "и\u0306ога",
+		"がく": "か\u3099く", "한글 값": "\u1112\u1161\u11ab\u1100\u1173\u11af \u1100\u1161\u11b9",
+	} {
+		dir := t.TempDir()
+		writeSearchFile(t, filepath.Join(dir, "1 "+whole+".txt"), []byte("so "+parts+" is"))
+		writeSearchFile(t, filepath.Join(dir, "2 "+parts+".txt"), []byte("so "+whole+" is"))
+		for _, ask := range []Request{{Query: whole}, {Query: parts}, {Content: whole}, {Content: parts}} {
+			ask.Path = dir
+			got, apiErr := searchFiles(context.Background(), ask)
+			if apiErr != nil || len(got.Entries) != 2 {
+				t.Errorf("%q %q: %+v %v", ask.Query, ask.Content, got.Entries, apiErr)
+			}
+		}
+	}
+	dir := t.TempDir()
+	writeSearchFile(t, filepath.Join(dir, "Cafe\u0301.txt"), nil)
+	if got, apiErr := searchFiles(context.Background(), Request{Path: dir, Query: "cafe"}); apiErr != nil || len(got.Entries) != 1 {
+		t.Error("cafe:", got.Entries, apiErr)
+	}
+}
+
 func TestSearchTypeFilter(t *testing.T) {
 	dir := t.TempDir()
 	writeSearchFile(t, filepath.Join(dir, "photo.png"), []byte("png"))

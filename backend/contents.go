@@ -16,8 +16,8 @@ import (
 
 // textSearch looks for one needle in the words of a file. It is made once for a
 // search and every worker reads through it. The answer is always what
-// bytes.Contains(bytes.ToLower(data), bytes.ToLower(needle)) says, because that
-// is what the search did before: today's whole lowering stays as the fallback.
+// bytes.Contains(bytes.ToLower(data), bytes.ToLower(needle)) says, but for letters
+// a Mac wrote in two signs, because that is what the search did before: today's whole lowering stays as the fallback.
 type textSearch struct {
 	needle []byte
 	// exact means the needle is not ASCII, so there is no cheap way to look.
@@ -60,7 +60,7 @@ func rank(c byte) int {
 
 // newTextSearch readies the search for one needle, lowered as before.
 func newTextSearch(content string) *textSearch {
-	t := &textSearch{needle: []byte(strings.ToLower(content))}
+	t := &textSearch{needle: joinLetters([]byte(strings.ToLower(content)))}
 	for _, c := range t.needle {
 		if c >= utf8.RuneSelf {
 			t.exact = true
@@ -128,7 +128,12 @@ func (t *textSearch) whole(data []byte) bool {
 		}
 	}
 	if !plain {
-		return bytes.Contains(bytes.ToLower(data), t.needle)
+		low := bytes.ToLower(data)
+		if bytes.Contains(low, t.needle) {
+			return true
+		}
+		whole := joinLetters(low)
+		return len(whole) != len(low) && bytes.Contains(whole, t.needle)
 	}
 	for i, c := range data {
 		if c >= 'A' && c <= 'Z' {
