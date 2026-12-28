@@ -45,7 +45,7 @@ Rectangle {
         const count = Progress.count(task);
         if (task.finished) {
             const spent = I18n.tr("%1 s").arg(Progress.elapsed(task, row.nowMs));
-            return count ? count + "  ·  " + spent : spent;
+            return (task.failed ? I18n.tr("Failed") + "  ·  " : "") + (count ? count + "  ·  " + spent : spent);
         }
         if (row.held) return count ? I18n.tr("Paused") + "  ·  " + count : I18n.tr("Paused");
         const parts = [];
@@ -136,7 +136,6 @@ Rectangle {
             width: 28
             height: 28
             glyph: "close"
-            tint: row.task.failed ? Lithic.jasper : "transparent"
             accessibleName: row.task.finished ? I18n.tr("Close work item") : I18n.tr("Stop")
             onPressed: row.aim = row.mine
             onClicked: if (row.aim === row.mine) row.dismiss(row.task.id)
@@ -157,7 +156,7 @@ Rectangle {
         typeRole: "detail"
         font.pixelSize: 13
         font.weight: Font.Medium
-        inkRole: row.task.failed ? "jasper" : "fg"
+        inkRole: "fg"
     }
 
     Label {

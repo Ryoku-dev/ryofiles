@@ -58,6 +58,13 @@ ShellRoot {
                 main.goBack();
                 tryVerify(() => !main.overview && !row("togglePreview").disabled);
 
+
+                step("work that failed says so");
+                const task = main.startTask("copy", "Copying", 3);
+                main.advanceTask(task, 1);
+                main.finishTask(task, false);
+                tryVerify(() => part("work-" + task) && findChild(part("work-" + task), "workStatus").text.startsWith("Failed"), 3000);
+
                 console.log("Seen passed");
                 Qt.quit();
             }
