@@ -576,6 +576,18 @@ verify(atOnce < 2 * parts + 20, "16,000 chosen at once took " + atOnce + " ms, i
                 drawAll();
                 for (const row of deep.rowsOf(view)) verify(row.drawn, "and all of them get drawn");
 
+                // the same when the tiles become the details list
+                main.chooseLayout(Config.tilesLayout);
+                tryVerify(() => !main.detailsView, 3000);
+                wait(300);
+                main.chooseLayout(Config.detailsLayout);
+                turns.stop();
+                tryVerify(() => main.detailsView && rows.count === 40, 3000);
+                wait(150);
+                verify(view._waiting.length > 5, "after a change of view the rows wait for their turn");
+                drawAll();
+                for (const row of deep.rowsOf(view)) verify(row.drawn, "and all of them get drawn after it");
+
                 console.log("BIGFOLDER rows e");
                 away();
                 view.room = 0;

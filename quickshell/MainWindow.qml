@@ -1465,6 +1465,8 @@ DesignScope {
         const files = window.filteredFiles;
         const atTop = !window.detailsView && stage.board.contentY < 4;
         const held = window.detailsView ? "" : stage.board.held;
+        // the rows of the details come in turns, as with another tab
+        if (columns === Config.detailsLayout) fileDetails.land(9);
         Config.chooseLayout(columns);
         // another order can move the file that was on top; keep it in sight,
         // and the chosen one before that
