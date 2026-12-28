@@ -35,7 +35,10 @@ Item {
     property bool filling: false
     property var _waiting: []
     property real _began: 0
-    function land() {
+    // how long the rows of one turn may take, in ms
+    property int _turn: 4
+    function land(turn = 4) {
+        details._turn = turn;
         details._waiting = [];
         details._began = 0;
         details.filling = true;
@@ -57,7 +60,7 @@ Item {
         onTriggered: {
             const began = Date.now();
             while (details._waiting.length) {
-                if (Date.now() - began > 4) return;
+                if (Date.now() - began > details._turn) return;
                 details._waiting.shift().drawn = true;
             }
             details.filling = false;

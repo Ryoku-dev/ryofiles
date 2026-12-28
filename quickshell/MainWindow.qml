@@ -1340,7 +1340,8 @@ DesignScope {
     }
 
     function _loadTab(tab) {
-        window._heldLanding(tab.path !== window.currentPath, () => window._openTab(tab));
+        // longer turns: a tab has no motion that a long one would hold up
+        window._heldLanding(tab.path !== window.currentPath, () => window._openTab(tab), 9);
     }
     function _openTab(tab) {
         window.asking = false;
@@ -3474,9 +3475,9 @@ DesignScope {
         onTriggered: { later.running = false; later.go(); }
     }
     // another: the sheet shows another folder, whose rows come in turns
-    function _heldLanding(another, land) {
+    function _heldLanding(another, land, turn) {
         window.paneHeld = true;
-        if (another && window.detailsView) fileDetails.land();
+        if (another && window.detailsView) fileDetails.land(turn);
         try { land(); }
         finally {
             paneTurn.running = false;
