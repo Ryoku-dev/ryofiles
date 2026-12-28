@@ -186,6 +186,16 @@ ShellRoot {
                     wait(300);
                 }
 
+
+                step("what lands in a folder that is a shortcut is chosen there");
+                main.navigate(main.homePath + "/Shortcut");
+                tryVerify(() => main.shownFiles.length === 1);
+                const before = Object.keys(Backend._pending);
+                main.runOperations("copy", main.pathFields([main.homePath + "/Documents/song.mp3"], { target: main.currentPath }), "Copied 1 item");
+                const copy = Object.keys(Backend._pending).find(id => !before.includes(id));
+                Backend._dispatch(JSON.stringify({ id: Number(copy), ok: true, result: main.homePath + "/../real/came.txt" }));
+                tryCompare(main, "selectedPath", main.homePath + "/Shortcut/came.txt");
+
                 console.log("Seen passed");
                 Qt.quit();
             }

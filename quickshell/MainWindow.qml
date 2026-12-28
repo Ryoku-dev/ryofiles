@@ -1653,6 +1653,8 @@ DesignScope {
         const taskId = tracked ? window.startTask(command, window.operationLabel(command), fieldsList.length) : 0;
         const moved = [];
         const recorded = [];
+        // the same by the paths of the folder on screen: a folder that is a shortcut answers with its real one
+        const landed = [];
         const conflicts = [];
         let completed = 0;
         let skipped = 0;
@@ -1735,6 +1737,10 @@ DesignScope {
         function noteSuccess(fields, result, crossDevice, source, lost) {
             completed++;
             if (lost) notesLost = true;
+            if (typeof result === "string" && result) {
+                const at = fields.target || Files.dirname(fields.path || result);
+                landed.push((at === "/" ? "" : at) + "/" + Files.basename(result));
+            }
             if (command === "move") moved.push(fields.path);
             if (recordHistory && command === "rename") {
                 const dir = Files.dirname(fields.path);
@@ -1810,7 +1816,7 @@ DesignScope {
             window._keepWords = ok && notesLost;
             // What just landed in this folder is what you want to act on next.
             if (ok && !window.searchActive && ["copy", "move", "link", "extract", "compress"].includes(command))
-                window.arrival = { select: recorded.map(item => item.to) };
+                window.arrival = { select: landed };
             // A sibling can succeed even when one item fails. Refresh both
             // the listing and the selection without losing the cause.
             if (!ok && completed) {

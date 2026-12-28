@@ -19,6 +19,11 @@ printf 'not a sound' > "$docs/song.mp3"
 printf words > "$docs/a.txt"
 printf '{"desktop":{"appearance":{"titleBars":false}}}' > "$scratch/config/ryoku/desktop.json"
 
+# a folder that is a shortcut to another place, as Downloads on a second disk
+mkdir "$scratch/real"
+printf words > "$scratch/real/came.txt"
+ln -s "$scratch/real" "$scratch/home/Shortcut"
+
 cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Seen.qml; } > "$scratch/quickshell/shell.qml"
 cp tests/Case.qml "$scratch/quickshell/"
