@@ -105,10 +105,17 @@ func TestClassifyOpError(t *testing.T) {
 		{wrap(unix.EDQUOT), msgNoSpace},
 		{wrap(unix.ENOENT), msgSourceGone},
 		{wrap(unix.EIO), msgOperation},
+		{wrap(unix.EINVAL), msgBadName},
+		{wrap(unix.EILSEQ), msgBadName},
 		{apiError(errExists, msgExists), msgExists},
 	} {
 		if got := classifyOpError(test.err); got == nil || got.Message != test.want {
 			t.Errorf("classifyOpError(%v) = %+v, want message %q", test.err, got, test.want)
+		}
+	}
+	for errno, want := range map[unix.Errno]string{unix.EILSEQ: msgBadName, unix.EIO: msgCannotCheck, unix.EACCES: msgCannotCheck} {
+		if got := cannotCheck(wrap(errno)); got.Message != want {
+			t.Errorf("cannotCheck(%v) = %q", errno, got.Message)
 		}
 	}
 	if classifyOpError(nil) != nil {

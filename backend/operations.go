@@ -145,7 +145,7 @@ func freeName(root *os.Root, name string) (string, *APIError) {
 		if _, err := root.Lstat(candidate); os.IsNotExist(err) {
 			return candidate, nil
 		} else if err != nil {
-			return "", apiError(errBadTarget, msgCannotCheck)
+			return "", cannotCheck(err)
 		}
 	}
 	return "", apiError(errOperation, msgNoFreeName)
@@ -175,7 +175,7 @@ func conflictDestinationName(root *os.Root, name, chosen string) (string, *APIEr
 	if _, err := root.Lstat(chosen); err == nil {
 		return "", apiError(errExists, msgExists)
 	} else if !os.IsNotExist(err) {
-		return "", apiError(errBadTarget, msgCannotCheck)
+		return "", cannotCheck(err)
 	}
 	return chosen, nil
 }
@@ -252,14 +252,14 @@ func destinationForConflict(ctx context.Context, path, target, conflict, chosenN
 				return nil, "", "", false, "", apiError(errExists, msgExists)
 			} else if !os.IsNotExist(err) {
 				root.Close()
-				return nil, "", "", false, "", apiError(errBadTarget, msgCannotCheck)
+				return nil, "", "", false, "", cannotCheck(err)
 			}
 			return root, name, full, false, trashed, nil
 		}
 	} else if !os.IsNotExist(err) {
 		// OB-007: only not-found means the name is free.
 		root.Close()
-		return nil, "", "", false, "", apiError(errBadTarget, msgCannotCheck)
+		return nil, "", "", false, "", cannotCheck(err)
 	}
 	return root, name, full, false, "", nil
 }
@@ -316,11 +316,22 @@ func classifyOpError(err error) *APIError {
 		return apiError(errBadSource, msgSourceGone)
 	case errors.Is(err, unix.EEXIST):
 		return apiError(errExists, msgExists)
+	case errors.Is(err, unix.EINVAL), errors.Is(err, unix.EILSEQ):
+		// how FAT, exFAT and NTFS refuse a colon, or a name that is not UTF-8
+		return apiError(errBadName, msgBadName)
 	}
 	if apiErr, ok := err.(*APIError); ok {
 		return apiErr
 	}
 	return apiError(errOperation, msgOperation)
+}
+
+// cannotCheck is for a look at a wanted name that did not say yes or no.
+func cannotCheck(err error) *APIError {
+	if apiErr := classifyOpError(err); apiErr.Code == errBadName {
+		return apiErr
+	}
+	return apiError(errBadTarget, msgCannotCheck)
 }
 
 // checkSourceExists reports a vanished source before any guard that would

@@ -90,7 +90,7 @@ func restoreTrashItem(ctx context.Context, path, conflict string) (string, *APIE
 		}
 		originalName, original = free, filepath.Join(wants, free)
 	} else if !os.IsNotExist(err) {
-		return "", apiError(errBadTarget, msgCannotCheck)
+		return "", cannotCheck(err)
 	}
 
 	// The source Trash root must be a real directory before it is pinned;

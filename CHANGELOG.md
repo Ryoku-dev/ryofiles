@@ -10,6 +10,7 @@
 - **Ryofiles says what stood in the way.** A file that may not be read, a folder the Trash may not take from and a disk that fills up while unpacking each have their own message now.
 - **Network drives that are slow to answer are asked again.** One late answer could end a search, a count or a copy.
 - **Searching for words inside files no longer stops when a file cannot be read.** Ryofiles had to start its helper again.
+- **A USB stick that cannot take a name says so.** A file like "12:30.txt" on a FAT or exFAT stick only gave "Operation failed".
 - **The line of a film being made smaller does not step back.** On a busy PC it could go back a little near the end.
 - **Zips from an old Windows show all their files.** Files with Japanese or accented names were left out of the list without a word, and a zip with only such names looked empty.
 - **Files with old names work like all others.** A name from an old Windows or Linux disk that is not UTF-8 could not be opened, copied, moved, renamed or thrown away. It can now, and it is shown with the letters it had in old Windows.

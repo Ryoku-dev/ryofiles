@@ -290,7 +290,7 @@ func shrinkWrite(ctx context.Context, source string, from *os.File, info os.File
 			return "", apiErr
 		}
 	} else if !os.IsNotExist(err) {
-		return "", apiError(errBadTarget, msgCannotCheck)
+		return "", cannotCheck(err)
 	}
 
 	allowed, err := rightsBeside(root, from)
