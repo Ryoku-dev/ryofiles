@@ -107,6 +107,9 @@ Item {
     }
     // a drive's row carries its free space under the name, so it stands higher
     readonly property int deepRoom: 8
+    // the bar stands in the ten pixels the rows leave at the edge, so every plate
+    // of the list stops there too and the bar lies on none of them
+    readonly property real railKeep: sideRail.visible ? sideRail.width : 0
     function deepRow(id) { return id.startsWith("drive:"); }
     readonly property var listed: Side.rows(sidebar.parts, Config.sideShut, id => id === sidebar.openId,
         { row: id => Tone.navRow + (sidebar.deepRow(id) ? sidebar.deepRoom : 0), head: 30, gap: 2, apart: 8 })
@@ -183,6 +186,8 @@ Item {
         // the group it folds with
         property string group: ""
         property bool wash: false
+        // how far the bar eats into this row's plate: ten pixels in the list, none below it
+        property real plateKeep: 0
         default property alias tools: tail.data
         signal contextRequested(real x, real y)
 
@@ -202,22 +207,28 @@ Item {
         readonly property string shape: sidebar.near > 0 ? "nav" : "iconButton"
         readonly property bool lit: button.hovered || button.visualFocus
         background: Item {
-            CutRect {
-                anchors.fill: parent
-                visible: button.wash && opacity > 0
-                part: button.shape
-                fill: Tone.select
-                opacity: button.open ? sidebar.near : 0
+            Item {
+                objectName: "rowPlate"
+                x: I18n.rtl ? button.plateKeep : 0
+                width: parent.width - button.plateKeep
+                height: parent.height
+                CutRect {
+                    anchors.fill: parent
+                    visible: button.wash && opacity > 0
+                    part: button.shape
+                    fill: Tone.select
+                    opacity: button.open ? sidebar.near : 0
+                }
+                CutRect {
+                    anchors.fill: parent
+                    part: button.shape
+                    fill: Lithic.stateFill("transparent", Lithic.fg, button.hovered || button.visualFocus, button.down, button.visualFocus)
+                    pressSource: button
+                    pressInk: Lithic.fg
+                    ChiselColorBehavior on fill { duration: button.hovered ? Lithic.style.motion.hoverIn : Lithic.style.motion.hoverOut }
+                }
+                FocusRing { anchors.fill: parent; anchors.margins: -outset; keyboardFocusVisible: button.visualFocus; part: button.shape }
             }
-            CutRect {
-                anchors.fill: parent
-                part: button.shape
-                fill: Lithic.stateFill("transparent", Lithic.fg, button.hovered || button.visualFocus, button.down, button.visualFocus)
-                pressSource: button
-                pressInk: Lithic.fg
-                ChiselColorBehavior on fill { duration: button.hovered ? Lithic.style.motion.hoverIn : Lithic.style.motion.hoverOut }
-            }
-            FocusRing { anchors.fill: parent; anchors.margins: -outset; keyboardFocusVisible: button.visualFocus; part: button.shape }
         }
         // an icon keeps its place at the edge, so a name appears beside it and nothing slides
         contentItem: Item {
@@ -359,6 +370,7 @@ Item {
         second: !device ? "" : device.mounted === false && device.size
             ? device.size + "  ·  " + item.note : item.note
         deep: sidebar.deepRow(item.key)
+        plateKeep: sidebar.railKeep
 
         // both places are known at all times; it stands between them
         // A new one is in its place at once, or it would cross the others under a press.
@@ -455,15 +467,21 @@ Item {
         Keys.onLeftPressed: event => sidebar.sideKey(event, head, heads)
         Keys.onRightPressed: event => sidebar.sideKey(event, head, heads)
         background: Item {
-            CutRect {
-                anchors.fill: parent
-                part: "nav"
-                fill: Lithic.stateFill("transparent", Lithic.fg, head.hovered || head.visualFocus, head.down, head.visualFocus)
-                pressSource: head
-                pressInk: Lithic.fg
-                ChiselColorBehavior on fill { duration: head.hovered ? Lithic.style.motion.hoverIn : Lithic.style.motion.hoverOut }
+            Item {
+                objectName: "headPlate"
+                x: I18n.rtl ? sidebar.railKeep : 0
+                width: parent.width - sidebar.railKeep
+                height: parent.height
+                CutRect {
+                    anchors.fill: parent
+                    part: "nav"
+                    fill: Lithic.stateFill("transparent", Lithic.fg, head.hovered || head.visualFocus, head.down, head.visualFocus)
+                    pressSource: head
+                    pressInk: Lithic.fg
+                    ChiselColorBehavior on fill { duration: head.hovered ? Lithic.style.motion.hoverIn : Lithic.style.motion.hoverOut }
+                }
+                FocusRing { anchors.fill: parent; anchors.margins: -outset; keyboardFocusVisible: head.visualFocus; part: "nav" }
             }
-            FocusRing { anchors.fill: parent; anchors.margins: -outset; keyboardFocusVisible: head.visualFocus; part: "nav" }
         }
         contentItem: Item {
             Label {
@@ -560,9 +578,8 @@ Item {
                 onOnChanged: Qt.callLater(() => wash.placed = wash.on)
                 Component.onCompleted: placed = on
                 // it stops where the bar stands, so the bar never lies on it
-                readonly property real keep: sideRail.visible ? sideRail.width : 0
-                x: I18n.rtl ? keep : 0
-                width: parent.width - keep
+                x: I18n.rtl ? sidebar.railKeep : 0
+                width: parent.width - sidebar.railKeep
                 // it takes the height of the row it stands under, and back
                 property real deep: sidebar.deepRow(sidebar.openId) ? sidebar.deepRoom : 0
                 Behavior on deep { NumberAnimation { duration: Tone.move; easing.type: Easing.OutCubic } }

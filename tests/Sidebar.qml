@@ -241,6 +241,23 @@ ShellRoot {
                 const fold = part("group-devices").contentItem.children.find(item => item.name === "expand_more");
                 verify(there(fold).x + fold.width <= atRail.x + 0.5, "the arrow stays clear of the bar");
                 verify(there(part("sideWash")).x + part("sideWash").width <= atRail.x + 0.5, "the plate stops before the bar");
+                // the grey plate of a row and of a head stops at the same edge, and
+                // a row that stands under the list keeps its plate whole. The rows of
+                // a drive are built anew when the drives change, so both are looked up again.
+                const greyPlates = () => {
+                    const rows = [];
+                    (function walk(item) { if (item.objectName === "deviceRow") rows.push(item); for (const child of item.children) walk(child); })(bar);
+                    return [findChild(rows.find(item => item.device.device === "/dev/sdz1"), "rowPlate"),
+                        findChild(part("group-devices"), "headPlate")];
+                };
+                const washEdge = () => there(part("sideWash")).x + part("sideWash").width;
+                for (const plate of greyPlates()) {
+                    verify(plate !== null, "the grey plate can be measured");
+                    compare(there(plate).x + plate.width, washEdge(), "the grey plate ends where the coloured one does");
+                }
+                const lowPlate = findChild(part("trashPlace"), "rowPlate");
+                compare(lowPlate.width, FrameMetrics.sideWidth, "the row under the list keeps its full plate");
+                compare(there(lowPlate).x, 0, "and it starts at the edge");
                 // the bar stands where the buttons end, so its click is the row's
                 mouseClick(findChild(stickRow, "deviceEject"));
                 const ask = findChild(main, "ejectConfirm");
@@ -267,6 +284,13 @@ ShellRoot {
                 compare(there(rail).x, 0, "the bar stands on the other side");
                 const atPlate = there(part("sideWash"));
                 verify(atPlate.x >= rail.width - 0.5 && atPlate.x + part("sideWash").width <= FrameMetrics.sideWidth + 0.5, "the plate makes room for it there");
+                for (const plate of greyPlates()) {
+                    verify(plate !== null, "the grey plate can be measured there");
+                    compare(there(plate).x, rail.width, "right to left a grey plate starts after the bar");
+                    compare(there(plate).x + plate.width, washEdge(), "and ends where the coloured one does");
+                }
+                compare(there(lowPlate).x, there(part("trashPlace")).x, "right to left the row under the list is not moved");
+                compare(lowPlate.width, FrameMetrics.sideWidth, "and keeps its full plate");
                 I18n.configLang = "en";
                 tryVerify(() => !I18n.rtl);
                 main.devices = disk;
