@@ -188,6 +188,9 @@ ShellRoot {
                     if (rows && sheet.visible && !main.asking) {
                         check(sheet.shown.length > 0,
                         "the closing frame keeps its rows (" + sheet.shown.length + " of " + rows + ")");
+                        // what is drawn, not only what is held
+                        const hit = findChild(sheet, "hit-0");
+                        check(hit !== null && hit.visible, "the closing sheet still draws its rows");
                     }
                 };
                 wait(400);

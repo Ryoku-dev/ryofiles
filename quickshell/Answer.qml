@@ -86,10 +86,20 @@ Item {
     readonly property int columns: Math.max(1, Math.floor((wide - 44 + 10) / 148))
     readonly property int most: columns * (columns > 2 ? 2 : 1)
     readonly property bool found: active && !pending && hits.length > 0
-    readonly property bool said: line.trim() !== "" || filters.length > 0
-    // the last hits stay while the next ones are looked for, and while the sheet is
-    // on its way out: it closes over its rows instead of over an empty frame
+    // Closing empties the line, the rows and the cards at once, so the sheet draws
+    // from what it was last told while open: it closes over that, not over nothing.
+    readonly property var _told: ({
+        said: line.trim() !== "" || filters.length > 0, goes: goes, asked: asked, filters: filters,
+        kept: kept, offers: offers, hits: hits, found: found, active: active, pending: pending,
+        truncated: truncated, skipped: skipped, marked: marked, keptNow: keptNow
+    })
     readonly property bool _out: !open && visible
+    property var drawn: _empty
+    readonly property var _empty: ({ said: false, goes: false, asked: [], filters: [], kept: [], offers: [], hits: [],
+        found: false, active: false, pending: false, truncated: false, skipped: 0, marked: -1, keptNow: false })
+    on_ToldChanged: if (!_out) drawn = _told
+    readonly property bool said: drawn.said
+    // the last hits stay while the next ones are looked for
     property var shown: []
     onHitsChanged: if (!pending && !_out) shown = hits.slice(0, most)
     onPendingChanged: if (!pending && !_out) shown = hits.slice(0, most)
@@ -118,13 +128,14 @@ Item {
             root.pose = { w: from.w + (to.w - from.w) * v, h: from.h + (to.h - from.h) * v, x: from.x + (to.x - from.x) * v };
             root.bow = Math.sin(Math.PI * Folio.clamp(v, 0, 1)) * swell;
             if (!root.open) root.settled = Math.min(root.settled, 1 - Math.min(1, v * 1.8));
-        }, () => { root.bow = 0; if (!root.open) { root.visible = false; root.shown = []; } });
+        }, () => { root.bow = 0; if (!root.open) { root.visible = false; root.shown = []; root.drawn = root._told; } });
     }
     function rise(delay) { Clock.run(root._run, [1, 11], v => { if (root.open) root.settled = v; }, null, delay); }
     function came(i) { return Math.max(0, Math.min(1, root.settled * (1 + 0.1 * i) - 0.1 * i)); }
     onOpenChanged: {
         if (open) {
             // what changed while the sheet was on its way out was not taken then
+            drawn = _told;
             shown = said ? hits.slice(0, most) : [];
             settled = 0;
             rise(0.07);
@@ -202,11 +213,11 @@ Item {
             onHeightChanged: if (root.open) Qt.callLater(root._travel)
 
             Label {
-                visible: !root.said || root.goes || (root.active && !root.pending && !root.hits.length)
+                visible: !root.said || root.drawn.goes || (root.drawn.active && !root.drawn.pending && !root.drawn.hits.length)
                 width: words.inner
                 wrapMode: Text.Wrap
                 opacity: root.came(0)
-                text: root.goes ? I18n.tr("Enter goes there.")
+                text: root.drawn.goes ? I18n.tr("Enter goes there.")
                     : !root.said ? I18n.tr("Type a name, or say what you want.") : I18n.tr("Nothing has that name. Try fewer letters, or look everywhere.")
                 typeRole: "detail"
                 font.pixelSize: 14
@@ -214,7 +225,7 @@ Item {
             }
             Flow {
                 // enough of the reader's own takes the place of the examples
-                visible: !root.said && !root.goes && root.kept.length < 4
+                visible: !root.said && !root.drawn.goes && root.drawn.kept.length < 4
                 width: words.inner
                 spacing: 7
                 Repeater {
@@ -232,11 +243,11 @@ Item {
             }
             KeptShelf {
                 id: shelf
-                visible: !root.goes && count > 0
+                visible: !root.drawn.goes && count > 0
                 width: words.inner
-                list: root.kept
-                offers: root.said ? [] : root.offers
-                marked: root.marked
+                list: root.drawn.kept
+                offers: root.said ? [] : root.drawn.offers
+                marked: root.drawn.marked
                 current: root.workspace
                 came: i => root.came(2 + i)
                 onChosen: id => root.keptChosen(id)
@@ -247,11 +258,11 @@ Item {
                 onReleased: root.released()
             }
             Flow {
-                visible: root.said && !root.goes && root.asked.length + root.filters.length > 0
+                visible: root.said && !root.drawn.goes && root.drawn.asked.length + root.drawn.filters.length > 0
                 width: words.inner
                 spacing: 7
                 Repeater {
-                    model: root.asked
+                    model: root.drawn.asked
                     Chip {
                         required property var modelData
                         head: root.kinds[modelData.kind] || ""
@@ -261,7 +272,7 @@ Item {
                     }
                 }
                 Repeater {
-                    model: root.filters
+                    model: root.drawn.filters
                     Chip {
                         required property var modelData
                         objectName: "searchChip-" + modelData.key
@@ -271,10 +282,10 @@ Item {
                 }
             }
             Grid {
-                visible: root.shown.length > 0 && root.said && !root.goes
+                visible: root.shown.length > 0 && root.said && !root.drawn.goes
                 columns: root.columns
                 spacing: 10
-                opacity: root.pending ? 0.6 : 1
+                opacity: root.drawn.pending ? 0.6 : 1
                 Behavior on opacity { NumberAnimation { duration: Tone.quick } }
                 Repeater {
                     model: root.shown
@@ -299,7 +310,7 @@ Item {
                                 design: Lithic.style.shape === "round" ? "native" : ""
                                 cut: 7
                                 fill: Tone.plate
-                                strokeWidth: hit.index === 0 && root.marked < 0 ? 1.5 : 0
+                                strokeWidth: hit.index === 0 && root.drawn.marked < 0 ? 1.5 : 0
                                 strokeColor: Tone.accent
                                 FilePreview {
                                     readonly property bool whole: artKind === "image" || artKind === "video"
@@ -345,7 +356,7 @@ Item {
             Item {
                 width: words.inner
                 height: 32
-                visible: !root.goes
+                visible: !root.drawn.goes
                 Segmented {
                     id: scopes
                     objectName: "searchScope"
@@ -363,7 +374,7 @@ Item {
                     anchors.leftMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
                     part: "iconButton"
-                    kind: root.filters.length ? "gold" : "quiet"
+                    kind: root.drawn.filters.length ? "gold" : "quiet"
                     width: 30
                     height: 30
                     glyph: "tune"
@@ -378,10 +389,10 @@ Item {
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.said
-                    text: root.note !== "" ? root.note : root.pending ? I18n.tr("Searching...")
-                        : !root.hits.length ? "" : root.marked >= 0 ? I18n.tr("%1 found").arg(root.hits.length + (root.truncated ? "+" : ""))
-                        : (root.hits.length === 1 ? I18n.tr("1 found. Enter opens it.") : I18n.tr("%1 found. Enter opens the first.").arg(root.hits.length + (root.truncated ? "+" : "")))
-                            + (root.skipped > 0 ? "  " + I18n.tr("Skipped %1 large files for content").arg(root.skipped) : "")
+                    text: root.note !== "" ? root.note : root.drawn.pending ? I18n.tr("Searching...")
+                        : !root.drawn.hits.length ? "" : root.drawn.marked >= 0 ? I18n.tr("%1 found").arg(root.drawn.hits.length + (root.drawn.truncated ? "+" : ""))
+                        : (root.drawn.hits.length === 1 ? I18n.tr("1 found. Enter opens it.") : I18n.tr("%1 found. Enter opens the first.").arg(root.drawn.hits.length + (root.drawn.truncated ? "+" : "")))
+                            + (root.drawn.skipped > 0 ? "  " + I18n.tr("Skipped %1 large files for content").arg(root.drawn.skipped) : "")
                     typeRole: "detail"
                     font.pixelSize: 12
                     inkRole: root.note !== "" ? "jasper" : "fg3"
@@ -394,7 +405,7 @@ Item {
                     anchors.rightMargin: every.visible ? every.width + 6 : 0
                     Behavior on anchors.rightMargin { NumberAnimation { duration: Tone.quick; easing.type: Easing.OutCubic } }
                     visible: root.said
-                    kept: root.keptNow
+                    kept: root.drawn.keptNow
                     onClicked: root.keepWanted()
                     Keys.onBacktabPressed: root.released()
                 }
@@ -402,7 +413,7 @@ Item {
                     id: every
                     objectName: "showAll"
                     anchors.right: parent.right
-                    visible: root.found
+                    visible: root.drawn.found
                     text: I18n.tr("Show all")
                     focusPolicy: Qt.NoFocus
                     onClicked: root.allWanted()
