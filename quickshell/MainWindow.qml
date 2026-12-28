@@ -157,6 +157,9 @@ DesignScope {
     property var _tabListingPending: ({})
     // the listing asked again because a search went: the folder was there all along
     property int _quiet: 0
+    // the folder is read again once the find bar has closed: the listing of a big
+    // one, and the walk through it, held up frames in the middle of the closing
+    Timer { id: reread; interval: 500; onTriggered: window._quiet = window.refreshListing() }
     property bool _switchingTab: false
     // Recursive search state belongs to the active tab too. The folder
     // listing stays in `files`; search results replace what is shown.
@@ -533,7 +536,7 @@ DesignScope {
                 window.searchContentSkipped = 0;
                 window.searchPending = false;
                 window._syncActiveTab();
-                window._quiet = window.refreshListing();
+                reread.restart();
             }
             return;
         }
@@ -1098,7 +1101,7 @@ DesignScope {
         if (findBar.searchField.activeFocus) fileListPane.forceActiveFocus();
         if (!asked) window.clearSelection();
         window._syncActiveTab();
-        window._quiet = window.refreshListing();
+        reread.restart();
     }
 
     function _resetSearchState() {

@@ -65,6 +65,10 @@ ShellRoot {
             function onShowsResultsChanged() { if (probe.closing && main.showsResults) probe.flashed++; }
             function onFilesChanged() { if (probe.closing) probe.relisted++; }
         }
+        Connections {
+            target: Backend
+            function onListing() { if (probe.closing) probe.reads++; }
+        }
 
         TestCase {
             id: probe
@@ -85,6 +89,13 @@ ShellRoot {
             property bool closing: false
             property int flashed: 0
             property int relisted: 0
+            property int reads: 0
+            // the folder is not asked for in the step that closes: its answer would
+            // be walked file by file while the bar is still moving
+            function quiet() {
+                const asked = Object.values(Backend._pending).filter(one => one.kind === "listDir").length;
+                check(asked === 0, "the closing starts no reading of the folder (" + asked + ")");
+            }
 
             // a plain note instead of TestCase.verify: a failed verify ends the run
             // here without a word, which is the last thing a check should do
@@ -242,13 +253,14 @@ ShellRoot {
                     own.open = true;
                     check(rows() === "", "a sheet opened on an empty line has no rows (" + rows() + ")");
                     own.destroy();
-                } else if (way === "cross") { mouseClick(findChild(main, "searchCloseButton")); held(hadRows); }
-                else if (way === "beside") { mouseClick(outside, 300, 180); held(hadRows); }
+                } else if (way === "cross") { mouseClick(findChild(main, "searchCloseButton")); quiet(); held(hadRows); }
+                else if (way === "beside") { mouseClick(outside, 300, 180); quiet(); held(hadRows); }
                 else {
                     // out of the field, where Escape belongs; the listed shapes gave it
                     // to the folder, and a Shortcut here cannot be fed by synthetic keys
                     if (!field.activeFocus) main.clearSearch();
                     else keyClick(Qt.Key_Escape);
+                    quiet();
                     // words are emptied first, which is a step and not a close
                     wait(150);
                     if (shape === "asked" && main.searchBarOpen) {
@@ -259,6 +271,7 @@ ShellRoot {
                         console.log("TWICE at " + Math.round(Date.now() - closed) + " ms");
                         const back = main.searchResults.length;
                         keyClick(Qt.Key_Escape);
+                        quiet();
                         held(back);
                     } else {
                         held(main.searchResults.length);
@@ -269,6 +282,7 @@ ShellRoot {
                 recorder.stop();
                 frames.counting = false;
                 if (closing) {
+                    check(reads > 0, "the folder is still read again afterwards");
                     check(flashed === 0, "the folder keeps its place on the way out (" + flashed + " times the results took it)");
                     check(relisted === 0, "a folder that did not change is not laid out anew (" + relisted + " times)");
                     closing = false;
