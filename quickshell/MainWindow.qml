@@ -2301,8 +2301,9 @@ DesignScope {
             box: [Math.round(at.x), Math.round(at.y), Math.round(askButton.width), Math.round(askButton.height)]
         };
     }
-    function ask() {
-        Backend.operation("jobAsk", Object.assign({ text: "" }, window.askContext()), (ok, code, message, result) => {
+    // question stands in the bubble's field; the person sends it
+    function ask(question) {
+        Backend.operation("jobAsk", Object.assign({ text: question || "" }, window.askContext()), (ok, code, message, result) => {
             if (!ok) window.setNotice(message, true);
             else if (result && result.said) window.setNotice(result.said, true);
         });
@@ -5160,6 +5161,7 @@ DesignScope {
             }
             onTuned: findBar.toggleFilterPopup()
             onAllWanted: window.showAll()
+            onAskWanted: window.ask(window.searchText.trim())
             kept: window.asking ? window.keptShown : []
             offers: window.asking ? window.keptOffers : []
             marked: window.keptMeant
@@ -5238,7 +5240,8 @@ DesignScope {
                     window.commitSearch();
                 }
                 if (window.searchPending && !window.searchResults.length) window._openFirst = true;
-                else if (window.searchActive) window.openHit(window.searchResults[0]);
+                else if (window.searchActive && window.searchResults.length) window.openHit(window.searchResults[0]);
+                else if (window.searchActive && window.searchText.trim() !== "") window.ask(window.searchText.trim());
             }
             onCloseRequested: window.clearSearch()
             onFiltersEdited: filters => {

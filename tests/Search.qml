@@ -589,6 +589,23 @@ ShellRoot {
                 main.clearSearch();
                 tryVerify(() => !main.searchActive);
 
+                // 11k. When nothing has the name, the sheet offers to ask with the words, and so
+                //      does Enter. A search that found something never asks.
+                main.asking = true;
+                main.runSearch("report", main.emptySearchFilters(), false);
+                waitSearch(2);
+                const askOffer = findChild(main, "searchAsk");
+                verify(!askOffer.visible);
+                searchField.text = "what fills this disk";
+                waitSearch(0);
+                tryVerify(() => askOffer.visible);
+                searchBar.firstWanted();
+                wait(400);
+                mouseClick(askOffer);
+                wait(400);
+                main.clearSearch();
+                tryVerify(() => !main.searchActive);
+
                 // 12. Search is unavailable in Trash and says so.
                 main.navigate("trash:");
                 tryVerify(() => main.atTrash);

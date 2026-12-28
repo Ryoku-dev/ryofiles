@@ -59,6 +59,7 @@ Item {
     signal keptEdit(int id)
     signal keptForget(int id)
     signal offered(string key)
+    signal askWanted()
     // the keys go back into the field
     signal released()
 
@@ -232,6 +233,16 @@ Item {
                 typeRole: "detail"
                 font.pixelSize: 14
                 inkRole: "fg2"
+            }
+            Plaque {
+                objectName: "searchAsk"
+                visible: root.said && !root.drawn.goes && root.drawn.active && !root.drawn.pending && !root.drawn.hits.length && root.line.trim() !== ""
+                small: true
+                glyph: "chat_bubble"
+                text: I18n.tr("Ask")
+                opacity: root.came(1)
+                focusPolicy: Qt.NoFocus
+                onClicked: root.askWanted()
             }
             Flow {
                 // enough of the reader's own takes the place of the examples

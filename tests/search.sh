@@ -32,11 +32,17 @@ cp -R quickshell "$scratch/"
 { grep '^//@ pragma' quickshell/shell.qml; cat tests/Search.qml; } > "$scratch/quickshell/shell.qml"
 cp tests/Case.qml "$scratch/quickshell/"
 (cd backend && go build -ldflags "${RYOFILES_LDFLAGS:-}" -o "$scratch/backend/ryofiles-backend" .)
+# what the bubble is opened with
+mkdir "$scratch/bin"
+printf '#!/bin/sh\necho "$*" >> "%s/asked"; cat >> "%s/asked"; echo >> "%s/asked"\n' "$scratch" "$scratch" "$scratch" > "$scratch/bin/oni-helper"
+chmod +x "$scratch/bin/oni-helper"
 
-env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
+env -i PATH="$scratch/bin:$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
     XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" \
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software RYOFILES_AUTOUPDATE=0 \
     LITHIC_DESIGN="${LITHIC_DESIGN:-lithic}" LITHIC_MODE="${LITHIC_MODE:-dark}" \
     timeout 60 "${RYOKU_QS:-qs}" -p "$scratch/quickshell" 2>&1 | tee "$scratch/log"
 
 grep -q 'Search passed' "$scratch/log"
+[ "$(grep -c '^ask files$' "$scratch/asked")" = 2 ]
+[ "$(grep -c '"question":"what fills this disk"' "$scratch/asked")" = 2 ]
