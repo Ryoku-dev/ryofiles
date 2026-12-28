@@ -42,9 +42,11 @@ if [ -n "${SLOW_SHOTS:-}" ]; then
     mkdir -p "$SLOW_SHOTS"
 fi
 for shape in ${SHAPES:-plain asked listed filters}; do
-    for way in ${WAYS:-escape cross beside}; do
+    for way in ${WAYS:-escape cross beside again}; do
         # a click beside the bar leaves a listed search open: nothing to measure
         case "$shape:$way" in listed:beside|filters:beside) continue;; esac
+        # opening again before the sheet is down is about the rows the sheet holds
+        case "$shape:$way" in asked:again) ;; *:again) continue;; esac
         echo "-- $files $shape $way"
         log="$scratch/run.log"
         rc=0

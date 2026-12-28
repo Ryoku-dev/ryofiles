@@ -29,6 +29,11 @@ ShellRoot {
             anchors.fill: parent
         }
 
+        Component {
+            id: lone
+            Answer {}
+        }
+
         FrameAnimation {
             id: frames
             property bool counting: false
@@ -182,7 +187,45 @@ ShellRoot {
                 closed = Date.now();
                 frames.counting = true;
                 recorder.start();
-                if (way === "cross") { mouseClick(findChild(main, "searchCloseButton")); held(hadRows); }
+                if (way === "again") {
+                    // closed and opened again before the sheet is down: it must not
+                    // still hold the answers of the line that is gone
+                    mouseClick(findChild(main, "searchCloseButton"));
+                    wait(30);
+                    check(sheet.visible, "the bar is opened again while it closes");
+                    main.openSearchBar(false);
+                    tryVerify(() => field.activeFocus, 5000);
+                    check(sheet.said || sheet.shown.length === 0,
+                        "a bar opened on an empty line has no rows (" + sheet.shown.length + ")");
+                    words("file-0001");
+                    tryVerify(() => !main.searchPending && main.searchResults.length === 1, 10000);
+                    wait(100);
+                    check(sheet.shown.length === 1 && sheet.shown[0].path === main.searchResults[0].path,
+                        "the rows are those of the new words (" + sheet.shown.length + ")");
+                    // the sheet on its own: what it was told while it closed must be
+                    // what it shows when it opens, whichever of the two is told first
+                    const own = lone.createObject(window.contentItem, { bar: Qt.rect(0, 0, 340, 34), floor: 500, middle: 400 });
+                    const row = name => ({ name: name, path: "/nowhere/" + name, kind: "file", parent: "/nowhere" });
+                    const rows = () => own.shown.map(entry => entry.name).join(",");
+                    own.line = "old";
+                    own.open = true;
+                    own.hits = [row("old")];
+                    wait(100);
+                    own.open = false;
+                    own.hits = [row("new")];
+                    own.line = "new";
+                    wait(20);
+                    check(own.visible && rows() === "old", "a closing sheet keeps what it had (" + rows() + ")");
+                    own.open = true;
+                    check(rows() === "new", "a sheet opened while it closes shows the new rows (" + rows() + ")");
+                    own.open = false;
+                    own.hits = [];
+                    own.line = "";
+                    wait(20);
+                    own.open = true;
+                    check(rows() === "", "a sheet opened on an empty line has no rows (" + rows() + ")");
+                    own.destroy();
+                } else if (way === "cross") { mouseClick(findChild(main, "searchCloseButton")); held(hadRows); }
                 else if (way === "beside") { mouseClick(outside, 300, 180); held(hadRows); }
                 else {
                     // out of the field, where Escape belongs; the listed shapes gave it
@@ -208,7 +251,7 @@ ShellRoot {
                 wait(1500);
                 recorder.stop();
                 frames.counting = false;
-                if (main.searchBarOpen) console.log("WAY " + way + " left the bar open");
+                if (main.searchBarOpen && way !== "again") console.log("WAY " + way + " left the bar open");
                 done();
             }
 

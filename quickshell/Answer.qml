@@ -122,7 +122,15 @@ Item {
     }
     function rise(delay) { Clock.run(root._run, [1, 11], v => { if (root.open) root.settled = v; }, null, delay); }
     function came(i) { return Math.max(0, Math.min(1, root.settled * (1 + 0.1 * i) - 0.1 * i)); }
-    onOpenChanged: { if (open) { settled = 0; rise(0.07); } _travel(); }
+    onOpenChanged: {
+        if (open) {
+            // what changed while the sheet was on its way out was not taken then
+            shown = said ? hits.slice(0, most) : [];
+            settled = 0;
+            rise(0.07);
+        }
+        _travel();
+    }
     onShownChanged: if (open && shown.length) rise(0)
     onWideChanged: if (open) Qt.callLater(_travel)
     onMiddleChanged: if (open) Qt.callLater(_travel)
