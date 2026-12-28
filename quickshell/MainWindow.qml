@@ -3349,7 +3349,7 @@ DesignScope {
             parent: window
             anchorItem: barButton
             text: barButton.accessibleName
-            visible: barButton.hovered && window.windowActive && !barButton._pressed && !viewMenu.visible
+            visible: barButton.hovered && window.windowActive && !barButton._pressed && !viewMenu.visible && !barButton.text
         }
     }
 
@@ -4720,6 +4720,10 @@ DesignScope {
                 id: askButton
                 objectName: "askButton"
                 glyph: "chat_bubble"
+                // the word stands there while there is room, as the names of the views do
+                part: tools.short ? "iconButton" : "button"
+                text: tools.short ? "" : I18n.tr("Ask")
+                width: tools.short ? 32 : implicitWidth
                 accessibleName: I18n.tr("Ask")
                 focusPolicy: Qt.TabFocus
                 onClicked: window.ask()

@@ -23,6 +23,7 @@
 - **The name of a folder is free in a very narrow window.** The three view buttons, which lay over it, are in the menu beside it.
 - **A move that could not keep tags and notes says so.** Some drives cannot hold them, and they were lost without a word. The message stands beside what was moved until you do the next thing.
 - **When nothing has the name you typed, the find bar offers to ask.** Press Ask or Enter, and the question opens with your words in it. It is sent only when you send it.
+- **When nothing has the name you typed, the find bar offers to ask.** Press Ask or Enter, and the question opens with your words in it. It is sent only when you send it. In a wide window the button beside the views says Ask.
 - **A folder with many files is listed sooner.** The list is the same as before.
 - **A copy keeps the tags and notes other programs put on your files.** A copied link keeps its date too. A drive that cannot hold them still gets the copy.
 - **Finding words inside files is much faster.** Every text was read whole and turned into small letters before the words were looked for, and one reader went through a folder alone. Now a file is read only as far as it must be, and many readers share a folder. 30,000 texts that were read before took one second and now take 26 ms.

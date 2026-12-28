@@ -71,6 +71,16 @@ ShellRoot {
                 wait(600);
                 const start = here();
 
+                // 0. It carries its word in a wide window, and only its sign in a narrow one.
+                const button = findChild(main, "askButton"), room = main.Window.window.width;
+                main.Window.window.width = 1100;
+                tryVerify(() => button.text !== "" && button.width > 32);
+                main.Window.window.width = 560;
+                tryCompare(button, "text", "");
+                compare(button.width, 32);
+                main.Window.window.width = room;
+                wait(600);
+
                 // 1. The button tells where the reader is, and the plan that
                 // comes of it is drawn: new names over the old ones.
                 mouseClick(findChild(main, "askButton"));

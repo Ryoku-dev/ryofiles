@@ -68,6 +68,8 @@ ShellRoot {
 
             function run_first() {
                 bare();
+                // the button takes its word when Home gives way to the folder
+                settled(false);
                 const stage = findChild(main, "stage"), ask = findChild(main, "askButton");
                 const before = { sheet: stage.place.x, width: stage.place.width, ask: ask.mapToItem(null, 0, 0).x };
 
