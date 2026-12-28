@@ -282,7 +282,7 @@ ShellRoot {
                 recorder.stop();
                 frames.counting = false;
                 if (closing) {
-                    check(reads > 0, "the folder is still read again afterwards");
+                    check(reads === 0, "a watched folder that did not change is not read again (" + reads + ")");
                     check(flashed === 0, "the folder keeps its place on the way out (" + flashed + " times the results took it)");
                     check(relisted === 0, "a folder that did not change is not laid out anew (" + relisted + " times)");
                     closing = false;

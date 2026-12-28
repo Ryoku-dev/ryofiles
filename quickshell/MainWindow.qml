@@ -157,8 +157,11 @@ DesignScope {
     property var _tabListingPending: ({})
     // the listing asked again because a search went: the folder was there all along
     property int _quiet: 0
-    // the folder is read again once the find bar has closed: the listing of a big
-    // one, and the walk through it, held up frames in the middle of the closing
+    // the search was run again in place of the listing under it
+    property bool _behind: false
+    // The folder is read again after the find bar has closed only when its listing
+    // may be old, and late: the walk through a big one holds up frames.
+    function _readIfBehind() { if (window._behind || window.watchedPath !== window.currentPath) reread.restart(); }
     Timer { id: reread; interval: 500; onTriggered: window._quiet = window.refreshListing() }
     property bool _switchingTab: false
     // Recursive search state belongs to the active tab too. The folder
@@ -536,7 +539,7 @@ DesignScope {
                 window.searchContentSkipped = 0;
                 window.searchPending = false;
                 window._syncActiveTab();
-                reread.restart();
+                window._readIfBehind();
             }
             return;
         }
@@ -1101,7 +1104,7 @@ DesignScope {
         if (findBar.searchField.activeFocus) fileListPane.forceActiveFocus();
         if (!asked) window.clearSelection();
         window._syncActiveTab();
-        reread.restart();
+        window._readIfBehind();
     }
 
     function _resetSearchState() {
@@ -1127,6 +1130,7 @@ DesignScope {
     function refreshCurrentView(keepSelection = false) {
         repository.refresh();
         if (window.searchActive) {
+            window._behind = true;
             window.runSearch(window.searchText, window.searchFilters, keepSelection || window.searchPlace !== null);
             return -1;
         }
@@ -1179,6 +1183,7 @@ DesignScope {
     function _requestListing(path, tabId) {
         // any read makes the one owed to the closed find bar needless
         reread.stop();
+        window._behind = false;
         const target = path || window.currentPath;
         const owner = tabId || window.activeTabId;
         const id = target === Protocol.trashLocation ? Backend.listTrash()
@@ -3854,8 +3859,10 @@ DesignScope {
         Backend.changed(null);
         window.previewRefresh++;
         besidePane.load();
-        if (window.searchActive) window.runSearch(window.searchText, window.searchFilters, true);
-        else window.refreshListing();
+        if (window.searchActive) {
+            window._behind = true;
+            window.runSearch(window.searchText, window.searchFilters, true);
+        } else window.refreshListing();
     }
 
     // Device state is polled while the window is active and refreshed on

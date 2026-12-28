@@ -2,8 +2,9 @@
 # SPDX-FileCopyrightText: 2026 Ryofiles contributors
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Closing the find bar reads the folder again half a second later. A folder or a
-# tab pressed before that must open, and nothing else may be read behind it.
+# Closing the find bar reads nothing while the folder under it is watched and as
+# it was. What changed during the search is there afterwards, and the read owed
+# to an unwatched folder gives way to a folder or a tab pressed before it.
 set -Eeuo pipefail
 trap 'code=$?; echo "FAILED at $0:$LINENO, exit $code: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
@@ -62,6 +63,6 @@ env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 \
     XDG_RUNTIME_DIR="$scratch/runtime" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" \
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software RYOFILES_AUTOUPDATE=0 \
     LITHIC_DESIGN="${LITHIC_DESIGN:-lithic}" LITHIC_MODE="${LITHIC_MODE:-dark}" \
-    timeout 45 "${RYOKU_QS:-qs}" -p "$scratch/quickshell" 2>&1 | tee "$scratch/log"
+    timeout 90 "${RYOKU_QS:-qs}" -p "$scratch/quickshell" 2>&1 | tee "$scratch/log"
 
 grep -q 'Reread passed' "$scratch/log"

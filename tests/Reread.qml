@@ -43,8 +43,78 @@ ShellRoot {
                 main.clearSearch();
             }
 
+            function search() {
+                main.openSearchBar(false);
+                main.searchText = "one";
+                main.commitSearch();
+                tryCompare(main, "searchActive", true);
+                tryCompare(main, "searchPending", false);
+                wait(300);
+            }
+
+            // no watch: the folder may have changed, so the closed bar owes a read
+            function unwatched() {
+                tryVerify(() => main.watchedPath === main.currentPath);
+                wait(300);
+                main.watchedPath = "";
+                Backend.unwatchDir();
+            }
+
+            function names() {
+                return main.files.map(file => file.name).sort().join();
+            }
+
             function test_reread() {
                 const root = main.currentPath;
+                tryVerify(() => main.watchedPath === root);
+                wait(500);
+                reads();
+
+                search();
+                main.clearSearch();
+                wait(1500);
+                compare(reads(), "", "nothing changed in a watched folder: nothing is read");
+
+                search();
+                main.runOperation("createFile", { path: root, name: "made.txt" });
+                tryVerify(() => reads() === "" && main.files.length === 2);
+                wait(800);
+                main.clearSearch();
+                wait(1500);
+                compare(names(), "held,made.txt,one.txt", "a file made during the search is there");
+
+                // the watcher has spoken, its read not yet begun
+                search();
+                reads();
+                main.runOperation("createFile", { path: root, name: "late.txt" });
+                tryVerify(() => main.liveRefreshPending);
+                main.clearSearch();
+                wait(1500);
+                compare(names(), "held,late.txt,made.txt,one.txt", "a change told just before the close is there");
+
+                // rename, undo, delete and paste behind the search
+                search();
+                main.runOperation("rename", { path: root + "/made.txt", name: "renamed.txt" });
+                wait(800);
+                main.runOperation("rename", { path: root + "/late.txt", name: "gone.txt" });
+                wait(800);
+                main.undo();
+                wait(800);
+                main.runOperation("trash", { path: root + "/late.txt" });
+                wait(800);
+                main.runOperation("copy", { path: root + "/held/two.txt", target: root });
+                wait(800);
+                main.clearSearch();
+                wait(1500);
+                compare(names(), "held,one.txt,renamed.txt,two.txt", "what Ryofiles did during the search shows");
+
+                unwatched();
+                reads();
+                closeBar();
+                wait(1500);
+                compare(reads(), "Documents", "an unwatched folder is read once");
+
+                unwatched();
                 reads();
                 closeBar();
                 main.navigate(root + "/held");
@@ -55,17 +125,13 @@ ShellRoot {
                 const first = main.activeTabId;
                 main.newTab(root);
                 tryCompare(main, "currentPath", root);
-                wait(700);
+                unwatched();
                 reads();
                 closeBar();
                 main.selectTab(first);
                 wait(2500);
                 compare(main.currentPath, root + "/held");
                 compare(reads(), "held", "a tab switch reads its own folder once");
-
-                closeBar();
-                wait(1000);
-                compare(reads(), "held", "left alone, the folder is read again");
                 console.log("Reread passed");
                 Qt.quit();
             }
