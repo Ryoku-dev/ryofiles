@@ -66,7 +66,8 @@ func TestReplaceRefusesTheFolderHoldingTheSource(t *testing.T) {
 	}
 }
 
-// "a\xff" reaches QML as "a\uFFFD". Acting on that string would hit the other file.
+// "a\xff" becomes "a\uFFFD" in a program that cannot hold it. Acting on that
+// string would hit the other file.
 func TestUnreadableNamesAreRefused(t *testing.T) {
 	dir := t.TempDir()
 	writeTestFile(t, filepath.Join(dir, "a\xff"), "bytes")

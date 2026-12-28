@@ -6,7 +6,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -322,7 +321,7 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 		output.Unlock()
 	}
 	watcher := newDirWatcher(func(ev dirEvent) {
-		raw, err := json.Marshal(ev)
+		raw, err := toWindow(ev)
 		if err != nil {
 			return
 		}
@@ -341,7 +340,7 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 	defer gitWatcher.close()
 	// plans asked from this window, kept by other processes
 	plans := watchJobs(windowToken, windowBefore != "", func(ev jobEvent) {
-		if raw, err := json.Marshal(ev); err == nil {
+		if raw, err := toWindow(ev); err == nil {
 			writeLine(raw)
 		}
 	})
@@ -354,7 +353,7 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 		switch req.Cmd {
 		case "copy", "move", "extract", "compress", "copies", "jobUndo", "jobAgain":
 			ctx = withProgress(ctx, func(done, total int64) {
-				if raw, err := json.Marshal(progressEvent{Event: "progress", Request: req.ID, Done: done, Total: total}); err == nil {
+				if raw, err := toWindow(progressEvent{Event: "progress", Request: req.ID, Done: done, Total: total}); err == nil {
 					writeLine(raw)
 				}
 			})
@@ -362,7 +361,7 @@ func serve(in io.Reader, out io.Writer, handle func(context.Context, Request) (a
 		case "search":
 			// what the walk has matched so far, while it still runs
 			ctx = withFound(ctx, func(part SearchResult) {
-				if raw, err := json.Marshal(foundEvent{Event: "found", Request: req.ID, Result: part}); err == nil {
+				if raw, err := toWindow(foundEvent{Event: "found", Request: req.ID, Result: part}); err == nil {
 					writeLine(raw)
 				}
 			})

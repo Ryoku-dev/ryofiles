@@ -109,6 +109,7 @@ func parseRequest(line string) (Request, *APIError) {
 	if err := json.Unmarshal([]byte(line), &req); err != nil {
 		return req, apiError(errBadJSON, msgInvalidRequest)
 	}
+	req.fromWindow()
 	if req.Cmd == tooLongCommand {
 		return req, apiError(errRequestLarge, msgTooLarge)
 	}
@@ -119,7 +120,7 @@ func parseRequest(line string) (Request, *APIError) {
 }
 
 func encodeResponse(resp Response) ([]byte, error) {
-	return json.Marshal(resp)
+	return toWindow(resp)
 }
 
 func okResponse(id int, result any) ([]byte, error) {
@@ -137,7 +138,7 @@ func okResponse(id int, result any) ([]byte, error) {
 	// Marshal would read a listing a second time to check it
 	if list, ok := payload.(ListResult); ok {
 		raw = list.appendJSON(nil)
-	} else if raw, err = json.Marshal(payload); err != nil {
+	} else if raw, err = toWindow(payload); err != nil {
 		return nil, fmt.Errorf("marshal result: %w", err)
 	}
 	return appendResponse(make([]byte, 0, len(raw)+128), Response{
@@ -154,7 +155,7 @@ func okResponse(id int, result any) ([]byte, error) {
 func appendResponse(line []byte, r Response) []byte {
 	text := func(name, value string) {
 		if value != "" {
-			quoted, _ := json.Marshal(value)
+			quoted, _ := toWindow(value)
 			line = append(append(line, name...), quoted...)
 		}
 	}

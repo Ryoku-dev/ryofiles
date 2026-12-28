@@ -119,7 +119,7 @@ func listError(err error) *APIError {
 	return apiError(errReadFailed, msgCouldNotOpenFolder)
 }
 
-// MarshalJSON writes byte for byte what the encoder would for these fields
+// MarshalJSON writes byte for byte what toWindow would for these fields
 func (l ListResult) MarshalJSON() ([]byte, error) { return l.appendJSON(nil), nil }
 
 func (l ListResult) appendJSON(b []byte) []byte {
@@ -181,7 +181,7 @@ func (l ListResult) appendJSON(b []byte) []byte {
 func appendQuoted(b []byte, s string) []byte {
 	for i := range len(s) {
 		if c := s[i]; c < ' ' || c >= 0x7f || c == '"' || c == '\\' || c == '<' || c == '>' || c == '&' {
-			quoted, _ := json.Marshal(s)
+			quoted, _ := json.Marshal(forWindow(s))
 			return append(b, quoted...)
 		}
 	}

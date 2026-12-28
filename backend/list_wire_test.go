@@ -46,7 +46,7 @@ func TestHandMadeEnvelopeIsTheEncoders(t *testing.T) {
 
 func sameAsEncoder(t *testing.T, r Response) {
 	t.Helper()
-	want, err := json.Marshal(r)
+	want, err := toWindow(r)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,11 +57,11 @@ func sameAsEncoder(t *testing.T, r Response) {
 
 func TestReplyLinesAreTheEncoders(t *testing.T) {
 	old := func(id int, result any, source string, crossDevice, notesLost bool) string {
-		raw, err := json.Marshal(result)
+		raw, err := toWindow(result)
 		if err != nil {
 			t.Fatal(err)
 		}
-		line, err := json.Marshal(Response{ID: id, OK: true, Source: source, CrossDevice: crossDevice, NotesLost: notesLost, Result: raw})
+		line, err := toWindow(Response{ID: id, OK: true, Source: source, CrossDevice: crossDevice, NotesLost: notesLost, Result: raw})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -85,7 +85,7 @@ func TestReplyLinesAreTheEncoders(t *testing.T) {
 		}
 	}
 	line, _ := replyLine(4, nil, apiError(errBadPath, odd))
-	want, _ := json.Marshal(Response{ID: 4, Code: errBadPath, Error: odd})
+	want, _ := toWindow(Response{ID: 4, Code: errBadPath, Error: odd})
 	if string(line) != string(want) {
 		t.Errorf("error: %s, want %s", line, want)
 	}
@@ -118,7 +118,7 @@ func readDirList(t *testing.T, dir string, dates bool) encodersList {
 
 func wantSameLine(t *testing.T, dir string, dates bool) {
 	t.Helper()
-	raw, err := json.Marshal(readDirList(t, dir, dates))
+	raw, err := toWindow(readDirList(t, dir, dates))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +215,7 @@ func TestListResultFieldsAreAllWritten(t *testing.T) {
 		lists = append(lists, ListResult{Path: "/a", Entries: []Entry{one, one}})
 	}
 	for _, list := range lists {
-		want, err := json.Marshal(encodersList(list))
+		want, err := toWindow(encodersList(list))
 		if got := list.appendJSON(nil); err != nil || !bytes.Equal(got, want) {
 			t.Errorf("by hand  %s\nencoder  %s %v", got, want, err)
 		}
