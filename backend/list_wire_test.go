@@ -222,6 +222,41 @@ func TestListResultFieldsAreAllWritten(t *testing.T) {
 	}
 }
 
+// every entry gets its own date, whoever reads it
+func TestEveryEntryGetsItsOwnDate(t *testing.T) {
+	dir := t.TempDir()
+	for i := range 2000 {
+		path := filepath.Join(dir, fmt.Sprintf("%04d", i))
+		makeTree(t, dir, fmt.Sprintf("%04d", i))
+		if err := os.Chtimes(path, time.Unix(int64(i+1), 0), time.Unix(int64(i+1), 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, apiErr := listDir(dir, true)
+	if apiErr != nil || len(result.Entries) != 2000 {
+		t.Fatal(len(result.Entries), apiErr)
+	}
+	for i, entry := range result.Entries {
+		if entry.Modified != int64(i+1) {
+			t.Fatalf("%s is dated %d", entry.Name, entry.Modified)
+		}
+	}
+}
+
+func TestDatesAreReadByOneOnASlowDiskAndInASmallFolder(t *testing.T) {
+	dir := t.TempDir()
+	old := disks
+	t.Cleanup(func() { disks = old })
+	disks = &spindles{read: true, at: time.Now()}
+	if one, many := dateWorkers(dir, 512), dateWorkers(dir, 513); one != 1 || many != 8 {
+		t.Fatalf("512 entries: %d workers, 513: %d", one, many)
+	}
+	oneHead(t, dir)
+	if n := dateWorkers(dir, 5000); n != 1 {
+		t.Fatalf("a slow disk got %d workers", n)
+	}
+}
+
 type writes [][]byte
 
 func (w *writes) Write(p []byte) (int, error) {

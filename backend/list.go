@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -62,12 +64,52 @@ func listDir(path string, dates bool) (ListResult, *APIError) {
 		if row.Kind == KindLink {
 			row.LinkKind = targetKindOf(row.Path)
 		}
-		if dates && unix.Fstatat(fd, one.name, &st, unix.AT_SYMLINK_NOFOLLOW) == nil {
-			row.Modified = st.Mtim.Sec
-		}
 		result.Entries = append(result.Entries, row)
 	}
+	if dates {
+		dateEntries(fd, result.Entries, dateWorkers(clean, len(result.Entries)))
+	}
 	return result, nil
+}
+
+// entries a date worker takes at a time, a folder of two runs or less is read by one
+const dateRun = 256
+
+func dateWorkers(path string, entries int) int {
+	if entries <= 2*dateRun {
+		return 1
+	}
+	for _, disk := range disks.oneReader(path) {
+		if disk != "" {
+			return 1
+		}
+	}
+	return 8
+}
+
+// one that cannot be read keeps no date
+func dateEntries(fd int, entries []Entry, workers int) {
+	var taken atomic.Int64
+	work := func() {
+		for {
+			end := int(taken.Add(dateRun))
+			if end-dateRun >= len(entries) {
+				return
+			}
+			for i := end - dateRun; i < min(end, len(entries)); i++ {
+				var st unix.Stat_t
+				if unix.Fstatat(fd, entries[i].Name, &st, unix.AT_SYMLINK_NOFOLLOW) == nil {
+					entries[i].Modified = st.Mtim.Sec
+				}
+			}
+		}
+	}
+	var others sync.WaitGroup
+	for range workers - 1 {
+		others.Go(work)
+	}
+	work()
+	others.Wait()
 }
 
 func listError(err error) *APIError {
