@@ -164,6 +164,28 @@ ShellRoot {
                 desktop.setText('{"desktop":{"appearance":{"titleBars":false}}}');
                 tryVerify(() => x.visible && main.cornerWidth > 0);
 
+
+                step("how many were found is told whole in a small window");
+                main.navigate(main.homePath + "/Documents");
+                tryVerify(() => !main.overview);
+                for (const width of [620, 480, 1280]) {
+                    main.Window.window.width = width;
+                    tryCompare(main, "width", width);
+                    main.openSearchBar();
+                    const line = part("searchField");
+                    line.forceActiveFocus();
+                    line.text = "broken";
+                    const tells = () => [part("foundInRow"), part("foundAbove")].filter(label => label && label.visible);
+                    tryVerify(() => tells().length === 1 && tells()[0].text === "1 found. Enter opens it.", 5000, width + ": " + tells().map(label => label.text));
+                    wait(500);
+                    verify(!tells()[0].truncated, width + ": it is cut");
+                    if (width === 620) grabImage(main).save("/tmp/found.png");
+                    keyClick(Qt.Key_Escape);
+                    wait(300);
+                    keyClick(Qt.Key_Escape);
+                    wait(300);
+                }
+
                 console.log("Seen passed");
                 Qt.quit();
             }

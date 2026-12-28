@@ -387,10 +387,28 @@ Item {
                     }
                 }
             }
+            Label {
+                objectName: "foundAbove"
+                text: scopeRow.told
+                inkRole: root.note !== "" ? "jasper" : "fg3"
+                typeRole: "detail"
+                font.pixelSize: 12
+                elide: Text.ElideRight
+                width: words.inner
+                visible: root.said && scopeRow.tight && !root.drawn.goes
+            }
             Item {
+                id: scopeRow
                 width: words.inner
                 height: 32
                 visible: !root.drawn.goes
+                // the words of what was found, on a line of their own where the row would cut them
+                readonly property real room: width - filterButton.x - filterButton.width - 20 - (keep.visible ? width - keep.x : every.visible ? every.width : 0)
+                readonly property string told: root.note !== "" ? root.note : root.drawn.pending ? I18n.tr("Searching...")
+                    : !root.drawn.hits.length ? "" : root.drawn.marked >= 0 ? I18n.tr("%1 found").arg(root.drawn.hits.length + (root.drawn.truncated ? "+" : ""))
+                    : (root.drawn.hits.length === 1 ? I18n.tr("1 found. Enter opens it.") : I18n.tr("%1 found. Enter opens the first.").arg(root.drawn.hits.length + (root.drawn.truncated ? "+" : "")))
+                        + (root.drawn.skipped > 0 ? "  " + I18n.tr("Skipped %1 large files for content").arg(root.drawn.skipped) : "")
+                readonly property bool tight: room < 210
                 Segmented {
                     id: scopes
                     objectName: "searchScope"
@@ -417,20 +435,18 @@ Item {
                     onClicked: root.tuned()
                 }
                 Label {
+                    objectName: "foundInRow"
+                    text: scopeRow.told
+                    inkRole: root.note !== "" ? "jasper" : "fg3"
+                    typeRole: "detail"
+                    font.pixelSize: 12
+                    elide: Text.ElideRight
                     anchors.left: filterButton.right
                     anchors.leftMargin: 12
                     anchors.right: keep.visible ? keep.left : every.left
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: root.said
-                    text: root.note !== "" ? root.note : root.drawn.pending ? I18n.tr("Searching...")
-                        : !root.drawn.hits.length ? "" : root.drawn.marked >= 0 ? I18n.tr("%1 found").arg(root.drawn.hits.length + (root.drawn.truncated ? "+" : ""))
-                        : (root.drawn.hits.length === 1 ? I18n.tr("1 found. Enter opens it.") : I18n.tr("%1 found. Enter opens the first.").arg(root.drawn.hits.length + (root.drawn.truncated ? "+" : "")))
-                            + (root.drawn.skipped > 0 ? "  " + I18n.tr("Skipped %1 large files for content").arg(root.drawn.skipped) : "")
-                    typeRole: "detail"
-                    font.pixelSize: 12
-                    inkRole: root.note !== "" ? "jasper" : "fg3"
-                    elide: Text.ElideRight
+                    visible: root.said && !scopeRow.tight
                 }
                 KeepButton {
                     id: keep
