@@ -37,3 +37,23 @@ func TestFolderBehindAShortcutTakesFiles(t *testing.T) {
 		t.Errorf("copied into itself: %v", apiErr)
 	}
 }
+
+// The name may be swapped after it was followed, so only where it led counts.
+func TestASwappedShortcutStillLeadsIntoHidden(t *testing.T) {
+	home := t.TempDir()
+	makeTree(t, home, ".config/", "plain/", "plain/sub/")
+	must(t, os.Symlink(home, filepath.Join(home, "up")))
+	for _, one := range []struct {
+		asked, real string
+		want        bool
+	}{
+		{"plain", ".config", true}, // it was a shortcut when it was followed
+		{"plain", "plain", false},
+		{"up/plain/sub", "plain/sub", false},
+		{"up/.config", ".config", false},
+	} {
+		if got := leadsIntoHidden(filepath.Join(home, one.asked), filepath.Join(home, one.real)); got != one.want {
+			t.Errorf("%s to %s: %v", one.asked, one.real, got)
+		}
+	}
+}
