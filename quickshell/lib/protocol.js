@@ -44,6 +44,11 @@ function parseLine(line) {
             return whole(value.request) && whole(value.done) && whole(value.total) && value.total > 0
                 ? { id: 0, ok: true, event: "progress", request: value.request, part: Math.min(1, value.done / value.total), done: Math.min(value.done, value.total), total: value.total } : null;
         }
+        if (value.event === "found") {
+            const asked = Number.isSafeInteger(value.request) && value.request > 0;
+            const result = asked ? validateSearchResult(value.result) : null;
+            return result ? { id: 0, ok: true, event: "found", request: value.request, result: result } : null;
+        }
         if (value.ok !== false || value.code !== codes.requestTooLarge) return null;
     }
     if (value.ok !== true

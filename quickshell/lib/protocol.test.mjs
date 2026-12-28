@@ -236,6 +236,21 @@ check("a progress line carries its bytes", () => {
     assert.equal(parseLine('{"id":0,"event":"progress","request":4,"done":1,"total":0}'), null);
 });
 
+check("a found line carries the list so far", () => {
+    const found = parseLine('{"id":0,"event":"found","request":17,"result":{"path":"/home/x","entries":[{"name":"a.txt","path":"/home/x/a.txt","kind":"file"}],"truncated":true,"contentSkipped":2}}');
+    assert.deepEqual(found, { id: 0, ok: true, event: "found", request: 17,
+        result: { path: "/home/x", entries: [{ name: "a.txt", path: "/home/x/a.txt", kind: "file", linkKind: "", relative: "" }],
+            truncated: true, contentSkipped: 2 } });
+    for (const bad of ['{"id":0,"event":"found","request":0,"result":{"path":"/x","entries":[]}}',
+                      '{"id":0,"event":"found","result":{"path":"/x","entries":[]}}',
+                      '{"id":0,"event":"found","request":1.5,"result":{"path":"/x","entries":[]}}',
+                      '{"id":0,"event":"found","request":-3,"result":{"path":"/x","entries":[]}}',
+                      '{"id":0,"event":"found","request":17}',
+                      '{"id":0,"event":"found","request":17,"result":{"path":"/x","entries":[{"name":"a"}]}}',
+                      '{"id":0,"event":"found","request":17,"result":{"entries":[]}}'])
+        assert.equal(parseLine(bad), null);
+});
+
 check("validates thumbnail results", () => {
     const thumb = validateThumbnailResult({ path: "/home/clem/clip.mp4", file: "/home/clem/.cache/ryofiles/thumbnails/ab.png" });
     assert.equal(thumb.file.endsWith(".png"), true);

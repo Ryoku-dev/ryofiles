@@ -596,6 +596,7 @@ DesignScope {
         }
         const owner = window.activeTabId;
         const hadResults = window.searchActive && keepSelection;
+        const waiting = window.searchPending;
         window._cancelSearchForTab(owner);
         if (!window.asking) {
             if (!keepSelection) window.clearSelection();
@@ -609,7 +610,7 @@ DesignScope {
         window.searchActive = true;
         window.searchBarOpen = true;
         // what is shown stays while it is asked again: no flicker, no lost choice
-        window.searchPending = !(hadResults && window.searchResults.length > 0);
+        window.searchPending = waiting || !(hadResults && window.searchResults.length > 0);
         if (!hadResults) {
             window.searchResults = [];
             window.searchTruncated = false;
@@ -626,7 +627,9 @@ DesignScope {
                     return;
                 }
                 window._failSearch(owner, requestId, message, code);
-            });
+            },
+            // a part of the list must not stand in for the whole one it replaces
+            hadResults && window.searchResults.length ? undefined : result => window._showFound(owner, requestId, result));
         if (syncFailure !== "" || syncCode !== "") {
             window.searchPending = false;
             window.searchActive = false;
@@ -666,7 +669,7 @@ DesignScope {
         }
         window.asking = false;
         fileListPane.forceActiveFocus();
-        if (window.searchPending) window._pickFirst = true;
+        if (window.searchPending && !window.searchResults.length) window._pickFirst = true;
         else if (window.searchActive) window.moveCursor("home", false);
         else window.searchBarOpen = false;
     }
@@ -1056,7 +1059,33 @@ DesignScope {
         onFinished: report => window._recipeEnded(report)
     }
 
+    // What the backend has found so far stands on the screen while the search
+    // still runs. Only the active tab draws it, and searchPending stays: the
+    // answer comes after and is the last word, so the kept lists are not touched.
+    function _showFound(ownerId, id, result) {
+        if (window._tabSearchPending[ownerId] !== id || ownerId !== window.activeTabId) return;
+        if (window.handBusy) return void (window._whenFree = () => window._showFound(ownerId, id, result));
+        window.searchResults = Files.decorate(result.entries || []);
+        // chosen now: at the end of the search the reader may have chosen another
+        if (window._pickFirst && !window.asking && window.searchResults.length) {
+            window._pickFirst = false;
+            window.moveCursor("home", false);
+        }
+    }
+
+    // A frame that is drawn and files that are carried end when the list changes,
+    // so what a search brings waits for the hand. The newest is all it needs.
+    readonly property bool handBusy: selectionBox.tracking || fileDrag.active
+    property var _whenFree: null
+    onHandBusyChanged: {
+        if (window.handBusy || !window._whenFree) return;
+        Qt.callLater(window._whenFree);
+        window._whenFree = null;
+    }
+
     function _applySearch(ownerId, id, result) {
+        if (window.handBusy && ownerId === window.activeTabId && window._tabSearchPending[ownerId] === id)
+            return void (window._whenFree = () => window._applySearch(ownerId, id, result));
         delete window._searchOwners[id];
         if (window._tabSearchPending[ownerId] !== id) return;
         delete window._tabSearchPending[ownerId];
@@ -1124,6 +1153,7 @@ DesignScope {
         window.searchActive = false;
         window.asking = false;
         window.askedNames = [];
+        window._pickFirst = window._openFirst = false;
         window._stopSearchDebounce();
         window._cancelSearchForTab(window.activeTabId);
         window.searchResults = [];
@@ -1144,6 +1174,7 @@ DesignScope {
     function _resetSearchState() {
         window.asking = false;
         window.askedNames = [];
+        window._pickFirst = window._openFirst = false;
         window._stopSearchDebounce();
         window._cancelSearchForTab(window.activeTabId);
         window.searchActive = false;
@@ -3697,7 +3728,7 @@ DesignScope {
         repeat: false
         // New files under the hand would end a drag, so they wait for it.
         // What a recipe has half done is not shown, the folder is read when it is through.
-        onTriggered: selectionBox.tracking || fileDrag.active || dropMenu.visible || recipeRunner.running
+        onTriggered: window.handBusy || dropMenu.visible || recipeRunner.running
             || window.job && window.planView.state === "running" && Job.kindOf(window.planView) !== "make" ? restart() : window.applyLiveRefresh()
     }
 
@@ -5051,7 +5082,7 @@ DesignScope {
                 window.searchText = text;
                 if (!text) window.askedNames = [];
                 if (searchField.activeFocus && !window.atTrash) window.searchBarOpen = window.asking = true;
-                window._pickFirst = false;
+                window._pickFirst = window._openFirst = false;
                 if (String(text).trim() === "" && window.searchActive) {
                     // the words went, so their answers go in the same frame: no rows
                     // of a search nobody asked for are kept half a second longer
@@ -5071,7 +5102,7 @@ DesignScope {
                     searchDebounce.stop();
                     window.commitSearch();
                 }
-                if (window.searchPending) window._openFirst = true;
+                if (window.searchPending && !window.searchResults.length) window._openFirst = true;
                 else if (window.searchActive) window.openHit(window.searchResults[0]);
             }
             onCloseRequested: window.clearSearch()

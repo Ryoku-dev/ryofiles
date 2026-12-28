@@ -446,6 +446,149 @@ ShellRoot {
                     && !main.searchBarOpen);
                 verify(main.files.some(file => file.name === "report-deep.md"));
 
+                // 11b. What has been found shows while the search still runs, and the
+                //      answer has the last word.
+                main.navigate(root);
+                tryCompare(main, "currentPath", root);
+                const part = id => '{"id":0,"event":"found","request":' + id
+                    + ',"result":{"path":"' + root + '","entries":[{"name":"notes.txt","path":"'
+                    + root + '/notes.txt","kind":"file"}],"truncated":false,"contentSkipped":0}}';
+                main.runSearch("report", main.emptySearchFilters(), false);
+                const live = main._tabSearchPending[main.activeTabId];
+                verify(live > 0, "the search is still waited for");
+                Backend._dispatch(part(live));
+                compare(main.searchResults.length, 1, "what was found shows at once");
+                compare(names()[0], "notes.txt");
+                verify(main.searchPending, "a part of the list does not end the search");
+                compare(main.statusText, "Searching...");
+                waitSearch(2);
+                verify(names().includes("report.txt") && names().includes("report-deep.md"),
+                    "the answer replaces the part");
+
+                // 11c. Asked again in place of other results, a part does not stand
+                //      over the whole list that is shown.
+                main.runSearch("report", main.emptySearchFilters(), true);
+                const again = main._tabSearchPending[main.activeTabId];
+                verify(again > 0 && again !== live);
+                Backend._dispatch(part(again));
+                verify(names().indexOf("notes.txt") < 0, "the whole list was kept");
+                compare(main.searchResults.length, 2);
+                main.clearSearch();
+                tryVerify(() => !main.searchActive && !main.searchPending);
+
+                // 11d. A search nobody waits for shows nothing.
+                main.runSearch("report", main.emptySearchFilters(), false);
+                const dead = main._tabSearchPending[main.activeTabId];
+                const said = main.notice;
+                main._cancelSearchForTab(main.activeTabId);
+                Backend._dispatch(part(dead));
+                compare(main.searchResults.length, 0, "a cancelled search shows nothing");
+                verify(main.searchActive, "and says nothing about it");
+                compare(main.notice, said);
+
+                // 11e. Another tab gets nothing until its own answer.
+                const owner = main.activeTabId;
+                main.runSearch("report", main.emptySearchFilters(), false);
+                const elsewhere = main._tabSearchPending[owner];
+                const beside = main.newTab();
+                tryVerify(() => main.activeTabId === beside);
+                compare(main._tabSearchPending[owner], elsewhere, "its search is still waited for");
+                Backend._dispatch(part(elsewhere));
+                compare(main.searchResults.length, 0, "the new tab shows nothing of it");
+                tryVerify(() => main.tabs.find(tab => tab.id === owner).searchResults.length === 2, 5000,
+                    "the answer goes to the tab that asked");
+                main.selectTab(owner);
+                tryVerify(() => main.searchActive && !main.searchPending && main.searchResults.length === 2);
+                main.closeTab(beside);
+                tryVerify(() => main.activeTabId === owner);
+                main.clearSearch();
+                tryVerify(() => !main.searchActive);
+
+                // 11f. What is shown can be used at once. Down chooses the first file when it
+                //      comes, and the end of the search leaves the reader's own choice alone.
+                const both = id => '{"id":0,"event":"found","request":' + id + ',"result":{"path":"' + root
+                    + '","entries":[{"name":"report.txt","path":"' + root + '/report.txt","kind":"file"},{"name":"report-deep.md","path":"'
+                    + root + '/sub/report-deep.md","kind":"file"}],"truncated":false,"contentSkipped":0}}';
+                main.runSearch("report", main.emptySearchFilters(), false);
+                main.showAll();
+                compare(main.selectedPaths.length, 0, "nothing to choose yet");
+                Backend._dispatch(both(main._tabSearchPending[main.activeTabId]));
+                compare(main.selectedPath, main.shownFiles[0].path, "Down chooses the first as soon as it is there");
+                const own = main.shownFiles[1].path;
+                main.selectedPaths = [own];
+                verify(main.searchPending);
+                waitSearch(2);
+                compare(main.selectedPath, own, "the end of the search takes no choice away");
+                main.clearSearch();
+                tryVerify(() => !main.searchActive);
+
+                // 11g. Enter opens the first file that is shown and does not wait for the end.
+                searchField.forceActiveFocus();
+                main.asking = true;
+                main.runSearch("report", main.emptySearchFilters(), false);
+                Backend._dispatch(both(main._tabSearchPending[main.activeTabId]));
+                verify(main.searchPending);
+                const head = main.searchResults[0].path;
+                searchBar.firstWanted();
+                verify(!main.searchActive, "Enter does not wait");
+                tryCompare(main, "selectedPath", head);
+                main.clearSelection();
+                main.navigate(root);
+                tryCompare(main, "currentPath", root);
+
+                // 11h. The folder changes while a search runs, before the first file and after
+                //      it. The search is asked again and is not called done.
+                main.asking = false;
+                main.runSearch("report", main.emptySearchFilters(), false);
+                main.runSearch("report", main.emptySearchFilters(), true);
+                Backend._dispatch(part(main._tabSearchPending[main.activeTabId]));
+                compare(main.searchResults.length, 1, "it still shows what it finds");
+                main.runSearch("report", main.emptySearchFilters(), true);
+                verify(main.searchPending, "a part is not the answer");
+                compare(main.statusText, "Searching...");
+                waitSearch(2);
+
+                // 11i. Enter before the first file, and again when it is there: one file opens,
+                //      and the next search opens none.
+                main.clearSearch();
+                main.asking = true;
+                main.runSearch("report", main.emptySearchFilters(), false);
+                searchBar.firstWanted();
+                Backend._dispatch(both(main._tabSearchPending[main.activeTabId]));
+                verify(main.searchActive, "the first Enter waits for the end");
+                searchBar.firstWanted();
+                verify(!main.searchActive);
+                main.navigate(root);
+                tryCompare(main, "currentPath", root);
+                wait(100);
+                main.asking = true;
+                main.runSearch("report", main.emptySearchFilters(), false);
+                waitSearch(2);
+                wait(100);
+                verify(main.searchActive, "nobody pressed Enter for this one");
+
+                // 11j. What comes while a frame is drawn over the files waits for the hand.
+                main.asking = false;
+                main.runSearch("report", main.emptySearchFilters(), false);
+                const now = main._tabSearchPending[main.activeTabId];
+                const box = findChild(main, "selectionBox");
+                box.tracking = true;
+                Backend._dispatch(both(now));
+                compare(main.searchResults.length, 0, "a part waits");
+                box.tracking = false;
+                tryVerify(() => main.searchResults.length === 2);
+                mousePress(box, box.width - 4, box.height - 4, Qt.LeftButton);
+                mouseMove(box, 4, 4, 10, Qt.LeftButton);
+                verify(box.dragging);
+                wait(600);
+                verify(box.dragging && main.highlighted.size === 2, "the frame stands, also when the search ends");
+                mouseRelease(box, 4, 4, Qt.LeftButton);
+                compare(main.selectedPaths.length, 2);
+                waitSearch(2);
+                compare(main.selectedPaths.length, 2, "and what it took stays chosen");
+                main.clearSearch();
+                tryVerify(() => !main.searchActive);
+
                 // 12. Search is unavailable in Trash and says so.
                 main.navigate("trash:");
                 tryVerify(() => main.atTrash);
