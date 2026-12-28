@@ -31,6 +31,8 @@ Popover {
     property bool sortAscending: true
     property bool showHidden: false
     property bool showPreview: false
+    // Home and a small window have no room for it
+    property bool canPreview: true
     property bool sideOpen: false
     property bool canUndo: false
     property bool canRedo: false
@@ -94,7 +96,8 @@ Popover {
             menuAction: "search"
         }, {
             label: I18n.tr("Show hidden files"),
-            glyph: popup.showHidden ? "check" : "",
+            // a blank keeps the words in line with the others
+            glyph: popup.showHidden ? "check" : " ",
             shortcut: "Ctrl+H",
             menuAction: "toggleHidden"
         }, {
@@ -104,8 +107,9 @@ Popover {
             menuAction: "toggleSide"
         }, {
             label: I18n.tr("Details panel"),
-            glyph: popup.showPreview ? "check" : "",
+            glyph: popup.showPreview ? "check" : " ",
             shortcut: "Ctrl+I",
+            disabled: !popup.canPreview,
             menuAction: "togglePreview"
         }, {
             label: I18n.tr("Refresh"),

@@ -48,6 +48,16 @@ ShellRoot {
                 }, 3000, "a sound has no sign in the details");
                 main.chooseView(Config.tilesLayout);
 
+
+                step("every row of the menu has its sign's room, and the panel's says when there is no room for it");
+                const menu = part("viewMenuItems"), row = action => menu.items.find(item => item.menuAction === action);
+                compare(menu.items.filter(item => !item.divider && !item.glyph).map(item => item.label).join(), "");
+                verify(row("togglePreview").glyph === "check" && !row("togglePreview").disabled);
+                main.navigate(main.homePath);
+                tryVerify(() => main.overview && row("togglePreview").disabled && row("togglePreview").glyph !== "check");
+                main.goBack();
+                tryVerify(() => !main.overview && !row("togglePreview").disabled);
+
                 console.log("Seen passed");
                 Qt.quit();
             }

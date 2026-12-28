@@ -4641,7 +4641,8 @@ DesignScope {
                     parent: menuButton
                     sortAscending: window.sortAscending
                     showHidden: window.showHidden
-                    showPreview: Config.showPreview
+                    showPreview: window.previewPaneVisible
+                    canPreview: !window.isCompact && !window.overview
                     canUndo: window.canUndo
                     canRedo: window.canRedo
                     undoLabel: window.undoLabel
@@ -5270,7 +5271,7 @@ DesignScope {
     Shortcut {
         sequence: "Ctrl+I"
         context: Qt.WindowShortcut
-        enabled: window.fileShortcutsEnabled
+        enabled: window.fileShortcutsEnabled && !window.isCompact && !window.overview
         onActivated: window.togglePreviewPane()
     }
     Shortcut {
