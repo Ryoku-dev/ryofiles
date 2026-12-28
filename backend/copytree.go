@@ -630,13 +630,13 @@ func (j *copier) transfer(src, dst int, st *unix.Stat_t, buf *[]byte) (int64, er
 	// A file with holes is copied a region at a time so the hollow stays hollow,
 	// whether or not it is small.
 	if size > 0 && int64(st.Blocks)*512 < size {
-		holes, err := j.copySparse(src, dst, size, buf)
+		end, holes, err := j.copySparse(src, dst, size, buf)
 		if err != nil {
 			return 0, err
 		}
 		if holes {
 			// The size was a hint. What grew past it still belongs to the file.
-			return j.copyStream(src, dst, size, buf, true)
+			return j.copyStream(src, dst, end, buf, true)
 		}
 	}
 	// A small file is read straight into the worker's buffer and written back: no
@@ -647,10 +647,11 @@ func (j *copier) transfer(src, dst int, st *unix.Stat_t, buf *[]byte) (int64, er
 	// A known length: copy_file_range fills it, then one read at that place decides
 	// whether anything lies past it. There is no second copy_file_range that only
 	// answers zero at the end of the file.
-	if err := j.copyRun(src, dst, 0, size, true, buf); err != nil {
+	end, err := j.copyRun(src, dst, 0, size, true, buf)
+	if err != nil {
 		return 0, err
 	}
-	return j.copyStream(src, dst, size, buf, true)
+	return j.copyStream(src, dst, end, buf, true)
 }
 
 // copyStream carries bytes by hand from off to a real end of the read, through the
@@ -704,13 +705,14 @@ func writeAll(fd int, b []byte, off int64) error {
 // copyRun moves the bytes of [off, to) with copy_file_range in pieces of at most
 // cfrChunk. A call refused before the first byte means this pair cannot use it, and
 // the rest goes by hand through the worker's buffer. Every pass asks the pause gate
-// first, so a cancel is returned and never taken for the end of the region.
-func (j *copier) copyRun(src, dst int, off, to int64, count bool, buf *[]byte) error {
+// first, so a cancel is returned and never taken for the end of the region. It says
+// how far it came: short of to means the file ended there, whatever its size claims.
+func (j *copier) copyRun(src, dst int, off, to int64, count bool, buf *[]byte) (int64, error) {
 	useRW := false
 	cur := off
 	for cur < to {
 		if err := waitWhilePaused(j.ctx); err != nil {
-			return err
+			return cur, err
 		}
 		if !useRW {
 			want := cfrChunk
@@ -737,7 +739,7 @@ func (j *copier) copyRun(src, dst int, off, to int64, count bool, buf *[]byte) e
 			// A refusal only swaps to read/write before any byte landed; after
 			// that a failure is real.
 			if cur != off || !copyByHand(err) {
-				return err
+				return cur, err
 			}
 			useRW = true
 		}
@@ -753,42 +755,58 @@ func (j *copier) copyRun(src, dst int, off, to int64, count bool, buf *[]byte) e
 			if errors.Is(err, unix.EINTR) {
 				continue
 			}
-			return err
+			return cur, err
 		}
 		if m == 0 {
-			return nil
+			return cur, nil
 		}
 		if err := writeAll(dst, (*buf)[:m], cur); err != nil {
-			return err
+			return cur, err
 		}
 		if count {
 			j.far.add(int64(m))
 		}
 		cur += int64(m)
 	}
-	return nil
+	return cur, nil
 }
 
 // copySparse copies only the data of a file that has holes, then sets its length
-// so the holes stay. A filesystem that will not report holes says EINVAL on the
+// so the holes stay, and says where the file ended. That can be short of size: a
+// file under /sys claims 4096 bytes and holds eighteen, and another may be cut
+// while it is read. A filesystem that will not report holes says EINVAL on the
 // first seek, and the whole file is read instead. Progress moves as each region
 // and each hollow is passed, so a large image fills the bar while it runs.
-func (j *copier) copySparse(src, dst int, size int64, buf *[]byte) (bool, error) {
-	for off := int64(0); off < size; {
-		data, err := seekHole(src, off, unix.SEEK_DATA)
+func (j *copier) copySparse(src, dst int, size int64, buf *[]byte) (end int64, holes bool, err error) {
+	// hollow counts what is empty up to a place, or up to where the file ends by now.
+	hollow := func(to int64) error {
+		var now unix.Stat_t
+		if err := unix.Fstat(src, &now); err != nil {
+			return err
+		}
+		if to = min(to, now.Size); to > end {
+			j.far.add(to - end)
+			end = to
+		}
+		return nil
+	}
+	for end < size {
+		data, err := seekHole(src, end, unix.SEEK_DATA)
 		if errors.Is(err, unix.ENXIO) {
-			j.far.add(size - off) // the rest is hollow, count it as passed
+			if err := hollow(size); err != nil {
+				return end, true, err
+			}
 			break
 		}
 		if errors.Is(err, unix.EINVAL) {
-			return false, nil
+			return 0, false, nil
 		}
 		if err != nil {
-			return true, err
+			return end, true, err
 		}
 		hole, err := seekHole(src, data, unix.SEEK_HOLE)
 		if err != nil && !errors.Is(err, unix.ENXIO) {
-			return true, err
+			return end, true, err
 		}
 		if errors.Is(err, unix.ENXIO) || hole > size {
 			hole = size
@@ -796,23 +814,30 @@ func (j *copier) copySparse(src, dst int, size int64, buf *[]byte) (bool, error)
 		if hole <= data {
 			// The kernel gave a hole that does not lie past its data. That is not read
 			// as "the rest is hollow": the whole rest is copied by reading, so no region
-			// is ever skipped. What grew past the size is picked up after, as usual.
-			if err := j.copyRun(src, dst, off, size, false, buf); err != nil {
-				return true, err
+			// is ever skipped.
+			data, hole = end, size
+		}
+		came, err := j.copyRun(src, dst, data, hole, false, buf)
+		if err != nil {
+			return end, true, err
+		}
+		if came == data {
+			// Not one byte where there was data: the file was cut at or before it.
+			if err := hollow(data); err != nil {
+				return end, true, err
 			}
-			j.far.add(size - off)
 			break
 		}
-		if err := j.copyRun(src, dst, data, hole, false, buf); err != nil {
-			return true, err
+		j.far.add(came - end) // the data copied and the hollow skipped
+		end = came
+		if came < hole {
+			break // the file ended inside this region
 		}
-		j.far.add(hole - off) // the data copied and the hollow skipped
-		off = hole
 	}
-	if err := unix.Ftruncate(dst, size); err != nil {
-		return true, err
+	if err := unix.Ftruncate(dst, end); err != nil {
+		return end, true, err
 	}
-	return true, nil
+	return end, true, nil
 }
 
 // copyByHand is copy_file_range saying no for a reason that means the bytes must

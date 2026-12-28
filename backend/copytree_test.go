@@ -570,6 +570,68 @@ func TestCopyOfAFileWithoutASizeHasItsWords(t *testing.T) {
 	}
 }
 
+// A plain file under /sys claims a page and holds a few bytes. Its copy has those
+// bytes and not one zero after them.
+func TestCopyOfAFileThatClaimsTooMuchHasItsWords(t *testing.T) {
+	const name = "/sys/class/net/lo/address"
+	want, err := os.ReadFile(name)
+	var st unix.Stat_t
+	if err != nil || unix.Stat(name, &st) != nil || st.Size <= int64(len(want)) {
+		t.Skip("no file here that claims more than it holds")
+	}
+	real, err := filepath.EvalSymlinks(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, apiErr := copyEntry(testCtx, real, t.TempDir())
+	if apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	if got, err := os.ReadFile(full); err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("copied %d bytes %q, want %q", len(got), got, want)
+	}
+}
+
+// A file with holes that is cut after its size was taken ends where it ends now:
+// in its first data, in a hollow, or in a later piece. Nothing is filled up with zeros.
+func TestHolesOfACutFileEndWhereItEnds(t *testing.T) {
+	const piece = 256 << 10
+	for _, cut := range []int64{0, 10_000, piece, piece + 5000, 2 * piece, 2*piece + 7000, 3 * piece, 4 * piece} {
+		dir := t.TempDir()
+		src, err := os.Create(filepath.Join(dir, "src"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dst, err := os.Create(filepath.Join(dir, "dst"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, at := range []int64{0, 2 * piece} {
+			if _, err := src.WriteAt(bytes.Repeat([]byte("word "), piece/5), at); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := src.Truncate(cut); err != nil {
+			t.Fatal(err)
+		}
+		j := &copier{ctx: testCtx, log: &copyLog{}, far: progressOf(testCtx)}
+		var buf []byte
+		end, holes, err := j.copySparse(int(src.Fd()), int(dst.Fd()), 4*piece, &buf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !holes {
+			t.Skip("this disk does not tell where its holes are")
+		}
+		want, _ := os.ReadFile(src.Name())
+		if got, _ := os.ReadFile(dst.Name()); end != cut || !bytes.Equal(got, want) {
+			t.Errorf("cut at %d: the copy holds %d bytes and says %d", cut, len(got), end)
+		}
+		src.Close()
+		dst.Close()
+	}
+}
+
 // clonesWork reports whether a reflink succeeds here, so the order test can skip on
 // a filesystem that cannot share a file's data in one call.
 func clonesWork(t *testing.T) bool {
