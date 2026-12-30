@@ -57,8 +57,8 @@ Item {
         home.refresh();
         Clock.run(home._run, Clock.big, v => home.risen = v);
     }
-    Component.onDestruction: Clock.stop(_run)
-    onLiveChanged: if (live) refresh()
+    Component.onDestruction: { Clock.stop(_run); home._stopLooking(); }
+    onLiveChanged: if (live) refresh(); else _stopLooking()
 
     // ── what they say ──
     property var last: ({})          // { path, title, at, file, count, files, pictures }
@@ -86,21 +86,7 @@ Item {
         const now = () => ask === home._asked && home.live;
         home._askLast(now);
         home._disk(now);
-        const fields = FileSearch.request("", { type: "file", date: "7d" }, false, Date.now());
-        Backend.search(home.root, fields, got => {
-            if (!now()) return;
-            const files = Files.decorate((got.entries || []).slice(0, 12));
-            if (!files.length) return home._keep("lately", []);
-            Backend.stat(files.map(file => file.path), stats => {
-                if (!now()) return;
-                const list = files.map((file, i) => ({ entry: file, when: stats[i] && !stats[i].error ? stats[i].modified : 0 }))
-                    .filter(item => item.when > 0).sort((a, b) => b.when - a.when);
-                const floor = FileSearch.dateFloor("today", Date.now());
-                const fresh = list.filter(item => item.when >= floor);
-                home.today = fresh.length > 0;
-                home._keep("lately", fresh.length ? fresh : list);
-            });
-        }, () => {});
+        home._lookLately();
         home._short = false;
         home._shelve(now);
         sizing.restart();
@@ -151,6 +137,43 @@ Item {
             if (home._short) return again.restart();
             home._keep("kept", seen.filter((place, k) => place && places.indexOf(place.path) === k));
         }));
+    }
+    // The search walks all of Home. Refreshes that come together share one, a
+    // later one searches again after it, and it stops when the reader goes on.
+    property int _search: 0
+    property real _since: 0
+    property bool _again: false
+    function _lookLately() {
+        if (home._search) {
+            if (Date.now() - home._since > 1000) home._again = true;
+            return;
+        }
+        home._again = false;
+        home._since = Date.now();
+        const fields = FileSearch.request("", { type: "file", date: "7d" }, false, Date.now());
+        home._search = Backend.search(home.root, fields, got => {
+            home._looked();
+            const files = Files.decorate((got.entries || []).slice(0, 12));
+            if (!files.length) return home._keep("lately", []);
+            Backend.stat(files.map(file => file.path), stats => {
+                if (!home.live) return;
+                const list = files.map((file, i) => ({ entry: file, when: stats[i] && !stats[i].error ? stats[i].modified : 0 }))
+                    .filter(item => item.when > 0).sort((a, b) => b.when - a.when);
+                const floor = FileSearch.dateFloor("today", Date.now());
+                const fresh = list.filter(item => item.when >= floor);
+                home.today = fresh.length > 0;
+                home._keep("lately", fresh.length ? fresh : list);
+            });
+        }, () => home._looked());
+    }
+    function _looked() {
+        home._search = 0;
+        if (home._again) home._lookLately();
+    }
+    function _stopLooking() {
+        Backend.cancel(home._search);
+        home._search = 0;
+        home._again = false;
     }
     function _askLast(now, there) {
         const left = Config.leftOff;
