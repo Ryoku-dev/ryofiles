@@ -83,7 +83,7 @@ Item {
     function refresh() {
         if (!home.live || !home.root) return;
         const ask = ++home._asked;
-        const now = () => ask === home._asked && home.live;
+        const now = () => !!home && ask === home._asked && home.live;
         home._askLast(now);
         home._disk(now);
         home._lookLately();
@@ -156,7 +156,7 @@ Item {
             const files = Files.decorate((got.entries || []).slice(0, 12));
             if (!files.length) return home._keep("lately", []);
             Backend.stat(files.map(file => file.path), stats => {
-                if (!home.live) return;
+                if (!home || !home.live) return;
                 const list = files.map((file, i) => ({ entry: file, when: stats[i] && !stats[i].error ? stats[i].modified : 0 }))
                     .filter(item => item.when > 0).sort((a, b) => b.when - a.when);
                 const floor = FileSearch.dateFloor("today", Date.now());
