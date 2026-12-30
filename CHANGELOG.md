@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Smaller pictures are there sooner.** After you make the files smaller, or move to a screen with a smaller scale, the thumbnail of a large picture or a film is made from a larger one that is already kept, and no longer from the file itself. That is several times as fast. Papers are still drawn anew, so that their small print stays sharp. Larger sizes and the first look at a folder take as long as before.
 - **Home searches once.** It went through all your folders two or three times whenever it opened. It now does so once, and stops when you go on to a folder.
 - **A folder that is a shortcut to another disk takes files.** Downloads or Pictures kept on a second disk that way refused every paste, new folder and unpack.
 - **Folders with shortcuts to other places can be copied.** One such shortcut, or a pipe, refused the whole folder: a Python environment, a Wine folder, most settings folders. They are copied as they are.

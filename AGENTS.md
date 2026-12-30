@@ -148,6 +148,11 @@ Ryoku's own work. `clem612/ryofiles` is upstream: merge from it, never push.
   the time of a frame: a blocked window draws none.
 - `outsideClickArea` in `MainWindow` decides a double click, because the panel
   moves the files after the first one. `tests/home.sh` covers it.
+- Thumbnails, 2026-12-27: `backend/rescale.go` makes a smaller one from the largest kept
+  one of the same file, where a decoder process would start; a small still is read again.
+  It takes only entries that came from the file itself (`rescaledMark`), never those of a
+  PDF, and looks up the sizes `Backend.pixels` rounds to (`thumbnailStep`): change both
+  together.
 - `Home` keeps one search for its latest files at a time (`_lookLately`) and
   ends it when it leaves the screen (2026-12-27).
 - `FilePreview` draws a file in every view; `rich` is the tile. A picture asks
